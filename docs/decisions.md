@@ -63595,3 +63595,9 @@ places, main beside the take (term 3). Server only: protocol unchanged, no new c
 companion stands by a door changes at the deploy. The speech floor's wish row (_test_speech_floor) now gives her record
 its want: a world tick in its wait wrote her words again from a record with none, and passed only while no world tick
 fell in it.
+npc's side (897's own, no label; enemy-ai's word on 08227ed59): Resident.forget(gone) calls super(gone)
+and lets go of the guard's _foe, so a foe that leaves the world (killed, a player gone by console) is no
+longer held; _fight picks again next tick from what is still there, as it does when its foe falls or
+strays. _fall_back is the guard's own hurt, not a hold, and stays. Resident is off DESPAWN_PENDING, so
+_test_despawn_drift now holds it to every entity-typed field forgotten. Server only; protocol
+unchanged; no new class_name; no bullet.

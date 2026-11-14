@@ -10802,7 +10802,6 @@ func _test_alert_note() -> void:
 ## field that no forget() clears and is not listed here, and on one listed
 ## here that is now cleared, so the list only shrinks.
 const DESPAWN_PENDING := {
-	"Resident": ["_foe"],  # npc
 }
 
 

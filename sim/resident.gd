@@ -2239,6 +2239,14 @@ func _fight() -> bool:
 	return true
 
 
+## Decision 897: whatever leaves the world, a guard lets go of it: the foe
+## it fought is picked again next tick from what is still there.
+func forget(gone: GridEntity) -> void:
+	super(gone)
+	if _foe == gone:
+		_foe = null
+
+
 ## The nearest foe it sees within [param area]: a raider or a wave's
 ## monster, one that would fight it, or one that struck it just now.
 func _pick_foe(area: Rect2i) -> Monster:
