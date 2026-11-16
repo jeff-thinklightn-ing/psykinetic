@@ -1196,6 +1196,9 @@ static func parse(layout: Image, height: Image, config: Dictionary, relief: Imag
 	_lay_shells(level)
 	level["terrain"]["link_cues"] = link_cues(level, config, templates)
 	var derived := _lay_curves(level["terrain"], config, warnings)
+	# Trodden ways (880 amended (1)): drawn only, the views' worn earth; no
+	# cell, kind, safe path or road is made from them.
+	level["terrain"]["trodden"] = Curves.parse(config, "trodden", warnings)
 	level["terrain"]["streams"] = streams_from(derived, level["terrain"], warnings)
 	level["terrain"]["niches"] = niches_from(config, level["terrain"], warnings)
 	level["terrain"]["decor"] = decor_from(config, level["terrain"], warnings)

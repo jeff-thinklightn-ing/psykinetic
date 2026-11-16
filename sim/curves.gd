@@ -206,10 +206,12 @@ static func _standing(curve: Dictionary) -> Dictionary:
 	return {"middle": path, "at": at_index}
 
 
-## level.json's [param key] ("waters" or "roads", decision 559) from
+## level.json's [param key] ("waters" or "roads", decision 559; "trodden",
+## 880 amended (1)) from
 ## [param config]: [{points: [[x, y, width], ...], closed, kind}], each
 ## sampled; as [{points, widths, closed, kind, curve}]. A water's kind is
-## "water"; a road's "dirt" or "stone" (dirt if not said). An entry of
+## "water"; a road's "dirt" or "stone" (dirt if not said); a trodden way's
+## "trodden", its widths half widths sampled as given (no LEAST_WIDTH). An entry of
 ## fewer than two points (three, closed), or a point that is not three
 ## numbers, is said in [param warnings] and left out.
 static func parse(config: Dictionary, key: String, warnings: Array[String]) -> Array[Dictionary]:
@@ -236,13 +238,13 @@ static func parse(config: Dictionary, key: String, warnings: Array[String]) -> A
 		if points.is_empty():
 			warnings.append("%s %d has a point that is not [x, y, width]: left out" % [key, index])
 			continue
-		var kind := "water"
+		var kind := "water" if key == "waters" else key
 		if key == "roads":
 			kind = str(entry.get("kind", "dirt"))
 			if kind not in ["dirt", "stone"]:
 				warnings.append("road %d is %s, not dirt or stone: dirt" % [index, kind])
 				kind = "dirt"
-		out.append({"points": points, "widths": widths, "closed": closed, "kind": kind, "curve": sample(points, widths, closed)})
+		out.append({"points": points, "widths": widths, "closed": closed, "kind": kind, "curve": sample(points, widths, closed, key == "trodden")})
 	return out
 
 

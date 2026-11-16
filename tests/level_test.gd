@@ -60,6 +60,7 @@ func _ready() -> void:
 	_test_reed_pond()
 	_test_fishin_hole()
 	_test_kind_lists()
+	_test_trodden_blind()
 	_finish()
 
 
@@ -5691,3 +5692,31 @@ func _ls_level(rects: Array, edges: Array, starts: Array, things: Array) -> Dict
 	for cell: Vector2i in things:
 		entities.append({"tile": cell, "name": "Bier"})
 	return {"terrain": {"floor": floor, "edges": kinds}, "starts": starts_typed, "entities": entities, "links": []}
+
+
+## Trodden ways are drawn only (880 amended (1), the coordinator's term
+## (3)): the wilds parsed with a trodden way and without are the same level
+## but its terrain "trodden", so its safe paths (the world map's, dens',
+## apex's), roads, kinds and floor (what clearing and the routes read) are
+## too, and no later reader picks a way up by accident.
+func _test_trodden_blind() -> void:
+	print("\n== trodden ways: drawn only, read by nothing in the sim (880 amended (1)) ==")
+	var made := Level.source("wilds")
+	var config: Dictionary = (made["config"] as Dictionary).duplicate(true)
+	config["trodden"] = [{"points": [[175.5, 235.2, 0.2], [178.0, 237.8, 0.35], [183.0, 238.6, 0.5], [187.0, 239.6, 0.5], [188.5, 240.0, 0.45]]}]
+	var plain := Level.parse(made["layout"], made["height"], (made["config"] as Dictionary).duplicate(true), made.get("relief"))
+	var worn := Level.parse(made["layout"], made["height"], config, made.get("relief"))
+	var ways: Array = worn["terrain"].get("trodden", [])
+	var none: Array = plain["terrain"].get("trodden", [])
+	var safe_same := Level.safe_paths(plain["terrain"]) == Level.safe_paths(worn["terrain"])
+	plain["terrain"].erase("trodden")
+	worn["terrain"].erase("trodden")
+	var differ := []
+	for key: String in worn:
+		if key != "terrain" and worn[key] != plain.get(key):
+			differ.append(key)
+	for key: String in worn["terrain"]:
+		if worn["terrain"][key] != plain["terrain"].get(key):
+			differ.append("terrain." + key)
+	_check(ways.size() == 1 and none.is_empty() and safe_same and differ.is_empty() and worn.size() == plain.size() and worn["terrain"].size() == plain["terrain"].size(),
+			"the wilds with a trodden way (%d) and without (%d): the same safe paths (%s), nothing else differs (%s)" % [ways.size(), none.size(), safe_same, differ])

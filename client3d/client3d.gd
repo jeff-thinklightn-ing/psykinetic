@@ -2056,6 +2056,13 @@ const TURF_FLOWERS := 0.15
 const WAY_HALF := 0.55
 const WAY_ARRIVE := 4
 const WAY_ARRIVE_HALF := 0.2
+## A trodden way (880 amended (1), _trodden_ways): one starting within
+## TRODDEN_JOIN of a road's edge runs on into its middle; the ground
+## shader reads the wear TRODDEN_MARGIN round the strokes. TRODDEN_HALF is
+## one person's path at the default zoom, the half width given maps.
+const TRODDEN_JOIN := 1.0
+const TRODDEN_MARGIN := 2.0
+const TRODDEN_HALF := 0.3
 ## Indoors nothing grows but on grass ground laid there on purpose (Jeff
 ## on the barrow: "moss and spiderwebs for decor, no live plants"; the
 ## sample's yard keeps its grass): elsewhere indoors only these kinds.
@@ -3585,6 +3592,8 @@ var _wear_image: Image
 var _wear_mask: ImageTexture
 var _wear_walls: Dictionary[Vector2i, int] = {}
 var _wear_town: Dictionary[Vector2i, bool] = {}
+## The box round the level's trodden ways (_trodden_ways), cells; empty with none.
+var _wear_trodden := Rect2()
 var _stream_ribbons: Array[MeshInstance3D] = []
 ## Built water (decision 595): water no "waters" curve lays and no stream's
 ## path, a stone basin, a well's or a cistern's cells; drawn square and still
@@ -9042,7 +9051,7 @@ const FIELDS_READ: Array[StringName] = [&"_bed_levels", &"_built_water", &"_curv
 		&"_road_near_sample", &"_rocks", &"_stream_cells", &"_wet"]
 ## The keys of [member _terrain] the fields read (the same test): only
 ## these are copied, the rest of a level's terrain is no business of theirs.
-const FIELDS_TERRAIN: Array[String] = ["buildings", "heights", "plot_buildings", "streams", "town_places"]
+const FIELDS_TERRAIN: Array[String] = ["buildings", "heights", "plot_buildings", "streams", "town_places", "trodden"]
 
 
 ## A bare view, never in the tree, holding copies of what the fields read
@@ -14154,7 +14163,7 @@ func _scatter_build(chunk: Vector2i, kind: String, items: Array) -> void:
 			size *= TALL_EDGE_SCALE
 		if kind == "stone" and salt >= POND_STONE_SALT:
 			size *= POND_STONE_SIZE  # A pond's brim stone.
-		if (kind == "tuft" or kind == "flower") and not _wear_walls.is_empty():
+		if (kind == "tuft" or kind == "flower") and _wear_any():
 			var by_wall := _wall_distance(at)
 			size *= lerpf(0.45, 1.0, clampf(by_wall / WEAR_THIN, 0.0, 1.0))
 			var shorter := 1.0
@@ -14171,7 +14180,7 @@ func _scatter_build(chunk: Vector2i, kind: String, items: Array) -> void:
 			if _pile_drawn(cell):
 				_hide_instance(cell, multimesh, i, placed)  # A pile already lies there.
 		var tint := _scatter_tint(kind, cell, salt, items[i][3])
-		if kind == "tuft" and not _wear_walls.is_empty():
+		if kind == "tuft" and _wear_any():
 			var turf := wear_at(at).a
 			if turf > 0.0:
 				var grey := tint.get_luminance()
@@ -14277,7 +14286,7 @@ func _scatter_plan(chunk: Vector2i) -> Dictionary[String, Array]:
 					var at := Vector2(cell) + Vector2(_roll(cell, 101 + salt + n * 7), _roll(cell, 102 + salt + n * 7)) - Vector2(0.5, 0.5)
 					if not _road_curves.is_empty() and _road_near(at).x > -0.1:
 						continue  # On a road (563, terrain's side).
-					if (kind == "tuft" or kind == "flower") and not _wear_walls.is_empty() and not _wear_keeps(cell, at, 170 + salt + n * 7, kind == "flower"):
+					if (kind == "tuft" or kind == "flower") and _wear_any() and not _wear_keeps(cell, at, 170 + salt + n * 7, kind == "flower"):
 						continue  # A town's worn ground (880).
 					var brim_stone := false
 					if not on_forest and by_pond:
@@ -14327,13 +14336,14 @@ static func _scatter_fit(kind: String) -> Array:
 ## wall's face to 0 WEAR_FOOT off; b the earth either side of a town's cobble edge, 0.5 plus
 ## WEAR_BAND less the distance; a the town's turf (_turf_paint). Returns
 ## [image, the walled buildings' cells (their building's index), the town's
-## 8-cell blocks].
+## 8-cell blocks, the box round the level's trodden ways (_trodden_ways;
+## empty with none)].
 func _wear_field(origin: Vector2i, size: Vector2i, kinds: Dictionary) -> Array:
 	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
 	var walls: Dictionary[Vector2i, int] = {}
 	var town: Dictionary[Vector2i, bool] = {}
 	if _glimpse:
-		return [image, walls, town]
+		return [image, walls, town, Rect2()]
 	var doors: Array = []
 	var all_buildings := _drawn_buildings()
 	for index in all_buildings.size():
@@ -14422,6 +14432,7 @@ func _wear_field(origin: Vector2i, size: Vector2i, kinds: Dictionary) -> Array:
 			last = Vector2(back)
 		stroke.call(last, middle, WEAR_PATH, 0)
 	_way_legs(doors, all_buildings, walls, kinds, stroke)
+	var trodden := _trodden_ways(stroke)
 	# A wall's foot, outside it.
 	for cell: Vector2i in walls:
 		for way: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
@@ -14442,7 +14453,58 @@ func _wear_field(origin: Vector2i, size: Vector2i, kinds: Dictionary) -> Array:
 			var along := Vector2(way.y, way.x) * 0.5
 			stroke.call(side - along, side + along, WEAR_BAND, 2)
 	_turf_paint(image, origin, size, walls)
-	return [image, walls, town]
+	return [image, walls, town, trodden]
+
+
+## The level's trodden ways (880 amended (1): terrain "trodden", level.json's
+## drawn-only worn tracks, a den's from its road), stroked on r by [param
+## stroke] at each sampled point's half width, as a footway's earth. One
+## starting within TRODDEN_JOIN of a road's edge runs on from its first point
+## to the road's middle there, so the two grounds meet with no grass between.
+## Returns the box round the strokes (cells, TRODDEN_MARGIN out; empty with
+## none), for wear_box.
+func _trodden_ways(stroke: Callable) -> Rect2:
+	var low := Vector2(INF, INF)
+	var high := -low
+	for way: Dictionary in _terrain.get("trodden", []):
+		var curve: Dictionary = way["curve"]
+		var points: PackedVector2Array = curve["points"]
+		var halves: PackedFloat32Array = curve["widths"]
+		if points.size() < 2:
+			continue
+		var join := _trodden_join(points[0])
+		if join.x != INF:
+			stroke.call(join, points[0], halves[0], 0)
+			low = low.min(join)
+			high = high.max(join)
+		for k in points.size():
+			if k > 0:
+				stroke.call(points[k - 1], points[k], minf(halves[k - 1], halves[k]), 0)
+			low = low.min(points[k])
+			high = high.max(points[k])
+	if low.x == INF:
+		return Rect2()
+	return Rect2(low, high - low).grow(TRODDEN_MARGIN)
+
+
+## The middle of the road nearest [param start] (_road_curves) when [param
+## start] lies within TRODDEN_JOIN of its edge (or on it); (INF, INF) else.
+func _trodden_join(start: Vector2) -> Vector2:
+	var best := Vector2(INF, INF)
+	var best_off := INF
+	for road: Dictionary in _road_curves:
+		var curve: Dictionary = road["curve"]
+		var near := Curves.nearest(curve, start)
+		var index: int = near["index"]
+		if index < 0:
+			continue
+		var off: float = float(near["distance"]) - float(near["width"]) * 0.5
+		if off > TRODDEN_JOIN or off >= best_off:
+			continue
+		var points: PackedVector2Array = curve["points"]
+		best = Geometry2D.get_closest_point_to_segment(start, points[index], points[mini(index + 1, points.size() - 1)])
+		best_off = off
+	return best
 
 
 ## The footways residents walk off the cobble (880), stroked on r by [param
@@ -14740,18 +14802,27 @@ func _turf_paint(image: Image, origin: Vector2i, size: Vector2i, walls: Dictiona
 			image.set_pixel(tx, ty, was)
 
 
-## The box round the walled buildings, WEAR_TOWN cells out, in plane
-## cells (x, y low; z, w high) as the ground shader reads it; empty with none.
+## The box round the walled buildings, WEAR_TOWN cells out, and the
+## trodden ways' (_wear_trodden), in plane cells (x, y low; z, w high) as
+## the ground shader reads it; empty with neither.
 func wear_box() -> Vector4:
-	if _wear_walls.is_empty():
+	if not _wear_any():
 		return Vector4(0.0, 0.0, -1.0, -1.0)
-	var low := Vector2i(1 << 30, 1 << 30)
+	var low := Vector2(INF, INF)
 	var high := -low
 	for cell: Vector2i in _wear_walls:
-		low = low.min(cell)
-		high = high.max(cell)
+		low = low.min(Vector2(cell) - Vector2.ONE * WEAR_TOWN)
+		high = high.max(Vector2(cell) + Vector2.ONE * WEAR_TOWN)
+	if _wear_trodden != Rect2():
+		low = low.min(_wear_trodden.position)
+		high = high.max(_wear_trodden.end)
 	var plane := Vector2(_plane_at.x, _plane_at.z)  # On the plane (822), as kinds_origin.
-	return Vector4(low.x - WEAR_TOWN + plane.x, low.y - WEAR_TOWN + plane.y, high.x + WEAR_TOWN + plane.x, high.y + WEAR_TOWN + plane.y)
+	return Vector4(low.x + plane.x, low.y + plane.y, high.x + plane.x, high.y + plane.y)
+
+
+## Whether the level has any worn ground (880): walled buildings or trodden ways.
+func _wear_any() -> bool:
+	return not _wear_walls.is_empty() or _wear_trodden != Rect2()
 
 
 ## The worn ground (_wear_image) at [param point], read bilinearly.
@@ -16571,7 +16642,7 @@ func _ground_fields(input: Dictionary) -> Dictionary:
 		"origin": origin, "at": at, "heights": heights, "kind_bytes": kind_bytes, "water_bytes": water_bytes,
 		"floor_bytes": floor_bytes, "chunks": chunks, "grounds": grounds, "ground_kinds": ground_kinds,
 		"corners": corners, "top": top, "bottom": bottom, "shore_image": shore_image_made, "depth_image": depth_made,
-		"road_image": made[1], "edge_image": edge_made, "shore_heights": shore_heights, "wear_image": made[-1][0], "wear_walls": made[-1][1], "wear_town": made[-1][2],
+		"road_image": made[1], "edge_image": edge_made, "shore_heights": shore_heights, "wear_image": made[-1][0], "wear_walls": made[-1][1], "wear_town": made[-1][2], "wear_trodden": made[-1][3],
 		"curve_kept": curve_kept, "road_kept": road_kept, "edge_kept": edge_kept, "ford_beds": ford_beds}
 
 
@@ -16656,6 +16727,7 @@ func _apply_ground_fields(fields: Dictionary) -> void:
 	_wear_mask = ImageTexture.create_from_image(_wear_image)
 	_wear_walls = fields["wear_walls"]
 	_wear_town = fields["wear_town"]
+	_wear_trodden = fields["wear_trodden"]
 	_floor_mask = ImageTexture.create_from_image(Image.create_from_data(across, down, false, Image.FORMAT_R8, _floor_bytes))
 	_mask_origin = fields["origin"]
 	_mask_size = Vector2i(across, down)

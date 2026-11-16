@@ -58826,6 +58826,24 @@ foot, the band, the alley's turf and none past TURF_REACH, the box, the woodcutt
 cell, no tuft on cobble or by a wall). Client only (Level.town_places_of is parsed on every peer;
 nothing is sent); protocol unchanged; no new class_name.
 
+880 amended (1) (the decision-number script's label; the coordinator's approval, 11-16, of terrain's answer to maps
+for package "a first fight": ui-design's den 2 stills, C:/dev/review/ui-design/looks/heaps_7041e90c6, had maps' trodden_run
+decor read as stepping stones a cell apart, and nothing left the road): a trodden way, a worn track drawn and read by
+nothing else. level.json "trodden": [{"points": [[x, y, half_width], ...]}] in the roads' curve shape (Curves.parse,
+kind "trodden", its widths half widths sampled as given, no LEAST_WIDTH), carried as terrain "trodden". The client's
+wear field (_trodden_ways) strokes each sampled curve on r, a footway's beaten earth (the same broken edge, grass growing
+back in patches, no tufts on it), at each point's half width. A way whose first point lies within TRODDEN_JOIN (1 m) of a
+road's edge, or on it, runs on from there to the road's middle, so the two grounds meet with no grass between (the
+coordinator's term (1)). The shader's wear box takes in the strokes, TRODDEN_MARGIN (2) round, so a way far from any
+walled building is drawn. Maps may taper a way toward its den (term (2)): about 0.2 where it leaves the road, and
+TRODDEN_HALF (0.3) for one person's path at the default zoom, narrower than a footway's WAY_HALF 0.55; a way that should
+read wider takes more. No cell, kind, road, safe path (Level.safe_paths), world map line, den rule, clearing or road
+knowledge reads it: the level parses the same with or without it (term (3)). An empty list draws nothing. view_test
+_test_trodden_ways (maps' two provisional den tracks on the wilds: earth all along, grass either side, the join worn or
+road all the way, inside the box, no tuft, none of it without them); level_test _test_trodden_blind (the wilds parsed
+with and without a trodden way: the same level but its "trodden", the same safe paths). Client only (the level files
+are served as they are; an older client draws no way); protocol unchanged; no new class_name.
+
 874 amended (1) (the decision-number script's label; the coordinator's approval, 11-12 evening): one step back never dodges a
 wound-up blow. The rows above came from bots that met him three ways, and the way decided it. A stander (combat's zz_duel7 click
 bot: no client runs in the harness, so nothing walks her and he comes to her) winds beside him, on a cell centre, and with 874

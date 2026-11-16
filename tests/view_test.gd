@@ -93,6 +93,7 @@ func _ready() -> void:
 		_test_clearing()
 		_test_roads()
 		_test_worn_ground()
+		_test_trodden_ways()
 		_test_relief()
 		_test_sight()
 		_test_ground_fields()
@@ -10966,6 +10967,73 @@ func _test_worn_ground() -> void:
 				if on_cobble or _rig._wall_distance(item[1]) < _rig.WEAR_BARE:
 					bad.append(item[1])
 	_check(bad.is_empty(), "wilds: no tuft or flower on the town's cobble or within WEAR_BARE of a wall (%s)" % [bad.slice(0, 3)])
+	_rig.rebuild(_main._terrain, Vector2i.ZERO)
+
+
+## Trodden ways (880 amended (1)), on the wilds with maps' two den tracks
+## (provisional points, 11-16): each one's sampled middle worn earth, the
+## grass either side of it not; the way from its first point into its road
+## worn or road all along (no grass seam at the join); the shader's box
+## round them; no tuft on the earth; and none of it there without them.
+func _test_trodden_ways() -> void:
+	print("\n== trodden ways: a den's worn track off its road (880 amended (1)) ==")
+	var level := Level.load_level("wilds")
+	var terrain: Dictionary = level["terrain"]
+	var warnings: Array[String] = []
+	var ways := Curves.parse({"trodden": [
+		{"points": [[175.5, 235.2, 0.2], [178.0, 237.8, 0.35], [183.0, 238.6, 0.5], [187.0, 239.6, 0.5], [188.5, 240.0, 0.45]]},
+		{"points": [[134.0, 199.2, 0.2], [131.5, 197.5, 0.4], [128.5, 195.2, 0.5], [125.6, 194.0, 0.5], [125.0, 193.3, 0.45]]}]}, "trodden", warnings)
+	_check(warnings.is_empty() and ways.size() == 2 and ways.all(func(way: Dictionary) -> bool: return way["kind"] == "trodden" and absf(way["curve"]["widths"][0] - 0.2) < 0.01),
+			"two trodden ways parsed, kind trodden, half widths as given (first %.2f; %s)" % [ways[0]["curve"]["widths"][0] if not ways.is_empty() else -1.0, warnings])
+	var bare := terrain.duplicate()
+	bare["trodden"] = []
+	_rig.rebuild(bare, level["centre"])
+	var before: Array[float] = []
+	for way: Dictionary in ways:
+		for point: Vector2 in way["curve"]["points"]:
+			before.append(_rig.wear_at(point).r)
+	var none_before: bool = _rig._wear_trodden == Rect2()
+	var worn := terrain.duplicate()
+	worn["trodden"] = ways
+	_rig.rebuild(worn, level["centre"])
+	var plane := Vector2(_rig._plane_at.x, _rig._plane_at.z)
+	var box: Vector4 = _rig.wear_box()
+	for way: Dictionary in ways:
+		var curve: Dictionary = way["curve"]
+		var points: PackedVector2Array = curve["points"]
+		var thin := []
+		var aside := []
+		var outside := []
+		for k in points.size():
+			var r: float = _rig.wear_at(points[k]).r
+			if r < 0.6:
+				thin.append([points[k], snappedf(r, 0.01)])
+			var normal := Vector2(-curve["tangents"][k].y, curve["tangents"][k].x)
+			for side in [-1.0, 1.0]:
+				var off: Vector2 = points[k] + normal * side * (float(curve["widths"][k]) + 0.75)
+				if _rig._road_near(off).x < -1.0 and _rig.wear_at(off).r > 0.1:
+					aside.append([off, snappedf(_rig.wear_at(off).r, 0.01)])
+			var at := points[k] + plane
+			if at.x < box.x or at.y < box.y or at.x > box.z or at.y > box.w:
+				outside.append(points[k])
+		_check(thin.is_empty() and aside.is_empty() and outside.is_empty(),
+				"%s: worn earth all along its middle (r under 0.6: %s), grass either side (%s), inside the shader's box %s (%s)" % [points[0], thin.slice(0, 3), aside.slice(0, 3), box, outside.slice(0, 3)])
+		var join: Vector2 = _rig._trodden_join(points[0])
+		var seam := []
+		if join.x != INF:
+			for n in 21:
+				var at := join.lerp(points[0], n / 20.0)
+				if maxf(_rig.wear_at(at).r, _rig.road_at(at)) < 0.55:
+					seam.append(at)
+		_check(join.x != INF and _rig.road_at(join) > 0.9 and seam.is_empty(),
+				"%s: it joins its road (into its middle %s, road %.2f there), worn or road all the way (grass at %s)" % [points[0], join, _rig.road_at(join) if join.x != INF else -1.0, seam.slice(0, 3)])
+	var tufts := []
+	for chunk: Vector2i in _rig._scatter_chunks:
+		for item: Array in _rig._scatter_plan(chunk).get("tuft", []):
+			if _rig.wear_at(item[1]).r > 0.45:
+				tufts.append(item[1])
+	_check(tufts.is_empty() and before.all(func(r: float) -> bool: return r < 0.05) and none_before and _rig._wear_trodden != Rect2(),
+			"no tuft on their earth (%s); without them none of it is there (most r %.2f) and no trodden box (%s; with them %s)" % [tufts.slice(0, 3), before.max(), none_before, _rig._wear_trodden])
 	_rig.rebuild(_main._terrain, Vector2i.ZERO)
 
 

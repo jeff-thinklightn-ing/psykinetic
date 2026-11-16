@@ -508,6 +508,7 @@ const ROOM: Array[StringName] = [
 	&"_wear_image",
 	&"_wear_mask",
 	&"_wear_town",
+	&"_wear_trodden",
 	&"_wear_walls",
 	&"_wet",
 	&"_window_code",
