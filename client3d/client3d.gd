@@ -1411,6 +1411,9 @@ const HUMANOID_MOVES := {
 		# up over the rock and dropped onto a seam's face in the next cell on the pick's 4-tick lead.
 		"pick": [["Pick_Swing", 0.4]],
 		"dagger": [["Dagger_Stab", 0.17]],
+		# A blade in the hand, struck as the dagger is (combat's 0.2 s pace: the fists' jab and cross
+		# recover too slowly to part their blows at five a second; the coordinator, 11-16).
+		"knife": [["Dagger_Stab", 0.17]],
 		"spear": [["Spear_Thrust", 0.25]],  # A level jab (Jeff, v0.1.187: "jabbing ... instead of slash").
 		"shield": [["Shield_Bash", 0.17]],
 		"kick": [["Kick", 0.25]],
@@ -30061,7 +30064,7 @@ func _strike(puppet: Node3D, swinger: GridEntity, weapon: String, wound := 0.0, 
 	var between := World.attack_ticks_of(swinger) * World.TICK_DT if swinger != null else 1.0
 	var rig := puppet.get_meta("rig") as AnimRig
 	puppet.set_meta("fidgeting", false)
-	var recover := maxf(between - AnimRig.lead_of(contact, lands_in), 0.2)
+	var recover := strike_recover(between, AnimRig.lead_of(contact, lands_in))
 	# A blow with a recovery of its own (combat's World.recover_ticks): the drag back up ends as the swinger is free.
 	var own_recover := World.recover_ticks(swinger) if swinger != null else 0
 	if own_recover > 0:
@@ -30097,6 +30100,18 @@ func _strike(puppet: Node3D, swinger: GridEntity, weapon: String, wound := 0.0, 
 	var seconds := rig.strike(clip, contact, lands_in, recover)
 	puppet.set_meta("busy_until", now + int(seconds * 1000.0))
 	return true
+
+
+## The seconds a blow's recovery is fitted to (AnimRig.strike): what is left of the [param between]
+## seconds to the next blow after the [param lead] it took, so held clicks part blow from blow with
+## the hand back at its guard as the next starts, however quick the pace (combat's dagger and knife at
+## 0.2 s: a floor of 0.2 there ran each blow 57 ms past the next, cut with the hand three-quarters
+## back). AnimRig's speed cap bounds how fast the recovery plays. STRIKE_RECOVER_LEAST only when the
+## lead took all the time there was (a blow drawn late or wound up past its pace).
+const STRIKE_RECOVER_LEAST := 0.2
+static func strike_recover(between: float, lead: float) -> float:
+	var room := between - lead
+	return room if room > 0.0 else STRIKE_RECOVER_LEAST
 
 
 ## Whether a winding of [param ticks] by [param swinger] is a plain blow's lead (338 amended

@@ -77,6 +77,7 @@ func _first_half() -> void:
 	await _test_spear_jab()
 	await _test_dagger_stab()
 	await _test_sword_slash()
+	_test_quick_stab()
 	await _test_strike_fade()
 	await _test_sword_clear()
 	await _test_shield_works()
@@ -486,6 +487,38 @@ func _test_dagger_stab() -> void:
 		(made[3] as Node3D).free()
 
 
+## The dagger's and the knife's stab at combat's quick pace (338 amended (10), animation's side): held
+## clicks every 2 ticks (0.2 s) part blow from blow, the recovery fitted to what is left after the lead
+## (Client3D.strike_recover) so the clip ends as the next blow starts, under AnimRig's speed cap, where a
+## floor of 0.2 ran each blow 57 ms past the next; at 3 ticks, as before. The knife strikes as the dagger.
+const QUICK_STAB_SLACK := 0.002
+func _test_quick_stab() -> void:
+	print("== the dagger's and the knife's stab at 0.2 s ==")
+	var strikes: Dictionary = Client3D.HUMANOID_MOVES["strikes"]
+	_check(strikes.get("knife", []) == strikes["dagger"], "the knife strikes as the dagger (%s)" % [strikes.get("knife", [])])
+	var clip := str(strikes["dagger"][0][0])
+	var contact := float(strikes["dagger"][0][1])
+	var length := (load(CLIPS) as AnimationLibrary).get_animation(clip).length
+	for case: Array in [["one's own", 0.0], ["another's", Client3D.STRIKE_LANDS_IN]]:
+		var lead := AnimRig.lead_of(contact, float(case[1]))
+		for ticks: int in [2, 3]:
+			var between := ticks * World.TICK_DT
+			var speed := clampf((length - contact) / Client3D.strike_recover(between, lead), AnimRig.STRIKE_SPEED_MIN, AnimRig.STRIKE_SPEED_MAX)
+			var took := lead + (length - contact) / speed
+			var old := lead + (length - contact) / clampf((length - contact) / maxf(between - lead, 0.2), AnimRig.STRIKE_SPEED_MIN, AnimRig.STRIKE_SPEED_MAX)
+			var fits := (length - contact) / AnimRig.STRIKE_SPEED_MAX <= between - lead
+			if fits:
+				_check(absf(took - between) <= QUICK_STAB_SLACK,
+					"%s %s every %d ticks: done as the next starts (%.3f s of %.3f, recovery x%.2f; was %.3f)" % [case[0], clip, ticks, took, between, speed, old])
+			else:
+				_check(is_equal_approx(speed, AnimRig.STRIKE_SPEED_MAX) and took <= old + 0.001,
+					"%s %s every %d ticks: the recovery at the cap, never slower than before (%.3f s of %.3f; was %.3f)" % [case[0], clip, ticks, took, between, old])
+			if between - lead >= Client3D.STRIKE_RECOVER_LEAST:
+				_check(is_equal_approx(took, old), "%s every %d ticks: as before (%.3f s)" % [case[0], ticks, took])
+	_check(is_equal_approx(Client3D.strike_recover(0.3, 0.45), Client3D.STRIKE_RECOVER_LEAST),
+		"a lead past the pace keeps the old floor (%.2f)" % Client3D.strike_recover(0.3, 0.45))
+
+
 ## The sword's slashes (338 amended, pc-character's side; Jeff: "sword swings a little too fast", "a
 ## small reset to guard between slashes"): the recovery is what's left of the blow's time after the
 ## lead it took (AnimRig.lead_of), so at a blow every 7 ticks (sword speed 1.4) one's own slash plays
@@ -506,7 +539,7 @@ func _test_sword_slash() -> void:
 		var contact := float(strikes[0][1])
 		var lead := AnimRig.lead_of(contact, lands_in)
 		var length := (load(CLIPS) as AnimationLibrary).get_animation(str(strikes[0][0])).length
-		var recover := (length - contact) / maxf(between - lead, 0.2)
+		var recover := (length - contact) / Client3D.strike_recover(between, lead)
 		_check(recover >= SLASH_PACE[0] and recover <= SLASH_PACE[1] and lead <= maxf(lands_in, contact / AnimRig.STRIKE_SPEED_MAX) + 0.001
 				and lead >= minf(lands_in, contact / AnimRig.STRIKE_SPEED_MIN) - 0.001,
 			"%s blow every 7 ticks: the lead %.2f s, the follow-through and the guard at x%.2f" % [case[0], lead, recover])
