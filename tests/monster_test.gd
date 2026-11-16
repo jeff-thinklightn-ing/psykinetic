@@ -8431,11 +8431,13 @@ func _test_old_wolf_lunge_line() -> void:
 ## plays them. The whole table prints every run (won, fell, both down, harm, of
 ## it told), so a tuner sees what moved while it passes. It asserts what the
 ## design means and the table holds (the coordinator's rulings, 2026-11-14 and,
-## with his bite told at a 7-tick lead, 2026-11-15): with fists and the dagger
-## the reader takes at least GREY_READ_SAVES less harm a fight than the careless
-## one and wins at least GREY_READ_WINS more of the starts; with the sword (her
-## own wind-up holds her under a told bite, the sword's, not the tell's) no
-## more than the careless one plus GREY_HARM_SLACK; careless fists win at most
+## with his bite told at a 7-tick lead, 2026-11-15): with fists the reader
+## takes at least GREY_READ_SAVES less harm a fight than the careless one and
+## wins at least GREY_READ_WINS more of the starts; with the sword (her own
+## wind-up holds her under a told bite, the sword's, not the tell's) and the
+## dagger (since 923's dagger, 2 ticks, trades at a sword's rate: a careless
+## dagger wins 30 of 32, the reader can win no more; the coordinator's ruling
+## (a), 11-16) no more than the careless one plus GREY_HARM_SLACK; careless fists win at most
 ## GREY_FISTS_WINS and a careless sword GREY_SWORD_WINS; and the careless one's
 ## harm stays within GREY_CARELESS_DRIFT of GREY_MAIN_CARELESS, main's table
 ## before the bite was told, with every weapon: he stays as dangerous to a
@@ -8447,14 +8449,15 @@ const GREY_STARTS := 32
 ## (780 amended (37): main's 22 and 26 under its untold bite's 27 and 32). A change that sets the
 ## table again re-sets each to six under its own figure.
 const GREY_UNREAD_FLOORS := {"careless sword": 22, "chaser sword": 23}
-const GREY_HARM_SLACK := 0.5  # Hp a fight (the sword).
-const GREY_READ_SAVES := 4.0  # Hp a fight (fists, dagger): at lead 7, 4.07 and 4.41.
-const GREY_READ_WINS := 4  # Of GREY_STARTS (fists, dagger): at lead 7, +23 and +19.
+const GREY_HARM_SLACK := 0.5  # Hp a fight (the sword, the dagger).
+const GREY_READ_SAVES := 4.0  # Hp a fight (fists): at lead 7, 4.07.
+const GREY_READ_WINS := 4  # Of GREY_STARTS (fists): at lead 7, +23.
 const GREY_FISTS_WINS := 4  # Of GREY_STARTS: at lead 7, 3.
 const GREY_SWORD_WINS := [24, 30]  # Of GREY_STARTS: at lead 7, 28.
 const GREY_CARELESS_DRIFT := 1.0  # Hp a fight: at lead 7, -0.06, -0.25, 0.00.
-## Main's careless harm a fight on 29451d8cd, his bite untold (6-tick lead): won 2, 4, 27 of 32.
-const GREY_MAIN_CARELESS := {"fists": 19.69, "dagger": 19.75, "sword": 14.34}
+## Main's careless harm a fight on 29451d8cd, his bite untold (6-tick lead): won 2, 4, 27 of 32;
+## the dagger's re-set by 923 to its own figure at 2 ticks (16.69, won 30 of 32; main's 19.75 before).
+const GREY_MAIN_CARELESS := {"fists": 19.69, "dagger": 16.69, "sword": 14.34}
 const GREY_REACT := 6  # A person's reaction to the red, ticks (the harness's DF_REACT).
 const GREY_HER_HP := 20
 const GREY_MAX_TICKS := 900
@@ -8490,11 +8493,11 @@ func _test_old_wolf_fights() -> void:
 		var reader: Dictionary = table["reader " + weapon]
 		var r_harm := float(reader["harm"]) / GREY_STARTS
 		var c_harm := float(careless["harm"]) / GREY_STARTS
-		if weapon == "sword":
+		if weapon == "sword" or weapon == "dagger":
 			var harm_ok := r_harm <= c_harm + GREY_HARM_SLACK
 			_check(harm_ok,
-				"with the sword the reader takes no more harm than the careless one (%.1f slack): %.2f against %.2f a fight%s" % [GREY_HARM_SLACK, r_harm, c_harm,
-				"" if harm_ok else _grey_moved("reader sword harm %.2f, bound careless %.2f + %.1f" % [r_harm, c_harm, GREY_HARM_SLACK])])
+				"with %s the reader takes no more harm than the careless one (%.1f slack): %.2f against %.2f a fight%s" % [weapon, GREY_HARM_SLACK, r_harm, c_harm,
+				"" if harm_ok else _grey_moved("reader %s harm %.2f, bound careless %.2f + %.1f" % [weapon, r_harm, c_harm, GREY_HARM_SLACK])])
 		else:
 			var saves_ok := r_harm <= c_harm - GREY_READ_SAVES
 			_check(saves_ok,

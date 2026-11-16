@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- The dagger stabs five times a second, twice as hard from behind, and the knife is a blade of its own that stabs as quickly, the same from any side (923).
 - The fire in Umbrage's square crackles under the townsfolk's talk nearby by day, moving through three recordings in turn (967).
 - Out of town by day the woods move through six recordings, with a bird calling or a gust in the treetops every half minute or so, falling quiet while a foe is near (973).
 - A bandit camp in the woods is heard from a good way off by the talk round its fire, and falls quiet the moment one of the band notices something (974).

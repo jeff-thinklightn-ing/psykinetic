@@ -396,6 +396,12 @@ var load_body := 0.0
 ## Server: whether its swings cost stamina (decision 597, World.swing_cost):
 ## players and companions; a monster by its kind's "swing_stamina".
 var pays_swings := true
+## The part of a stamina point its swings owe (923: a blow's verb "tire" under 1 pays a share of a
+## swing's whole cost; the share's remainder carried to the next, so a held flurry pays it exactly),
+## and what it was owed with: a swing with anything else starts afresh. The server's own; never
+## replicated or saved.
+var swing_owed := 0.0
+var swing_owed_with := ""
 ## Server: stamina comes back only on every this many ticks (decision 603: a
 ## boss's slow breath; its kind's "stamina_regen_every").
 var stamina_regen_every := 1

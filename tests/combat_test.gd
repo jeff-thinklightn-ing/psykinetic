@@ -30,6 +30,7 @@ func _ready() -> void:
 	_test_rules_file()
 	_test_costs()
 	_test_paid_on_a_blow()
+	_test_small_blades_tire()
 	_test_committed_axe()
 	_test_striking_distance()
 	_test_winded()
@@ -144,6 +145,61 @@ func _test_paid_on_a_blow() -> void:
 	for i in World.windup_ticks(player) + 2:
 		World.step()
 	_check(player.stamina >= 88 and player.wind_up.is_empty(), "and its blow lands without paying again (%d)" % player.stamina)
+
+
+## 923: the small blades (dagger and knife, a stab every 2 ticks) pay a share of a swing's cost, their
+## verb's "tire" (the dagger 2/3, the knife 0.4: each the stamina a second it cost before), the
+## remainder carried by each body for the weapon it swings; every other verb pays the whole.
+func _test_small_blades_tire() -> void:
+	print("\n== 923: the small blades' share of a swing's stamina, carried ==")
+	_check(is_equal_approx(float(Items.verb_of("dagger")["speed"]), 0.4) and is_equal_approx(float(Items.verb_of("knife")["speed"]), 0.4),
+			"the dagger and the knife strike at speed 0.4 (%s, %s)" % [Items.verb_of("dagger")["speed"], Items.verb_of("knife")["speed"]])
+	_check(is_equal_approx(float(Items.verb_of("dagger")["behind"]), 2.0) and is_equal_approx(float(Items.verb_of("knife")["behind"]), 1.0),
+			"the dagger keeps its double from behind, the knife has none")
+	var untouched := []
+	for id: String in ["sword", "hammer", "battle_axe", "giant_axe", "spear", "pick", "rot_spike", "rot_hammer", "tomb_sledge"]:
+		if not is_equal_approx(float(Items.verb_of(id).get("tire", 1.0)), 1.0):
+			untouched.append(id)
+	_check(untouched.is_empty(), "every other verb pays the whole swing, the Chief's spike among them (%s)" % [untouched])
+	var e := _build(["#######", "#Pm.Pm#", "#######"])
+	var a: GridEntity = e["P"][0]
+	var b: GridEntity = e["P"][1]
+	var a_foe: GridEntity = e["m"][0]
+	var b_foe: GridEntity = e["m"][1]
+	_give(a, "dagger")
+	_give(b, "dagger")
+	_check(World.swing_cost(a) == 4 and World.attack_ticks_of(a) == 2, "a dagger's swing is 4 whole, a stab every 2 ticks (%d, %d)" % [World.swing_cost(a), World.attack_ticks_of(a)])
+	a.stamina = 100
+	b.stamina = 100
+	var paid := {a: [], b: []}
+	for i in 3:
+		for who: GridEntity in [a, b]:
+			var before := who.stamina
+			_blow(who, a_foe if who == a else b_foe)
+			paid[who].append(before - who.stamina)
+	_check(paid[a] == [2, 3, 3] and paid[b] == [2, 3, 3] and a.stamina == 92 and b.stamina == 92,
+			"two bodies stabbing in turn keep their own remainders: 2, 3, 3 each, 8 for three (2/3 of 12; %s, %s)" % [paid[a], paid[b]])
+	_blow(a, a_foe)
+	_check(a.stamina == 90 and is_equal_approx(a.swing_owed, 2.0 / 3.0), "a fourth stab pays 2, a part owed (%d, %.3f)" % [a.stamina, a.swing_owed])
+	_clear(a)
+	_give(a, "sword")
+	var before_sword := a.stamina
+	_blow(a, a_foe)
+	_check(before_sword - a.stamina == 6 and is_zero_approx(a.swing_owed), "then a sword blow pays its whole 6, the dagger's part not carried into it (%d)" % [before_sword - a.stamina])
+	_clear(a)
+	_give(a, "dagger")
+	var before_again := a.stamina
+	_blow(a, a_foe)
+	_check(before_again - a.stamina == 2, "and the dagger again starts afresh: 2 (%d)" % [before_again - a.stamina])
+	_clear(b)
+	_give(b, "knife")
+	b.stamina = 100
+	var knife_paid := []
+	for i in 5:
+		var before_knife := b.stamina
+		_blow(b, b_foe)
+		knife_paid.append(before_knife - b.stamina)
+	_check(knife_paid == [1, 2, 1, 2, 2] and b.stamina == 92, "a knife pays 0.4 of its 4: 1, 2, 1, 2, 2, 8 for five (%s)" % [knife_paid])
 
 
 ## 392 amended (5): the great axe hits for 6 (5 before 908), and its wind-up stands

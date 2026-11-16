@@ -5798,7 +5798,16 @@ func swing_cost(entity: GridEntity, whiff := false) -> int:
 ## "swing_stamina"); never below 0.
 func _pay_swing(entity: GridEntity, whiff: bool) -> void:
 	if entity.max_stamina > 0 and entity.pays_swings:
-		entity.stamina = maxi(0, entity.stamina - swing_cost(entity, whiff))
+		# 923: its verb's tire, the share of the swing's cost a blow pays, the remainder carried
+		# while it swings the same thing (a dagger's owed part never makes a sword blow dearer).
+		var with := wielded(entity)
+		if with != entity.swing_owed_with:
+			entity.swing_owed = 0.0
+			entity.swing_owed_with = with
+		var owed := swing_cost(entity, whiff) * float(blow_verb(entity).get("tire", 1.0)) + entity.swing_owed
+		var whole := floori(owed + 0.0001)
+		entity.swing_owed = maxf(0.0, owed - whole)
+		entity.stamina = maxi(0, entity.stamina - whole)
 
 
 ## Whether [param entity] is winded (decision 597): out of stamina, and not

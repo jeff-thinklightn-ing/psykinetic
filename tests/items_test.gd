@@ -755,7 +755,8 @@ func _test_weapons() -> void:
 	_check(Items.def("giant_axe")["hands"] == 2 and Items.def("bow")["hands"] == 1, "the giant axe takes both hands; the bow one, its arrows the other (decision 375)")
 	_check(Items.verb_of("dagger")["speed"] < 1.0 and Items.verb_of("giant_axe")["speed"] > 1.0 and Items.verb_of("spear")["cells"] == 2,
 			"a dagger is quick, a giant axe slow, a spear hits two cells away")
-	_check(Items.verb_of(KIT).is_empty() and Items.verb_of("knife").is_empty(), "a kit or a knife is no weapon verb")
+	_check(Items.verb_of(KIT).is_empty() and Items.verb_of("knife").get("kind") == "backstab",
+			"a kit is no weapon verb; the knife a small blade's stab (923)")
 	var odd := Items.read('{"items": [{"id": "a", "verb": {"kind": "smite"}}, {"id": "b", "verb": {"kind": "reach", "cells": -1, "glow": 2}}]}')
 	_check(odd["a"]["verb"].is_empty() and odd["b"]["verb"]["cells"] == 2 and not odd["b"]["verb"].has("glow"),
 			"an unknown verb is none; a bad number its default; an unknown key left out")
@@ -983,7 +984,15 @@ func _test_blows() -> void:
 	var front: Array = blow.call(host, imp)
 	imp._world_set_facing(imp.tile - host.tile)
 	var back: Array = blow.call(host, imp)
-	_check(front[0] == 1 and back[0] == 2 and front[2] == 3, "a dagger: quick (3 ticks), 1 to the face, 2 in the back (%s, %s)" % [front, back])
+	_check(front[0] == 1 and back[0] == 2 and front[2] == 2, "a dagger: quick (2 ticks, 923), 1 to the face, 2 in the back (%s, %s)" % [front, back])
+	World.items.end(World.take_item(host, host, Player.RIGHT_HAND), "gone")
+	_give(host, "knife", Player.RIGHT_HAND)
+	imp._world_set_facing(host.tile - imp.tile)
+	var knife_front: Array = blow.call(host, imp)
+	imp._world_set_facing(imp.tile - host.tile)
+	var knife_back: Array = blow.call(host, imp)
+	_check(knife_front[0] == 1 and knife_back[0] == 1 and knife_front[2] == 2,
+			"a knife (923): as quick as a dagger, 1 to the face and 1 in the back, no double (%s, %s)" % [knife_front, knife_back])
 	World.items.end(World.take_item(host, host, Player.RIGHT_HAND), "gone")
 	_give(host, "bow", Player.RIGHT_HAND)
 	_check((blow.call(host, imp) as Array)[0] == 2, "a bow is no club: a blow with it is bare-handed")
@@ -992,7 +1001,8 @@ func _test_blows() -> void:
 	_check(World.holds_in_hands(imp) and not World.has_hands(imp) and World.wielded(imp) == "dagger" and World.guard(imp)["absorb"] == 1.0,
 			"a monster given hands fights with them: a dagger, a shield's guard; it is no carrier")
 	host._world_set_facing(imp.tile - host.tile)
-	_check((blow.call(imp, host) as Array)[2] == roundi(imp.attack_ticks * 0.6), "its blows come at a dagger's pace")
+	_check((blow.call(imp, host) as Array)[2] == roundi(imp.attack_ticks * float(Items.verb_of("dagger")["speed"])),
+			"its blows come at a dagger's pace (no row's own blows for an imp: the item's 0.4, 923)")
 	imp.slots = PackedStringArray()
 	var rows: Array[String] = ["#####", "#...#", "#####"]
 	var markers := {Vector2i(1, 1): "monster_imp", Vector2i(2, 1): "monster_brute", Vector2i(3, 1): "start"}

@@ -62966,3 +62966,72 @@ Tests: sound_kit_test _test_camps_heard (the clause above; range 14 and level wi
 Client only; protocol unchanged; no levels/ change; no new class_name. One bullet, in voice's words, after this read ("the talk round its fire": a band need not be all men; no cell counts, since the open-ground 12 is not in this read; the traders and the fire left out, no stand near either). The same read shows the forest's calls hushed while a foe is near and back after, so 973's bullet gains voice's clause "falling quiet while a foe is near" in this commit; the fight's half stays out, the only fight being at 23:00 with no calls to hush. And 967's bullet names the square's fire alone (voice: a camp has no townsfolk, and a camp's fire, now its own level, needs no line beside 974's murmur).
 
 978 amended (3) (perf, 2026-12-08; label by decision_number.sh; TASK 29 L2, the coordinator's approval of perf's design after Jeff's 12-08 "saturn machine should be totally free", term (4)): a load check and an import go to saturn as a scene does. The gate asks for neither kind by name ("remote_of"): `load_check` whose command is tools/load_check.sh's Godot run (`--script res://tools/load_check.gd -- res://x.gd...`, each a res:// path in the checkout, `..` refused) runs as load_check_remote, and `godot_import` whose command is Godot with `--headless`, `--audio-driver Dummy`, `--path .` and `--import` alone (a leading `timeout N` allowed) runs as import_remote. They go only when the tree may, LAND_LOCAL and PSYKINETIC_LOCAL are unset, saturn answers, no take of the kind is held and the run is not one held under the land lock. Their first line names the path (`load_check on saturn (load_check_remote, 978)` or `load_check here (<why>)`). Exits 7 and 8 run the job here as before, and saturn's FAIL is never rerun here. Both kinds have scene_remote's light row (0.3 GB, remote, uncounted, fixed 40 minutes), one at a time each, and start past the queue as their local kinds do, from GATE_REVISION 52 (a row from older code waits first come). The past-queue rule itself is unchanged: neither passes a row that waits on memory (the 8 GB margin is the open pick of C:/dev/review/decisions/gate-margin.md, option E). remote_jobs.sh's `load_check` and `import` verbs send the snapshot the scene verb sends, through the same filter, ledger, checkout, tree check and import key, with REMOTE_TOOL_LIMIT_S (900 s) once admitted. `load_check` runs load_check.gd there (240 s at most, its own user://), and its LOAD lines and verdict come back on the run's output. load_check.sh reads them there and needs this checkout's class cache only when the check cannot go to saturn. `import` always imports there and fails on the import's exit alone, its SCRIPT ERROR lines shown as an import here shows them. The *.import and *.uid files it added or changed over the snapshot go back as a tar, fetched once by a `back` verb that removes it; anything else the import made is named there and never sent. Here (term (4)), before any file is written, each is listed as an add or a change, and a change whose copy here differs from HEAD's committed copy is named so. Nothing is written if any file is not *.import or *.uid, holds a path out of the checkout, or is refused by 828's name or contents filter. A file that changed here since the snapshot is kept and named, and one that matches but for line ends is left as it is. Afterwards `git status` must show only what it showed before plus the files written, or the run fails naming the rest. Proved on saturn before it was built: ~/land/perf, imported by saturn's own Godot on main plus L1, shows a clean `git status`. The guard (the coordinator's, on reading it). An import on saturn does not refresh this checkout's own .godot (its class cache and imported resources), and its first lines say so in words. It leaves a mark, .godot/imported_on_saturn (the snapshot's tree, HEAD, the time). The mark stands only while it is newer than every .godot/editor/filesystem_cache* here. Godot rewrites that file at the end of every import's scan, gated or not, and no plain run does (12-08 on saturn: two imports rewrote it, the one that changed nothing included, and three load checks left it). So any import here (the cut's, a land script's, the editor's) voids it, with no code to clear it. While the mark stands, the gate runs the import here first (godot_import, kept here by PSYKINETIC_LOCAL, through the gate and its 8 GB margin, one at a time) before any kind that runs Godot here. That covers run() on the path that runs here, so a scene saturn refused, tour.sh, a load check here, a bench, a soak or a net run, and `take` (release's export, a cut's local suite). Nothing that runs no Godot here is held: an import itself, the remote kinds, trellis_mesh and comfy_batch. Its line says why; the mark goes once the import passes. A failed import, or no GODOT_PATH, stops the run, naming the hand import. Under the land lock (where nothing waits on the gate) it runs on with the line alone. Not covered: a Godot started here outside the gate (`--print-protocol` by hand, net_chase, net_smooth, net_wind and walk_probe), and a command whose `--path` is not its working folder. land_template3's pre-gate step imports here (PSYKINETIC_LOCAL) and checks again when its check ran here. remote_jobs_test (a load check there, a failing one, its usage faults; an import's adds, a change named as differing from HEAD's, a file not sent back, a file changed during the run kept, a refused name writing nothing, nothing to write, a failed import, git status after, the words and the mark), heavy_job_test (the two matchers, their refusals and LOCAL, routing, exits 0, 1, 7 and 8, the rows; the mark's rule, the kinds it holds and not, no GODOT_PATH, under the lock, a failed import, a scene here imported first and the mark gone) and load_check_test (on saturn with no class cache, its fail, PSYKINETIC_LOCAL refused, exit 7 here). Tool only; protocol unchanged; no new class_name; no levels/ file; no bullet.
+## 923. The small blades: the dagger at speed 0.4, the knife a blade of its own, and a quicker blade's stamina a second held (combat; the coordinator's ruling "Rolf's small blades", 2026-11-16)
+
+combat's idle audit (11-16) found the knife sold as a 1-gold weapon with no verb, striking as bare fists, and
+the dagger weaker than fists from the front: 1 every 3 ticks (0.33 a tick) against fists' 2 every 5 (0.40).
+On the integer grid a player's blow is attack_ticks 5 x speed rounded, so 0.5 and 0.6 are both 3 ticks; 0.4
+is the only whole step (2 ticks). The bench (camp robbers, foes first, 16 starts): alone and careless against
+three robbers the dagger went from 1 to 13 wins in 16 at 0.4, the sword's 13; a reader's rows held.
+
+The dagger's speed goes 0.6 to 0.4 (a stab every 0.2 s), keeping its double from behind (behind 2.0, damage
+0.5: 1 to the face, 2 in the back). The knife takes a verb of its own: backstab, speed 0.4, damage 0.5,
+behind 1.0 (1 a hit, front and back), its tip's line "quick; the same from any side" (voice's words; without it the tip read the backstab kind's "more from behind"). Items owns the knife's row;
+its session was stopped, so combat carries the row here (the coordinator's word). Animation plays the knife
+with Dagger_Stab and fits a 0.2 s stab's recovery (338 amended (10), animation's side). No foe's blow
+changes: a dagger foe's blow is its row's own entry, today's verb (603 amended (10), enemy-ai's, landed
+first). Measured: a foe's led blow cycles no faster than its lead plus strike_recover (World.try_wind_up
+refuses while tick < next_move_tick, set to the landing tick + 4), so every dagger carrier was at or under
+that floor and the item's speed reached no fight; the entries keep it so if a lead or recover changes.
+
+Stamina: a swing pays swing_cost (decision 597) a blow, so a blade striking 1.5 times as often tires its
+wielder 1.5 times as fast. The coordinator's rule: a held flurry costs the stamina a second it cost before,
+no more (a quicker blade must not quietly tire her sooner) and no less (the speed is the gift). A held
+flurry at a still dummy from a full bar (100), stamina limits on (zz_duel5's DF_FLURRY, scratch):
+  today's dagger (0.6): 13.9 a second, 25 blows to winded;
+  0.4 unscaled: 20.8 a second, 25 blows;
+  0.4, a blow's cost times min(1, speed): 8.1 a second, 63 blows (cheaper than today);
+  0.4, a blow's cost times 2/3: 13.5 a second, 38 blows (level: 2.67 every 0.2 s against 4 every 0.3 s).
+So each verb has "tire" (Items.COMMON, default 1.0): the share of a swing's whole cost a blow of it pays.
+The dagger's is 0.666667; the knife's 0.4, level with its own before (a fists-paced blow at its cost 4: 8.3
+a second; 8.1 at 0.4, 63 blows), each blade held against what it cost, not against the other. Integer
+stamina cannot pay 2.67, so World._pay_swing pays the whole points of cost x tire plus what is owed and
+carries the remainder (GridEntity.swing_owed, the server's own, never replicated or saved): a dagger pays 2,
+3, 3, a knife 1, 2, 1, 2, 2. The remainder is kept for the thing it was owed with (swing_owed_with): a
+swing with anything else starts afresh, so a dagger's owed part never makes a sword blow dearer or cheaper.
+min(1, speed) as first worded would also have reached the Chief's spike (rot_spike, speed 0.55, 3 ticks
+unchanged): only cheaper, so not meant. Before and after, every verb: the dagger 1.0 to 0.666667; the knife
+none to 0.4; unchanged at 1.0 the fists (no verb), hammer, sword, shield, buckler, battle axe, giant axe,
+tomb sledge, rot hammer, the Chief's spike, pick and spear; the bow strikes as bare hands (its shots pay
+lob_cost and drain). The parry cap and a wind-up's refund read swing_cost whole; the small blades have no
+wind-up.
+
+The old grey (enemy-ai's table, monster_test _test_old_wolf_fights, 32 starts, her 20 hp): the dagger at
+2 ticks moved its rows, main to this change, won of 32 and harm a fight: careless 5 to 30 (19.50 to 16.69),
+chaser 12 to 32 (17.31 to 13.09), reader 24 to 30 (15.09 to 12.09); fists and the sword to the decimal as
+they were. The coordinator's ruling (a), 11-16: a table written when a careless dagger lost to the first wolf
+27 times in 32 describes the fault this change mends, so the dagger joins the sword's row there (the reader
+takes no more harm than the careless one plus GREY_HARM_SLACK; reading saves 4.6 a fight today) and its
+careless drift is re-set to its own figure, 16.69 (enemy-ai's edit and words, carried here). 780 amended
+(34)'s "losing to him is intended" is true of a careless player with fists; since this change a careless
+dagger, like a careless sword, beats him (30 and 28 of 32) at the cost of most of a newcomer's health (16.7
+and 14.8 of 20 a fight), and reading him saves it (12.1 and 13.5); the grey himself is unchanged. What the
+sword keeps over the dagger: 4 a blow every 7 ticks, 0.57 a tick from the front against the dagger's 0.5,
+so a robber falls in fewer blows, and its parry of a light blow from ahead. In the camp (zz_duel5, robbers,
+foes first, alone, 16 starts, on this change) the careless sword takes less harm against one, two and three
+robbers (6.0, 11.9, 15.6 against the dagger's 8.3, 15.0, 17.3) and wins as often or more (16, 15, 13 against
+16, 14, 13); a reader is level with either (at most 1.3 harm). The dagger keeps no wind-up (its first blow
+0.1 s after the click, the sword's 0.3 s, never held under a told blow), so against the grey's told bite
+the careful player does better with it (reader 12.09 harm against the sword's 13.50, both 30 of 32; chaser
+32 of 32 against 29), and twice the hurt from behind.
+
+Seen joined (ui-design, C:/dev/review/ui-design/looks/blades_32e6a9a67, bladesgob_32e6a9a67 and
+bladesbehind_32e6a9a67): both blades stab every 0.2 s, the hand home before each next stab, the knife on
+Dagger_Stab; 1 a hit in front; behind the dagger 2 and the knife 1, each click's side logged; the robbers'
+own stab unchanged. Tests: combat_test _test_small_blades_tire (both at speed 0.4, the dagger's double kept
+and the knife's none, every other verb's tire 1.0; two bodies stabbing in turn pay 2, 3, 3 each; a fourth
+owes a part, a sword blow after it pays its whole 6, the dagger again starts afresh; a knife pays 1, 2, 1, 2,
+2); items_test (the dagger 2 ticks, 1 and 2; the knife 2 ticks, 1 and 1; an imp with no row's blows at the
+item's pace); monster_test _test_old_wolf_fights (the dagger in the sword's row, its drift at its own
+figure: enemy-ai's text). Server; protocol unchanged (no replicated value changes; swing_owed is not replicated); no new
+class_name.
