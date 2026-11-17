@@ -551,6 +551,18 @@
 		"hold_door": ["I'll get the door.", "Leave the door to me.", "I've got the door."],
 		"look": ["I'll take a look over there and come back.", "Wait a moment; I'm going to have a look.", "Back soon. I just want to see what's there."]
 	},
+	"orders": {
+		"_note": "Her player's plain orders by errand (964, voice's table, 2026-11-16): a phrase counts at a sentence's head, or after one of 'heads'; a 'with' word must be in the same sentence; 'item': the name of an item on her list, or a word of it four letters or longer, matched on its first five letters. A sentence led by a 'never_heads' word, or holding a 'never_words' phrase, orders nothing. A chest word makes it open_chest, never search; a door word makes it the door's. Matched only when exactly one errand on her list fits. Nothing here is said aloud.",
+		"heads": ["can you", "could you", "will you", "would you", "please"],
+		"never_heads": ["don't", "do not", "never", "no", "let's"],
+		"never_words": ["later", "not yet", "in a moment"],
+		"make_way": {"words": ["step aside", "stand aside", "step back", "move over", "move aside", "move out of the way", "step out of the way", "stand out of the way", "get out of the way", "out of the way", "make way", "make room", "let me pass", "let me through"]},
+		"search": {"words": ["search", "search around", "look around", "look about", "have a look around", "have a look about", "check around"]},
+		"open_chest": {"words": ["open", "check", "search", "look in", "see what's in", "empty"], "with": ["chest"]},
+		"door": {"words": ["open", "close", "shut", "get", "hold"], "with": ["door", "gate"]},
+		"fetch": {"words": ["bring me", "fetch", "get me", "hand me", "give me", "pass me"], "item": true},
+		"look": {"words": ["go and look", "go look", "go and see", "go see", "go and check", "go check", "scout", "scout ahead", "have a look over there", "take a look over there"]}
+	},
 	"question_says": {
 		"_note": "Her short answer to her player's question when none of her words are left (963: her reply empty, stage directions, or her player's own words said back), for a question not of where they are or the way (those keep VOICE_DONT_KNOW, true there). The coordinator: never nothing, never a false 'I don't know'. Each claims nothing either way and hands the question back; a deck of three that turns (voice, 2026-11-16).",
 		"lines": ["Hm? Ask me that again.", "Not now. Ask me later.", "Give me a moment, then ask again."]

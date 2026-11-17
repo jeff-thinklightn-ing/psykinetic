@@ -774,6 +774,7 @@ func _test_errand_asked() -> void:
 	var pet := _companion()
 	_put(owner, Vector2i(9, 6))
 	_put(pet, Vector2i(10, 6))
+	var facing_was := pet.facing  # Put back at the end: an errand begun here turns her (964's search by the words).
 	var mind_was: Variant = pet.mind
 	var mind := CountingMind.new()
 	pet.mind = mind
@@ -967,6 +968,49 @@ func _test_errand_asked() -> void:
 	_put(pet, stood)
 	var rest_said: Dictionary = ask_saying.call("Shall we go on?", "", "You should rest.")
 	_check(str(rest_said.get("say", "")) == "You should rest.", "\"You should rest.\" is hers to say (%s)" % [rest_said.get("say", "")])
+	# 964: a plain order for one errand on her list starts it when the model leaves the tag off (voice's table). Her list
+	# here, read by verb; each order's fit printed, the idle lines (voice's and the design's) fitting nothing.
+	_put(pet, stood)
+	var here_list := pet.can_do()
+	var verb_at := func(k: int) -> String: return "-" if k < 0 else str(here_list[k].get("verb", ""))
+	var orders := {"Step aside.": "make_way", "Please make way.": "make_way", "Can you step out of the way?": "make_way", "%s, step aside." % Companion._name_of(pet): "make_way",
+		"Search about here.": "search", "Can you search here?": "search", "Could you please look around?": "search",
+		"Open the chest.": "open_chest", "Search the chest.": "open_chest", "Bring me the bandages.": "fetch",
+		"Open the door.": "open", "Go and look.": "look", "Go and look south.": "look",
+		"Look over there!": "-", "Don't open that chest.": "-", "Move along.": "-", "Give me a moment.": "-", "Let's search here.": "-",
+		"Open the chest later.": "-", "Look at that sky.": "-", "Let's look around later.": "-", "This door is old.": "-",
+		"Where is the temple?": "-", "What's in the chest?": "-", "Shut the door.": "-", "Go and look north.": "-",
+		"Step aside. Search here.": "-", "Open the chest by the door.": "-", "Move on.": "-"}
+	var orders_wrong: Array[String] = []
+	for words: String in orders:
+		var fit: String = verb_at.call(pet.ordered("%s just said to you: \"%s\"" % [keeper, words], here_list))
+		print("  ordered(\"%s\") = %s" % [words, fit])
+		if fit != orders[words]:
+			orders_wrong.append("%s: %s" % [words, fit])
+	_check(orders_wrong.is_empty(), "a plain order fits one errand on her list; an idle line, a question, a refusal's head, two errands, none (%s)" % [orders_wrong])
+	var by_before := int(pet.voice_counts.get("do by the words", 0))
+	# Read at the ask, no ticks stepped (the step itself is 391's and 960's rows'; a tick more here shifts the timed rows after).
+	_put(pet, stood)
+	var order_from := World.tick
+	var obeyed: Dictionary = ask_saying.call("Step aside.", "", "Of course.")
+	var aside_to := pet._yield_tile
+	print("  \"Step aside.\" untagged: said \"%s\", do \"%s\" by %s; her step aside to %s from %s" % [obeyed.get("say", ""), obeyed.get("do", "-"), obeyed.get("do_by", "-"), aside_to, stood])
+	_check(str(obeyed.get("do", "")).begins_with("step out of") and str(obeyed.get("do_by", "")) == "the words" and int(obeyed.get("tick", -1)) >= order_from
+			and aside_to != Vector2i(-1, -1) and aside_to != stood and int(pet.voice_counts.get("do by the words", 0)) == by_before + 1,
+		"\"Step aside.\" with no tag: she steps aside by the words, logged so (%s)" % [obeyed.get("do_by", "-")])
+	_put(pet, stood)
+	var refused: Dictionary = ask_saying.call("Step aside.", "", "No, I'm staying right here.")
+	_check(not refused.has("do") and str(refused.get("order_refused", "")) == "make_way" and pet._yield_tile == Vector2i(-1, -1),
+		"her line turns it down: not started for her, the refusal logged by its verb (%s)" % [refused.get("order_refused", "-")])
+	_put(pet, stood)
+	var tag_wins: Dictionary = ask_saying.call("Search about here.", aside_n, "")
+	_check(str(tag_wins.get("do", "")).begins_with("step out of") and not tag_wins.has("do_by"),
+		"a tagged errand that differs from the order wins (%s)" % [tag_wins.get("do", "-")])
+	_put(pet, stood)
+	var bare_order: Dictionary = ask_saying.call("Search about here.", "", "")
+	_check(str(bare_order.get("do", "")).begins_with("search") and str(bare_order.get("do_by", "")) == "the words"
+			and str(bare_order.get("say", "")) in deck and str(pet.errand.get("verb", "")) == "search",
+		"an untagged order with no words of hers: begun by the words, voice's word for it said (%s)" % [bare_order.get("say", "")])
 	# Put back what these rows changed, for the tests after.
 	pet.errand = {}
 	pet._yield_tile = Vector2i(-1, -1)
@@ -978,6 +1022,7 @@ func _test_errand_asked() -> void:
 	DirAccess.remove_absolute(log_path)
 	_put(owner, Vector2i(9, 6))
 	_put(pet, stood)
+	pet.facing = facing_was
 	pet.mind = mind_was if mind_was != null else ScriptedMind.new()
 
 

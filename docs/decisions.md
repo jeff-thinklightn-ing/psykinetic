@@ -64276,3 +64276,42 @@ player's own words back is dropped as before and answered with a short answer. t
 question_says as spoken lines. The joined read for (a), (b) and (c) counts every line shown that is not speech. Server
 only; protocol unchanged; no new class_name; no bullet yet (voice words one for (a), (b) and (c) from the joined
 read).
+
+964 (companions, 2026-11-16; label by decision_number.sh; the coordinator's row (a) after 960, approved as designed
+with its terms, from C:/dev/review/companions/do_960_twelve.md: "Step aside." was tagged in 3 of 12 answers, so a
+plain order went undone 9 times in 12): when her player's words plainly order exactly one errand on her list and the
+model tagged none (no [DO: n] taken, no promise of hers naming one), the game starts it (Companion.ordered). The words
+are voice's table, companion_traits.json "orders" (nothing in it is said aloud; its phrases sit under "words", not a
+spoken key, so the voice inventory lists only its four-word ones, as it does any phrase in the data): per sentence of her player's words, her name and a comma dropped, then up to two
+request heads ("can you", "could you", "will you", "would you", "please"), an errand's phrase must lead what is left:
+make_way ("step aside", "step out of the way", "move over", "make way", "let me pass" ...; bare "move" is out, "move
+on" meaning let's go), search ("search", "look around", "look about", "check around" ...), open_chest ("open",
+"check", "search", "look in", "see what's in", "empty" with "chest" in the sentence: a chest word makes it the
+chest's, never a search), the door ("open", "close", "shut", "get", "hold" with "door" or "gate": open fits an open
+offer, close and shut a close, get and hold the door held in a fight or either), fetch ("bring me", "fetch", "get me",
+"hand me", "give me", "pass me" with the item named: its name, or a word of it four letters or more by its first five,
+so "bandages" finds the bandaging kit and "Give me a moment" names nothing), look ("go and look", "go see", "scout",
+"take a look over there" ...; bare "look over there" is pointing, not sending; a compass word said narrows the looks
+to that way). A sentence led by "don't", "do not", "never", "no" or "let's", or holding "later", "not yet" or "in a
+moment", orders nothing; a question without a request head ("What's in the chest?") orders nothing, though the model's
+own tag may still start an errand as before. A chest word with a door word fits neither. Two errands fitting, across
+the sentences or within one, start none. Her line turning it down at its head (REFUSES: "No", "won't", "can't",
+"cannot", "rather not", "not going to") is respected: no errand, the voice row's "order_refused" its verb (an offer's
+words name her player). A tag or a promise of hers for this or another errand comes first. Each start is logged
+"do_by": "the words" on the voice row, counted in voice_counts "do by the words". With none of her words left, 963's
+rule says voice's word for it (errand_says, whose door lines now serve the open and close offers too, fitting both).
+Rows: companion_test _test_errand_asked: ordered over twenty-nine lines on the test room's list (each errand's orders,
+her name first, a request head, "Search the chest." the chest's, "Bring me the bandages." the kit, "Go and look
+south." the one look; voice's idle lines "Look over there!", "Don't open that chest.", "Move along.", "Give me a
+moment.", "Let's search here.", "Open the chest later.", and "Look at that sky.", "Let's look around later.", "This
+door is old.", a question, "Shut the door." with the door shut, "Go and look north." with no north look, two orders, a
+chest by a door, "Move on.": none); "Step aside." untagged, her line "Of course.": her step aside set by the words,
+logged so; her line "No, I'm staying right here.": not started, refused logged; a tag for the step aside on "Search
+about here." wins; "Search about here." untagged with an empty line: the search by the words and voice's word said.
+These rows read the start at the ask and step no ticks (the step itself is 391's and 960's rows'): a version that
+stepped 8 or 16 ticks more failed rows further on that depend on the world's clock (_test_sees_friends' smith gone
+before she looked, 663's told bite with a bear's swipe left showing), a fragility of those rows noted for a row of its
+own. They put back her facing too, which a search begun turns. The model batch (12 tries on four orders and six idle
+lines; more than 1 false start in 12 tightens the table; her stance read after, HOLD on a step aside must not leave
+her behind) waits for a model slot. Server only; protocol unchanged; no new class_name; no bullet yet (voice words one
+for (a), (b) and (c) from the joined read).

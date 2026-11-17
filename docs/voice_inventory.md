@@ -48,9 +48,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3200)
+## Lines in the code (3205)
 
-### companions (Pip, Wren, Nix) (725)
+### companions (Pip, Wren, Nix) (730)
 
 | | Line | Where |
 |---|---|---|
@@ -227,6 +227,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s spoke near you. | `sim/companion.gd` overheard() |
 |  | (?i)^\\s*(where\|what\|which\|who\|whose\|why\|when\|how\|is\|are\|was\|were\|do\|does\|did\|have\|has)\\b | `sim/companion.gd` ERRAND_QUESTION |
 |  | (?i)^\\s*(please\\b\|(can\|could\|would\|will\|won't\|can't\|shall\|should)\\s+(you\|we)\\b\|why\\s+don't\\s+(you\|we)\\b\|(do\|would)\\s+you\\s+(mind\|have)\\b\|have\\s+you\\s+(got\|any)\\b\|got\\s+any\\b\|any\\s+chance\\b\|how\\s+about\\b\|let's\\b\|let\\s+us\\b) | `sim/companion.gd` ERRAND_REQUEST |
+|  | (?i)^\\W*(no\|nope\|nah)\\b\|\\b(won't\|will not\|can't\|cannot\|can not\|rather not\|not going to)\\b | `sim/companion.gd` REFUSES |
+|  | \\b%s\\b | `sim/companion.gd` ordered() |
+|  | \\b%ss?\\b | `sim/companion.gd` ordered() |
 |  | (?i)\\b%s\\b | `sim/companion.gd` _named() |
 |  | where you stand | `sim/companion.gd` knowledge_of() |
 |  | %s is %s%s. | `sim/companion.gd` knowledge_of() |
@@ -629,6 +632,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | a newer ask's %s stands | `sim/companion.gd` _take_result() |
 |  | a stance with no words, to a line that may not have been for her: not taken | `sim/companion.gd` _take_result() |
 |  | stance %s waits on the instruction check | `sim/companion.gd` _take_result() |
+|  | do by the words | `sim/companion.gd` _take_result() |
+|  | do by the words | `sim/companion.gd` _take_result() |
 |  | spoke for her player | `sim/companion.gd` _take_result() |
 |  | her own line | `sim/companion.gd` _take_result() |
 |  | missed the sight (%s) | `sim/companion.gd` _take_result() |
@@ -3340,7 +3345,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1211)
+## Lines in the data (1220)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3378,7 +3383,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | took the dark elves' gift with you | `dark_gift.bond_why` |
 |  | fight: the first magic | `dark_gift.gates[0]` |
 
-### levels/companion_traits.json (352)
+### levels/companion_traits.json (361)
 
 | | Line | Key |
 |---|---|---|
@@ -3619,6 +3624,15 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | I'll take a look over there and come back. | `errand_says.look[0]` |
 |  | Wait a moment; I'm going to have a look. | `errand_says.look[1]` |
 |  | Back soon. I just want to see what's there. | `errand_says.look[2]` |
+|  | move out of the way | `orders.make_way.words[5]` |
+|  | step out of the way | `orders.make_way.words[6]` |
+|  | stand out of the way | `orders.make_way.words[7]` |
+|  | get out of the way | `orders.make_way.words[8]` |
+|  | out of the way | `orders.make_way.words[9]` |
+|  | have a look around | `orders.search.words[4]` |
+|  | have a look about | `orders.search.words[5]` |
+|  | have a look over there | `orders.look.words[8]` |
+|  | take a look over there | `orders.look.words[9]` |
 |  | Hm? Ask me that again. | `question_says.lines[0]` |
 |  | Not now. Ask me later. | `question_says.lines[1]` |
 |  | Give me a moment, then ask again. | `question_says.lines[2]` |

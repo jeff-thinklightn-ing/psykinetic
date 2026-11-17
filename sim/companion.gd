@@ -1522,6 +1522,87 @@ static func asks_errand(heard: String) -> bool:
 	return not (words.ends_with("?") or RegEx.create_from_string(ERRAND_QUESTION).search(words) != null)
 
 
+## Her refusal at the head of her line (964): "No", "I won't", "I can't",
+## "I'd rather not"; an order she turns down is not started for her.
+const REFUSES := "(?i)^\\W*(no|nope|nah)\\b|\\b(won't|will not|can't|cannot|can not|rather not|not going to)\\b"
+
+
+## The one errand of [param offered] her player's words in [param heard]
+## plainly order (964, voice's table, companion_traits.json "orders"), or -1:
+## none, or more than one fits. Per sentence: her name and a comma first
+## dropped, then one or two request heads ("can you", "please"); the
+## errand's words must lead what is left, its "with" word be in the
+## sentence. A chest word makes it the chest's, a door word the door's;
+## a fetch names the item (a word of its name of four letters or more, by
+## its first five); a look narrows by a compass word said. A sentence led
+## by "don't", "no" or "let's", or holding "later", orders nothing.
+func ordered(heard: String, offered: Array) -> int:
+	var table: Dictionary = CompanionCard.tables().get("orders", {})
+	if table.is_empty() or offered.is_empty():
+		return -1
+	var compass := RegEx.create_from_string(COMPASS_WORD)
+	var fits: Dictionary[int, bool] = {}
+	var own := _name_of(self).to_lower()
+	for sentence in _sentences(_quoted(heard)):
+		var text := sentence.to_lower().replace("’", "'").strip_edges()
+		text = RegEx.create_from_string("^[^a-z]+").sub(text, "")
+		if text.begins_with(own + ","):
+			text = text.substr(own.length() + 1).strip_edges()
+		if table.get("never_heads", []).any(func(word: String) -> bool: return _leads(text, word)) \
+				or table.get("never_words", []).any(func(word: String) -> bool: return RegEx.create_from_string("\\b%s\\b" % _escaped(word)).search(text) != null):
+			continue
+		for i in 2:
+			for head: String in table.get("heads", []):
+				if _leads(text, head):
+					text = text.substr(head.length()).strip_edges()
+					break
+		var chest := RegEx.create_from_string("\\bchests?\\b").search(text) != null
+		var door_words: Array = table.get("door", {}).get("with", [])
+		var door := door_words.any(func(word: String) -> bool: return RegEx.create_from_string("\\b%ss?\\b" % _escaped(word)).search(text) != null)
+		for kind: String in ["make_way", "search", "open_chest", "door", "fetch", "look"]:
+			var row: Dictionary = table.get(kind, {})
+			var led: Array = row.get("words", []).filter(func(words: String) -> bool: return _leads(text, words))
+			if led.is_empty() or kind == "search" and chest or kind == "open_chest" and (not chest or door) or kind == "door" and (not door or chest):
+				continue
+			var said_way := compass.search(text)
+			for k in offered.size():
+				var offer: Dictionary = offered[k]
+				var verb := str(offer.get("verb", ""))
+				var fit := false
+				match kind:
+					"door":
+						var how := str(led[0])
+						fit = verb == "open" and how == "open" or verb == "close" and how in ["close", "shut"] \
+								or how in ["get", "hold"] and (verb == "hold_door" or verb in ["open", "close"] and offer.has("door"))
+					"fetch":
+						fit = verb == "fetch" and _names_item(text, str(offer["item"]))
+					"look":
+						var way := compass.search(str(offer.get("words", "")))
+						fit = verb == "look" and (said_way == null or way != null and way.get_string() == said_way.get_string())
+					_:
+						fit = verb == kind
+				if fit:
+					fits[k] = true
+	return fits.keys()[0] if fits.size() == 1 else -1
+
+
+## Whether [param text] begins with the words [param words], whole.
+static func _leads(text: String, words: String) -> bool:
+	return RegEx.create_from_string("^%s\\b" % _escaped(words)).search(text) != null
+
+
+## Whether [param text] names item [param id] (964, voice's rule): its name,
+## or any word of it four letters or longer, matched on its first five.
+static func _names_item(text: String, id: String) -> bool:
+	var name := Items.name_of(id).to_lower().trim_prefix("the ")
+	if name in text:
+		return true
+	for word in name.replace("'s", "").split(" ", false):
+		if word.length() >= 4 and RegEx.create_from_string("\\b%s" % _escaped(word.left(5))).search(text) != null:
+			return true
+	return false
+
+
 ## The names she answers to (796, release's ask): her label, the name shown,
 ## and her node's, should it differ (a quick re-place makes it "Rhea2").
 static func names_of(entity: GridEntity) -> Array[String]:
@@ -7223,6 +7304,19 @@ func _take_result(result: Dictionary) -> void:
 		chosen = promised["chosen"]
 	if not str(promised["dropped"]).is_empty():
 		entry["promise_dropped"] = promised["dropped"]
+	if chosen == -1 and errand_asked and not offered.is_empty():
+		# A plain order for one errand on her list, the model's tag left off (964):
+		# the game starts it, unless her own words turn it down. A tag or a promise
+		# of hers, for this or another, came first above.
+		var by_words := ordered(str(result.get("heard", "")), offered)
+		if by_words >= 0:
+			var first: Array[String] = _sentences(str(promised["line"]))
+			if not first.is_empty() and RegEx.create_from_string(REFUSES).search(first[0].replace("’", "'")) != null:
+				entry["order_refused"] = offered[by_words]["verb"]  # The verb: an offer's words name her player.
+			else:
+				chosen = by_words
+				entry["do_by"] = "the words"
+				voice_counts["do by the words"] = int(voice_counts.get("do by the words", 0)) + 1
 	var raw_line := trim_line(str(promised["line"]))
 	# A search or a chest begun: a find she tells before she has looked goes,
 	# and the rest of her line with it; the game tells what she found when it
@@ -7704,7 +7798,10 @@ func all_narration(line: String) -> bool:
 ## 962): the first she has not said among her remembered lines, else the
 ## one said longest ago, so the deck turns; "" for a verb with none.
 func errand_says(offer: Dictionary) -> String:
-	var deck: Array = CompanionCard.tables().get("errand_says", {}).get(str(offer.get("verb", "")), [])
+	var verb := str(offer.get("verb", ""))
+	if verb in ["open", "close"] and offer.has("door"):
+		verb = "hold_door"  # Voice's door lines fit opening and closing alike (964).
+	var deck: Array = CompanionCard.tables().get("errand_says", {}).get(verb, [])
 	if deck.is_empty():
 		return ""
 	# Each line says "the {item}" itself: a name's own "the" goes (voice: "the coin's other half").
