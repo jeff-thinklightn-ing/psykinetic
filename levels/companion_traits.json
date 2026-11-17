@@ -77,6 +77,39 @@
 			"cheerful under pressure": ["Off that one goes! Fine by me."]
 		}
 	},
+	"first_fight": {
+		"_note": "Decision 950 (the coordinator's package \"a first fight\", maps' C:/dev/review/maps/first_fight.md; Jeff, 2026-11-15: the companion guides the beginner): her one line on hearing a kobold digger's pick (Main._dig_heard_tick). on: the switch, false until maps lays the dens. Said to a player still \"unblooded\" (record mark; a new record's, cleared by the first thing they or she fell that fights back), on a road cell, the pick heard (World.heard at Monster.DIG_REACH, through a clear line, under the sky) from a digger at work (Monster.at_work, the same rule the client's pick sounds on) for heard_s or more. rules: heard_s the pick sounding before she speaks; short_of a yes leads to so many cells short of its burrow; again_days an unanswered offer may be made once more no sooner (game days), tellings at most, ever; a no is final, and a yes once walked. decks: voice's words (C:/dev/review/voice/first_fight_lines.md): dig_heard her offer, arrive.dig her line on bringing them short of it (noticing only: nothing names or explains the digger); a no takes first_steps' no deck.",
+		"on": false,
+		"rules": {"heard_s": 1, "short_of": 6, "again_days": 1, "tellings": 2},
+		"decks": {
+			"dig_heard": {
+				"default": [
+					"Hear that? Someone's digging, out past the trees. Shall we have a look?",
+					"That's a pick on stone. Who'd be digging out here? Shall we go and see?",
+					"Listen. Something's at work out there, digging. Shall we find out what?"
+				],
+				"steady and watchful": ["Hear that pick? Someone's digging out there. Shall we go and look, carefully?"],
+				"quick and wary": ["Hear that? Digging. I'd sooner know who. Shall we look?"],
+				"warm and talkative": ["Oh, listen, someone's digging! Shall we go and see who it is?"],
+				"careful and thoughtful": ["That's a pick on stone, close to the road. Shall we see what's digging?"],
+				"restless and curious": ["Digging! Out there somewhere. Shall we go and find it?"],
+				"quiet and patient": ["Listen. Digging. Shall we look?"],
+				"blunt and fearless": ["Something's digging out there. Shall we see what?"],
+				"cheerful under pressure": ["Hear that? Someone's hard at work. Shall we go and look?"]
+			},
+			"arrive.dig": {
+				"default": [
+					"It's just ahead. Hear it?",
+					"Close now. Whatever's digging, it's just past here.",
+					"There. It's coming from just ahead."
+				],
+				"quick and wary": ["Just ahead. Slowly, now."],
+				"blunt and fearless": ["It's right there."],
+				"warm and talkative": ["Oh, it's just ahead! Can you hear it?"],
+				"quiet and patient": ["There."]
+			}
+		}
+	},
 	"first_steps": {
 		"_note": "Decision 945 (Jeff, 2026-11-15: \"use the companion help the beginner guide lost players\"; the coordinator's package \"the first five minutes\"): her guide for a newcomer and a player at a loss (sim/first_steps.gd). on: the package's switch (false until it is whole; the client's card line reads it too). rules, in seconds unless named: first_offer_s after her first words the Mughouse is offered; next_offer_s at the door, or out of it, before the pond; lapse_s an unanswered offer lapses; quiet_after_no_s every unasked offer quiet after a no; gap_s between unasked offers at least; per_hour at most; stray_wait_s she waits for a player who stepped off her walk; nothing_new_s / nothing_new_cells nothing new while moving; circle_s / circle_steps / circle_cells circling outdoors; stand_s standing in the open; risen_s after a rising; hurt_s / hurt_below hurt and untended; dusk_hour / dawn_hour the bed's hours; barrow_days a place reached on so many days is never 'nothing new'. decks: voice's lines (lore's facts), by temperament where a deck has them; %s in offer.catch / arrive.catch is the taker, in asked / asked_one the choice.* clauses.",
 		"on": true,

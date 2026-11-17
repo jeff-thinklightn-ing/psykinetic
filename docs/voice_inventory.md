@@ -47,7 +47,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3170)
+## Lines in the code (3171)
 
 ### companions (Pip, Wren, Nix) (721)
 
@@ -2240,7 +2240,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (853)
+### server and windows (854)
 
 | | Line | Where |
 |---|---|---|
@@ -2417,10 +2417,11 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | where you wanted to go fishing with them | `main.gd` _guide_done() |
 |  | as they asked | `main.gd` _guide_done() |
 |  | %s stops leading the way: %s. | `main.gd` _guide_done() |
-|  | You stopped leading %s to %s: %s. | `main.gd` _guide_done() |
+|  | You stopped leading %s to %s: %s.%s | `main.gd` _guide_done() |
 |  | You would lead them as far as %s, and no further. | `main.gd` _as_far_words() |
 |  | %s stops leading the way to %s: it isn't safe. | `main.gd` _guide_check() |
-|  | You stopped leading %s to %s: it isn't safe: %s.%s | `main.gd` _guide_check() |
+|  | You stopped leading %s to %s: it isn't safe: %s.%s%s | `main.gd` _guide_check() |
+|  | You don't know who or what is digging there. | `main.gd` _goal_unknown() |
 |  | The stone is cold, and it doesn't give. | `main.gd` NICHE_SHUT_LINE |
 |  | The dead bar the way. | `main.gd` DEAD_LINE |
 |  | Beyond this door waits one who wants back the gold stolen from this place. | `main.gd` HALL_AHEAD_LINE |
@@ -3309,7 +3310,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1142)
+## Lines in the data (1158)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3347,7 +3348,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | took the dark elves' gift with you | `dark_gift.bond_why` |
 |  | fight: the first magic | `dark_gift.gates[0]` |
 
-### levels/companion_traits.json (290)
+### levels/companion_traits.json (306)
 
 | | Line | Key |
 |---|---|---|
@@ -3373,6 +3374,22 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | Let that one go. | `leash.let_go.quiet and patient[0]` |
 |  | Let that one run. Not worth leaving you for. | `leash.let_go.blunt and fearless[0]` |
 |  | Off that one goes! Fine by me. | `leash.let_go.cheerful under pressure[0]` |
+|  | Hear that? Someone's digging, out past the trees. Shall we have a look? | `first_fight.decks.dig_heard.default[0]` |
+|  | That's a pick on stone. Who'd be digging out here? Shall we go and see? | `first_fight.decks.dig_heard.default[1]` |
+|  | Listen. Something's at work out there, digging. Shall we find out what? | `first_fight.decks.dig_heard.default[2]` |
+|  | Hear that pick? Someone's digging out there. Shall we go and look, carefully? | `first_fight.decks.dig_heard.steady and watchful[0]` |
+|  | Hear that? Digging. I'd sooner know who. Shall we look? | `first_fight.decks.dig_heard.quick and wary[0]` |
+|  | Oh, listen, someone's digging! Shall we go and see who it is? | `first_fight.decks.dig_heard.warm and talkative[0]` |
+|  | That's a pick on stone, close to the road. Shall we see what's digging? | `first_fight.decks.dig_heard.careful and thoughtful[0]` |
+|  | Digging! Out there somewhere. Shall we go and find it? | `first_fight.decks.dig_heard.restless and curious[0]` |
+|  | Listen. Digging. Shall we look? | `first_fight.decks.dig_heard.quiet and patient[0]` |
+|  | Something's digging out there. Shall we see what? | `first_fight.decks.dig_heard.blunt and fearless[0]` |
+|  | Hear that? Someone's hard at work. Shall we go and look? | `first_fight.decks.dig_heard.cheerful under pressure[0]` |
+|  | It's just ahead. Hear it? | `first_fight.decks.arrive.dig.default[0]` |
+|  | Close now. Whatever's digging, it's just past here. | `first_fight.decks.arrive.dig.default[1]` |
+|  | There. It's coming from just ahead. | `first_fight.decks.arrive.dig.default[2]` |
+|  | Just ahead. Slowly, now. | `first_fight.decks.arrive.dig.quick and wary[0]` |
+|  | Oh, it's just ahead! Can you hear it? | `first_fight.decks.arrive.dig.warm and talkative[0]` |
 |  | Shall we try the Mughouse? A hearth and a cup of ale would do us both good. | `first_steps.decks.offer.mughouse.default[0]` |
 |  | I could do with a sit by a fire. Shall we try the Mughouse? | `first_steps.decks.offer.mughouse.default[1]` |
 |  | Shall we look in at the Mughouse first? There's a hearth, and ale at the counter. | `first_steps.decks.offer.mughouse.default[2]` |

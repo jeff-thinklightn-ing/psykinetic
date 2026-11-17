@@ -63072,3 +63072,79 @@ owes a part, a sword blow after it pays its whole 6, the dagger again starts afr
 item's pace); monster_test _test_old_wolf_fights (the dagger in the sword's row, its drift at its own
 figure: enemy-ai's text). Server; protocol unchanged (no replicated value changes; swing_owed is not replicated); no new
 class_name.
+## 950. A first fight: her line on hearing a digger's pick, to a newcomer who has felled nothing
+
+The coordinator's package "a first fight" (maps' C:/dev/review/maps/first_fight.md, term (a); Jeff,
+2026-11-15: the companion guides the beginner and the lost): one small fight a newcomer finds on a
+road out of Umbrage, a kobold digger at a copse's edge (enemy-ai's row), led to by the land, not a
+sign: a trodden track off the road, the digger's pick heard from it (sound), its spoil heap. Her
+piece: one line, on the road within hearing of the pick, only to a player who has felled nothing,
+that offers to lead there. Voice's words (C:/dev/review/voice/first_fight_lines.md), no new fact.
+
+- Unblooded. The record kept no count of kills. A new record (Main._join_player, an id not seen)
+  gets the mark Main.UNBLOODED ("unblooded") in record.marks; the first thing its player, or she,
+  fells that fights back clears it (Main._blooded on World.entity_died, the slayer by
+  Main._slayer_id, the knight's quest's credit). Fights back, the coordinator's ruling: any Monster
+  but the herds' prey (Animal.Role.PREY: rabbit, doe, stag), read from the data, no flag; a boar
+  counts. A record from before has no mark and is blooded: no player on the box ever hears it, only
+  newcomers from this build; nothing on the wire, no new record key.
+- When. Main._dig_heard_tick, once a second in the zone ticking now (its terrain, fields and weather
+  are that zone's): each companion with an unblooded player, on a road cell (Main._on_road, 621's
+  roads) under the sky, in her first steps' lull (Main._first_lull: no fight near, her floor, no
+  other line of hers, her player quiet by her), hearing a digger at work. At work is enemy-ai's one
+  rule, Monster.at_work(digger, digger.still_s()), the same the client's pick sounds on (sound's
+  beat: the first chink within 1 s of it turning true), held true for "heard_s" (1) before she
+  speaks, so she never says "hear that?" over silence. Heard is sound's one rule, World.heard(
+  Monster.DIG_REACH, digger, her player, World.has_clear_line(...)): the reach shrunk by the weather
+  as the client's is, halved through a wall (a copse's fence edges among them). The server's clear
+  line implies the client's hearing line (that adds only the low solids heard over), so whenever her
+  check says heard, the client heard: they part only where a low solid stands between, and there she
+  stays quiet over a chink.
+- The offer. Her dig_heard deck line is kept as her first steps' offer (kind "dig") and as one her
+  player's yes takes up (Main._guide_offers, _guide_said): a walk (945's Guide, "first": "dig", so
+  she leads at any bond) to the free cell "short_of" (6) cells from the digger's burrow
+  (Monster.burrow_cell) nearest her player and in sight of the burrow, so her player meets the digger
+  at its heap, not she. A no takes first_steps' no deck and is final; a yes is final once walked
+  (arrived, or a fight on the way: Main._first_walk_done). Brought there, she says an arrive.dig deck line (voice's words, noticing only:
+  no line names or explains the digger: any reason would be a new fact, and Jeff's); a dig walk's stop told to her
+  voice adds that she knows not who or what digs (Main._goal_unknown), so the model never guesses. Unanswered, it lapses after first_steps'
+  lapse_s (90 s) and may be made once more, no sooner than the next game day and still unblooded
+  ("again_days" 1, "tellings" 2): two tellings at most, ever (the coordinator's ruling). Her card's
+  "dig" ({told, day, done}) keeps it, in her record's first_steps card. None of it needs 945's
+  switch: FirstSteps.fight_on() is its own.
+- Off. companion_traits.json "first_fight" "on": false, and no digger exists until maps lays the dens;
+  maps switches it on with the dens' markers, package "a first fight"; enemy-ai's row (951, 0e521a2c9)
+  and sound's World.heard and beat (952, 82b62de9c) are on main, both off.
+- companion_test split (the coordinator, 11-16: it ran 188 to 271 s on saturn, over the 220 s slow
+  line; the first take adding a row splits it). One script, two scenes: companion_test runs
+  _first_half, companion_b_test (tests/companion_b_test.gd, which extends it and says only its part and
+  its port, of(17816)) _second_half, from _test_fishing on; scratch() is per scene. Run alone, the
+  second half's first section met the room's imps still up (the first half had left them dead), so
+  _test_fishing now puts every foe down once its asked-for imp is gone.
+- Tests. companion_test _test_new_record_unblooded (first): the host's record, new, unblooded.
+  _test_dig_heard (in the wilds by road 6, an imp given the digger's kind and its home as the burrow,
+  so Monster.at_work, still_s and burrow_cell read it as 951's digger; "not still" a step just taken): prey felled
+  leaves a player unblooded, a foe she fells bloods them; on the road with the pick 12 off, her line
+  from the deck, told once, the yes's goal 6 short of the burrow; unanswered, lapsed, not again that
+  day, once more the next, never a third; a no, her no line and never again; a yes, she leads to 6
+  short, and brought there says an arrive.dig line; silent when blooded, off the road, the digger hunting or not stood still, in a storm, the
+  switch off, or one beyond Monster.DIG_REACH. And 663 amended (3)'s late-sight row (_test_dodge): a
+  told bite first noticed as laid or a tick after is read DODGE_REACT_PLAIN from its laying; first
+  noticed 3 ticks after, DODGE_REACT_PLAIN from her sight (her swing held through the row: a blow of hers on its maker calls the bite off).
+- Owed to the switch-on, not to this landing (the coordinator, 11-17): her lines passed by voice as they stand in
+  the take (they are: all 18, dig_heard and arrive.dig, word for word on C:/dev/review/voice/first_fight_lines.md);
+  and one joined read of her saying it beside a real den with sound's pick heard, which maps' switch-on waits on.
+- Her dig line over a chain offer, and Y on it (the coordinator, 12-08, after maps' and ui-design's firstfight
+  looks). A pick heard while one of her chain's offers stands (the Mughouse, the rod, the stall) sets that offer
+  aside for the dig line (Main._dig_offer, a "[firststeps] aside <step> for dig" line), and no step of the chain is
+  lost to it: the step stays undone, and the chain makes its offer again by its own rules (next_step at its next
+  lull, after the dig offer is answered or lapses). A dig offer of hers or an unasked one standing, or a walk in
+  hand, is never set aside (_dig_may). Y takes her dig line as any offer of hers: FirstSteps.offer_said reads
+  the first fight's dig_heard deck beside the first steps' decks, so her player's client arms Y by it (ui-design's
+  firstfight2: the line came, Y did nothing, and it lapsed). Rows: _test_dig_heard, the Mughouse and the rod
+  offers standing each set aside, kept and made again, and a dig offer, an unasked one and a walk untouched; Y on
+  her dig line arms on the client and sets her walk ("first": "dig"); den 1's stand (175, 235) a road cell on the
+  server. Joined: verify.gd's dig950 sections (TOUR_ONLY digy, digno, diglapse), run on a stack with the dens
+  laid: Y armed and leading, a no and a lapse each ending it once, no second dig line in the hearing.
+- No bullet until then. Server and client (offer_said arms Y on the client), protocol unchanged, no new
+  class_name; no bullet (it lands off; the package's bullet comes with its switch).

@@ -112,6 +112,27 @@ static func on() -> bool:
 	return forced == 1 if forced >= 0 else table().get("on", false) == true
 
 
+## Package "a first fight" (950): her line on hearing a digger's pick, with
+## its own table (companion_traits.json "first_fight"), switch and rules;
+## its offer, yes and no ride hers here (kind "dig"), so it needs neither
+## package of the other on. Tests: 1 on, 0 off, -1 the JSON's "on".
+static var fight_forced := -1
+
+
+static func fight_table() -> Dictionary:
+	var t: Variant = CompanionCard.tables().get("first_fight", {})
+	return t if t is Dictionary else {}
+
+
+static func fight_on() -> bool:
+	return fight_forced == 1 if fight_forced >= 0 else fight_table().get("on", false) == true
+
+
+static func fight_rule(key: String, otherwise: float) -> float:
+	var rules: Variant = fight_table().get("rules", {})
+	return float((rules as Dictionary).get(key, otherwise)) if rules is Dictionary else otherwise
+
+
 ## A rule's draft number ("rules").
 static func rule(key: String, otherwise: float) -> float:
 	var rules: Variant = table().get("rules", {})
@@ -162,6 +183,21 @@ static func offer_said(text: String) -> bool:
 					all = lines(key, "")
 				for each: Variant in all:
 					shapes.append(_escaped(str(each)).replace("%s", choice if asked else ".+"))
+		# Her dig line (950) is an offer too, its deck in the first fight's own table: Y takes it (maps-c4,
+		# ui-design's firstfight2: Y did nothing on it).
+		var fight: Variant = fight_table().get("decks", {})
+		var dig: Variant = (fight as Dictionary).get("dig_heard") if fight is Dictionary else null
+		var dig_all: Array = []
+		if dig is Dictionary:
+			for t: String in dig:
+				if not t.begins_with("_"):
+					dig_all.append_array(dig[t] if dig[t] is Array else [dig[t]])
+		elif dig is Array:
+			dig_all = dig
+		elif dig is String:
+			dig_all = [dig]
+		for each: Variant in dig_all:
+			shapes.append(_escaped(str(each)).replace("%s", ".+"))
 		_offer_pattern = RegEx.create_from_string("(?i)^(" + "|".join(shapes) + ")$" if not shapes.is_empty() else "(?!)")
 	return _offer_pattern.search(text.strip_edges()) != null
 
@@ -193,6 +229,9 @@ static func _escaped(text: String) -> String:
 static func lines(key: String, temperament: String) -> Array:
 	var decks: Variant = table().get("decks", {})
 	var deck: Variant = (decks as Dictionary).get(key) if decks is Dictionary else null
+	if deck == null:
+		var fight: Variant = fight_table().get("decks", {})
+		deck = (fight as Dictionary).get(key) if fight is Dictionary else null  # A first fight's (950).
 	if deck is Array:
 		return deck
 	if deck is String:

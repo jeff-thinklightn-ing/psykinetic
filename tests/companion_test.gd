@@ -13,7 +13,7 @@ const Walk := preload("res://tests/walk.gd")
 
 func _ready() -> void:
 	World.set_process(false)
-	Net.port = preload("res://tests/test_ports.gd").of(17786)  # Not 7777: the editor may be hosting there.
+	_listen()
 	# The test room's monsters stay where they stand: these tests stage what
 	# they need beside them, and a wandering imp would join in.
 	Monster.idling = false
@@ -27,6 +27,37 @@ func _ready() -> void:
 	_main.returns = false  # The old respawn (decision 396 is return_test's).
 	add_child(_main)
 
+	if _part() == 1:
+		await _first_half()
+	else:
+		await _second_half()
+
+	print("")
+	print("RESULT: %s (%d failed)" % ["PASS" if _failures == 0 else "FAIL", _failures])
+	Companion.hold_tongue = true
+	Companion.tends_unasked = true
+	FirstSteps.forced = -1
+	get_tree().quit(1 if _failures > 0 else 0)
+
+
+## Which half of the list this scene runs (950: companion_test ran 188 to 271 s
+## on saturn, over the 220 s slow line, so it is two scenes of one script):
+## companion_test the first, companion_b_test (tests/companion_b_test.gd, which
+## extends this) the second, each on a port and under a scratch folder of its own
+## (test_ports.gd's scratch() is per scene).
+func _part() -> int:
+	return 1
+
+
+## This scene's port (companion_b_test has its own).
+func _listen() -> void:
+	Net.port = preload("res://tests/test_ports.gd").of(17786)  # Not 7777: the editor may be hosting there.
+
+
+## The first half: each scene builds main.tscn fresh, so a section here leans
+## on nothing of the second's.
+func _first_half() -> void:
+	_test_new_record_unblooded()  # First: nothing felled yet in this scene (950).
 	_test_follows_through_the_passage()
 	_test_attacks_a_hostile_in_range()
 	_test_falls_back_when_the_target_dies()
@@ -110,6 +141,10 @@ func _ready() -> void:
 	_test_heard_fixes()
 	_test_questions_live()
 	_test_companion_verb()
+
+
+## The second half, its own late sections last as before.
+func _second_half() -> void:
 	_test_fishing()
 	_test_fish_mend()
 	_test_water_lines_kept()
@@ -180,6 +215,7 @@ func _ready() -> void:
 	_test_warm_tell()
 	_test_drinks_a_remedy()
 	_test_lead_to_near_water()  # Loads the wilds and back.
+	_test_dig_heard()  # Loads the wilds and back (950).
 	_test_return_cell_his_side()  # Loads the wilds and back.
 	_test_fight_leash()  # Loads the wilds and back.
 	_test_paced_past_game()  # Loads the wilds and back.
@@ -190,13 +226,6 @@ func _ready() -> void:
 	_test_speech_floor()  # Late: its five calm quarter hours move the clock on (917).
 	_test_last_words()  # She dies in it: keep it last of those that need her.
 	await _test_old_record_gets_a_companion()
-
-	print("")
-	print("RESULT: %s (%d failed)" % ["PASS" if _failures == 0 else "FAIL", _failures])
-	Companion.hold_tongue = true
-	Companion.tends_unasked = true
-	FirstSteps.forced = -1
-	get_tree().quit(1 if _failures > 0 else 0)
 
 
 func _test_follows_through_the_passage() -> void:
@@ -2253,6 +2282,320 @@ func _test_fight_leash() -> void:
 ## companion asked to fish in Umbrage's square leads to that pool's bank, not
 ## west to the reed pond; and from each road into Umbrage, the water she
 ## would lead to (its walk printed, for FISH_LEAD_NEAR).
+func _test_new_record_unblooded() -> void:
+	print("\n== a new player's record: unblooded until they fell something that fights back (950) ==")
+	var record: PlayerRecord = _main._records.get(Net.player_id)
+	_check(record != null and Main.UNBLOODED in record.marks, "the host's record, new this run, carries \"unblooded\" (%s)" % [record.marks if record else []])
+
+
+func _test_dig_heard() -> void:
+	print("\n== on a road, a digger's pick heard: her line to a newcomer who has felled nothing, offered at most twice (950) ==")
+	var was := String(World.zone.name)
+	if not _main.load_map("wilds"):
+		_check(false, "the wilds load")
+		return
+	var owner := _player()
+	var pet := _companion()
+	if owner == null or pet == null or not pet.spawned or pet.zone != "wilds":
+		_check(false, "a player and her companion in the wilds (%s, %s)" % [owner, pet])
+		_main.load_map(was)
+		return
+	_kill_monsters()
+	var record: PlayerRecord = _main._records[Net.player_id]
+	var marks_was := record.marks.duplicate()
+	var fs := pet.first_steps
+	var dig_was: Variant = fs.card.get("dig")
+	var steps_was := World.steps
+	FirstSteps.fight_forced = 1
+	# Blooded by something that fights back, not by prey (Animal.Role.PREY).
+	if not Main.UNBLOODED in record.marks:
+		record.marks.append(Main.UNBLOODED)
+	var hare := _main._spawn({"script": "res://sim/animal.gd", "shape": "capsule", "name": "TestHare%d" % World.tick,
+		"tile": _main._nearest_free(owner.tile + Vector2i(2, 0))}) as Monster
+	hare.struck_by = owner
+	World.damage(hare, 999)
+	var after_prey := Main.UNBLOODED in record.marks
+	var foe := _spawn_imp(_main._nearest_free(owner.tile + Vector2i(-2, 0)))
+	foe.struck_by = pet
+	World.damage(foe, 999)
+	_check(hare is Animal and (hare as Animal).role == Animal.Role.PREY and after_prey and not Main.UNBLOODED in record.marks,
+		"a hare felled leaves them unblooded; a foe she fells for them bloods them (%s, %s)" % [after_prey, record.marks])
+	record.marks.append(Main.UNBLOODED)
+	# A road cell under the sky by road 6, and a digger 12 off it in plain hearing.
+	var road := World.NO_CELL
+	var dig_at := World.NO_CELL
+	for r in 30:
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				var c := Vector2i(173, 231) + Vector2i(dx, dy)
+				if road == World.NO_CELL and maxi(absi(dx), absi(dy)) == r and _main._on_road(c) and World.fields.under_sky(c) and World.is_free(c):
+					road = c
+	for dx in range(-12, 13):
+		for dy in range(-12, 13):
+			var c := road + Vector2i(dx, dy)
+			if dig_at == World.NO_CELL and maxi(absi(dx), absi(dy)) == 12 and World.is_free(c) and World.has_clear_line(c, road) \
+					and not _main._on_road(c):
+				dig_at = c
+	if road == World.NO_CELL or dig_at == World.NO_CELL:
+		_check(false, "a road cell by road 6 and a cell 12 off it in hearing (%s, %s)" % [road, dig_at])
+		_dig_restore(record, marks_was, fs, dig_was, steps_was, was)
+		return
+	_put(owner, road)
+	_put(pet, _main._nearest_free(road + Vector2i(0, 1)))
+	var digger := _spawn_imp(dig_at)
+	digger.acts = false
+	digger.spawn_spec["kind"] = Monster.DIGGER_KIND
+	digger.spawn_spec.erase("idle")
+	digger.spawn_spec["home"] = dig_at  # Monster.burrow_cell: its idle point, else its home.
+	var temperament := str(pet.traits.get("temperament", ""))
+	var short := int(FirstSteps.fight_rule("short_of", 6))
+	# Heard: her line, its offer kept, the yes's goal six short of the burrow.
+	_dig_reset(pet)
+	var said := _dig_said(pet, 4)
+	var goal: Dictionary = _main._guide_offers.get(pet.keeper_id, {}).get("to", {})
+	_check(said and str(pet._said.back()) in FirstSteps.lines("dig_heard", temperament) and int(fs.card.get("dig", {}).get("told", 0)) == 1
+			and goal.get("first") == "dig" and World.distance(goal.get("cell", World.NO_CELL), dig_at) == short,
+		"on the road, the pick 12 off: she says her line, an offer to lead to %d short of its burrow (%s; goal %s, burrow %s)" % [
+			short, pet._said.back() if not pet._said.is_empty() else "", goal.get("cell"), dig_at])
+	# Unanswered: it lapses; not again that day; once more the next; never a third.
+	fs.offer["tick"] = World.tick - FirstSteps.ticks("lapse_s", 90) - 1
+	for i in World.TICK_RATE * 2:
+		World.step()
+	var lapsed := fs.offer.is_empty()
+	_dig_reset_lull(pet)
+	var same_day := _dig_said(pet, 3)
+	_dig_next_day()
+	_dig_reset_lull(pet)
+	var next_day := _dig_said(pet, 3)
+	fs.offer = {}
+	_main._guide_offers.erase(pet.keeper_id)
+	_dig_next_day()
+	_dig_reset_lull(pet)
+	var third := _dig_said(pet, 3)
+	_check(lapsed and not same_day and next_day and not third and int(fs.card.get("dig", {}).get("told", 0)) == 2,
+		"unanswered it lapses; not again that day; once more the next; never a third (%s %s %s %s, told %d)" % [
+			lapsed, same_day, next_day, third, int(fs.card.get("dig", {}).get("told", 0))])
+	# A no is final, her no deck's line.
+	_dig_reset(pet)
+	var offered_no := _dig_said(pet, 4)
+	var answered: bool = _main._first_steps_said(owner, pet, "no")
+	var no_line := str(pet._said.back()) if not pet._said.is_empty() else ""
+	_dig_next_day()
+	_dig_reset_lull(pet)
+	var no_card: Variant = fs.card.get("dig", {}).duplicate()
+	_check(answered and fs.card.get("dig", {}).get("done") == true and no_line in FirstSteps.lines("no", temperament) and not _dig_said(pet, 3),
+		"a no: her no line, and never again (%s, %s; offered %s, card %s)" % [answered, no_line, offered_no, no_card])
+	# Over her chain's offer standing (the coordinator's term, 12-08: no step of the chain lost to it): the
+	# Mughouse's, then the rod's, set aside for her line, its step not done; her line answered (a no here),
+	# the chain makes the same offer again at its next lull.
+	var done_was: Variant = fs.card.get("done")
+	var ended_was: Variant = fs.card.get("ended")
+	var words_was := fs.first_words_tick
+	var forced_was := FirstSteps.forced
+	FirstSteps.forced = 1
+	var asides := {}
+	for step: String in ["mughouse", "rod"]:
+		_dig_reset(pet)
+		fs.card["done"] = [] if step == "mughouse" else ["mughouse"]
+		fs.card.erase("ended")
+		fs.first_words_tick = World.tick - 100000
+		fs.next_chain_tick = -1
+		fs.again_tick = -1
+		fs.offer = {"kind": step, "tick": World.tick, "chain": step, "unasked": false}
+		_main._guide_offers[pet.keeper_id] = {"day": Townsfolk.day_of(World.steps), "to": {"key": "test/" + step}, "tick": World.tick}
+		var over := _dig_said(pet, 4)
+		var not_done: bool = not step in fs.card.get("done", [])
+		var no_taken: bool = _main._first_steps_said(owner, pet, "no")
+		_dig_reset_lull(pet)
+		# The rod's offer waits on Rolf at his stall by day (_first_stall): noon, and his walk there not asked
+		# (World.production off, as in a bare scene), so the chain's own rule lets it come.
+		var production_was: Variant = World.production
+		var phase_was := DayNight.phase
+		var anchor_was := DayNight.anchor
+		if step == "rod":
+			DayNight.set_hour(12.0)
+			World.production = null
+		var again := false
+		for i in World.TICK_RATE * 4:
+			World.step()
+			if str(fs.offer.get("chain", "")) == step:
+				again = true
+				break
+		if step == "rod":
+			World.production = production_was
+			DayNight.phase = phase_was
+			DayNight.anchor = anchor_was
+		asides[step] = [over, not_done, no_taken, again, fs.offer.get("kind", ""), fs.next_step(), World.rod_slot(owner)]
+	_check(asides.values().all(func(each: Array) -> bool: return each[0] and each[1] and each[2] and each[3]),
+		"her chain's Mughouse offer, then its rod offer, standing: set aside for her line, the step not done; hers answered, the chain makes it again (%s)" % [asides])
+	# Untouched: a dig offer of hers standing, an unasked offer, a walk in hand.
+	var untouched := {}
+	_dig_reset(pet)
+	fs.offer = {"kind": "dig", "tick": World.tick, "chain": "", "unasked": false}
+	untouched["a dig offer"] = not _main._dig_may(pet, owner, record)
+	fs.offer = {"kind": "inn", "tick": World.tick, "chain": "", "unasked": true}
+	untouched["an unasked offer"] = not _main._dig_may(pet, owner, record)
+	fs.offer = {}
+	_main._guides[pet.keeper_id] = Guide.new({"key": "test/walk", "kind": "place", "name": "the walk", "area": "wilds", "cell": road})
+	untouched["a walk"] = not _main._dig_may(pet, owner, record)
+	_main._guides.erase(pet.keeper_id)
+	_dig_reset_lull(pet)
+	untouched["none: she may"] = _main._dig_may(pet, owner, record)
+	_check(untouched.values().all(func(v: bool) -> bool: return v),
+		"her dig offer standing, an unasked offer of hers, or a walk in hand: no line over it; with none, her line may come (%s)" % [untouched])
+	FirstSteps.forced = forced_was
+	fs.first_words_tick = words_was
+	if done_was == null:
+		fs.card.erase("done")
+	else:
+		fs.card["done"] = done_was
+	if ended_was == null:
+		fs.card.erase("ended")
+	else:
+		fs.card["ended"] = ended_was
+	# maps-c4's den 1 stand (175, 235), on road 6: a road cell as the server reads it (its pick heard there).
+	_check(_main._on_road(Vector2i(175, 235)), "den 1's stand (175, 235) a road cell on the server (Main._on_road)")
+	# Y on her line (maps-c4, ui-design's firstfight2: Y did nothing on it): her player's client arms Y by it
+	# (FirstSteps.offer_said reads the first fight's deck too), and Y sets her leading toward the digging.
+	_dig_reset(pet)
+	var y_said := _dig_said(pet, 4)
+	var dig_line := str(pet._said.back()) if not pet._said.is_empty() else ""
+	_main._chat_sent_at = -100000
+	_main._chat_tick.clear()
+	_main.standing_title = ""
+	_main._lead_offer_msec = -1
+	_main._on_message("speech", {"entity": str(pet.get_path()), "speaker": Companion._name_of(pet), "text": dig_line})
+	var y_armed: bool = FirstSteps.offer_said(dig_line) and _main.lead_offer_stands()
+	var y_key := InputEventKey.new()
+	y_key.keycode = int(Keys.bound.get("yes", Keys.DEFAULTS.get("yes", KEY_Y)))
+	y_key.pressed = true
+	_main._unhandled_input(y_key)
+	for i in World.TICK_RATE:
+		World.step()
+	var y_walk: Guide = _main._guides.get(pet.keeper_id)
+	_check(y_said and y_armed and y_walk != null and y_walk.going() and y_walk.goal.get("first") == "dig",
+		"Y on her dig line: her player's client arms it, and Y sets her leading toward the digging (%s; armed %s; walk %s)" % [
+			dig_line, y_armed, y_walk.goal if y_walk != null else {}])
+	if y_walk != null:
+		_main._guide_done(pet, "moved")
+	_main._guides.erase(pet.keeper_id)
+	pet.guide = null
+	fs.stray = {}  # The walk set down by its stop above, never to be resumed here.
+	owner.led_by = ""
+	owner.led_to = ""
+	_main._lead_offer_msec = -1
+	_put(owner, road)
+	_put(pet, _main._nearest_free(road + Vector2i(0, 1)))
+	# A yes: she leads, six short of the burrow.
+	_dig_reset(pet)
+	_dig_said(pet, 4)
+	_main._guide_said(owner, pet, "Yes, let's go.")
+	var walk: Guide = _main._guides.get(pet.keeper_id)
+	_check(walk != null and walk.goal.get("first") == "dig" and World.distance(walk.goal["cell"], dig_at) == short,
+		"a yes: she leads toward it, to %d short of its burrow (%s)" % [short, walk.goal if walk else {}])
+	# Brought there: her arrive.dig line (voice's deck, noticing only), and the dig done; a stop tells her she knows not what digs.
+	var arrived: bool = walk != null and _main._first_walk_done(pet, walk, "arrived")
+	var arrive_line := str(pet._said.back()) if not pet._said.is_empty() else ""
+	_check(arrived and arrive_line in FirstSteps.lines("arrive.dig", temperament) and fs.card.get("dig", {}).get("done") == true
+			and "who or what is digging" in _main._goal_unknown({"first": "dig"}) and _main._goal_unknown({"first": "pond"}) == "",
+		"brought short of it: her line from arrive.dig, the dig done; a dig walk's stop says she knows not what digs (%s, %s)" % [arrived, arrive_line])
+	_main._guides.erase(pet.keeper_id)
+	pet.guide = null
+	_put(owner, road)
+	_put(pet, _main._nearest_free(road + Vector2i(0, 1)))
+	# Silent: blooded; off the road; the digger not at work; a storm; switched off; beyond its reach.
+	var silent := {}
+	_dig_reset(pet)
+	record.marks.erase(Main.UNBLOODED)
+	silent["blooded"] = not _dig_said(pet, 3)
+	record.marks.append(Main.UNBLOODED)
+	var off_road := World.NO_CELL
+	for dx in range(-3, 4):
+		for dy in range(-3, 4):
+			var c := road + Vector2i(dx, dy)
+			if off_road == World.NO_CELL and not _main._on_road(c) and World.is_free(c) and World.distance(c, dig_at) <= 15 \
+					and World.has_clear_line(c, dig_at):
+				off_road = c
+	_dig_reset(pet)
+	_put(owner, off_road)
+	silent["off the road"] = off_road != World.NO_CELL and not _dig_said(pet, 3)
+	_put(owner, road)
+	_dig_reset(pet)
+	digger.alert = Monster.Alert.HUNTING
+	silent["hunting"] = not _dig_said(pet, 3)
+	digger.alert = Monster.Alert.IDLE
+	_dig_reset(pet)
+	digger.last_step_tick = World.tick  # Just stepped: still_s() under DIG_STILL_S.
+	silent["not still"] = not _dig_said(pet, 3)
+	digger.last_step_tick = -100000
+	_dig_reset(pet)
+	Weather.set_override("all", "storm", 10.0, true)
+	World.step()
+	silent["storm"] = World.fields.weather_hearing < 0.5 and not _dig_said(pet, 3)
+	Weather.set_override("all", "auto", 0.0)
+	World.step()
+	_dig_reset(pet)
+	FirstSteps.fight_forced = 0
+	silent["switched off"] = not _dig_said(pet, 3)
+	FirstSteps.fight_forced = 1
+	var far := World.NO_CELL
+	for dx in range(-Monster.DIG_REACH - 1, Monster.DIG_REACH + 2):
+		for dy in range(-Monster.DIG_REACH - 1, Monster.DIG_REACH + 2):
+			var c := road + Vector2i(dx, dy)
+			if far == World.NO_CELL and maxi(absi(dx), absi(dy)) == Monster.DIG_REACH + 1 and World.is_free(c) and World.has_clear_line(c, road):
+				far = c
+	if far != World.NO_CELL:
+		_put(digger, far)
+		digger.spawn_spec["home"] = far
+	_dig_reset(pet)
+	silent["beyond its reach"] = far != World.NO_CELL and not _dig_said(pet, 3)
+	_check(silent.values().all(func(v: bool) -> bool: return v),
+		"silent when blooded, off the road, the digger hunting or not stood still, in a storm, switched off, or beyond %d (%s)" % [Monster.DIG_REACH, silent])
+	World.despawn(digger)
+	digger.queue_free()
+	_dig_restore(record, marks_was, fs, dig_was, steps_was, was)
+
+
+func _dig_reset_lull(pet: Companion) -> void:
+	pet._last_unasked_tick = -100000
+	pet._keeper_spoke_tick = -100000
+	pet.first_steps.fought = -100000
+
+
+func _dig_reset(pet: Companion) -> void:
+	pet.first_steps.offer = {}
+	pet.first_steps.card.erase("dig")
+	_main._guide_offers.erase(pet.keeper_id)
+	_dig_reset_lull(pet)
+
+
+## Up to [param seconds] of world ticks: whether her dig offer stands.
+func _dig_said(pet: Companion, seconds: int) -> bool:
+	for i in seconds * World.TICK_RATE:
+		World.step()
+		if str(pet.first_steps.offer.get("kind", "")) == "dig":
+			return true
+	return false
+
+
+## The next game day at the same hour (a jump to its midnight put her to bed).
+func _dig_next_day() -> void:
+	World.steps += DayNight.day_steps
+
+
+func _dig_restore(record: PlayerRecord, marks_was: Array, fs: FirstSteps, dig_was: Variant, steps_was: int, was: String) -> void:
+	record.marks.assign(marks_was)
+	if dig_was == null:
+		fs.card.erase("dig")
+	else:
+		fs.card["dig"] = dig_was
+	fs.offer = {}
+	_main._guide_offers.erase(record.player_id)
+	World.steps = steps_was
+	FirstSteps.fight_forced = -1
+	_main.load_map(was)
+
+
 func _test_lead_to_near_water() -> void:
 	print("\n== asked to fish in Umbrage's square, a fresh companion leads to the pool by Snagfin's shack, not west (803 amended (11)) ==")
 	var was := String(World.zone.name)
@@ -3470,7 +3813,11 @@ func _test_fish_mend() -> void:
 	pet._carry_out({"verb": "fish", "on": true}, "Fish.")
 	_check(pet.in_fight() and pet._said.back() == Companion.FISH_DANGER and not pet._fish_resume.is_empty(),
 		"asked to fish, an imp %d cells off: she says so (%s)" % [World.distance(pet.tile, fight_imp.tile), pet._said.back()])
-	World.damage(fight_imp, 999)
+	# Every foe down, the room's dead waiting again (_kill_monsters): run as
+	# the second scene's first section (950), the room's own imps were still
+	# up, 4 cells off and roused by the fight, where the first half had left
+	# them dead.
+	_kill_monsters()
 	var asked_back := -1
 	for i in Companion.DEED_EVERY * 3:
 		World.step()
@@ -6932,6 +7279,48 @@ func _test_dodge() -> void:
 			and int(kind_reacts["spin"]) < Companion.DODGE_REACT_PLAIN and int(kind_reacts["lunge"]) < Companion.DODGE_REACT_PLAIN,
 		"a told bite: she steps clear after %d ticks or more; a spin or a lunge (not on the list) after %d, as 663 (ticks to her dodge %s)" % [
 			Companion.DODGE_REACT_PLAIN, Companion.DODGE_REACT, kind_reacts])
+	# Her read of a plain tell counts from its laying (663 amended (3)) when
+	# she first notices it the tick it was laid or the one after (who acts
+	# first in the zone's order); one first noticed later counts from her
+	# sight, no head start (the coordinator's late-sight row). Laid between
+	# steps, she first notices it in the next: its from_tick put back so she
+	# first sees it [late] ticks after its laying.
+	var sight_reads := {}
+	var drawn_reads := {}
+	var unseen := World.NO_CELL  # Beyond her sight of the imp, for the late case.
+	for x in range(1, 40):
+		for y in range(1, 30):
+			var c := Vector2i(x, y)
+			if unseen == World.NO_CELL and World.is_free(c) and World.distance(c, imp.tile) > Companion.SIGHT_RANGE + 1:
+				unseen = c
+	for late: int in [0, 1, 3]:
+		_put(pet, Vector2i(10, 6) if late <= 1 else unseen)
+		pet.current_intent = Companion.Intent.FOLLOW
+		pet.next_attack_tick = World.tick + 100  # No blow of hers calls the bite off (her hit stops its maker's move).
+		var told := World.telegraph(imp, "bite", {"kind": "ring", "origin": [imp.tile.x, imp.tile.y], "facing": [1, 0], "length": 2}, 30)
+		var laid := World.tick
+		if late <= 1:
+			laid = World.tick + 1 - late  # She notices it in the next step: as laid (its maker after her) or a tick after.
+			World._telegraphs[told]["data"]["from_tick"] = laid
+		else:
+			for i in late - 1:
+				World.step()  # Out of her sight of its maker meanwhile.
+			_put(pet, Vector2i(10, 6))
+		var read_after := -1
+		for i in 20:
+			World.step()
+			if not pet._unread(told):
+				read_after = World.tick - laid
+				drawn_reads[late] = int(pet._dodge_read.get(told, -1))  # Her read of it, drawn at her first sight (663 amended (5)).
+				break
+		sight_reads[late] = read_after
+		World.end_telegraph(told, false)
+		pet.next_attack_tick = World.tick
+		World.step()
+	_check(int(sight_reads[0]) == int(drawn_reads.get(0, -2)) and int(sight_reads[1]) == int(drawn_reads.get(1, -2))
+			and int(sight_reads[3]) == int(drawn_reads.get(3, -2)) + 3,
+		"a told bite first noticed as laid or a tick after: read its drawn read from its laying; first noticed 3 after: its drawn read from her sight, no head start (ticks from laying to her read by lateness %s, her drawn reads %s)" % [
+			sight_reads, drawn_reads])
 	# Her own swing holds her (663 amended (2)), as a player's holds them:
 	# a read plain tell over her during her swing's stand, no dodge; the
 	# tick it is done, she steps; another telegraph she dodges as before.

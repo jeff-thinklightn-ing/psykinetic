@@ -299,6 +299,8 @@ func run(bot: Node) -> void:
 			await _crypt(bot)
 		"chest":
 			await _chest_open(bot)
+		"digy", "digno", "diglapse":
+			await _dig950(bot, OS.get_environment("TOUR_ONLY").substr(3))
 		_:
 			bot.log_line("VERIFY: no section named (TOUR_ONLY=folk_day|deed|rolf|fish)")
 
@@ -15498,3 +15500,90 @@ func _campbed(bot: Node) -> void:
 	bot.log_line(tag + " console: %s" % await bot.admin("day_minutes %s" % day_was))
 	bot.log_line(tag + " verdict (joined): server script errors %d; C1 lying %s, head east %s; C3 off his place %d, asleep %d of %d samples" % [
 		bot.server_lines("SCRIPT ERROR").size(), lying, east, left, slept, samples.size()])
+
+
+## Decision 950 joined (the coordinator, after ui-design's firstfight2: Y did nothing on her dig line): a new
+## player's chain ended with noes, they walk to den 1's stand on road 6 (175, 235) and hear the pick; her dig line
+## arms Y on their client (Main.lead_offer_stands). "y": Y pressed (a parsed key) and she leads by the "dig" walk;
+## "no": a typed no ends it; "lapse": unanswered, it lapses. In each, no second dig line in the same hearing
+## (DIG950_STAY_S more at the stand). Needs the dens laid and the first fight on (a look stack); with no digger
+## heard it fails at its line.
+const DIG950_STAND := Vector2i(175, 235)
+const DIG950_STAY_S := 120.0
+
+
+func _dig950(bot: Node, mode: String) -> void:
+	var tag := "VERIFY dig950 " + mode
+	bot.log_line(tag + " setup: %s; %s" % [await bot.admin("day_minutes 100000"), await bot.admin("hour 12")])
+	await bot.until(func() -> bool: return bot.companion() != null, 30.0)
+	var pet: GridEntity = bot.companion()
+	var pet_path := str(pet.get_path()) if pet != null else ""
+	var deck: Array = FirstSteps.lines("dig_heard", "").map(func(l: Variant) -> String: return str(l).strip_edges())
+	var is_dig := func(text: String) -> bool: return text.strip_edges() in deck
+	var t0: int = bot.now_msec()
+	# Her chain ended as a player ends it: a no to each offer of hers (not the dig line), till chain_end or 240 s.
+	var answered := 0
+	while (bot.now_msec() - t0) / 1000.0 < 240.0 and bot.server_lines("[firststeps] chain_end").is_empty():
+		await bot.seconds(1.0)
+		var heard: Array = bot.heard_from(pet_path, t0)
+		while answered < heard.size():
+			var text := str(heard[answered].get("text", ""))
+			answered += 1
+			if text.strip_edges().ends_with("?") and not is_dig.call(text):
+				await bot.seconds(2.0)
+				bot.main._send_chat("No, not now.")
+	bot.log_line(tag + " chain: %s" % [bot.server_lines("[firststeps]").map(func(l: String) -> String: return l.strip_edges())])
+	var walked: bool = await bot.walk_to(DIG950_STAND, 0, 90.0)
+	var at_ms: int = bot.now_msec()
+	bot.log_line(tag + " walked to %s: %s, at %s; her at %s" % [DIG950_STAND, walked, bot.cell(), bot.companion().tile if bot.companion() != null else "none"])
+	var dig_lines := func() -> Array:
+		return bot.heard_from(pet_path, t0).filter(func(h: Dictionary) -> bool: return is_dig.call(str(h.get("text", ""))))
+	await bot.until(func() -> bool: return not dig_lines.call().is_empty(), 60.0)
+	var first: Array = dig_lines.call()
+	var line := str(first[0].get("text", "")) if not first.is_empty() else ""
+	await bot.seconds(0.5)
+	var armed: bool = bot.main.lead_offer_stands()
+	var hint: String = bot.main.offer_words()
+	bot.log_line(tag + " her line %s (%.1f s after the stand); Y armed %s; the HUD's line \"%s\"; server %s" % [
+		("\"%s\"" % line) if line != "" else "NEVER", (bot.now_msec() - at_ms) / 1000.0, armed, hint, bot.server_lines("dig_heard")])
+	bot.expect(line != "", tag + ": her dig line heard at den 1's stand")
+	bot.expect(armed and hint != "", tag + ": her dig line arms Y on the joined client (%s)" % hint)
+	var end_ms: int = bot.now_msec()
+	match mode:
+		"y":
+			var key_code := int(Keys.bound.get("yes", Keys.DEFAULTS.get("yes", KEY_Y)))
+			for pressed: bool in [true, false]:
+				var ev := InputEventKey.new()
+				ev.keycode = key_code as Key
+				ev.physical_keycode = key_code as Key
+				ev.pressed = pressed
+				Input.parse_input_event(ev)
+				await bot.frames(2)
+			var led: bool = await bot.until(func() -> bool: return bot.me() != null and not str(bot.me().led_by).is_empty(), 10.0)
+			var walk_lines: Array = bot.server_lines("[firststeps]").filter(func(l: String) -> bool: return "dig" in l)
+			bot.log_line(tag + " Y pressed: led %s (led_by %s); her lines since %s; server %s" % [led, bot.me().led_by if bot.me() != null else "", bot.heard_from(pet_path, end_ms).map(func(h: Dictionary) -> String: return str(h.get("text", ""))), walk_lines])
+			bot.expect(led and not bot.server_lines("lapse dig").size() > 0, tag + ": Y on her dig line: she leads (the dig walk), no lapse")
+			var near: bool = await bot.until(func() -> bool: return bot.companion() != null and World.distance(bot.companion().tile, DIG950_STAND) >= 4, 30.0)
+			bot.log_line(tag + " she set off: %s, at %s" % [near, bot.companion().tile if bot.companion() != null else "none"])
+			bot.expect(near, tag + ": she walks off toward the digging")
+		"no":
+			await bot.seconds(2.0)
+			bot.main._send_chat("No.")
+			await bot.until(func() -> bool: return not bot.server_lines("no dig").is_empty(), 10.0)
+			bot.log_line(tag + " no said: server %s; her lines since %s" % [bot.server_lines("no dig"), bot.heard_from(pet_path, end_ms).map(func(h: Dictionary) -> String: return str(h.get("text", "")))])
+			bot.expect(bot.server_lines("no dig").size() == 1 and not bot.main.lead_offer_stands(), tag + ": a no ends her offer once, Y no longer armed")
+		"lapse":
+			var lapsed: bool = await bot.until(func() -> bool: return not bot.server_lines("lapse dig").is_empty(), 130.0)
+			bot.log_line(tag + " lapse: %s after %.1f s: %s" % [lapsed, (bot.now_msec() - end_ms) / 1000.0, bot.server_lines("lapse dig")])
+			bot.expect(lapsed and bot.server_lines("lapse dig").size() == 1, tag + ": unanswered, her offer lapses once")
+	if mode != "y":
+		var stay_ms: int = bot.now_msec()
+		while bot.now_msec() - stay_ms < int(DIG950_STAY_S * 1000.0):
+			await bot.seconds(1.0)
+			if bot.cell() != DIG950_STAND:
+				await bot.walk_to(DIG950_STAND, 0, 20.0)
+	var all: Array = dig_lines.call()
+	bot.log_line(tag + " verdict: her dig lines %d (%s); dig_heard on the server %d; lapses %d; noes %d; her lines all %s" % [all.size(),
+		all.map(func(h: Dictionary) -> String: return str(h.get("text", ""))), bot.server_lines("dig_heard").size(), bot.server_lines("lapse dig").size(),
+		bot.server_lines("no dig").size(), bot.heard_from(pet_path, t0).map(func(h: Dictionary) -> String: return str(h.get("text", "")))])
+	bot.expect(all.size() == 1 and bot.server_lines("dig_heard").size() == 1, tag + ": one dig line in the hearing, never offered again (%d, %d)" % [all.size(), bot.server_lines("dig_heard").size()])
