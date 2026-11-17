@@ -1,6 +1,6 @@
 # Adds a take to a sound slot from a third-party file (decision 268).
 #   tools\sound_take.ps1 -Slot sfx.door_wood_open -From sonniss-gdc-2024 -Source <file> [-Original <text>]
-#                        [-Start 1.2] [-Length 0.8] [-By <author>] [-Url <page>] [-License <name>] [-PeakDb -3] [-FadeOut 0.1] [-Rate 0.9]
+#                        [-Start 1.2] [-Length 0.8] [-By <author>] [-Url <page>] [-License <name>] [-PeakDb -3] [-FadeOut 0.1] [-Rate 0.9] [-NoImport]
 #
 # Cuts -Source (any format ffmpeg reads; -Start and -Length in seconds), trims silence off
 # both ends of a one-shot, raises or lowers it to peak at -PeakDb dBFS if given (a quiet source), makes a loop or bed seamless (its end cross-faded into its
@@ -35,6 +35,8 @@ param(
 	# about two semitones down), for a voice that shouldn't read as a plain man's (735).
 	[double]$Rate = 1,
 	[string]$Library = $(if ($env:PSYK_SOUND_DIR) { $env:PSYK_SOUND_DIR } else { 'N:\assets\sound' }),
+	# Synced without the import (sound_sync -NoImport): import through the gate after (967).
+	[switch]$NoImport,
 	[int]$TimeoutSeconds = 10
 )
 $ErrorActionPreference = 'Stop'
@@ -78,8 +80,12 @@ if ($sourceEntry.store -eq 'external') {
 $existing = @()
 $slotTakes = $list.takes.PSObject.Properties[$Slot]
 if ($null -ne $slotTakes) { $existing = @($slotTakes.Value) }
+# Past the highest take listed, so a take struck off the list is never named again (967).
 $index = $existing.Count + 1
-$file = if ($index -eq 1) { "$Slot.ogg" } else { "$Slot.$index.ogg" }
+foreach ($take in $existing) {
+	if ($take.file -match ('^' + [regex]::Escape($Slot) + '\.(\d+)\.ogg$')) { $index = [math]::Max($index, [int]$Matches[1] + 1) }
+}
+$file =if ($index -eq 1) { "$Slot.ogg" } else { "$Slot.$index.ogg" }
 $out = Join-Path $folder $file
 if (Test-Path -LiteralPath $out) { Fail "$out is there already but takes.json doesn't list it: move it away or list it first" }
 New-Item -ItemType Directory -Force $folder | Out-Null
@@ -159,20 +165,32 @@ if (-not $Original) { $Original = Split-Path $Source -Leaf }
 if ($Start -ge 0 -or $Length -gt 0) { $Original += " (from $([math]::Max($Start, 0)) s$(if ($Length -gt 0) { " for $Length s" }))" }
 if ($Rate -ne 1) { $Original += " at $Rate speed" }
 
+# A loop's or bed's take carries its mean level (967; Music's aside: never read): what it is
+# heard at is its slot's gain plus this, so its slot's takes are kept level by it.
+$mean = ''
+if ($spec.type -in @('loop', 'bed') -and -not $Slot.StartsWith('music.') -and "$($spec.bus)" -ne 'music') {
+	$ErrorActionPreference = 'Continue'
+	$detect = (& ffmpeg -hide_banner -nostats -i $out -af volumedetect -f null - 2>&1 | ForEach-Object { "$_" }) -join "`n"
+	$ErrorActionPreference = 'Stop'
+	if ($detect -notmatch 'mean_volume: (-?[\d.]+) dB') { Fail "couldn't measure $out's mean level" }
+	$mean = '{0:0.0}' -f [math]::Round([double]$Matches[1], 1)
+}
+
 $godot = if ($env:GODOT_PATH) { $env:GODOT_PATH } else { 'godot' }
 if ($godot -match '\.exe$' -and $godot -notmatch '_console\.exe$') {
 	$console = $godot -replace '\.exe$', '_console.exe'
 	if (Test-Path $console) { $godot = $console }
 }
 $ErrorActionPreference = 'Continue'
-& $godot --log-file (Get-GodotLog 'sound_take') --headless --path $root --scene res://tools/sound_take.tscn -- "--slot=$Slot" "--file=$file" "--from=$From" "--original=$Original" "--sha256=$hash" "--by=$By" "--url=$Url" "--license=$License" 2>&1 |
+& $godot --log-file (Get-GodotLog 'sound_take') --headless --audio-driver Dummy --path $root --scene res://tools/sound_take.tscn -- "--slot=$Slot" "--file=$file" "--from=$From" "--original=$Original" "--sha256=$hash" "--by=$By" "--url=$Url" "--license=$License" "--mean_db=$mean" 2>&1 |
 	ForEach-Object { "$_" } | Where-Object { $_ -match '^sound_take|ERROR' }
 $listed = $LASTEXITCODE
 $ErrorActionPreference = 'Stop'
 if ($listed -ne 0) { Fail "made $out, but couldn't list it in takes.json" }
 
 if ($sourceEntry.store -eq 'external') {
-	& (Join-Path $PSScriptRoot 'sound_sync.ps1') -Library $Library
+	if ($NoImport) { & (Join-Path $PSScriptRoot 'sound_sync.ps1') -Library $Library -NoImport }
+	else { & (Join-Path $PSScriptRoot 'sound_sync.ps1') -Library $Library }
 	if ($LASTEXITCODE -ne 0) { Fail 'listed, but sound_sync failed' }
 }
 Write-Output "sound_take: $Slot take $index is $out ($hash)"

@@ -198,8 +198,16 @@ var targets: Dictionary[String, float] = {}
 var levels: Dictionary[String, float] = {}
 ## Every bed this much quieter (dB): Music's duck under a fight.
 var duck_db := 0.0
-## A point loop's slot -> its player, at the source heard best (_place_point).
+## A point loop's slot -> its player, at the source heard best (_place_point);
+## a dealt one's, the player of the take begun last.
 var points: Dictionary[String, AudioStreamPlayer3D] = {}
+## The point beds dealt in turn, never looped (967, Turns): the square's and
+## a camp's fire, whose takes differ enough that one looped reads as a loop.
+const DEALT_POINTS: Array[String] = ["amb.campfire"]
+## How long (s) a dealt point's next take cross-fades over the last's end.
+const DEALT_FADE := 2.0
+## A dealt point's slot -> its Turns.
+var turns: Dictionary[String, Turns] = {}
 ## The draft through the hidden door (608 amended), while it is heard.
 var _draft: AudioStreamPlayer3D
 ## Stream (its index in the terrain's "streams") -> its held loop, while
@@ -277,6 +285,8 @@ func _process(delta: float) -> void:
 			_murmur.step(self, delta, level, duck_db)
 		else:
 			_set_level(bed, level)
+	for dealt: Turns in turns.values():
+		dealt.step(delta)
 	var town_day := float(levels.get("amb.town_day", 0.0))
 	_play_cue(delta, town_day)
 	_play_chatter(delta, town_day)
@@ -787,6 +797,101 @@ class Strand:
 			player.volume_db = SoundKit.volume_db(slot) + linear_to_db(maxf(share * level, 0.0001)) + duck
 
 
+## A point bed dealt in turn, never looped (967: the square's fire): its
+## slot's takes played whole, one at a time, the next (never the same take
+## twice running, next_take) begun [member fade] s before the last ends and
+## cross-faded over it; the first begun somewhere along its take, so two
+## visits don't begin alike. Two players, placed and levelled together by
+## place() (the source heard best, at the slot's volume plus its hearing),
+## stepped each frame by step(); stop() stills both. Every take begun in
+## [member played] (its path).
+class Turns:
+	var slot: String
+	var fade: float
+	var rng: RandomNumberGenerator
+	var players: Array[AudioStreamPlayer3D] = []
+	## Each player's take: {take, at, length}, empty for none.
+	var plays: Array[Dictionary] = [{}, {}]
+	var front := 0
+	var last := -1
+	var db := 0.0
+	var played: Array = []
+
+	func _init(of: String, fade_s: float, random: RandomNumberGenerator) -> void:
+		slot = of
+		fade = fade_s
+		rng = random
+
+	## The player in front (the take begun last), null before the first.
+	func player() -> AudioStreamPlayer3D:
+		return players[front] if not players.is_empty() else null
+
+	## Heard from [param position] on [param bus] at [param volume_db]
+	## (before its fades), its players children of [param owner]; the
+	## first take begun when none plays.
+	func place(owner: Node, position: Vector3, bus: String, volume_db: float) -> void:
+		while players.size() < 2:
+			var made := AudioStreamPlayer3D.new()
+			made.name = "%s_%d" % [slot.replace(".", "_"), players.size()]
+			made.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+			owner.add_child(made)
+			players.append(made)
+		db = volume_db
+		for made: AudioStreamPlayer3D in players:
+			made.position = position
+			made.bus = bus
+		if plays[0].is_empty() and plays[1].is_empty():
+			_begin(true)
+		_level()
+
+	## [param delta] s on: the next take begun as the one in front nears its end.
+	func step(delta: float) -> void:
+		if plays[0].is_empty() and plays[1].is_empty():
+			return
+		for side in 2:
+			var play: Dictionary = plays[side]
+			if play.is_empty():
+				continue
+			play["at"] = float(play["at"]) + delta
+			if float(play["at"]) >= float(play["length"]):
+				players[side].stop()
+				plays[side] = {}
+		var ahead: Dictionary = plays[front]
+		if ahead.is_empty() or float(ahead["at"]) >= float(ahead["length"]) - fade and plays[1 - front].is_empty():
+			front = 1 - front if not ahead.is_empty() else front
+			_begin(false)
+		_level()
+
+	func stop() -> void:
+		for made: AudioStreamPlayer3D in players:
+			made.stop()
+		plays = [{}, {}]
+
+	## The next take on the player in front: [param first] from somewhere along it.
+	func _begin(first: bool) -> void:
+		var files := SoundKit.files(slot)
+		if files.is_empty():
+			return
+		last = Ambience.next_take(files.size(), last, rng)
+		var made := players[front]
+		made.stream = Ambience._once_of(files[last])
+		var length := made.stream.get_length()
+		var from := rng.randf_range(0.0, maxf(length - 2.0 * fade, 0.0)) if first else 0.0
+		plays[front] = {"take": last, "at": from, "length": length}
+		made.play(from)
+		played.append(files[last])
+
+	## Each player at the slot's level under its fade in and out.
+	func _level() -> void:
+		for side in 2:
+			var play: Dictionary = plays[side]
+			if play.is_empty():
+				continue
+			var at := float(play["at"])
+			var share := clampf(minf(at, float(play["length"]) - at) / fade, 0.0, 1.0)
+			players[side].volume_db = db + linear_to_db(maxf(share, 0.0001))
+
+
 ## The take at [param path], played once (not looped).
 static func _once_of(path: String) -> AudioStream:
 	var stream: AudioStream = load(path)
@@ -1252,6 +1357,9 @@ func _place_point(slot: String, cells: Array[Vector2i], cell: Vector2i, rooms: A
 		if heard.heard and (best.is_empty() or float(heard.db) > float(best.db)):
 			best = heard
 			best_cell = at
+	if slot in DEALT_POINTS:
+		_deal_point(slot, best, best_cell)
+		return
 	var player: AudioStreamPlayer3D = points.get(slot)
 	if best.is_empty():
 		if player != null and player.playing:
@@ -1272,6 +1380,24 @@ func _place_point(slot: String, cells: Array[Vector2i], cell: Vector2i, rooms: A
 	player.volume_db = SoundKit.volume_db(slot) + float(best.db)
 	if not player.playing:
 		player.play()
+
+
+## A dealt point's (DEALT_POINTS) takes from [param best_cell] as [param best]
+## hears it (_place_point's best), else stilled.
+func _deal_point(slot: String, best: Dictionary, best_cell: Vector2i) -> void:
+	var dealt: Turns = turns.get(slot)
+	if best.is_empty():
+		if dealt != null:
+			dealt.stop()
+		return
+	if dealt == null:
+		if SoundKit.files(slot).is_empty():
+			return
+		dealt = Turns.new(slot, DEALT_FADE, _rng)
+		turns[slot] = dealt
+	dealt.place(self, view._tile_position(best_cell) + Vector3.UP, "Ambience" + (Sfx.MUFFLED_SUFFIX if best.muffled else ""),
+			SoundKit.volume_db(slot) + float(best.db))
+	points[slot] = dealt.player()
 
 
 func _set_level(bed: String, level: float) -> void:

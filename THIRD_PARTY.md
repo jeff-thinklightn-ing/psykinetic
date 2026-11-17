@@ -51,9 +51,9 @@ Takes credited to their makers:
 - `amb.camp_trader` (amb.camp_trader.ogg): cut from [freesound 260121: Indoor adult murmur, small group.wav (from 0 s for 25 s)](https://freesound.org/people/SpliceSound/sounds/260121/) by SpliceSound, CC0 1.0
 - `amb.camp_trader` (amb.camp_trader.2.ogg): cut from [freesound 260124: Indoor adult murmur, couple.wav (from 0 s for 19 s)](https://freesound.org/people/SpliceSound/sounds/260124/) by SpliceSound, CC0 1.0
 - `amb.camp_trader` (amb.camp_trader.3.ogg): cut from [freesound 653920: Small Crowd Walla (from 1 s for 20 s)](https://freesound.org/people/IENBA/sounds/653920/) by IENBA, CC0 1.0
-- `amb.campfire` (amb.campfire.ogg): cut from [freesound 558967: Ambiance_Campfire_Loop_Stereo.wav (from 0 s for 12.7 s)](https://freesound.org/people/Nox_Sound/sounds/558967/) by Nox_Sound, CC0 1.0
 - `amb.campfire` (amb.campfire.2.ogg): cut from [freesound 350757: campfire.wav (from 0 s for 30 s)](https://freesound.org/people/aerror/sounds/350757/) by aerror, CC0 1.0
 - `amb.campfire` (amb.campfire.3.ogg): cut from [freesound 508110: fire ambience, flames, crackles, pops, burning (from 2 s for 24 s)](https://freesound.org/people/ahriik/sounds/508110/) by ahriik, CC0 1.0
+- `amb.campfire` (amb.campfire.4.ogg): cut from [freesound 558967: Ambiance_Campfire_Loop_Stereo.wav (from 0 s for 12.7 s)](https://freesound.org/people/Nox_Sound/sounds/558967/) by Nox_Sound, CC0 1.0
 - `amb.cave_mouth_wind` (amb.cave_mouth_wind.ogg): cut from [freesound 174458: cave wind 10.wav (from 0 s for 13.5 s)](https://freesound.org/people/yottasounds/sounds/174458/) by yottasounds, CC0 1.0
 - `amb.cave_mouth_wind` (amb.cave_mouth_wind.2.ogg): cut from [freesound 130975: Wailing Winds (from 2 s for 24 s)](https://freesound.org/people/BrandonNyte/sounds/130975/) by BrandonNyte, CC0 1.0
 - `amb.cave_mouth_wind` (amb.cave_mouth_wind.3.ogg): cut from [freesound 826179: Wind ambient (from 2.5 s for 10.5 s)](https://freesound.org/people/Gamexplosion/sounds/826179/) by Gamexplosion, CC0 1.0

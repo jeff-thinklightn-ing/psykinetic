@@ -90,6 +90,12 @@ const CROWD_LOOK := 16
 const HEARTH_STANDS: Array[Vector2i] = [Vector2i(1, 6), Vector2i(2, 8), Vector2i(6, 8), Vector2i(10, 11), Vector2i(9, 4)]
 ## In the street before the Mughouse's door (its links at (173, 213), (174, 213)).
 const OUTSIDE_MUGHOUSE := Vector2i(174, 215)
+## The fire leg (EARS_ONLY=fire, 967: the square's fire against the town's
+## chatter): moved to FIRE_STAND_CELL, two cells off the square's fire
+## (194, 211), the arrival waited out there, then FIRE_STAND seconds at noon
+## and at 23:00, each stand's mark naming the fire's takes then playing.
+const FIRE_STAND_CELL := Vector2i(192, 213)
+const FIRE_STAND := 90.0
 const FOLK_NEAR := 16
 const FOLK_WORKING := 45
 
@@ -171,6 +177,10 @@ func run(bot: Node) -> void:
 		return
 	if OS.get_environment("EARS_ONLY") == "town":
 		await _town_leg()
+		_end()
+		return
+	if OS.get_environment("EARS_ONLY") == "fire":
+		await _fire_leg()
 		_end()
 		return
 	await bot.admin("stock wilds/store wood 30")
@@ -279,6 +289,33 @@ func _town_leg() -> void:
 			await _bot.walk_to(away, 1, 120.0)
 			_mark("walked out to %s, town %.2f" % [_bot.cell(), ambience._town_nearness(_bot.cell())])
 			await _bot.seconds(5.0)
+
+
+## 967's read: the fire and the chatter from FIRE_STAND_CELL, by day and night.
+func _fire_leg() -> void:
+	await _bot.admin("hour %d" % DAY)
+	await _bot.admin("move Tourbot %d %d wilds" % [FIRE_STAND_CELL.x, FIRE_STAND_CELL.y])
+	await _bot.seconds(1.0)
+	_mark("waiting out the arrival %d s at %s" % [ARRIVAL_WAIT, _bot.cell()])
+	await _bot.seconds(ARRIVAL_WAIT)
+	for hour: int in [DAY, NIGHT]:
+		await _bot.admin("hour %d" % hour)
+		_mark("hour %d" % hour)
+		await _bot.seconds(4.0)
+		_mark("fire stand at %s, the fire's takes playing: %s" % [_bot.cell(), ", ".join(_playing("amb.campfire"))])
+		await _bot.seconds(FIRE_STAND)
+		_mark("fire stand ends, the fire's takes playing: %s" % ", ".join(_playing("amb.campfire")))
+
+
+## The files of [param slot]'s takes the view's sound players play now.
+func _playing(slot: String) -> Array[String]:
+	var out: Array[String] = []
+	var files := SoundKit.files(slot)
+	for node: Node in _bot.main.find_children("*", "AudioStreamPlayer3D", true, false):
+		var player := node as AudioStreamPlayer3D
+		if player.playing and player.stream != null and files.has(player.stream.resource_path):
+			out.append(player.stream.resource_path.get_file())
+	return out
 
 
 func _walk(spots: Array) -> void:

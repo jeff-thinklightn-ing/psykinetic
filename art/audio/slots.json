@@ -2234,8 +2234,8 @@
 			"bus": "ambience",
 			"noise": null,
 			"range": 8,
-			"volume_db": -8.0,
-			"uses": "a camp's fire, fuller than a torch: a rest camp's or a raid camp's (777, sound's side); Ambience, from the nearest camp fire heard (Client3D.campfire_cells)",
+			"volume_db": -13.5,
+			"uses": "a camp's fire, fuller than a torch: a rest camp's or a raid camp's (777, sound's side), and the square's (Umbrage's place fire); Ambience, from the nearest camp fire heard (Client3D.campfire_cells), its takes dealt in turn and cross-faded, never looped (967), heard about 3 to 4 dB under the town's chatter two cells off the square's fire",
 			"fallback": "amb.torch_fire"
 		},
 		"amb.hearth": {

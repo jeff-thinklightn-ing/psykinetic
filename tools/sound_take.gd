@@ -37,6 +37,9 @@ func _ready() -> void:
 	for extra: String in ["by", "url", "license"]:
 		if str(args.get(extra, "")) != "":
 			take[extra] = args[extra]
+	# A loop's or bed's mean level (967, tools/take_means.py).
+	if str(args.get("mean_db", "")) != "":
+		take["mean_db"] = snappedf(float(args.mean_db), 0.1)
 	list.append(take)
 	all[args.slot] = list
 	var sorted := {}

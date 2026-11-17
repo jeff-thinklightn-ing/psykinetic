@@ -47,7 +47,8 @@
 				"sha256": "d08fd352aadb8f0ee42ed95c2b375ff13c56f0a2a3af57c79117e7703af11956",
 				"by": "craigsmith",
 				"url": "https://freesound.org/people/craigsmith/sounds/480790/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -24.9
 			},
 			{
 				"file": "amb.camp_bandit.2.ogg",
@@ -56,7 +57,8 @@
 				"sha256": "9227458595223330abb7007cf82c33d761579512d5a88312c715c844f313e425",
 				"by": "craigsmith",
 				"url": "https://freesound.org/people/craigsmith/sounds/480790/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -23.4
 			},
 			{
 				"file": "amb.camp_bandit.3.ogg",
@@ -65,7 +67,8 @@
 				"sha256": "17ab11c5a6f8d5f230f38fd785972e3d800502f0d187cded975e20bfb8763063",
 				"by": "craigsmith",
 				"url": "https://freesound.org/people/craigsmith/sounds/482797/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -21.6
 			}
 		],
 		"amb.camp_trader": [
@@ -76,7 +79,8 @@
 				"sha256": "798d14a2231cae65c9849ba46ce7dadc171e8cc93a17bb048157b2c211ad36b6",
 				"by": "SpliceSound",
 				"url": "https://freesound.org/people/SpliceSound/sounds/260121/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -28.7
 			},
 			{
 				"file": "amb.camp_trader.2.ogg",
@@ -85,7 +89,8 @@
 				"sha256": "218af0f02d1a650cf14bdc8e6e1294522d6e88b2eeaee5d953b1a4cee67c61cd",
 				"by": "SpliceSound",
 				"url": "https://freesound.org/people/SpliceSound/sounds/260124/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -28.7
 			},
 			{
 				"file": "amb.camp_trader.3.ogg",
@@ -94,19 +99,11 @@
 				"sha256": "4d37586c2e83232c7fe7bd3c0fc319f7f18c886ee308942bd40ffe9fd8f962ed",
 				"by": "IENBA",
 				"url": "https://freesound.org/people/IENBA/sounds/653920/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -26.4
 			}
 		],
 		"amb.campfire": [
-			{
-				"file": "amb.campfire.ogg",
-				"from": "freesound",
-				"original": "freesound 558967: Ambiance_Campfire_Loop_Stereo.wav (from 0 s for 12.7 s)",
-				"sha256": "d63c8acc94a492f2e48f56dddf8f237e418e1af684f9b32556a9aed0e302d0d3",
-				"by": "Nox_Sound",
-				"url": "https://freesound.org/people/Nox_Sound/sounds/558967/",
-				"license": "CC0 1.0"
-			},
 			{
 				"file": "amb.campfire.2.ogg",
 				"from": "freesound",
@@ -114,7 +111,8 @@
 				"sha256": "cba1bd753473dbc8d71b87714c6d72a924affe6f113f43ce7897b76e61a937a4",
 				"by": "aerror",
 				"url": "https://freesound.org/people/aerror/sounds/350757/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -40.5
 			},
 			{
 				"file": "amb.campfire.3.ogg",
@@ -123,7 +121,18 @@
 				"sha256": "c020e00a1328a4597b630d88225e7a62207c89250d206fd8525290bfe1be1645",
 				"by": "ahriik",
 				"url": "https://freesound.org/people/ahriik/sounds/508110/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -43.4
+			},
+			{
+				"file": "amb.campfire.4.ogg",
+				"from": "freesound",
+				"original": "freesound 558967: Ambiance_Campfire_Loop_Stereo.wav (from 0 s for 12.7 s)",
+				"sha256": "62f70c4394e53308067b7e11183bf896a14adb510e71a1bb7a0d56bfd7d30ec3",
+				"by": "Nox_Sound",
+				"url": "https://freesound.org/people/Nox_Sound/sounds/558967/",
+				"license": "CC0 1.0",
+				"mean_db": -42.0
 			}
 		],
 		"amb.cave_mouth_wind": [
@@ -134,7 +143,8 @@
 				"sha256": "9e021a5a0928dbffaac7fbdea62dec926ca8376006bf90cf0448c3a20b302479",
 				"by": "yottasounds",
 				"url": "https://freesound.org/people/yottasounds/sounds/174458/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -19.3
 			},
 			{
 				"file": "amb.cave_mouth_wind.2.ogg",
@@ -143,7 +153,8 @@
 				"sha256": "f1892794c4fc77af6b49b7839d3436a4436b373a62c98ed67a44edf348b38b14",
 				"by": "BrandonNyte",
 				"url": "https://freesound.org/people/BrandonNyte/sounds/130975/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -20.3
 			},
 			{
 				"file": "amb.cave_mouth_wind.3.ogg",
@@ -152,7 +163,8 @@
 				"sha256": "176fee4328e8ae5b1244c231acf2ad088c9ff6a085faae2e12bff73b2f49b44d",
 				"by": "Gamexplosion",
 				"url": "https://freesound.org/people/Gamexplosion/sounds/826179/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -21.9
 			}
 		],
 		"amb.draft": [
@@ -163,7 +175,8 @@
 				"sha256": "182fe44638281bbedce667bd28f2bd7d40ce5c66ad48d0af0f340703bcf50d65",
 				"by": "nsstudios",
 				"url": "https://freesound.org/people/nsstudios/sounds/651541/",
-				"license": "CC BY 4.0"
+				"license": "CC BY 4.0",
+				"mean_db": -15.8
 			}
 		],
 		"amb.drips": [
@@ -174,7 +187,8 @@
 				"sha256": "8d6387ed57ba7a3fd8ad6eb286b1e4c551d51c34cf8be3b25a193a5981f12879",
 				"by": "CRAFTCREST.com",
 				"url": "https://freesound.org/people/CRAFTCREST.com/sounds/277466/",
-				"license": "CC BY 4.0"
+				"license": "CC BY 4.0",
+				"mean_db": -24.8
 			}
 		],
 		"amb.dungeon": [
@@ -182,7 +196,8 @@
 				"file": "amb.dungeon.ogg",
 				"from": "sonniss-gdc-2024",
 				"original": "2024/InMotionAudio - Cave Design/AMBUndr_CaveDesign01_InMotionAudio_CaveDesign.wav (from 0 s for 22 s)",
-				"sha256": "eb88794d7d2617d2c9505678286bc99e20e54092e050d54b6e3df8299b993d09"
+				"sha256": "eb88794d7d2617d2c9505678286bc99e20e54092e050d54b6e3df8299b993d09",
+				"mean_db": -45.7
 			}
 		],
 		"amb.falls": [
@@ -193,7 +208,8 @@
 				"sha256": "687ac82a82e3e3faf3a234d6f1da37cda9632e2caaa81e482d48b85fb3d8672b",
 				"by": "zachrau",
 				"url": "https://freesound.org/people/zachrau/sounds/191879/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -15.9
 			},
 			{
 				"file": "amb.falls.3.ogg",
@@ -202,7 +218,8 @@
 				"sha256": "955a4b98f8821e313d8133071bc9cf3cbf26e4bef8d4f1804cfc01746e5c9e63",
 				"by": "Garuda1982",
 				"url": "https://freesound.org/people/Garuda1982/sounds/537681/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -18.6
 			}
 		],
 		"amb.field_wind": [
@@ -210,7 +227,8 @@
 				"file": "amb.field_wind.ogg",
 				"from": "sonniss-gdc-2024",
 				"original": "2024/Sonik Sound Library - Spatial Countryside/WIND_Wind, Soft Wind Howling, Soft Leaves Rustle on Concrete_KS_Spatial Counstryside-Stereo_KSL_KS011.wav (from 5 s for 60 s)",
-				"sha256": "bae40a2254a18fe8f0c7a867e316165063583fc3f616786a3f085fd1251c8830"
+				"sha256": "bae40a2254a18fe8f0c7a867e316165063583fc3f616786a3f085fd1251c8830",
+				"mean_db": -47.9
 			}
 		],
 		"amb.forest_dawn": [
@@ -218,7 +236,8 @@
 				"file": "amb.forest_dawn.ogg",
 				"from": "sonniss-gdc-2024",
 				"original": "2024/Justsoundeffects - Forests of Norway/AMBForst_Morning Small Birch Forest Willow Warbler Singing Many Insects Humming_JSE_FoN_Quad.wav (from 10 s for 60 s)",
-				"sha256": "6b69acd3abd4e45f36b95c1dd1031431ef30ceaf3f19ca9a8e170558c7a7eac2"
+				"sha256": "6b69acd3abd4e45f36b95c1dd1031431ef30ceaf3f19ca9a8e170558c7a7eac2",
+				"mean_db": -36.5
 			}
 		],
 		"amb.forest_day": [
@@ -226,7 +245,8 @@
 				"file": "amb.forest_day.ogg",
 				"from": "sonniss-gdc-2024",
 				"original": "2024/Justsoundeffects - Forest Ambiences/AMBForst_Spring Noon Deciduous Forest Gentle Wind Leaves Rustling Blackbird Raven in Background_JSE_FA.wav (from 5 s for 60 s)",
-				"sha256": "9fa99be4ca80db2e7d8af5af6ad0da14fe363ccbf1c6179c70753ba5743a8858"
+				"sha256": "9fa99be4ca80db2e7d8af5af6ad0da14fe363ccbf1c6179c70753ba5743a8858",
+				"mean_db": -38.1
 			}
 		],
 		"amb.forest_deep_day": [
@@ -237,7 +257,8 @@
 				"sha256": "7c4dbefc8ed0e59f2cebeb1aedc7ad2b22244e87233132aba8633a81b354d60f",
 				"by": "Cinetony",
 				"url": "https://freesound.org/people/Cinetony/sounds/563571/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -28.6
 			},
 			{
 				"file": "amb.forest_deep_day.2.ogg",
@@ -246,7 +267,8 @@
 				"sha256": "d91ade73f72d6ed1fe2c801495de386bf0783d04b4154b08c734b3e955193074",
 				"by": "felix.blume",
 				"url": "https://freesound.org/people/felix.blume/sounds/140047/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -27.7
 			}
 		],
 		"amb.forest_night": [
@@ -254,7 +276,8 @@
 				"file": "amb.forest_night.2.ogg",
 				"from": "sonniss-gdc-2024",
 				"original": "2024/Justsoundeffects - Forest Ambiences/BIRDPrey_Spring Night Deciduous Forest Many Tawny Owls Wind Leaves Rustling_JSE_FA.wav (from 1 s for 50 s)",
-				"sha256": "bdef45c37f9f5be3659cbce572bb430991006ef1d8f70418de025b816fd88395"
+				"sha256": "bdef45c37f9f5be3659cbce572bb430991006ef1d8f70418de025b816fd88395",
+				"mean_db": -28.5
 			}
 		],
 		"amb.forge_roar": [
@@ -265,7 +288,8 @@
 				"sha256": "c3fa45db4234aa0027e7cf9924fd95b3bd95a1943b6506ba82c6bee7c59d7bc6",
 				"by": "laptaper",
 				"url": "https://freesound.org/people/laptaper/sounds/386560/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -10.8
 			},
 			{
 				"file": "amb.forge_roar.2.ogg",
@@ -274,7 +298,8 @@
 				"sha256": "d388cc4d7c0d56fdcca04f377215adb25ab3ff769a2ded3c94bddb7263d7fcf8",
 				"by": "SamsterBirdies",
 				"url": "https://freesound.org/people/SamsterBirdies/sounds/794817/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -18.6
 			},
 			{
 				"file": "amb.forge_roar.3.ogg",
@@ -283,7 +308,8 @@
 				"sha256": "24b48045fb30adf0f41bef8dfeb63719d594277bbb2971e005ca942d7c6ffd8b",
 				"by": "jokallset",
 				"url": "https://freesound.org/people/jokallset/sounds/395883/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -21.4
 			}
 		],
 		"amb.hearth": [
@@ -294,7 +320,8 @@
 				"sha256": "d8c45c9cdb126220ed1834923f10317030fde4ed44d1d71e2e1f5a9d88166038",
 				"by": "Nox_Sound",
 				"url": "https://freesound.org/people/Nox_Sound/sounds/558967/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -44.0
 			},
 			{
 				"file": "amb.hearth.2.ogg",
@@ -303,7 +330,8 @@
 				"sha256": "5660c87f4cba43217a2d92a1f16f4a5e1f6b419fa4c745f6f5499f973a5e6a16",
 				"by": "aerror",
 				"url": "https://freesound.org/people/aerror/sounds/350757/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -43.6
 			},
 			{
 				"file": "amb.hearth.3.ogg",
@@ -312,7 +340,8 @@
 				"sha256": "2b87a7bcaa4ea6db6c4a2e56571cd1401063f695e07962e841a2026ad910efe1",
 				"by": "ahriik",
 				"url": "https://freesound.org/people/ahriik/sounds/508110/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -44.0
 			}
 		],
 		"amb.lair_cave": [
@@ -323,7 +352,8 @@
 				"sha256": "66ae8fdfdd34a8190916cfae7cda966695912a2b47eadb03e791517561201239",
 				"by": "deleted_user_2104797",
 				"url": "https://freesound.org/people/deleted_user_2104797/sounds/164785/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -29.1
 			}
 		],
 		"amb.lamp_hiss": [
@@ -334,7 +364,8 @@
 				"sha256": "fe22daf9c47d012f2c7eae98f00519b8323425d30e65f963b4ebd1bb7bc86802",
 				"by": "clairinski",
 				"url": "https://freesound.org/people/clairinski/sounds/159386/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -21.6
 			}
 		],
 		"amb.mine_chamber": [
@@ -345,7 +376,8 @@
 				"sha256": "ab7f18abfb4d7e42ad3664115356ef7c8e29884c7e48ed9ec30904ccc67b5f4e",
 				"by": "zenosounds",
 				"url": "https://freesound.org/people/zenosounds/sounds/877090/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -48.7
 			}
 		],
 		"amb.mine_drip": [
@@ -394,7 +426,8 @@
 				"sha256": "5de824f8cbbbc59a276a86c551c583adbe9e78679bd46907c9e98174002489a4",
 				"by": "barryshamir",
 				"url": "https://freesound.org/people/barryshamir/sounds/876690/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -50.2
 			}
 		],
 		"amb.owl": [
@@ -443,7 +476,8 @@
 				"sha256": "c877725d6179315b8b74bb93d0007490f832a11ce3d4a98b8c6222b9b2412d7a",
 				"by": "salilnair",
 				"url": "https://freesound.org/people/salilnair/sounds/524688/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -31.9
 			},
 			{
 				"file": "amb.pond.2.ogg",
@@ -452,7 +486,8 @@
 				"sha256": "d01f24122030f1672c9b9eddc67494c925c5c425b9818ab6b0a7afc45dde2112",
 				"by": "ceich93",
 				"url": "https://freesound.org/people/ceich93/sounds/318064/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -31.4
 			}
 		],
 		"amb.rain": [
@@ -460,7 +495,8 @@
 				"file": "amb.rain.ogg",
 				"from": "sonniss-gdc-2021-23",
 				"original": "2021-23/InspectorJ - Essentials 06 Rain/RAINVege_InsJ_Ambience_Rain_Moderate_02_LOOP.wav (from 0 s for 20 s)",
-				"sha256": "f8f92b477b509a93cd3c175d2007293f448b26f027904be25a776ac56126a834"
+				"sha256": "f8f92b477b509a93cd3c175d2007293f448b26f027904be25a776ac56126a834",
+				"mean_db": -22.9
 			}
 		],
 		"amb.rain_canopy": [
@@ -471,7 +507,8 @@
 				"sha256": "7c8cf114ed0513c2a814987714c3626154c3ff610a978dd5675bf7de27605bdf",
 				"by": "acollier123",
 				"url": "https://freesound.org/people/acollier123/sounds/242956/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -30.4
 			},
 			{
 				"file": "amb.rain_canopy.2.ogg",
@@ -480,7 +517,8 @@
 				"sha256": "194a9655cfe4e9ff731899d6adc7c925fa7b611562d2995e99c8b34df158aef3",
 				"by": "Arctura",
 				"url": "https://freesound.org/people/Arctura/sounds/34073/",
-				"license": "CC BY 3.0"
+				"license": "CC BY 3.0",
+				"mean_db": -30.6
 			}
 		],
 		"amb.skylight_air": [
@@ -491,7 +529,8 @@
 				"sha256": "a09a1fc0cfbc296530e0c20fe59590f4bc9ac86b6d096dbc7f715f94a5c78086",
 				"by": "peterkotrha",
 				"url": "https://freesound.org/people/peterkotrha/sounds/676801/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -31.8
 			},
 			{
 				"file": "amb.skylight_air.2.ogg",
@@ -500,7 +539,8 @@
 				"sha256": "29d0c9d91a693664be6b7702d8a3f1faf2ee06d2cea42a0eca521d775342001c",
 				"by": "SoundsLikeYukon",
 				"url": "https://freesound.org/people/SoundsLikeYukon/sounds/723569/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -28.7
 			}
 		],
 		"amb.storm": [
@@ -508,7 +548,8 @@
 				"file": "amb.storm.ogg",
 				"from": "sonniss-gdc-2024",
 				"original": "2024/Bolt - Backyard Rain & Thunder - Suburban Rain Recordings/RAIN_Distant Thunder and Rain Long Thunderstorm C_BOLT_BackyardRain_UsiPro.wav (from 10 s for 90 s)",
-				"sha256": "70de2e47ac4dc2ec69489ada3ed53617602d98200f94989e93d8df7102b169dd"
+				"sha256": "70de2e47ac4dc2ec69489ada3ed53617602d98200f94989e93d8df7102b169dd",
+				"mean_db": -38.9
 			}
 		],
 		"amb.stream": [
@@ -519,7 +560,8 @@
 				"sha256": "7742d493f9d45d79d47aa4dfed760ae7c279f75075de7346b0d55faa3522fd20",
 				"by": "straget",
 				"url": "https://freesound.org/people/straget/sounds/415053/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -28.9
 			}
 		],
 		"amb.timber_creak": [
@@ -565,7 +607,8 @@
 				"file": "amb.torch_fire.ogg",
 				"from": "sonniss-gdc-2021-23",
 				"original": "2021-23/Stefano Cremona - Pure Nature Ambiences/Campfire.wav (from 5 s for 30 s)",
-				"sha256": "8c60cf365839213cd04eedc979bb6761c97d4e7636badf9b6015ade3b22e44b0"
+				"sha256": "8c60cf365839213cd04eedc979bb6761c97d4e7636badf9b6015ade3b22e44b0",
+				"mean_db": -43.1
 			}
 		],
 		"amb.town_arrival": [
@@ -573,31 +616,36 @@
 				"file": "amb.town_arrival.ogg",
 				"from": "sonniss-gdc-2021-23",
 				"original": "2021-23/344 Audio - UK Shops & Markets/AMBMrkt_Outdoor Market, People, Sellers, Distant_344 Audio_Shops & Markets.wav (from 10 s for 60 s)",
-				"sha256": "bf68f1751cb11c261c3040dc7ddd83cbc360f6ff4ebd7aafd83cb73f60b2c904"
+				"sha256": "bf68f1751cb11c261c3040dc7ddd83cbc360f6ff4ebd7aafd83cb73f60b2c904",
+				"mean_db": -30.9
 			},
 			{
 				"file": "amb.town_arrival.2.ogg",
 				"from": "sonniss-gdc-2021-23",
 				"original": "2021-23/344 Audio - UK Shops & Markets/AMBMrkt_Outdoor Market, People, Sellers, Distant_344 Audio_Shops & Markets.wav (from 48 s for 37 s) (from 48 s for 37 s)",
-				"sha256": "cf1ed35e0eb8e8b3e71b813b29db571a242011ce2b558c3f86a94b44652b460b"
+				"sha256": "cf1ed35e0eb8e8b3e71b813b29db571a242011ce2b558c3f86a94b44652b460b",
+				"mean_db": -31.2
 			},
 			{
 				"file": "amb.town_arrival.3.ogg",
 				"from": "sonniss-gdc-2021-23",
 				"original": "2021-23/344 Audio - UK Shops & Markets/AMBMrkt_Outdoor Market, People, Sellers, Distant_344 Audio_Shops & Markets.wav (from 84 s for 37 s) (from 84 s for 37 s)",
-				"sha256": "2abbcc2f5e118663ef77aab59c01350e29ddbce976c326493493030dd59b549f"
+				"sha256": "2abbcc2f5e118663ef77aab59c01350e29ddbce976c326493493030dd59b549f",
+				"mean_db": -31.6
 			},
 			{
 				"file": "amb.town_arrival.4.ogg",
 				"from": "sonniss-gdc-2021-23",
 				"original": "2021-23/344 Audio - UK Shops & Markets/AMBMrkt_Outdoor Market, People, Sellers, Distant_344 Audio_Shops & Markets.wav (from 120 s for 37 s) (from 120 s for 37 s)",
-				"sha256": "06e8bb95288050be31cc4c921de22fdc0123480c41fb2ad1cc4a006a5c14c3c4"
+				"sha256": "06e8bb95288050be31cc4c921de22fdc0123480c41fb2ad1cc4a006a5c14c3c4",
+				"mean_db": -30.4
 			},
 			{
 				"file": "amb.town_arrival.5.ogg",
 				"from": "sonniss-gdc-2021-23",
 				"original": "2021-23/344 Audio - UK Shops & Markets/AMBMrkt_Outdoor Market, People, Sellers, Distant_344 Audio_Shops & Markets.wav (from 143 s for 37 s) (from 143 s for 37 s)",
-				"sha256": "76463a16589dd74645ec0ec74dd37bc9f83ffae1a398c8d8e2647ee489b6ba98"
+				"sha256": "76463a16589dd74645ec0ec74dd37bc9f83ffae1a398c8d8e2647ee489b6ba98",
+				"mean_db": -31.3
 			}
 		],
 		"amb.town_chatter": [
@@ -608,7 +656,8 @@
 				"sha256": "5be9bba92efd32073b3c708daca3f9baf104b08e28738f2b4e96955b9ccaf866",
 				"by": "kyles",
 				"url": "https://freesound.org/people/kyles/sounds/637466/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -37.8
 			},
 			{
 				"file": "amb.town_chatter.2.ogg",
@@ -617,7 +666,8 @@
 				"sha256": "203f433660caf7d36ea964741eee538fcc9dc3e202b4ba1e4f5ed61d609ee2d4",
 				"by": "IENBA",
 				"url": "https://freesound.org/people/IENBA/sounds/653920/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -40.8
 			},
 			{
 				"file": "amb.town_chatter.3.ogg",
@@ -626,7 +676,8 @@
 				"sha256": "c31fb8bbaf23a05966b345dd64b2c4faaad2c433567aa593df0e9599799461e6",
 				"by": "IENBA",
 				"url": "https://freesound.org/people/IENBA/sounds/867051/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -42.7
 			},
 			{
 				"file": "amb.town_chatter.4.ogg",
@@ -635,7 +686,8 @@
 				"sha256": "be756ad55a8086a5b721a13c412f641734c2940d8eb88c55137f5d6a752eeeda",
 				"by": "Mariayolanda511",
 				"url": "https://freesound.org/people/Mariayolanda511/sounds/850562/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -39.3
 			},
 			{
 				"file": "amb.town_chatter.5.ogg",
@@ -644,7 +696,8 @@
 				"sha256": "33d111a78ef751863bd51241c8c20b6e83d0ca9f3d4e629e283e92fb47119cf4",
 				"by": "kyles",
 				"url": "https://freesound.org/people/kyles/sounds/452484/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -38.7
 			},
 			{
 				"file": "amb.town_chatter.6.ogg",
@@ -653,7 +706,8 @@
 				"sha256": "f8cd294e8c6ca469ed0636ac921a098deaeb46748d49325b0abe0ba8f0c0aed3",
 				"by": "blaastaal",
 				"url": "https://freesound.org/people/blaastaal/sounds/766658/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -42.0
 			}
 		],
 		"amb.town_day": [
@@ -664,7 +718,8 @@
 				"sha256": "a2a4a6e5edb1e0cbdb0e7d7f9f9259a41c94a191abedc4bc44da5f558e0a118f",
 				"by": "bruno.auzet",
 				"url": "https://freesound.org/people/bruno.auzet/sounds/810415/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -32.3
 			},
 			{
 				"file": "amb.town_day.2.ogg",
@@ -673,7 +728,8 @@
 				"sha256": "d0bce6a36620d678ed6b32064c7adbe4dd6112beba34c066edd150f5bbee447b",
 				"by": "bruno.auzet",
 				"url": "https://freesound.org/people/bruno.auzet/sounds/810412/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -37.0
 			}
 		],
 		"amb.town_night": [
@@ -684,7 +740,8 @@
 				"sha256": "3ceab984e0aa2809bc54ea5e68858ba3cf4381a9ec2bcdcad086836a6978514f",
 				"by": "be_a_hero_not_a_patriot",
 				"url": "https://freesound.org/people/be_a_hero_not_a_patriot/sounds/460502/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -33.1
 			},
 			{
 				"file": "amb.town_night.2.ogg",
@@ -693,7 +750,8 @@
 				"sha256": "2ba835c99b73e4bdb93261736d9e3e85a79dfb94f0a574015b24d80f062fecf8",
 				"by": "fran_marenco",
 				"url": "https://freesound.org/people/fran_marenco/sounds/796198/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -33.1
 			}
 		],
 		"music.dungeon_base": [
@@ -1089,7 +1147,8 @@
 				"sha256": "cc10338ac48fdb81c26c61909a114676a0d00ec40cf53f294cf56b3ae4c04ab5",
 				"by": "ChuckleNutsDev",
 				"url": "https://freesound.org/people/ChuckleNutsDev/sounds/718668/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -22.4
 			}
 		],
 		"sfx.bellows_wheeze": [
@@ -1479,7 +1538,8 @@
 				"sha256": "dc7ec93b18c6a105b2f1898bb4b5a24119a636a45e7b61171d3c274c48e6c99c",
 				"by": "Nox_Sound",
 				"url": "https://freesound.org/people/Nox_Sound/sounds/559079/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -32.9
 			},
 			{
 				"file": "sfx.bow_creak.2.ogg",
@@ -1488,7 +1548,8 @@
 				"sha256": "8d4191d3776dfc77a2fb198a291403c006c29b7fe8848f7e58c17a44809cd729",
 				"by": "NearTheAtmoshphere",
 				"url": "https://freesound.org/people/NearTheAtmoshphere/sounds/676986/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -40.1
 			}
 		],
 		"sfx.bow_draw": [
@@ -1583,7 +1644,8 @@
 				"file": "sfx.cart_roll.ogg",
 				"from": "sonniss-gdc-2021-23",
 				"original": "2021-23/Dramatic Cat - Horse Carriage - Draft Horse/VEHWagn_Wood Cart Roll On Stone Pavement In Courtyard 03_DRCA_HOCA_Kmr81i.wav (from 1 s for 14 s)",
-				"sha256": "386bee5e57c38cd5c29371c68ce37bbb789a10d116a16544c99ff36130407a52"
+				"sha256": "386bee5e57c38cd5c29371c68ce37bbb789a10d116a16544c99ff36130407a52",
+				"mean_db": -32.5
 			}
 		],
 		"sfx.chest_close": [
@@ -2124,7 +2186,8 @@
 				"sha256": "79f99bb65f57fc7d94f86a2f035ed0ac9c7aa7bb9419ba01f2a1624f1c3df1d0",
 				"by": "salilnair",
 				"url": "https://freesound.org/people/salilnair/sounds/524688/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -27.9
 			},
 			{
 				"file": "sfx.fish_wait.2.ogg",
@@ -2133,7 +2196,8 @@
 				"sha256": "eac574dfcf001b9283076de119ac994e499c3f243a205e13f878af8d2dd4910d",
 				"by": "ceich93",
 				"url": "https://freesound.org/people/ceich93/sounds/318064/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -30.3
 			}
 		],
 		"sfx.footstep_claws": [
@@ -3272,7 +3336,8 @@
 				"sha256": "509b29a2cf415e375802d0e440c1522f2ed52e80aebcabf5fe7ddfa28a13d6a1",
 				"by": "wmquincy101",
 				"url": "https://freesound.org/people/wmquincy101/sounds/351382/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -21.4
 			},
 			{
 				"file": "sfx.minecart_roll.2.ogg",
@@ -3281,7 +3346,8 @@
 				"sha256": "c8b814452dc45d74b1e0063ae504512c88d89515299e31e2c8d28ff7603c9a7c",
 				"by": "Amusquiz99",
 				"url": "https://freesound.org/people/Amusquiz99/sounds/435711/",
-				"license": "CC0 1.0"
+				"license": "CC0 1.0",
+				"mean_db": -15.9
 			}
 		],
 		"sfx.minecart_stop": [

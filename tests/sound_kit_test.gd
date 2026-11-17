@@ -32,6 +32,8 @@ func _ready() -> void:
 	_test_sfx_plays_slots()
 	await _test_ui_sounds()
 	_test_credits()
+	_test_take_levels()
+	_test_dealt_point()
 	_test_status_current()
 	print("")
 	print("RESULT: %s (%d failed)" % ["PASS" if _failures == 0 else "FAIL", _failures])
@@ -1315,6 +1317,110 @@ func _test_ui_sounds() -> void:
 	for node: Node in [button, slider, panel, ui, sfx, cut_sfx]:
 		node.queue_free()
 	await get_tree().process_frame
+
+
+## 967: a loop's or bed's takes (Music's aside) each carry their mean level
+## (art/audio/takes.json "mean_db", tools/take_means.py), and lie within
+## TAKE_SPREAD_DB of each other: what a take is heard at is its slot's gain
+## plus its mean, so a slot's takes far apart are heard louder or softer by
+## the draw (the square's fire, 11-17: one take 27 dB over its others). The
+## bound is the well-behaved slots' widest (the chatter's 4.9 dB), rounded up.
+## TAKES_OWED_LEVEL's slots are known and owed a re-cut each, the forge first;
+## each still spreads past the bound, so one re-cut is struck off the list.
+const TAKE_SPREAD_DB := 5.0
+const TAKES_OWED_LEVEL: Array[String] = ["amb.forge_roar", "sfx.bow_creak", "sfx.minecart_roll"]
+
+
+func _test_take_levels() -> void:
+	print("\n== a loop's or bed's takes each carry their mean level, and lie within %.1f dB of each other (967) ==" % TAKE_SPREAD_DB)
+	var unlevelled: Array[String] = []
+	var spread_out: Array[String] = []
+	var owed_level: Array[String] = []
+	var checked := 0
+	for slot: String in SoundKit.slots():
+		var spec := SoundKit.spec(slot)
+		if not str(spec.get("type", "")) in ["loop", "bed"] or slot.begins_with("music.") or SoundKit.bus(slot).to_lower() == "music":
+			continue
+		var means: Array[float] = []
+		for take: Dictionary in SoundKit.takes(slot):
+			if not (take.get("mean_db") is float or take.get("mean_db") is int):
+				unlevelled.append("%s %s" % [slot, take.get("file")])
+				continue
+			means.append(float(take["mean_db"]))
+		if means.size() < 2:
+			continue
+		checked += 1
+		var spread: float = means.max() - means.min()
+		if slot in TAKES_OWED_LEVEL:
+			if spread <= TAKE_SPREAD_DB:
+				owed_level.append("%s (%.1f dB)" % [slot, spread])
+		elif spread > TAKE_SPREAD_DB:
+			spread_out.append("%s %.1f dB" % [slot, spread])
+	_check(unlevelled.is_empty(), "every loop's and bed's take carries mean_db (tools/take_means.py fills them): %s" % [unlevelled])
+	_check(checked >= 10 and spread_out.is_empty(), "%d slots with two takes or more, each within %.1f dB but the owed: %s" % [checked, TAKE_SPREAD_DB, spread_out])
+	_check(owed_level.is_empty(), "each owed slot still spreads past the bound (one re-cut: struck off TAKES_OWED_LEVEL): %s" % [owed_level])
+	var fire: Array[float] = []
+	for take: Dictionary in SoundKit.takes("amb.campfire"):
+		fire.append(float(take.get("mean_db", 0.0)))
+	_check(fire.size() >= 3 and fire.max() - fire.min() <= 3.0 and not SoundKit.takes("amb.campfire").any(
+			func(take: Dictionary) -> bool: return take.get("file") == "amb.campfire.ogg"),
+			"the fire's takes within 3 dB, its hot loop struck off for its re-cut (%s)" % [fire])
+
+
+## 967: a dealt point (Ambience.Turns) plays its takes whole, in turn, never
+## the same twice running, the next begun DEALT_FADE s before the last ends
+## and cross-faded over it, never more than two at once; the first begun
+## somewhere along its take; stop() stills both.
+func _test_dealt_point() -> void:
+	print("\n== the square's fire dealt in turn, cross-faded, never looped (967) ==")
+	_check("amb.campfire" in Ambience.DEALT_POINTS, "the fire is a dealt point")
+	if SoundKit.files("amb.campfire").size() < 2:
+		print("  (the fire's takes are not synced here: its dealing is not run)")
+		return
+	var owner := Node3D.new()
+	add_child(owner)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 967
+	var fade := Ambience.DEALT_FADE
+	var dealt := Ambience.Turns.new("amb.campfire", fade, rng)
+	dealt.place(owner, Vector3(2, 1, 3), "Ambience", -12.0)
+	var first: Dictionary = dealt.plays[dealt.front]
+	_check(dealt.player() != null and dealt.player().playing and dealt.player().position == Vector3(2, 1, 3)
+			and float(first["at"]) <= float(first["length"]) - 2.0 * fade,
+			"placed: a take begun, somewhere along it (%.1f s of %.1f)" % [float(first["at"]), float(first["length"])])
+	var step := 0.25
+	var begun := dealt.played.size()
+	var late: Array[String] = []
+	var twice := 0
+	var most := 0
+	var faded := true
+	for i in 1600:
+		var before: Dictionary = dealt.plays[dealt.front].duplicate()
+		dealt.step(step)
+		var on := 0
+		for side in 2:
+			on += 0 if dealt.plays[side].is_empty() else 1
+		most = maxi(most, on)
+		if dealt.played.size() > begun:
+			begun = dealt.played.size()
+			var left := float(before["length"]) - float(before["at"]) - step
+			if left > fade + 0.01 or left < fade - step - 0.01:
+				late.append("%.2f" % left)
+			twice += 1 if dealt.played[-1] == dealt.played[-2] else 0
+		if on == 2:
+			for side in 2:
+				faded = faded and dealt.players[side].volume_db <= -12.0 + 0.01
+	var pairs := {}
+	for i in range(1, dealt.played.size()):
+		pairs["%s>%s" % [str(dealt.played[i - 1]).get_file(), str(dealt.played[i]).get_file()]] = true
+	_check(begun >= 8 and twice == 0 and pairs.size() > SoundKit.files("amb.campfire").size(),
+			"%d takes dealt over 400 s, none twice running, never round in one fixed order (%d of the %d turns seen)"
+			% [begun, pairs.size(), SoundKit.files("amb.campfire").size() * (SoundKit.files("amb.campfire").size() - 1)])
+	_check(late.is_empty() and most == 2 and faded,
+			"each next begun %.1f s before the last ends, two at most at once, both under the slot's level while they cross (%s)" % [fade, late])
+	dealt.stop()
+	_check(not dealt.players[0].playing and not dealt.players[1].playing, "stopped: both still")
+	owner.queue_free()
 
 
 func _test_status_current() -> void:
