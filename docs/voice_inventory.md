@@ -48,9 +48,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3197)
+## Lines in the code (3200)
 
-### companions (Pip, Wren, Nix) (722)
+### companions (Pip, Wren, Nix) (725)
 
 | | Line | Where |
 |---|---|---|
@@ -206,7 +206,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | Orders or no, I'm not standing here while they kill you. I'm coming. | `sim/companion.gd` BREAK_HOLD |
 |  | \\b(lanterns?\|bandag\\w*\|pack)\\b | `sim/companion.gd` OWN_ITEMS |
 |  | (?i)["\u201c\u201d]\|\\byou (say\|said\|mutter\\w*\|whisper\\w*\|repl\\w*\|add\|added)\\b\|^you(?:'re\|\u2019re\| are) (not )?(the\|a\|an) (kind\|type\|sort)\\b\|^you (don'?t\|don\u2019t\|do not\|can'?t\|can\u2019t\|cannot\|never) (trust\|shake\|look back\|seem\|like\|care)\\b | `sim/companion.gd` SPEAKS_FOR |
-|  | (?i)^(%s) [a-z]+s\\b\|^a moment passes\\b\|^you (keep\|scan\|glance\|peer\|survey\|study\|search\|sweep\|fix) (your\|the)\\b\|^you [a-z]+ [^,]*, (scanning\|watching\|searching\|listening\|peering)\\b\|^(you \|)(nod\|nods\|smile\|smiles\|sigh\|sighs\|shrug\|shrugs\|grin\|grins\|frown\|frowns)\\b\|^you (move\|step\|walk\|go\|turn\|shift\|edge\|plant\|brace\|position) .*\\b(stand\|between\|beside\|in front of\|yourself)\\b | `sim/companion.gd` NARRATION |
+|  | (?i)^(%s) [a-z]+s\\b\|^a moment passes\\b\|^you (keep\|scan\|glance\|peer\|survey\|study\|search\|sweep\|fix) (your\|the)\\b\|^you [a-z]+ [^,]*, (scanning\|watching\|searching\|listening\|peering)\\b\|^(you \|)(nod\|nods\|smile\|smiles\|sigh\|sighs\|shrug\|shrugs\|grin\|grins\|frown\|frowns)\\b\|^you (move\|step\|walk\|go\|turn\|shift\|edge\|plant\|brace\|position) .*\\b(stand\|between\|beside\|in front of\|yourself)\\b\|^you (move\|moves\|shift\|shifts\|step\|steps\|edge\|edges\|slide\|slides\|lean\|leans\|turn\|turns\|stand\|stands)\\b.*\\b(out of the way\|aside\|to the side\|your weight\|room\|space\|letting \\w+\|giving \\w+)\\b | `sim/companion.gd` NARRATION |
 |  | (?i)^(?:(?:wait\|hmm\|hmph\|ah\|oh\|look)\\W+)*(?:i(?:'ve\| have)? (?:found\|find\|see\|spot\|notice)\\b\|(?:it )?looks like\\b\|here's\\b\|(?:not much\|nothing)(?: else)? (?:here\|worth\|in it\|inside)\\b)\|\\bthere(?:'s\| is\| are\|'re) (?:a\|an\|some\|a few\|several\|nothing\|not much\|only\|just)\\b | `sim/companion.gd` FIND_TOLD |
 |  | , "why": <one short sentence: why> | `sim/companion.gd` WHY_FIELD |
 |  | Do what %s asks. Go against it only to save %s's life or yours, and say why when you do. | `sim/companion.gd` CARD_INSTRUCTED |
@@ -642,10 +642,13 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | a fragment, unasked | `sim/companion.gd` _take_result() |
 |  | what we should do, unasked, within %d ticks of the last | `sim/companion.gd` _take_result() |
 |  | within %d ticks of her last line | `sim/companion.gd` _take_result() |
+|  | %s; the errand's word | `sim/companion.gd` _take_result() |
 |  | her own line | `sim/companion.gd` _take_result() |
 |  | %s; her player's question answered: %s | `sim/companion.gd` _take_result() |
 |  | a plain don't-know | `sim/companion.gd` _take_result() |
 |  | her own line again | `sim/companion.gd` _take_result() |
+|  | a plain don't-know, none of her words left | `sim/companion.gd` _take_result() |
+|  | her short answer, none of her words left | `sim/companion.gd` _take_result() |
 |  | You were brought to %s's side, so you wait no longer: you come along with them. | `sim/companion.gd` brought_back() |
 |  | (?i)\\b%s\\b | `sim/companion.gd` spoken() |
 |  | (?i)^%s\\s*[,:!]\\s* | `sim/companion.gd` spoken() |
@@ -3337,7 +3340,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1208)
+## Lines in the data (1211)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3375,7 +3378,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | took the dark elves' gift with you | `dark_gift.bond_why` |
 |  | fight: the first magic | `dark_gift.gates[0]` |
 
-### levels/companion_traits.json (349)
+### levels/companion_traits.json (352)
 
 | | Line | Key |
 |---|---|---|
@@ -3616,6 +3619,9 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | I'll take a look over there and come back. | `errand_says.look[0]` |
 |  | Wait a moment; I'm going to have a look. | `errand_says.look[1]` |
 |  | Back soon. I just want to see what's there. | `errand_says.look[2]` |
+|  | Hm? Ask me that again. | `question_says.lines[0]` |
+|  | Not now. Ask me later. | `question_says.lines[1]` |
+|  | Give me a moment, then ask again. | `question_says.lines[2]` |
 |  | You are unhappy with %s, and may say so. | `loyalty.words.cooling` |
 |  | You keep your distance from %s now, and fight only what comes at you. | `loyalty.words.wary` |
 |  | You do as little for %s as you can: you won't carry their things or lead them anywhere. | `loyalty.words.sullen` |

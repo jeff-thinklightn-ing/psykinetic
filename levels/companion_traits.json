@@ -551,6 +551,10 @@
 		"hold_door": ["I'll get the door.", "Leave the door to me.", "I've got the door."],
 		"look": ["I'll take a look over there and come back.", "Wait a moment; I'm going to have a look.", "Back soon. I just want to see what's there."]
 	},
+	"question_says": {
+		"_note": "Her short answer to her player's question when none of her words are left (963: her reply empty, stage directions, or her player's own words said back), for a question not of where they are or the way (those keep VOICE_DONT_KNOW, true there). The coordinator: never nothing, never a false 'I don't know'. Each claims nothing either way and hands the question back; a deck of three that turns (voice, 2026-11-16).",
+		"lines": ["Hm? Ask me that again.", "Not now. Ask me later.", "Give me a moment, then ask again."]
+	},
 	"loyalty": {
 		"_note": "Her loyalty shown in what she does, and the warning signs before leaving (decision 555; drafts for Jeff). Her bond's step with her player from her Standing score: devoted and close at Standing's top and trusted, wary at its wronged (residents.json 'standing'), cooling, sullen and apart at steps; else fond. heel_start: how far her player gets before she sets off (Heel.START 3 otherwise). Wary or colder she fights only what is at her or after them, never presses, and pulls back under retreat_below of her hp; devoted she stands over her downed player. At grave_superstition or more (her 442 leaning) she won't touch grave goods below close. Sullen or colder she takes only food and a gift (gear into a free slot). Decision 621 (Jeff: 'wary hesitates and refuses risky orders; close follows; devoted takes the lead when asked and protects you aggressively'): only devoted leads; wary or colder says a hesitate line and acts on a plain order Companion.HESITATE_TICKS later; devoted goes first at whatever is attacking her player. words: what her voice is told of her step (%s her player); guide_words: whether she leads.",
 		"steps": {"cooling": -1, "sullen": -5, "apart": -7},

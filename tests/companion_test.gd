@@ -912,6 +912,61 @@ func _test_errand_asked() -> void:
 	var way_told: Dictionary = ask_saying.call("Where is the temple?", search_n, "There's a well by the temple, north of here.")
 	_check(str(way_told.get("say", "")) == "There's a well by the temple, north of here." and not way_told.has("find_dropped"),
 		"no search begun: \"there's a ...\" is hers to say (%s)" % [way_told])
+	# 963: a stage direction is narration, not her line. The fixtures are do_960_twelve.md's step-aside answers 1, 5, 6,
+	# 7 and 8 (the first sentence of each, the coordinator's five), and answer 9's; two lines to her player stay speech.
+	var keeper := pet.keeper_name()
+	var narrated: Array[String] = ["You shift your weight, letting you pass.", "You shift to the side, letting me pass.",
+		"You move out of the way, giving them space.", "You move out of the way, giving %s room to pass." % keeper,
+		"You shift your weight and move a few paces to the north, letting you know you're not in the way."]
+	var speech: Array[String] = ["You should rest.", "You'll want to step aside"]
+	var narr_wrong: Array[String] = []
+	for told in narrated:
+		print("  all_narration(\"%s\") = %s" % [told, pet.all_narration(told)])
+		if not pet.all_narration(told):
+			narr_wrong.append(told)
+	for told in speech:
+		print("  all_narration(\"%s\") = %s" % [told, pet.all_narration(told)])
+		if pet.all_narration(told):
+			narr_wrong.append(told)
+	var cleaned := pet.spoken("You shift your weight, letting you pass. I've got no need to block the way.", false, true)
+	print("  spoken(answer 1) = \"%s\"" % cleaned)
+	_check(narr_wrong.is_empty() and cleaned == "I've got no need to block the way." and pet.spoken("You should rest.", false, true) == "You should rest.",
+		"a stage direction of her stepping aside is narration, cut from her line; a line to her player stays (%s)" % [narr_wrong])
+	var aside_deck: Array = CompanionCard.tables().get("errand_says", {}).get("make_way", [])
+	var word_before := int(pet.voice_counts.get("errand word", 0))
+	_put(pet, stood)
+	var narr_aside: Dictionary = ask_saying.call("Step aside.", aside_n, "You move out of the way, giving them space.")
+	_put(pet, stood)
+	var bare_aside: Dictionary = ask_saying.call("Step aside.", aside_n, "")
+	print("  asked to step aside, her line narration, then empty: \"%s\", \"%s\"" % [narr_aside.get("say", ""), bare_aside.get("say", "")])
+	_check(str(narr_aside.get("say", "")) in aside_deck and str(bare_aside.get("say", "")) in aside_deck and narr_aside.get("say") != bare_aside.get("say")
+			and str(narr_aside.get("do", "")).begins_with("step out of") and str(bare_aside.get("do", "")).begins_with("step out of")
+			and "the errand's word" in str(narr_aside.get("note", "")) and int(pet.voice_counts.get("errand word", 0)) == word_before + 2,
+		"an errand begun with her line all narration, or empty: voice's word for it, not a wordless start (%s; %s)" % [narr_aside.get("say", ""), bare_aside.get("say", "")])
+	# A question left with none of her words: the way's, her don't-know (true there); any other, her short answer
+	# (question_says, voice's), which claims nothing: never "I don't know." to "Are you hurt?" (the coordinator).
+	var short_deck: Array = CompanionCard.tables().get("question_says", {}).get("lines", [])
+	var short_before := int(pet.voice_counts.get("short answer", 0))
+	_put(pet, stood)
+	var narr_asked: Dictionary = ask_saying.call("Where should we go?", "", "You shift your weight, letting you pass.")
+	_put(pet, stood)
+	var bare_asked: Dictionary = ask_saying.call("Which way?", "", "")
+	print("  asked the way, her line narration, then empty: \"%s\", \"%s\"" % [narr_asked.get("say", ""), bare_asked.get("say", "")])
+	_check(str(narr_asked.get("say", "")) in Companion.VOICE_DONT_KNOW and str(bare_asked.get("say", "")) in Companion.VOICE_DONT_KNOW
+			and not narr_asked.has("do") and "a plain don't-know, none of her words left" in str(narr_asked.get("note", "")),
+		"the way asked, answered with narration or nothing: her plain don't-know, never silence (%s; %s)" % [narr_asked.get("say", ""), bare_asked.get("say", "")])
+	_put(pet, stood)
+	var narr_hurt: Dictionary = ask_saying.call("Are you hurt?", "", "You shift your weight, letting you pass.")
+	_put(pet, stood)
+	var bare_hurt: Dictionary = ask_saying.call("Are you hurt?", "", "")
+	print("  asked \"Are you hurt?\", her line narration, then empty: \"%s\", \"%s\" (deck %s)" % [narr_hurt.get("say", ""), bare_hurt.get("say", ""), short_deck])
+	_check(short_deck.size() == 3 and str(narr_hurt.get("say", "")) in short_deck and str(bare_hurt.get("say", "")) in short_deck
+			and narr_hurt.get("say") != bare_hurt.get("say") and "her short answer" in str(narr_hurt.get("note", ""))
+			and int(pet.voice_counts.get("short answer", 0)) == short_before + 2,
+		"any other question answered with narration or nothing: her short answer, another the next time, no don't-know (%s; %s)" % [narr_hurt.get("say", ""), bare_hurt.get("say", "")])
+	_put(pet, stood)
+	var rest_said: Dictionary = ask_saying.call("Shall we go on?", "", "You should rest.")
+	_check(str(rest_said.get("say", "")) == "You should rest.", "\"You should rest.\" is hers to say (%s)" % [rest_said.get("say", "")])
 	# Put back what these rows changed, for the tests after.
 	pet.errand = {}
 	pet._yield_tile = Vector2i(-1, -1)
@@ -3241,6 +3296,7 @@ func _test_heard_fixes() -> void:
 		"a direction for Cylinder, or for \"they\" asked of: goes; the well's, or not knowing: kept")
 	var heard_was := pet._heard.duplicate(true)
 	pet._heard.append({"text": "Where is Cylinder?", "tick": World.tick, "speaker": me})
+	pet._said.clear()  # The questions above are answered (963: a don't-know, never silence): not said lately here.
 	var line := pet.spoken("I don't know. They're still to the north.", false, true)
 	_check(line == "I don't know." and pet._vouched == "Cylinder", "asked where: the stale direction goes, the not knowing is said (%s)" % line)
 	pet._heard = heard_was
@@ -3268,7 +3324,9 @@ func _test_heard_fixes() -> void:
 	pet.owner_spoke("Where is Cylinder?")
 	pet.owner_spoke("Are you hurt?")
 	var counts := Companion.voice_report(10)
-	_check(counts.contains("questions asked 2, unanswered 1"), "the journal counts her player's questions and the unanswered: %s" % counts)
+	# Since 963 a question with none of her words left is answered, never silence (Cylinder's whereabouts a don't-know,
+	# "Are you hurt?" her short answer): both answered.
+	_check(counts.contains("questions asked 2, unanswered 0"), "the journal counts her player's questions and the unanswered: %s" % counts)
 	var said_before := pet._said.size()
 	mind.clear()
 	mind.voice_answer = {"say": "", "stance": ""}
@@ -11237,7 +11295,11 @@ func _test_voice() -> void:
 	mind.voice_answer = {"say": "Fall back!", "stance": ""}
 	_main._on_command(owner, "say", {"text": "Are you hurt?"})
 	entry = MindLog.last[Companion._name_of(pet)]
-	_check(entry["outcome"] == "dropped" and "her player's words" in str(entry["note"]), "saying Player's words back is dropped (%s)" % entry.get("note", ""))
+	# Dropped as her player's words; their question then gets her short answer, never silence and never a false
+	# don't-know (963, the coordinator).
+	_check(entry["outcome"] == "said" and "her player's words" in str(entry["note"])
+			and str(entry["say"]) in CompanionCard.tables().get("question_says", {}).get("lines", []),
+			"saying Player's words back is dropped, and the question answered with her short answer (%s: %s)" % [entry.get("note", ""), entry.get("say", "")])
 	for i in 21:
 		World.step()
 	mind.voice_answer = {"say": "Behind you!", "stance": ""}

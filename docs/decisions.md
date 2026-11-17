@@ -64239,3 +64239,40 @@ allowance only makes the cut rarer and the line longer, where Companion.trim_lin
 unaffected: the server's minds only; protocol unchanged. Landed after 963 (the coordinator, 11-17): the trim sample
 (cut, lost answer and silence counted over 24 replies) was not run for want of room on the PC, so 959 takes the safe
 order, behind 963, whose errand word and short answer stand in when a cut-short turn leaves her with nothing to say.
+
+963 (companions, 2026-11-16; label by decision_number.sh; the coordinator's row (b) after 960, approved as designed
+with its terms, from C:/dev/review/companions/do_960_twelve.md: asked to step aside, six of twelve answers opened with
+a stage direction ("You shift your weight, letting you pass.", "You move out of the way, giving them space.") that
+went up as her line, NARRATION catching only "you move ... to stand / between / beside"; and an empty line, a stance
+tag with no words, showed nothing, so a [DO] taken was done wordlessly and a question went unanswered): NARRATION
+gains one clause: a sentence that opens "You move / shift / step / edge / slide / lean / turn / stand" (or its -s
+form) and goes on to "out of the way", "aside", "to the side", "your weight", "room", "space", "letting ..." or
+"giving ..." is narration, cut from her line by spoken() as every NARRATION sentence is. "You should rest." and
+"You'll want to step aside" stay speech. When an errand is begun (a [DO] taken or a promise kept) and none of her
+words are left, because her line was empty, was stage directions only (Companion.all_narration: every sentence a
+NARRATION one, its *...* and (...) asides out), or her player asked her a question and the line was cleaned away, she
+says voice's word for the errand (Companion.errand_says, 962's deck), logged "the errand's word", counted in
+voice_counts "errand word". A question with no errand and none of her words left is never left with nothing (the
+coordinator's ruling), and never with a false line: asked where they are or the way (asks_where, asks_way), her plain
+don't-know (dont_know, VOICE_DONT_KNOW), true there, logged "a plain don't-know, none of her words left"; asked
+anything else ("Are you hurt?", where she does know), her short answer (Companion.question_says, companion_traits.json
+"question_says", voice's deck of three: "Hm? Ask me that again." / "Not now. Ask me later." / "Give me a moment, then
+ask again."), which claims nothing either way and hands the question back, logged "her short answer, none of her words
+left", counted in voice_counts "short answer". Errand and question decks turn by one rule (_deck_line: the first not
+among her remembered lines, else the one said longest ago). Before, only a question about a player she can't see got a
+don't-know, and anything else went silent and counted "question unanswered". Her own line again, to a question, is
+still said again. More than 1 short answer in 24 in the joined read puts the cause upstream (her reply being her
+player's words said back is the fault, and trimming it to nothing only hides it), a row of its own. Rows:
+companion_test _test_errand_asked: all_narration over the five fixtures (answers 1, 5, 6, 7 and 8's first sentences;
+answer 9's "letting you know you're not in the way" too) and the two lines that stay speech; spoken() keeps answer 1's
+"I've got no need to block the way."; asked to step aside with a line all narration and then with none, a make_way
+deck line each time, two different ones, the step aside begun; the way asked ("Where should we go?", "Which way?")
+with narration or nothing, a don't-know each time; "Are you hurt?" with narration or nothing, a short answer each
+time, two different, no don't-know; "You should rest." said. Three rows that read silence to a question read the
+ruling now: _test_heard_fixes' journal counts two questions asked and none unanswered (Cylinder's whereabouts a
+don't-know, "Are you hurt?" a short answer), and its stale-direction row clears her said lines first (the questions
+before it are answered, so "I don't know." was said lately); the instruction test's "Are you hurt?" answered with her
+player's own words back is dropped as before and answered with a short answer. tools/voice_inventory.py lists
+question_says as spoken lines. The joined read for (a), (b) and (c) counts every line shown that is not speech. Server
+only; protocol unchanged; no new class_name; no bullet yet (voice words one for (a), (b) and (c) from the joined
+read).

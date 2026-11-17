@@ -738,13 +738,16 @@ const PLACED := "(?i)\\b(holds?|holding|hides?|hiding|hidden|contains?|containin
 const BREAK_HOLD := "Orders or no, I'm not standing here while they kill you. I'm coming."
 const OWN_ITEMS := "\\b(lanterns?|bandag\\w*|pack)\\b"
 ## Narration in a line, not speech: her own name and a verb, a gesture,
-## or herself moving into place ("You move to stand between ...").
+## or herself moving into place ("You move to stand between ..."), or out
+## of the way ("You shift your weight, letting you pass.", "You move out of
+## the way, giving them space.", 963; "You should rest." and "You'll want
+## to step aside" are speech).
 ## A line that speaks for her player: a quoted sentence (her words are
 ## said aloud; quotes in them are a script), "you say", or telling them
 ## what kind of person they are or what they feel. Such a sentence goes
 ## (spoken), and a line with one is asked again, once (_take_result).
 const SPEAKS_FOR := "(?i)[\"\u201c\u201d]|\\byou (say|said|mutter\\w*|whisper\\w*|repl\\w*|add|added)\\b|^you(?:'re|\u2019re| are) (not )?(the|a|an) (kind|type|sort)\\b|^you (don'?t|don\u2019t|do not|can'?t|can\u2019t|cannot|never) (trust|shake|look back|seem|like|care)\\b"
-const NARRATION := "(?i)^(%s) [a-z]+s\\b|^a moment passes\\b|^you (keep|scan|glance|peer|survey|study|search|sweep|fix) (your|the)\\b|^you [a-z]+ [^,]*, (scanning|watching|searching|listening|peering)\\b|^(you |)(nod|nods|smile|smiles|sigh|sighs|shrug|shrugs|grin|grins|frown|frowns)\\b|^you (move|step|walk|go|turn|shift|edge|plant|brace|position) .*\\b(stand|between|beside|in front of|yourself)\\b"
+const NARRATION := "(?i)^(%s) [a-z]+s\\b|^a moment passes\\b|^you (keep|scan|glance|peer|survey|study|search|sweep|fix) (your|the)\\b|^you [a-z]+ [^,]*, (scanning|watching|searching|listening|peering)\\b|^(you |)(nod|nods|smile|smiles|sigh|sighs|shrug|shrugs|grin|grins|frown|frowns)\\b|^you (move|step|walk|go|turn|shift|edge|plant|brace|position) .*\\b(stand|between|beside|in front of|yourself)\\b|^you (move|moves|shift|shifts|step|steps|edge|edges|slide|slides|lean|leans|turn|turns|stand|stands)\\b.*\\b(out of the way|aside|to the side|your weight|room|space|letting \\w+|giving \\w+)\\b"
 ## A find told before she has looked (962): on a search or chest turn, a
 ## sentence that says what is there ("I found a small bundle of dry
 ## grass", "Wait, there's a small bundle of cloth near the tree root",
@@ -7333,6 +7336,18 @@ func _take_result(result: Dictionary) -> void:
 	var questioned := spoken_to and direct_question(heard_text)
 	if questioned:
 		voice_counts["question"] = int(voice_counts.get("question", 0)) + 1  # The journal's "asked N" (the coordinator's).
+	if line.is_empty() and chosen >= 0 and (questioned or raw_line.is_empty() or all_narration(raw_line)):
+		# An errand begun with none of her words left (963): her line empty or
+		# stage directions only ("You shift your weight, letting you pass."), or
+		# her player asked: voice's word for the errand, never a wordless start
+		# and never silence to a question.
+		var word := errand_says(offered[chosen])
+		if not word.is_empty() and _say(word, true, false, Weight.REPLY):
+			line = word
+			entry["say"] = line
+			entry["note"] = "%s; the errand's word" % entry.get("note", entry["outcome"])
+			entry["outcome"] = "said"
+			voice_counts["errand word"] = int(voice_counts.get("errand word", 0)) + 1
 	if questioned and line.is_empty() and chosen < 0:
 		# Her player's own question gets an answer (the coordinator, on
 		# playtest's voice_players rerun: silence after a direct question is
@@ -7340,14 +7355,23 @@ func _take_result(result: Dictionary) -> void:
 		# nothing back or only her own line again: a plain don't-know
 		# (VOICE_DONT_KNOW), never the one she said last. Of anything else,
 		# her own line again is said again ("I don't know" is no answer to
-		# "Are you hurt?").
+		# "Are you hurt?"). With nothing of hers left (an empty line, stage
+		# directions, a line cleaned away): never nothing (963, the
+		# coordinator's ruling on row (b)). Asked where they are or the way,
+		# a plain don't-know, true there; asked anything else, her short
+		# answer (question_says), which claims nothing either way.
 		var about_unseen := not asked_about_player(players_unseen()).is_empty()
-		var answer_line := dont_know() if about_unseen else raw_line.strip_edges() if echo == "her own line" else ""
+		var again := not about_unseen and echo == "her own line"
+		var placed := asks_way(heard_text) or asks_where(heard_text)
+		var answer_line := raw_line.strip_edges() if again else dont_know() if about_unseen or placed else question_says()
 		if not answer_line.is_empty() and _say(answer_line, true, false, Weight.REPLY):
 			line = answer_line
 			entry["say"] = line
 			entry["note"] = "%s; her player's question answered: %s" % [entry.get("note", entry["outcome"]),
-				"a plain don't-know" if about_unseen else "her own line again"]
+				"a plain don't-know" if about_unseen else "her own line again" if again
+				else "a plain don't-know, none of her words left" if placed else "her short answer, none of her words left"]
+			if not about_unseen and not again and not placed:
+				voice_counts["short answer"] = int(voice_counts.get("short answer", 0)) + 1
 			entry["outcome"] = "said"
 	if questioned and line.is_empty() and chosen < 0:
 		voice_counts["question unanswered"] = int(voice_counts.get("question unanswered", 0)) + 1
@@ -7663,6 +7687,18 @@ static func finds_told(line: String) -> Dictionary:
 	return {"line": line, "dropped": "", "sentences": 0}
 
 
+## Whether [param line] is stage directions only (963): every sentence a
+## NARRATION one, once its *...* and (...) asides are out as spoken() takes
+## them; a line of asides alone is narration too.
+func all_narration(line: String) -> bool:
+	var text := RegEx.create_from_string("\\*[^*]*\\*|\\([^)]*\\)").sub(line.strip_edges().replace("\n", " "), " ", true)
+	var narration := RegEx.create_from_string(NARRATION % RegEx.create_from_string("\\W").sub(_name_of(self), "", true))
+	var sentences := _sentences(text)
+	if sentences.is_empty():
+		return not line.strip_edges().is_empty()
+	return sentences.all(func(sentence: String) -> bool: return narration.search(sentence) != null)
+
+
 ## Her word as [param offer] starts when her own words are dropped
 ## (companion_traits.json "errand_says", voice's deck of three by verb,
 ## 962): the first she has not said among her remembered lines, else the
@@ -7673,6 +7709,20 @@ func errand_says(offer: Dictionary) -> String:
 		return ""
 	# Each line says "the {item}" itself: a name's own "the" goes (voice: "the coin's other half").
 	var item := Items.name_of(str(offer["item"])).to_lower().trim_prefix("the ") if offer.has("item") else ""
+	return _deck_line(deck, item)
+
+
+## Her short answer to a question left with none of her words (963, the
+## coordinator: never nothing, and never a false "I don't know" where she
+## does know): companion_traits.json "question_says", voice's deck of three,
+## claiming nothing either way; "" with no deck.
+func question_says() -> String:
+	return _deck_line(CompanionCard.tables().get("question_says", {}).get("lines", []))
+
+
+## A line of [param deck] ({item} filled with [param item]): the first she
+## has not said among her remembered lines, else the one said longest ago.
+func _deck_line(deck: Array, item := "") -> String:
 	var best := ""
 	var best_at := _said.size()
 	for said: Variant in deck:
