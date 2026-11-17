@@ -745,6 +745,16 @@ const OWN_ITEMS := "\\b(lanterns?|bandag\\w*|pack)\\b"
 ## (spoken), and a line with one is asked again, once (_take_result).
 const SPEAKS_FOR := "(?i)[\"\u201c\u201d]|\\byou (say|said|mutter\\w*|whisper\\w*|repl\\w*|add|added)\\b|^you(?:'re|\u2019re| are) (not )?(the|a|an) (kind|type|sort)\\b|^you (don'?t|don\u2019t|do not|can'?t|can\u2019t|cannot|never) (trust|shake|look back|seem|like|care)\\b"
 const NARRATION := "(?i)^(%s) [a-z]+s\\b|^a moment passes\\b|^you (keep|scan|glance|peer|survey|study|search|sweep|fix) (your|the)\\b|^you [a-z]+ [^,]*, (scanning|watching|searching|listening|peering)\\b|^(you |)(nod|nods|smile|smiles|sigh|sighs|shrug|shrugs|grin|grins|frown|frowns)\\b|^you (move|step|walk|go|turn|shift|edge|plant|brace|position) .*\\b(stand|between|beside|in front of|yourself)\\b"
+## A find told before she has looked (962): on a search or chest turn, a
+## sentence that says what is there ("I found a small bundle of dry
+## grass", "Wait, there's a small bundle of cloth near the tree root",
+## "Nothing else worth moving", "Looks like it might be a bandage"). A
+## guess stays ("maybe there's something hidden", "Not much to find, I'd
+## bet", "there's always something missed"). Read per sentence
+## (finds_told), apostrophes plain.
+const FIND_TOLD := "(?i)^(?:(?:wait|hmm|hmph|ah|oh|look)\\W+)*(?:i(?:'ve| have)? (?:found|find|see|spot|notice)\\b|(?:it )?looks like\\b|here's\\b|(?:not much|nothing)(?: else)? (?:here|worth|in it|inside)\\b)|\\bthere(?:'s| is| are|'re) (?:a|an|some|a few|several|nothing|not much|only|just)\\b"
+## The turns whose finds are the game's to tell (962): a search and a chest.
+const FIND_VERBS: Array[String] = ["search", "open_chest"]
 ## The recent exchange the voice sees: so many turns and narrations.
 const EXCHANGE_KEPT := 16
 ## With --mind-why each reply gives its reason too, for the mind log.
@@ -7210,6 +7220,21 @@ func _take_result(result: Dictionary) -> void:
 	if not str(promised["dropped"]).is_empty():
 		entry["promise_dropped"] = promised["dropped"]
 	var raw_line := trim_line(str(promised["line"]))
+	# A search or a chest begun: a find she tells before she has looked goes,
+	# and the rest of her line with it; the game tells what she found when it
+	# ends (962). Nothing left: voice's word for the errand, a line of the
+	# game's, so it is no echo and asks nothing again.
+	var errand_word := false
+	if chosen >= 0 and str(offered[chosen].get("verb", "")) in FIND_VERBS:
+		var told := finds_told(raw_line)
+		if int(told["sentences"]) > 0:
+			entry["say_raw"] = raw_line
+			entry["find_dropped"] = int(told["sentences"])  # A count: her words are in say_raw.
+			voice_counts["find dropped"] = int(voice_counts.get("find dropped", 0)) + 1
+			raw_line = trim_line(str(told["line"]))
+			if raw_line.is_empty():
+				raw_line = errand_says(offered[chosen])
+				errand_word = not raw_line.is_empty()
 	var second_try: bool = _reask_serials.get(serial, false)
 	_reask_serials.erase(serial)
 	var focus_told: String = _focus_serials.get(serial, "")
@@ -7228,7 +7253,7 @@ func _take_result(result: Dictionary) -> void:
 		return
 	# A whole line said back is dropped as such; then what is left of it
 	# once cleaned (spoken) is what she says.
-	var echo := _echo_of(raw_line)
+	var echo := "" if errand_word else _echo_of(raw_line)
 	if spoken_to and second_try and echo == "her own line" and not _said.any(func(own: String) -> bool: return _plain(own) == _plain(raw_line)):
 		echo = ""  # Her player's question, asked again: a near-echo is let through, only a true repeat dropped (the coordinator).
 	# Her things may be spoken of when asked about, told of in a report, or
@@ -7236,7 +7261,7 @@ func _take_result(result: Dictionary) -> void:
 	var items_told: bool = asks_about_items(str(result.get("heard", ""))) or report or chosen >= 0 and offered[chosen].has("item")
 	var sight: String = _sight_serials.get(serial, "")
 	_sight_serials.erase(serial)
-	if not second_try and not sight.is_empty() and (not echo.is_empty() or raw_line.is_empty() or not names_sight(raw_line, sight)):
+	if not second_try and not errand_word and not sight.is_empty() and (not echo.is_empty() or raw_line.is_empty() or not names_sight(raw_line, sight)):
 		# Asked of the place, she missed the thing there (803 amended (7), the
 		# coordinator after the A/B: B named it most times, C's begun line every
 		# time): asked once more, her line begun with its subject.
@@ -7272,7 +7297,7 @@ func _take_result(result: Dictionary) -> void:
 		_quiet_focus = ""
 		return
 	var line := "" if not echo.is_empty() else trim_line(spoken(raw_line, items_told, spoken_to))
-	if echo.is_empty() and line != raw_line:
+	if echo.is_empty() and line != raw_line and not entry.has("say_raw"):
 		entry["say_raw"] = raw_line
 	var we_should := not spoken_to and RegEx.create_from_string(WE_SHOULD).search(line) != null
 	_saying_voice = true  # A line said below is her own words, not a fixed one (803's counts).
@@ -7622,6 +7647,43 @@ static func _sentences(text: String) -> Array[String]:
 		if not sentence.is_empty():
 			out.append(sentence)
 	return out
+
+
+## [param line] up to its first told find (FIND_TOLD, 962), and what was
+## cut: {"line", "dropped"} (dropped empty when none is told). From the
+## find on the line goes, since what follows it speaks of the find ("I'll
+## pick that up", "If I had to guess, someone camped here").
+static func finds_told(line: String) -> Dictionary:
+	var sentences := _sentences(line)
+	var find := RegEx.create_from_string(FIND_TOLD)
+	for k in sentences.size():
+		if find.search(sentences[k].replace("’", "'")) != null:
+			return {"line": " ".join(sentences.slice(0, k)), "dropped": " ".join(sentences.slice(k)), "sentences": sentences.size() - k}
+	return {"line": line, "dropped": "", "sentences": 0}
+
+
+## Her word as [param offer] starts when her own words are dropped
+## (companion_traits.json "errand_says", voice's deck of three by verb,
+## 962): the first she has not said among her remembered lines, else the
+## one said longest ago, so the deck turns; "" for a verb with none.
+func errand_says(offer: Dictionary) -> String:
+	var deck: Array = CompanionCard.tables().get("errand_says", {}).get(str(offer.get("verb", "")), [])
+	if deck.is_empty():
+		return ""
+	# Each line says "the {item}" itself: a name's own "the" goes (voice: "the coin's other half").
+	var item := Items.name_of(str(offer["item"])).to_lower().trim_prefix("the ") if offer.has("item") else ""
+	var best := ""
+	var best_at := _said.size()
+	for said: Variant in deck:
+		var line := str(said).replace("{item}", item)
+		var last_at := -1
+		for k in _said.size():
+			if _plain(_said[k]) == _plain(line):
+				last_at = k
+		if last_at < best_at:
+			best = line
+			best_at = last_at
+	return best
 
 
 static func _escaped(words: String) -> String:

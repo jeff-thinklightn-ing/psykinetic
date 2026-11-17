@@ -856,6 +856,61 @@ func _test_errand_asked() -> void:
 			and str(search_row.get("outcome", "")) == "set off" and str(pet.errand.get("verb", "")) == "search"
 			and int(pet.voice_counts.get("do unasked", 0)) == unasked_before,
 		"asked to search: her voice row's do \"%s\", her errand set off, under way (%s)" % [search_voiced.get("do", "-"), pet.errand.get("verb", "")])
+	# 962: a find told before she has looked goes on a search or chest turn, the rest of her line with it. The fixtures
+	# are do_960_twelve.md's search answers 11, 12 and 5 (the coordinator's), then guesses that stay.
+	var finds := {
+		"Hmm. Let me see. There's not much here, just some loose stones and a few old twigs. Wait—there's a small bundle of cloth near the tree root. Looks like it might be a bandage, or maybe part of a cloak. I'll pick that up.": "Hmm. Let me see.",
+		"I found a small bundle of dry grass and a few stones. Nothing else worth moving. You’d think a place like this would have more hiding spots, but maybe not.": "",
+		"Hmph. Let me see... the ground's been trampled, but there's a few rocks that look out of place. Not much else here, just some old scraps of cloth and a broken branch. If I had to guess, someone camped here a while back, but they didn't stay.": "Hmph. Let me see...",
+		"Let's see. Inside there's a silver ring and some old rags.": "Let's see.",
+		"I'll look around. This place feels... empty, like the wind's been picking through it. Not much to find, I'd bet.": "=",
+		"I'll look around. It's always surprising what you find when you're not looking for it.": "=",
+		"I'll look around. This place feels... empty, but there's always something missed when you're in a hurry.": "=",
+		"I'll look around. This place feels... empty, but maybe there's something hidden.": "=",
+		"I'll look around. This place feels quiet, but quiet doesn't always mean safe. I wonder if the old farmstead has anything useful.": "=",
+		"I'll take a look around. This place feels... quiet. Too quiet. I've seen enough abandoned places to know when something's missing.": "="}
+	var finds_wrong: Array[String] = []
+	for told: String in finds:
+		var kept := str(Companion.finds_told(told)["line"])
+		var want: String = told if finds[told] == "=" else finds[told]
+		print("  finds_told: \"%s\" -> \"%s\"" % [told, kept])
+		if kept != want:
+			finds_wrong.append(told)
+	_check(finds_wrong.is_empty(), "a find told before she looks is cut from it on, a guess kept (%s)" % [finds_wrong])
+	var deck: Array = CompanionCard.tables().get("errand_says", {}).get("search", [])
+	var ask_saying := func(words: String, do: String, say: String) -> Dictionary:
+		mind.voice_answer = {"say": say, "stance": "", "do": do}
+		pet.errand = {}
+		pet._yield_tile = Vector2i(-1, -1)
+		pet._last_speech_tick = -1000
+		pet._ask_voice("%s just spoke to you." % pet.keeper_name(), "%s just said to you: \"%s\"" % [pet.keeper_name(), words])
+		return voice_row.call()
+	var found_before := int(pet.voice_counts.get("find dropped", 0))
+	var all_found: Dictionary = ask_saying.call("Search about here.", search_n, finds.keys()[1])
+	var all_found_again: Dictionary = ask_saying.call("Search about here.", search_n, finds.keys()[1])
+	print("  a search, her line all finds, twice: \"%s\", then \"%s\" (deck %s)" % [all_found.get("say", ""), all_found_again.get("say", ""), deck])
+	# Her line is cut to LINE_MAX (trim_line) before the net reads it: the counts are of what was left to say.
+	var all_trimmed := Companion.trim_line(finds.keys()[1])
+	_check(deck.size() == 3 and str(all_found.get("say", "")) in deck and str(all_found_again.get("say", "")) in deck
+			and all_found.get("say") != all_found_again.get("say") and str(all_found.get("say_raw", "")) == all_trimmed
+			and int(all_found.get("find_dropped", 0)) == int(Companion.finds_told(all_trimmed)["sentences"]) and int(all_found.get("find_dropped", 0)) >= 2
+			and str(pet.errand.get("verb", "")) == "search" and int(pet.voice_counts.get("find dropped", 0)) == found_before + 2,
+		"a search whose line is all finds: voice's word for it instead, another the next time, the search under way (said \"%s\", cut %s of \"%s\")"
+			% [all_found.get("say", ""), all_found.get("find_dropped", 0), all_found.get("say_raw", "")])
+	var part_found: Dictionary = ask_saying.call("Search about here.", search_n, finds.keys()[0])
+	# "Hmm. Let me see." kept by the net; a bare "Hmm." is cleaned as ever (spoken), so she says "Let me see."
+	_check(str(part_found.get("say", "")) == "Let me see." and int(part_found.get("find_dropped", 0)) >= 1
+			and int(part_found.get("find_dropped", 0)) == int(Companion.finds_told(Companion.trim_line(finds.keys()[0]))["sentences"]),
+		"a search whose line tells a find midway: what she said before it (said \"%s\", cut %s of \"%s\")"
+			% [part_found.get("say", ""), part_found.get("find_dropped", 0), part_found.get("say_raw", "")])
+	var fetch_coin := pet.errand_says({"verb": "fetch", "item": "return_token"})
+	var fetch_herbs := pet.errand_says({"verb": "fetch", "item": "herbs"}) if Items.all().has("herbs") else "-"
+	print("  her word as a fetch starts: \"%s\", \"%s\"" % [fetch_coin, fetch_herbs])
+	_check(fetch_coin == "I'll fetch you the coin's other half." and pet.errand_says({"verb": "plate"}) == "",
+		"a fetch's word names the item, its own \"the\" dropped (voice's rule); a verb with no deck says nothing (%s)" % fetch_coin)
+	var way_told: Dictionary = ask_saying.call("Where is the temple?", search_n, "There's a well by the temple, north of here.")
+	_check(str(way_told.get("say", "")) == "There's a well by the temple, north of here." and not way_told.has("find_dropped"),
+		"no search begun: \"there's a ...\" is hers to say (%s)" % [way_told])
 	# Put back what these rows changed, for the tests after.
 	pet.errand = {}
 	pet._yield_tile = Vector2i(-1, -1)

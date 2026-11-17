@@ -542,6 +542,15 @@
 		"low": "Not now. I have to get clear of it first.",
 		"broken": "It came loose."
 	},
+	"errand_says": {
+		"_note": "What she says as an errand starts when her own words are dropped (962: a find told before she looked; 962's rows (b) and (a) after it), by the errand's verb, a deck of three so no line comes every time (voice, 2026-11-16). None says the errand is done or what was found: the game tells a find when the search ends. {item} is the item's own name in lower case, a leading \"the \" dropped (each line says \"the {item}\" itself; voice).",
+		"make_way": ["I'll make room.", "Out of your way.", "Go on through."],
+		"search": ["I'll look around.", "Let me have a look about.", "Give me a moment to look."],
+		"open_chest": ["Let me see what's in that chest.", "I'll open it up.", "Let's see what's inside."],
+		"fetch": ["I'll fetch you the {item}.", "The {item}? Right away.", "I'll get the {item} for you."],
+		"hold_door": ["I'll get the door.", "Leave the door to me.", "I've got the door."],
+		"look": ["I'll take a look over there and come back.", "Wait a moment; I'm going to have a look.", "Back soon. I just want to see what's there."]
+	},
 	"loyalty": {
 		"_note": "Her loyalty shown in what she does, and the warning signs before leaving (decision 555; drafts for Jeff). Her bond's step with her player from her Standing score: devoted and close at Standing's top and trusted, wary at its wronged (residents.json 'standing'), cooling, sullen and apart at steps; else fond. heel_start: how far her player gets before she sets off (Heel.START 3 otherwise). Wary or colder she fights only what is at her or after them, never presses, and pulls back under retreat_below of her hp; devoted she stands over her downed player. At grave_superstition or more (her 442 leaning) she won't touch grave goods below close. Sullen or colder she takes only food and a gift (gear into a free slot). Decision 621 (Jeff: 'wary hesitates and refuses risky orders; close follows; devoted takes the lead when asked and protects you aggressively'): only devoted leads; wary or colder says a hesitate line and acts on a plain order Companion.HESITATE_TICKS later; devoted goes first at whatever is attacking her player. words: what her voice is told of her step (%s her player); guide_words: whether she leads.",
 		"steps": {"cooling": -1, "sullen": -5, "apart": -7},

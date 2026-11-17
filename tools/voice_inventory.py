@@ -291,6 +291,7 @@ SPOKEN_KEYS = {
     "greet",  # townsfolk.json: a resident's word when clicked, by trade, standing, refusal
     "asleep",  # townsfolk.json: told of a sleeper
     "say", "says", "bandage_says",  # a trader's and a companion's said lines
+    "errand_says",  # companion_traits.json: a companion's word as an errand starts (962)
     "set_off",  # companion_traits.json: a guide's word as she sets off
     "hesitate",  # companion_traits.json: a companion's word before she obeys
     "call", "to_post", "fall_back", "downed", "raised",  # residents.json: a guard's fight lines

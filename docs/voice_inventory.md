@@ -48,9 +48,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3196)
+## Lines in the code (3197)
 
-### companions (Pip, Wren, Nix) (721)
+### companions (Pip, Wren, Nix) (722)
 
 | | Line | Where |
 |---|---|---|
@@ -207,6 +207,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\b(lanterns?\|bandag\\w*\|pack)\\b | `sim/companion.gd` OWN_ITEMS |
 |  | (?i)["\u201c\u201d]\|\\byou (say\|said\|mutter\\w*\|whisper\\w*\|repl\\w*\|add\|added)\\b\|^you(?:'re\|\u2019re\| are) (not )?(the\|a\|an) (kind\|type\|sort)\\b\|^you (don'?t\|don\u2019t\|do not\|can'?t\|can\u2019t\|cannot\|never) (trust\|shake\|look back\|seem\|like\|care)\\b | `sim/companion.gd` SPEAKS_FOR |
 |  | (?i)^(%s) [a-z]+s\\b\|^a moment passes\\b\|^you (keep\|scan\|glance\|peer\|survey\|study\|search\|sweep\|fix) (your\|the)\\b\|^you [a-z]+ [^,]*, (scanning\|watching\|searching\|listening\|peering)\\b\|^(you \|)(nod\|nods\|smile\|smiles\|sigh\|sighs\|shrug\|shrugs\|grin\|grins\|frown\|frowns)\\b\|^you (move\|step\|walk\|go\|turn\|shift\|edge\|plant\|brace\|position) .*\\b(stand\|between\|beside\|in front of\|yourself)\\b | `sim/companion.gd` NARRATION |
+|  | (?i)^(?:(?:wait\|hmm\|hmph\|ah\|oh\|look)\\W+)*(?:i(?:'ve\| have)? (?:found\|find\|see\|spot\|notice)\\b\|(?:it )?looks like\\b\|here's\\b\|(?:not much\|nothing)(?: else)? (?:here\|worth\|in it\|inside)\\b)\|\\bthere(?:'s\| is\| are\|'re) (?:a\|an\|some\|a few\|several\|nothing\|not much\|only\|just)\\b | `sim/companion.gd` FIND_TOLD |
 |  | , "why": <one short sentence: why> | `sim/companion.gd` WHY_FIELD |
 |  | Do what %s asks. Go against it only to save %s's life or yours, and say why when you do. | `sim/companion.gd` CARD_INSTRUCTED |
 |  | keeping beside %s and fighting only what is next to you | `sim/companion.gd` dont_know() |
@@ -3336,7 +3337,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1190)
+## Lines in the data (1208)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3374,7 +3375,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | took the dark elves' gift with you | `dark_gift.bond_why` |
 |  | fight: the first magic | `dark_gift.gates[0]` |
 
-### levels/companion_traits.json (331)
+### levels/companion_traits.json (349)
 
 | | Line | Key |
 |---|---|---|
@@ -3597,6 +3598,24 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | My hands are full. | `bandage_says.busy` |
 |  | Not now. I have to get clear of it first. | `bandage_says.low` |
 |  | It came loose. | `bandage_says.broken` |
+|  | I'll make room. | `errand_says.make_way[0]` |
+|  | Out of your way. | `errand_says.make_way[1]` |
+|  | Go on through. | `errand_says.make_way[2]` |
+|  | I'll look around. | `errand_says.search[0]` |
+|  | Let me have a look about. | `errand_says.search[1]` |
+|  | Give me a moment to look. | `errand_says.search[2]` |
+|  | Let me see what's in that chest. | `errand_says.open_chest[0]` |
+|  | I'll open it up. | `errand_says.open_chest[1]` |
+|  | Let's see what's inside. | `errand_says.open_chest[2]` |
+|  | I'll fetch you the {item}. | `errand_says.fetch[0]` |
+|  | The {item}? Right away. | `errand_says.fetch[1]` |
+|  | I'll get the {item} for you. | `errand_says.fetch[2]` |
+|  | I'll get the door. | `errand_says.hold_door[0]` |
+|  | Leave the door to me. | `errand_says.hold_door[1]` |
+|  | I've got the door. | `errand_says.hold_door[2]` |
+|  | I'll take a look over there and come back. | `errand_says.look[0]` |
+|  | Wait a moment; I'm going to have a look. | `errand_says.look[1]` |
+|  | Back soon. I just want to see what's there. | `errand_says.look[2]` |
 |  | You are unhappy with %s, and may say so. | `loyalty.words.cooling` |
 |  | You keep your distance from %s now, and fight only what comes at you. | `loyalty.words.wary` |
 |  | You do as little for %s as you can: you won't carry their things or lead them anywhere. | `loyalty.words.sullen` |

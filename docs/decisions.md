@@ -64197,3 +64197,31 @@ off; a row beside them with it on: the healer's hut walled by the body in its do
 Replays on the take (the probe): t983_s1, s3 and r2 twice each, no companion
 turn over 20 ms, the walled HOLD cell ending at 256 in 6 to 7 ms at ticks 1560, 1840, 1870 and 1881; the t50 loop
 twice, no search stall.
+962 (companions, 2026-11-16; label by decision_number.sh; the coordinator's row (c) after 960, approved as designed,
+from C:/dev/review/companions/do_960_twelve.md, where three of twelve "Search about here." answers told a find before
+she had looked: "Wait, there's a small bundle of cloth near the tree root ... I'll pick that up", "I found a small
+bundle of dry grass and a few stones"; nothing of the kind is there, and a player goes looking for it): on a turn
+whose chosen offer is a search or a chest (FIND_VERBS), a find she tells is dropped from her line, and every sentence
+after it, since what follows speaks of the find; what she found is the game's to tell when the search ends.
+Companion.finds_told reads her line by sentence (_sentences, apostrophes plain) against FIND_TOLD: at a sentence's
+head, after a "wait", "hmm" or "oh", "I found / find / see / spot / notice", "looks like", "here's", "nothing / not
+much (else) here / worth / inside"; anywhere, "there's / there is / there are" with "a", "an", "some", "a few",
+"several", "nothing", "not much", "only" or "just". A guess stays: "maybe there's something hidden", "Not much to
+find, I'd bet", "there's always something missed", "I wonder if the old farmstead has anything useful". What she said
+before the find is said ("Hmm. Let me see."); nothing left, she says voice's word for the errand
+(Companion.errand_says, companion_traits.json "errand_says", a deck of three per verb: make_way, search, open_chest,
+fetch with {item} the item's own name in lower case and its own leading "the" dropped, since each line says "the
+{item}" (voice: "I'll fetch you the coin's other half."; "One {item}, coming." swapped for "The {item}? Right away."),
+hold_door, look; the first she has not said among her remembered lines, else the one said longest ago), a line of the
+game's, so it is no echo and asks her nothing again. The voice row keeps her line as the model gave it (say_raw) and
+"find_dropped", the count of sentences cut; voice_counts "find dropped" counts the turns. The same deck is the errand
+line rows (b) and (a) say. On any other turn "there's a ..." is hers to say. tools/voice_inventory.py lists
+errand_says as spoken lines. Rows: companion_test _test_errand_asked: finds_told over the twelve's answers 11, 12 and
+5 (the coordinator's three and answer 5: "there's a few rocks that look out of place" is caught, with the scraps of
+cloth and the camp guessed after it, "Hmph. Let me see..." kept), a chest's "Inside there's a silver ring", and six
+guesses kept whole; a search whose line is all finds says a deck line, another the next time, the search under way,
+the sentences cut counted (two, of her line as trim_line leaves it: the net reads what LINE_MAX keeps); a search with
+a find midway says what came before it ("Let me see.", a bare "Hmm." cleaned as ever); a fetch of the coin's other
+half names it without its "the"; asked the way, "There's a well by the temple" said. The model's batch (24 "Search
+about here.") waits for a model slot. Server only; protocol unchanged; no new class_name; no bullet yet (voice words
+one for (a), (b) and (c) from the joined read).
