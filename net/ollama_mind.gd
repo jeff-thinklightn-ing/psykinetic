@@ -205,8 +205,12 @@ static func max_tokens(what: String) -> int:
 ## Her plain-words reply as {say, stance}, and do when it has one: an
 ## optional [STANCE: X] line and [DO: n] line (what she was offered to do)
 ## taken out, quotes and her own name off the front, "..." as silence.
-static func parse_voice(content: String, speaker := "") -> Dictionary:
+## [param cut]: the model stopped at its length (cut_off), so the reply ends
+## at its last whole sentence, or is silence with none (959).
+static func parse_voice(content: String, speaker := "", cut := false) -> Dictionary:
 	var text := content
+	if cut:
+		text = RegEx.create_from_string("\\[[^\\]]*$").sub(text, "")  # A tag begun and not closed.
 	var stance := ""
 	# Brackets or not: the model drops them now and then.
 	var tag := RegEx.create_from_string("(?i)\\[?\\s*\\bSTANCE\\s*:\\s*([A-Z_]+)\\s*\\]?")
@@ -230,6 +234,10 @@ static func parse_voice(content: String, speaker := "") -> Dictionary:
 	text = text.strip_edges()
 	if not speaker.is_empty() and text.begins_with(speaker + ":"):
 		text = text.substr(speaker.length() + 1).strip_edges()
+	if cut:
+		text = whole_sentences(text)
+		if text.begins_with("\"") and text.count("\"") % 2 == 1:
+			text = text.substr(1).strip_edges()  # Its closing quote was in the part cut off.
 	if text.length() >= 2 and text.begins_with("\"") and text.ends_with("\""):
 		text = text.substr(1, text.length() - 2).strip_edges()
 	if text.replace(".", "").replace("…", "").strip_edges().is_empty():
@@ -240,6 +248,28 @@ static func parse_voice(content: String, speaker := "") -> Dictionary:
 	if not felt.is_empty():
 		out["felt"] = felt
 	return out
+
+
+## [param text] up to the end of its last whole sentence (a ".", "!", "?" or
+## "…", with any closing quote or bracket after it, then a space or the end),
+## or "" when it has none: a line cut off by its length is never said half.
+static func whole_sentences(text: String) -> String:
+	var end := -1
+	for found: RegExMatch in RegEx.create_from_string("[.!?…]+[\"'”’)\\]]*(?=\\s|$)").search_all(text):
+		end = found.get_end()
+	return text.left(end).strip_edges() if end >= 0 else ""
+
+
+## Whether [param response] says the model stopped at its length, not at its
+## own end: Ollama's done_reason "length", an OpenAI-style choice's
+## finish_reason "length", Claude's stop_reason "max_tokens".
+static func cut_off(response: Variant) -> bool:
+	if response is not Dictionary:
+		return false
+	if str(response.get("done_reason", "")) == "length" or str(response.get("stop_reason", "")) == "max_tokens":
+		return true
+	var choices: Variant = response.get("choices", [])
+	return choices is Array and not choices.is_empty() and choices[0] is Dictionary and str(choices[0].get("finish_reason", "")) == "length"
 
 
 ## Requests that came back since last asked (see CompanionMind).
@@ -286,7 +316,10 @@ func _on_request_completed(result: int, code: int, _headers: PackedStringArray,
 		last_error = ""
 		if not _openai.get(what, openai_shaped):
 			content = joined(str(_sent[what].get("ask", {}).get("prefill", "")), content)
-		_result(what, content, parse_voice(strip_think(content), str(_sent[what].get("ask", {}).get("speaker", ""))), "", measures)
+		var cut := cut_off(response)
+		if cut:
+			measures["cut"] = true  # For the mind log: the line was trimmed to its last whole sentence.
+		_result(what, content, parse_voice(strip_think(content), str(_sent[what].get("ask", {}).get("speaker", "")), cut), "", measures)
 		return
 	var answer: Variant = _parse(_strip_fences(strip_think(content)))
 	if answer == null and what == "stance":

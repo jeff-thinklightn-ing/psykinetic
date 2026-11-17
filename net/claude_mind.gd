@@ -231,7 +231,10 @@ func _on_request_completed(result: int, code: int, _headers: PackedStringArray, 
 	var ask: Dictionary = _sent.get("ask", {})
 	var at := int(_sent.get("at", Time.get_ticks_msec()))
 	_sent = {}
-	var entry := _result_of(ask, content, OllamaMind.parse_voice(content.strip_edges(), str(ask.get("speaker", ""))), "", Time.get_ticks_msec() - at)
+	var cut := OllamaMind.cut_off(response)
+	var entry := _result_of(ask, content, OllamaMind.parse_voice(content.strip_edges(), str(ask.get("speaker", "")), cut), "", Time.get_ticks_msec() - at)
+	if cut:
+		entry["cut"] = true
 	entry["model"] = model
 	entry["tokens_in"] = used_in
 	entry["tokens_out"] = used_out

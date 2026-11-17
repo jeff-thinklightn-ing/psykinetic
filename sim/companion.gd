@@ -7116,8 +7116,9 @@ func _take_result(result: Dictionary) -> void:
 	var entry := {"kind": kind, "companion": _name_of(self), "mind": mind.kind if mind != null else "none",
 		"trigger": result.get("trigger", ""), "prompt": result.get("prompt", ""),
 		"reply": result.get("raw", ""), "latency_ms": result.get("latency_ms", 0)}
-	# A voice on the Claude API (decision 363): which model answered, what it cost, and why her own did.
-	for measure: String in ["model", "tokens_in", "tokens_out", "est_cost", "fallback", "prompt_tokens", "reply_tokens", "load_ms"]:
+	# A voice on the Claude API (decision 363): which model answered, what it cost, and why her own did;
+	# "cut": the reply stopped at its length and was trimmed to its last whole sentence (959).
+	for measure: String in ["model", "tokens_in", "tokens_out", "est_cost", "fallback", "prompt_tokens", "reply_tokens", "load_ms", "cut"]:
 		if result.has(measure):
 			entry[measure] = result[measure]
 	var answer: Dictionary = result.get("answer", {})

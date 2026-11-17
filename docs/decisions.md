@@ -64225,3 +64225,17 @@ a find midway says what came before it ("Let me see.", a bare "Hmm." cleaned as 
 half names it without its "the"; asked the way, "There's a well by the temple" said. The model's batch (24 "Search
 about here.") waits for a model slot. Server only; protocol unchanged; no new class_name; no bullet yet (voice words
 one for (a), (b) and (c) from the joined read).
+959 (companions, 2026-11-16; label by decision_number.sh; the coordinator's order, after the guide's transcripts showed
+lines stopped mid-word at the voice's 90 tokens): a voice reply the model stopped at its length, not at its own end, is
+said up to its last whole sentence, and with none it is silence; it is never said half. Cut is what the endpoint says,
+never guessed from the words: Ollama's done_reason "length", an OpenAI-style choice's finish_reason "length", Claude's
+stop_reason "max_tokens" (OllamaMind.cut_off). OllamaMind.parse_voice takes cut: a tag begun and not closed ("[STANCE:
+GU") is dropped before the tags are read, so a whole STANCE, DO or felt tag before the cut still parses; then the words
+end at the last ".", "!", "?" or "…" with any closing quote or bracket after it (OllamaMind.whole_sentences), and an
+opening quote whose close was cut off is taken off. A reply the model ended itself is untouched, stop or no stop at its
+end. Both minds pass it (OllamaMind for her own mind and every resident's, ClaudeMind for hers on the API), and a cut
+reply's result carries "cut": true into the mind log. The voice's length (MAX_TOKENS, 90) is not raised: a longer
+allowance only makes the cut rarer and the line longer, where Companion.trim_line already shortens a long one. Client
+unaffected: the server's minds only; protocol unchanged. Landed after 963 (the coordinator, 11-17): the trim sample
+(cut, lost answer and silence counted over 24 replies) was not run for want of room on the PC, so 959 takes the safe
+order, behind 963, whose errand word and short answer stand in when a cut-short turn leaves her with nothing to say.

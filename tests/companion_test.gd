@@ -125,6 +125,7 @@ func _first_half() -> void:
 	_test_speaks_only_for_herself()
 	_test_claude_voice()
 	_test_errand_asked()
+	_test_cut_reply()
 	_test_knows_her_town()
 	_test_sees_friends()
 	_test_quiet_after_minor()
@@ -1002,6 +1003,61 @@ func _test_claude_voice() -> void:
 	_check(own.stance_asks.size() == 1 and own.check_asks.size() == 1, "her stance and checks go to her own mind")
 	_check(key not in JSON.stringify(MindLog.last) and key not in claude.request_body({"system": "a", "user": "b"}) and key not in claude.kind
 		and key not in claude.last_error, "the key is in no log, body or error")
+	pet.mind = ScriptedMind.new()
+
+
+func _test_cut_reply() -> void:
+	print("\n== a reply cut off by its length ends at its last whole sentence, or is silence; a whole one is untouched (959) ==")
+	var half := "The store's a short walk north. They've roast meat if the cook's got any, and I'd wager the"
+	_check(OllamaMind.parse_voice(half, "", true) == {"say": "The store's a short walk north.", "stance": ""},
+		"cut: up to the last whole sentence (%s)" % OllamaMind.parse_voice(half, "", true))
+	_check(OllamaMind.parse_voice(half) == {"say": half, "stance": ""} and OllamaMind.parse_voice("Not far now, I think") == {"say": "Not far now, I think", "stance": ""},
+		"not cut: untouched, though it ends on no stop")
+	_check(OllamaMind.parse_voice("Well, I suppose if we went by the", "", true)["say"] == "", "cut with no whole sentence: silence, never half a line")
+	_check(OllamaMind.parse_voice("Stay close.\n[STANCE: STAY_CLOSE]\nAnd mind the", "", true) == {"say": "Stay close.", "stance": "STAY_CLOSE"}
+		and OllamaMind.parse_voice("I'll get it.\n[DO: 2] Then we", "", true) == {"say": "I'll get it.", "stance": "", "do": "2"}
+		and OllamaMind.parse_voice("Hold here. Wait.\n[STANCE: GU", "", true) == {"say": "Hold here. Wait.", "stance": ""},
+		"cut: a whole tag still parses, a half one is dropped")
+	_check(OllamaMind.parse_voice("\"Is that it?\" I ask. \"Then we go by the", "", true)["say"] == "\"Is that it?\" I ask."
+		and OllamaMind.parse_voice("\"Quiet. Something moves out past the", "", true)["say"] == "Quiet."
+		and OllamaMind.whole_sentences("Wait… there.” And then") == "Wait… there.”",
+		"cut: a closing quote after the stop is kept, an opening one left alone is dropped")
+	_check(OllamaMind.cut_off({"done_reason": "length"}) and OllamaMind.cut_off({"stop_reason": "max_tokens"})
+		and OllamaMind.cut_off({"choices": [{"finish_reason": "length"}]}) and not OllamaMind.cut_off({"done_reason": "stop"})
+		and not OllamaMind.cut_off({"stop_reason": "end_turn"}) and not OllamaMind.cut_off({"choices": [{"finish_reason": "stop"}]}) and not OllamaMind.cut_off(null),
+		"cut is what the endpoint says: Ollama's length, an OpenAI choice's length, Claude's max_tokens")
+	# End to end, her own mind: Ollama's native reply stopped at its length.
+	var owner := _player()
+	var pet := _companion()
+	_put(owner, Vector2i(9, 6))
+	_put(pet, Vector2i(10, 6))
+	var ollama := OllamaMind.new(Net.DEFAULT_LLM_URL, "stub", _main)
+	pet.mind = ollama
+	var ask := func(body: Dictionary) -> Dictionary:
+		ollama.stub_next_reply(JSON.stringify(body))
+		pet._last_speech_tick = -1000
+		pet._ask_voice("%s just spoke to you." % pet.keeper_name(), "%s just said to you: \"Which way?\"" % pet.keeper_name())
+		for result: Dictionary in pet.mind.take_results():
+			pet._take_result(result)
+		return MindLog.last.get(Companion._name_of(pet), {})
+	var entry: Dictionary = ask.call({"message": {"content": "The road bends east past the well. Beyond that I couldn't"}, "done_reason": "length", "done": true})
+	_check(str(entry.get("say", "")) == "The road bends east past the well." and entry.get("cut", false),
+		"Ollama's reply at its length: said to its last sentence, the cut in the mind log (%s)" % [entry])
+	entry = ask.call({"message": {"content": "Past the well, then left"}, "done_reason": "stop", "done": true})
+	_check(str(entry.get("say", "")) == "Past the well, then left" and not entry.has("cut"), "a reply that ended itself: said whole (%s)" % [entry])
+	# And on the Claude API.
+	var own := CountingMind.new()
+	var claude := ClaudeMind.new(own, ClaudeMind.MODELS["haiku"], self, "sk-ant-test-NOT-A-REAL-KEY-0000")
+	pet.mind = claude
+	claude.stubbed.append({"code": 200, "body": JSON.stringify({"content": [{"type": "text", "text": "Not far. The temple's up the hill, and the priest"}],
+		"stop_reason": "max_tokens", "usage": {"input_tokens": 900, "output_tokens": 90}})})
+	pet._last_speech_tick = -1000
+	pet._ask_voice("%s just spoke to you." % pet.keeper_name(), "%s just said to you: \"Where now?\"" % pet.keeper_name())
+	for result: Dictionary in pet.mind.take_results():
+		pet._take_result(result)
+	entry = MindLog.last.get(Companion._name_of(pet), {})
+	_check(str(entry.get("say", "")) == "Not far." and entry.get("cut", false) and own.voice_asks.is_empty(),
+		"Claude's reply at max_tokens: trimmed the same (%s)" % [entry])
 	pet.mind = ScriptedMind.new()
 
 
