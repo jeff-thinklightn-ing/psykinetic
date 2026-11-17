@@ -514,8 +514,8 @@
 		"hesitate": ["Must I?", "If I have to.", "Hm. Fine.", "You're sure?"]
 	},
 	"dodge": {
-		"_note": "Her reading of told blows (decision 663 amended (2), drafts for Jeff): a telegraph whose kind is in plain_tells she steps clear of only after Companion.DODGE_REACT_PLAIN ticks; every other telegraph after DODGE_REACT. Enemy-ai names a new plain told blow to companions before it lands one.",
-		"plain_tells": ["bite"],
+		"_note": "Her reading of told blows (decision 663 amended (2), turned over by 663 amended (4)): a telegraph whose kind is in quick_tells she steps clear of after Companion.DODGE_REACT ticks; every other kind (the grey's bite, the digger's stab, any kind nobody names) is a plain told blow, read after her temperament's draw (read_groups below, 663 amended (5)), never sooner than DODGE_REACT_PLAIN. Enemy-ai names a kind to companions before it lands one that must read quick.",
+		"quick_tells": ["swipe", "slam", "charge", "lunge", "pounce", "ambush", "spin", "throw"],
 		"_read_note": "How soon she reads a plain told blow (663 amended (5), TASK 19; Jeff's pick A on companion-in-a-fight, 11-25): each blow she first sees, one of her temperament's group's reads, ticks, is drawn (the server's own draw); under hurt_below of her health, the slowest of hurt_draws draws. A read under Companion.DODGE_REACT_PLAIN is raised to it. A temperament not listed reads as middle.",
 		"read_groups": {"best": [6, 7, 7, 8], "middle": [7, 7, 7, 8, 8], "slowest": [7, 7, 8, 8, 8]},
 		"read_group": {"quick and wary": "best", "steady and watchful": "best", "careful and thoughtful": "middle", "quiet and patient": "middle", "cheerful under pressure": "middle", "warm and talkative": "slowest", "restless and curious": "slowest", "blunt and fearless": "slowest"},

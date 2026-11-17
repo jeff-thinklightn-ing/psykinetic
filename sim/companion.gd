@@ -1215,18 +1215,23 @@ const DODGE_LOOK := 12
 const DODGE_REACT := 2
 const DODGE_WARY := 2
 ## A plain told blow's reaction (663 amended (2), drafts for Jeff): a tell
-## whose kind is on companion_traits.json "dodge" "plain_tells" (the old
-## grey's told "bite") is nothing to her until she has seen it this many
+## whose kind is not on companion_traits.json "dodge" "quick_tells" (663
+## amended (4): the old grey's told "bite", the digger's "stab", and any kind
+## nobody has named) is nothing to her until she has seen it this many
 ## ticks (the player's middle react), DODGE_WARY more when wary: no danger
 ## cells, no dodge, no going round behind its maker (_unread). 663's
-## DODGE_REACT read every one of his bites. Every other tell (bosses', apex
-## moves, lunges) keeps DODGE_REACT. 7, not the player's 6 (663 amended (3),
+## DODGE_REACT read every one of his bites. A tell on quick_tells (bosses',
+## apex moves, lunges) keeps DODGE_REACT. 7, not the player's 6 (663 amended (3),
 ## the coordinator's stopgap until Jeff's pick on companion-in-a-fight): a
 ## grid body clears its cell as its step begins, so at 6 she left every bite
-## at her with a tick to spare; at 7 about a quarter of them land. Since
-## Jeff's pick A (11-25, TASK 19, 663 amended (5)) each blow's read is drawn from her
-## temperament's group (companion_traits.json "dodge" "read_groups", _plain_read)
-## and this is only its floor: the best readers' quickest.
+## at her with a tick to spare; at 7 about a quarter of them land (of the
+## grey's bites at her with him after her and her player not on him: the
+## along row, 7-12 of 32-49; 3 of 17 in a joined look, 3 of 72, 4 in a
+## hundred, with her player fighting him: enemy-ai's tell-read run, 663
+## amended (4)). Since Jeff's pick A (11-25, TASK 19, 663 amended (5)) each
+## blow's read is drawn from her temperament's group (companion_traits.json
+## "dodge" "read_groups", _plain_read) and this is only its floor: the best
+## readers' quickest.
 const DODGE_REACT_PLAIN := 6
 const DODGE_REACH := 3
 ## The cells a dodge's way is looked for in at most (685): the square two
@@ -4060,20 +4065,29 @@ func _tend_keeper_falling() -> void:
 		"stance": "GUARD", "outcome": "applied", "note": "the order to %s broken" % was})
 
 
-## The telegraph kinds that are plain told blows (663 amended (2)):
-## companion_traits.json "dodge" "plain_tells"; enemy-ai names a new one to
-## companions before it lands it.
-static func plain_tells() -> Array:
+## The telegraph kinds she reads quickly, at DODGE_REACT (663 amended (4),
+## the list turned over from 663 amended (2)'s plain_tells):
+## companion_traits.json "dodge" "quick_tells". Every other kind is a plain
+## told blow, so a new kind nobody names reads plain; enemy-ai names a kind
+## to companions before it lands one that must read quick.
+static func quick_tells() -> Array:
 	var table: Variant = CompanionCard.tables().get("dodge", {})
-	var kinds: Variant = (table as Dictionary).get("plain_tells", []) if table is Dictionary else []
+	var kinds: Variant = (table as Dictionary).get("quick_tells", []) if table is Dictionary else []
 	return kinds if kinds is Array else []
 
 
-## Her reaction to telegraph [param id] (663, 663 amended (2)): for a kind on
-## [param plain] the read drawn as she first saw it (_dodge_read, else
-## DODGE_REACT_PLAIN), else DODGE_REACT; DODGE_WARY more when wary.
-func _react_to(id: int, data: Dictionary, plain: Array) -> int:
-	var base := int(_dodge_read.get(id, DODGE_REACT_PLAIN)) if str(data.get("kind", "")) in plain else DODGE_REACT
+## Whether a telegraph of [param kind] is a plain told blow (663 amended (4)):
+## not on [param quick] (quick_tells()).
+static func reads_plain(kind: String, quick: Array) -> bool:
+	return not kind in quick
+
+
+## Her reaction to telegraph [param id] (663, 663 amended (2), (4)): for a
+## plain kind (not on [param quick]) the read drawn as she first saw it
+## (_dodge_read, else DODGE_REACT_PLAIN), else DODGE_REACT; DODGE_WARY more
+## when wary.
+func _react_to(id: int, data: Dictionary, quick: Array) -> int:
+	var base := int(_dodge_read.get(id, DODGE_REACT_PLAIN)) if reads_plain(str(data.get("kind", "")), quick) else DODGE_REACT
 	return base + (DODGE_WARY if hangs_back() else 0)
 
 
@@ -4103,20 +4117,21 @@ func _plain_read() -> int:
 
 
 ## Whether telegraph [param id] is a plain told blow she has not read yet
-## (663 amended (2)): its kind on the list, and seen fewer than its
-## reaction's ticks, or not seen at all. Until then she neither goes round
-## behind its maker (_flank_step) nor is told it can be staggered.
+## (663 amended (2), (4)): a telegraph showing, its kind plain, and seen fewer
+## than its reaction's ticks, or not seen at all. Until then she neither goes
+## round behind its maker (_flank_step) nor is told it can be staggered.
 func _unread(id: int) -> bool:
-	var plain := plain_tells()
+	var quick := quick_tells()
 	var data: Dictionary = World.telegraphs().get(id, {})
-	if not str(data.get("kind", "")) in plain:
+	if data.is_empty() or not reads_plain(str(data.get("kind", "")), quick):
 		return false
-	return not _dodge_seen.has(id) or World.tick - int(_dodge_seen[id]) < _react_to(id, data, plain)
+	return not _dodge_seen.has(id) or World.tick - int(_dodge_seen[id]) < _react_to(id, data, quick)
 
 
-## Whether telegraph [param id] is a plain told blow (663 amended (2)).
+## Whether telegraph [param id] is a plain told blow showing (663 amended (2), (4)).
 func _plain_tell(id: int) -> bool:
-	return str(World.telegraphs().get(id, {}).get("kind", "")) in plain_tells()
+	var data: Dictionary = World.telegraphs().get(id, {})
+	return not data.is_empty() and reads_plain(str(data.get("kind", "")), quick_tells())
 
 
 ## Her own swing holding her (663 amended (2), the coordinator's (ii)): a
@@ -8150,7 +8165,7 @@ func _read_telegraphs(fighting: GridEntity) -> Vector2i:
 		if not shown.has(id):
 			_dodge_seen.erase(id)
 			_dodge_read.erase(id)
-	var plain := plain_tells()
+	var quick := quick_tells()
 	var from: GridEntity = null
 	# Her player's drawn bow (663 amended): its cone is danger too,
 	# and in it she steps clear at once.
@@ -8175,19 +8190,19 @@ func _read_telegraphs(fighting: GridEntity) -> Vector2i:
 			# finding), and her read must not turn on who came into the zone
 			# first. One come into her sight later counts from her sight.
 			var laid := int(data.get("from_tick", World.tick))
-			if str(data.get("kind", "")) in plain and World.tick - laid <= 1:
+			if reads_plain(str(data.get("kind", "")), quick) and World.tick - laid <= 1:
 				_dodge_seen[id] = laid
-			if str(data.get("kind", "")) in plain:
+			if reads_plain(str(data.get("kind", "")), quick):
 				_dodge_read[id] = _plain_read()  # This blow's read (TASK 19).
-		var read := World.tick - int(_dodge_seen[id]) >= _react_to(id, data, plain)
-		if not read and str(data.get("kind", "")) in plain:
+		var read := World.tick - int(_dodge_seen[id]) >= _react_to(id, data, quick)
+		if not read and reads_plain(str(data.get("kind", "")), quick):
 			continue  # A plain told blow not yet read (663 amended (2)).
 		var mine := false
 		for cell: Array in data.get("cells", []):
 			var at := Vector2i(int(cell[0]), int(cell[1]))
 			_danger[at] = true
 			mine = mine or at == tile
-		if mine and read and str(data.get("kind", "")) in plain and _swing_holds():
+		if mine and read and reads_plain(str(data.get("kind", "")), quick) and _swing_holds():
 			continue  # Her swing not done: she stands, as a player's swing holds them.
 		if mine and read and int(data.get("lands_tick", 0)) - World.tick <= DODGE_LOOK:
 			from = source

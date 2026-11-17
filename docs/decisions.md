@@ -36863,7 +36863,8 @@ he picks C). Enemy-ai's along row (the told bite on main, C:/dev/review/enemy-ai
 showed her harmless to his bite at 6: she is a grid body, her struck cell her tile, which changes as her
 step begins, so a read on tick 6 of the bite's 7-tick lead left every bite at her with a tick to spare
 (companions' probe, C:/dev/review/companions/along_dodge_probe.md: 0 of about 48 landed a cell; she
-took 0.00 to 0.16 a fight along). At 7 about a quarter land; at 8 nearly all (main's untold figures).
+took 0.00 to 0.16 a fight along). At 7 about a quarter of his bites at her land along (him after her,
+her player not on him; fewer in a fight, 663 amended (4)); at 8 nearly all (main's untold figures).
 The player's own harm and the wins along do not move with her read. The plain tells are still
 ["bite"], and his is the only plain told blow in the game, so no other lead was checked against it,
 and the stopgap is exactly as wide as his bite: until enemy-ai's told bite is on main nothing in play
@@ -36886,6 +36887,42 @@ laying is read 7 after its from_tick; one first noticed 2, 3 or 5 ticks after it
 companion_test's row: 2 of 16 caught at 7, 0 of 16 at 6 (it fails, as main's 6 is untouchable).
 Server only, protocol unchanged, no new class_name; no bullet.
 
+663 amended (4): the list turned over (the script's label; the coordinator's approval of companions'
+proposal, 11-17, after the digger's "stab" came to companions as a plain blow: "the list turned over
+("quick_tells" naming every kind she reads at 2 today; "bite", "stab" and any kind nobody names read
+plain), no fight changed by this take"). companion_traits.json "dodge" "plain_tells" (["bite"]) is now
+"quick_tells": swipe, slam, charge, lunge, pounce, ambush, spin and throw, every kind World.telegraph is
+given on main besides the told lead's (the great bear's swipe, slam and charge, the boar king's charge,
+the old wolf's lunge, the hill cat's pounce, a monster's ambush and lunge, the boss moves' spin, throw
+and charge). Companion.quick_tells() reads it; Companion.reads_plain(kind, quick) is true for any kind
+not on it, so the grey's "bite", the digger's "stab" (951's tells) and a kind nobody has named read at
+DODGE_REACT_PLAIN, and a new kind is plain until enemy-ai names it to companions for the quick list. Why:
+a new told blow read at 2 by default made her untouchable to it (663 amended (3)'s along row, 0 of about
+48 bites at 6), so the safe default is the plain read and the exception is named. Every kind on main
+reads as before, so no fight changes. A telegraph no longer showing (an empty kind) is neither unread nor
+plain, as before. Measured (enemy-ai's tell-read run on main 4f64684d8, 11-17, scratch: 32 starts a kind
+and read, that kind alone put plain, the chaser bot with the starting sword at hp 99999, her hp topped
+each tick so the figures are her read and not her fall; a blow counts as striking her only with her
+struck cell on the tell's cells as it lands; struck of told on her, fight length, player's harm a fight,
+hers, at 2 then at 7): the grey's bite (lead 7) 0/77, 10.2 s, 5.31, 0.00, then 3/72 (4 in a hundred),
+11.0 s, 6.56, 0.47, the only kind her read shows on; the digger's stab (10) 0/76 then 0/72, 6.3 then 6.7
+s, 0.75 then 1.00; the grey's spring, a lunge (8), 0/32 at both; the robber's lunge (10) 0/42 at both,
+4.1 s, 1.59; the bear's charge (12) 0/34 then 0/35, its slam (12) 0/124 then 0/127; the boar king's
+charge (12) 2/64 then 0/64, his figures void (15 of 32 fights at 2 unfinished, the bot standing off a
+near-dead king; mended when enemy-ai next opens the harness); the draugr's spin (15) 0/25 at both, no
+real fight (he never fell). Not measured, never told in that open field: the ambush (Skeech, 8), the
+pounce (the hill cat, 11) and the throw (the draugr, 12). The swipe (the bear, 10): read plain she is
+never struck either (0/202 then 0/271), but she stands in its cone longer, more swipes are laid on her,
+the fight runs 3.2 s longer and the player pays 11 more harm (44.2 then 55.2), so a short lead is not by
+itself a reason to slow her. No kind moves; a kind is measured when someone proposes moving it, its
+harness sound first. The quarter: 663 amended (3)'s "at 7 about a quarter land" is of the grey's bites at
+her in the along row (him after her, her player walking and not on him: 7 to 12 of 32 to 49), her own
+read, not a player's; a joined look of her as his target with her player standing gave 3 of 17; with her
+player fighting him, here, 3 of 72. All three are her at 7 against his bite; the share falls as her
+player takes him on. Rows: companion_test's told-blow row: the list is the eight kinds; the bite, the
+stab and an unnamed kind react at DODGE_REACT_PLAIN and each quick kind at DODGE_REACT, read without
+stepping the world (later rows read its clock); a vanished telegraph neither unread nor plain; the live
+bite, spin and lunge row, with the stab beside them. Rebased onto 663 amended (5), which landed first (12-10, the coordinator's call, to land before maps' dens): a kind not on quick_tells is read as (5) reads a plain told blow, one of her temperament group's reads drawn as she first sees it (_dodge_read, _plain_read), DODGE_REACT_PLAIN (6 since (5)) only its floor; the figures above are at (3)'s flat 7, before (5). Every kind told on main 4416a9cdd reads as it did: swipe, slam, charge, lunge, pounce, ambush, spin and throw (the great bear, the boar king, the old grey's spring, the hill cat, a monster's ambush and lunge, the boss moves) are on quick_tells and read at DODGE_REACT, and the grey's bite is plain on both sides. Only the digger's told stab changes, from DODGE_REACT to her drawn plain read, and no digger is placed on main (its row and the kobolds' faction list only; maps' dens place them, unlanded). Measured (the coordinator's row, 12-10, a scratch scene on saturn, companion_test's room): a live digger built from its row lays its told stab (lead 10) at her cell beside it, her health whole, her player off him, 30 times for each of the eight temperaments through World.step. On main 4416a9cdd she steps clear 3 ticks after its laying every time (its read DODGE_REACT, no draw); on this take 6 to 9, her drawn read plus her step: means 7.23 for quick and wary and steady and watchful, 7.47 to 7.53 for the middle three, 7.60 to 7.77 for the slowest three. It lands on her 0 of 240 times on either: its 10-tick lead outlasts her slowest read, so in this room the change is when she steps, not whether she is struck. companion_test's live told-blow row now lays a stab beside the bite, the spin and the lunge: the stab at DODGE_REACT_PLAIN or more. Server only, protocol unchanged, no new class_name; no bullet.
 663 amended (5): her read of a plain told blow varies from blow to blow and by her temperament
 (TASK 19; Jeff's answer of 11-25 on C:/dev/review/answered_pages/companion-in-a-fight.md, question 1:
 A). The one-tick stopgap of 663 amended (3) goes. As she first sees a plain told blow (the counting

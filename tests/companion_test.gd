@@ -7386,11 +7386,34 @@ func _test_dodge() -> void:
 	World.end_telegraph(id, true)
 	World.step()
 	_check(pet._danger.is_empty(), "landed: nothing showing for her")
-	# A plain told blow (663 amended (2)): a kind on the list waits
-	# DODGE_REACT_PLAIN; one not on it DODGE_REACT; the list is the JSON's.
-	_check(Companion.plain_tells() == ["bite"], "the plain told blows: companion_traits.json's list (%s)" % [Companion.plain_tells()])
+	# A plain told blow (663 amended (2), turned over by (4)): a kind on
+	# quick_tells waits DODGE_REACT; any other kind is plain, its read drawn by
+	# her temperament (663 amended (5)), never under DODGE_REACT_PLAIN; the
+	# list is the JSON's, every kind read at 2 before the turn.
+	var quick := Companion.quick_tells()
+	_check(quick == ["swipe", "slam", "charge", "lunge", "pounce", "ambush", "spin", "throw"],
+		"the quick told blows: companion_traits.json's list (%s)" % [quick])
+	# Read without stepping the world (later rows read its clock), for a
+	# telegraph with no read drawn yet (its floor, DODGE_REACT_PLAIN): the
+	# digger's stab and a kind nobody has named read plain; each quick kind at
+	# DODGE_REACT, as before the turn.
+	var wary_more := Companion.DODGE_WARY if pet.hangs_back() else 0
+	var plain_reads := {}
+	for kind: String in ["bite", "stab", "rake_nobody_named"]:
+		plain_reads[kind] = pet._react_to(-1, {"kind": kind}, quick) - wary_more
+	var quick_reads := {}
+	for kind: String in quick:
+		quick_reads[kind] = pet._react_to(-1, {"kind": kind}, quick) - wary_more
+	_check(plain_reads.values().all(func(r: int) -> bool: return r == Companion.DODGE_REACT_PLAIN)
+			and quick_reads.values().all(func(r: int) -> bool: return r == Companion.DODGE_REACT)
+			and Companion.reads_plain("stab", quick) and Companion.reads_plain("rake_nobody_named", quick)
+			and not Companion.reads_plain("lunge", quick),
+		"the bite, the digger's stab and a kind nobody names read plain (%d ticks), every quick kind at %d (%s; %s)" % [
+			Companion.DODGE_REACT_PLAIN, Companion.DODGE_REACT, plain_reads, quick_reads])
+	_check(not pet._unread(987654) and not pet._plain_tell(987654),
+		"a telegraph no longer showing is neither unread nor plain")
 	var kind_reacts := {}
-	for kind: String in ["bite", "spin", "lunge"]:
+	for kind: String in ["bite", "stab", "spin", "lunge"]:
 		_put(pet, Vector2i(10, 6))
 		pet.current_intent = Companion.Intent.FOLLOW
 		var bite_shape := {"kind": "ring", "origin": [imp.tile.x, imp.tile.y], "facing": [1, 0], "length": 2}
@@ -7404,9 +7427,10 @@ func _test_dodge() -> void:
 		kind_reacts[kind] = waited
 		World.end_telegraph(told, false)
 		World.step()
-	_check(int(kind_reacts["bite"]) >= Companion.DODGE_REACT_PLAIN and int(kind_reacts["spin"]) >= Companion.DODGE_REACT
+	_check(int(kind_reacts["bite"]) >= Companion.DODGE_REACT_PLAIN and int(kind_reacts["stab"]) >= Companion.DODGE_REACT_PLAIN
+			and int(kind_reacts["spin"]) >= Companion.DODGE_REACT
 			and int(kind_reacts["spin"]) < Companion.DODGE_REACT_PLAIN and int(kind_reacts["lunge"]) < Companion.DODGE_REACT_PLAIN,
-		"a told bite: she steps clear after %d ticks or more; a spin or a lunge (not on the list) after %d, as 663 (ticks to her dodge %s)" % [
+		"a told bite and the digger's told stab: she steps clear after %d ticks or more; a spin or a lunge (on quick_tells) after %d, as 663 (ticks to her dodge %s)" % [
 			Companion.DODGE_REACT_PLAIN, Companion.DODGE_REACT, kind_reacts])
 	# Her read of a plain tell counts from its laying (663 amended (3)) when
 	# she first notices it the tick it was laid or the one after (who acts
