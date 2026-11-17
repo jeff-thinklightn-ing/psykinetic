@@ -59399,6 +59399,28 @@ right; under neither home or no marks, the ask's home; a tie on the counted mark
 again the kept home; the other home held by a window keeps the kept home; a head and two results read as one line with
 "; ". Client only; protocol unchanged; no new class_name; a bullet.
 
+885 amended (3) (the decision-number script's label; the coordinator's ruling, 2026-11-17, on ui-design's joined rerun
+C:/dev/review/ui-design/looks/builderlook2_a2166b59f/): the status strip stands aside, emptied, while the pane is open. The
+rerun showed the plate after the accept, as 885 amended (2) has it, but while the proposal was open the strip, though
+hidden, still held "Checking: ...", and asking and working said their words on it with the pane open beside them. Now
+BuilderUI._strip_aside empties and hides it when the pane opens and at the answer, and _say with the pane open says
+nothing on the strip (the log line as before), so no word said while it worked comes back when it closes. A correction
+to 885 amended (2): its "the one spot the ask took up (gone, 188,205)" was no gone spot. The look's ask "-188,205" names
+a cell with no spot (the Wilds' is at 188,206, then and now), so nothing was taken up; what lay under the corner was
+the kept spot at 188,206. The rerun's home line reads "left 0 of 0 counted (1 of 24 in all), right 0 (0)": answer_marks
+found every mark on the live view and the pane went right on the tie over all marks, but the counted rule (gone and
+changed marks) has only builder_test's rows. A second look with "-188,206" in the ask
+(C:/dev/review/ui-design/looks/builderlook3_3194eba4f/) read the same 0 of 0: main's stub could not take up a spot, and
+read "-188,206" as the cell (-188, 206), which the spot tool refuses as outside the area. So this take also carries the
+stub's take-up of a spot, from builder's unlanded retest hand-out, landed ahead of it (the coordinator's word): in
+BuilderHost.stub_spots a cell named "-x,y" is the spot tool's {"at": [x, y], "remove": true}. Stub only: nothing a player
+meets, and Claude never sends it. 885 amended (2)'s bullet stays held for one short joined run on this take's sha with
+"-188,206" in the ask (the coordinator reads "left 1 of 1 counted" and the still). builder_zone_test _test_strip_aside:
+asking, the answer, and a discard with the pane still open leave the strip hidden and empty; the pane closed, no stale
+word; then the strip says its words again. builder_test _test_spot_ghost: the stub's "-188,206" on the wilds leaves
+188,206 gone beside a new spot and a kept one. Client and builder's stub only; protocol unchanged; no new class_name; no
+bullet (885 amended (2)'s carries the strip).
+
 878 amended (1): saturn's slot is taken over at once from a landing gone on this PC (release's ask and conditions, the
 coordinator's approval and its added case, 2026-11-13; label from tools/decision_number.sh). perf-timed's landing lost
 its turn at 22:50: its prepare waited the full 10 minutes on a slot ("physics 2b928b9f7", 1332 s) whose landing had
@@ -63762,6 +63784,23 @@ the figures logged; a stale change at frame B dropped with no folder left; the s
 put back); _test_laying_refusals (an undo and a new_area accept during an accept refused busy, no .new left;
 the quit's join leaves a whole level); _test_recover_overlays (a leftover .new dropped, a lone .old
 restored). Server only; protocol unchanged; no new class_name.
+
+956 amended (1) (the decision-number script's label; the coordinator's yes, 2026-11-17): what was watched, and a
+correction. The "before" above, ui-design's joined 2,210 ms on bd50a9723, was not the accept's time: that tour counted from
+Enter through its own 2.0 s wait after the answer, so the accept there took about 210 ms (ui-design's word). The befores
+that stand: one stop of 379 ms on the box (probe 10, C:/dev/review/builder/probe_box6/p869c/), and 1,946 ms in this PC's
+own split on the wilds (not a player's figure). The client's own stall before 956 was never measured. On the box (the
+coordinator's run of probe 956, a4781f4b9 over e4d83a4a7, never landed; 2026-11-16 20:41 to 20:44, a fresh throwaway world
+with no players and no edited levels, load 0.5 to 1.1, niced; C:/dev/review/builder/probe956_box.md): spots only, frame A
+7.8 ms, the worker 37 ms, frame B 11.1 ms; a paint, frame A 18.8 ms, the worker 305 ms (the longest frame meanwhile 8.8
+ms), frame B 56.0 ms (reload_zone 47.5, world map 2.6, the doc 1.4, the renames 0.2); the level's mark (files_key) 0.2 ms
+in each frame. The box ran it quicker than this PC (frame B 163 ms); the live world's wilds may be heavier to reload, so
+these show the path, not the live figure. Joined (ui-design's builderlook2_a2166b59f, the Atlas against a local server
+with the stub, an ask of spots on the wilds): 213 ms from Enter to the first frame the pane left the proposal, 399
+client frames from Enter to 3 s after the answer with none over 13 ms, and the server's own line frame A 82.0 ms, the
+worker 86 ms, frame B 40.3 ms, neither seen by the client. A second joined run the same way
+(builderlook3_3194eba4f): 229 ms from Enter to the answer, 392 frames, none over 13 ms. Its bullet ships on that watch, in voice's words ("leaves play
+running while it's saved"), with "a second or two" gone. Docs only.
 Wood at the hut's door, ui's side (economy's package, approved by the coordinator 2026-11-16, the count on ui-design's mock C:/dev/review/ui-design/rack_mock/index.md; the decision is economy's and takes its number when its server side lands, so this paragraph names none; ui takes no label of its own): the client's behaviour, inert while the server tells no rack. The "huts" message's entry for a healer's hut gains "rack": [laid, need] (bundles of wood laid of bundles wanted: a ruin [0, 2], a disrepair [0, 1]) and "rack_cell": [x, y] (the server's pick, outside the hut's rect, clear of every door; the client never works it out and no test row names the Wilds' cell as a rule), both absent while the economy switch is off, the hut stands or a mend is under way, and with an older server. Main.racks_told reads them from hut_states (a rack only while laid < need); Main.rack_at is the told rack on a cell. A left click on a rack's cell (Main._rack_click, beside the altar's and the throne's at the click handler, the click scheme only) with a bundle of wood in the pack (levels/items.json "wood_bundle") lays at once within RACK_REACH (2 cells, as the server checks) and otherwise walks there and lays on arrival (_update_rack, as the altar does), by the "hut_give" command {hut: place id} with no count (the server lays every bundle he carries while the rack is short: a command, not a message kind, nothing in MESSAGE_KINDS). Nothing is sent when the walk is cut off short of reach, the rack was filled or taken down on the way, or the wood has left his hands; a click with no wood, or on a cell that is no told rack's, is the ordinary click (a walk). The count is "L of M" (Main.rack_count_view) while he stands within two cells of a told rack, drawn as a row of UiNamePlates at the rack's top (Client3D.rack_view, _add_rack_row, RACK_COUNT_HEIGHT 1.05 m, key RACK_PLATE_KEY), one screen size at every depth and stepping apart from a name or bar it meets; no caption, icon or prompt, no colour, font or size in a script (style_budget untouched); beyond two cells, with the field absent or the rack full, nothing. A refusal by the server is silent and the count moves only when the "huts" message says so. Rows: click_route_test _test_rack_click (carrying nothing: ordinary; two cells off: lays at once, once; a cell beside the rack: nothing; five cells off: walks, lays on arrival once; the walk cut off, the rack gone on the way, the wood gone from his hands: nothing laid; the count reads '1 of 2' within two cells and none beyond, none with no rack told (an older server, the switch off, the hut standing: no count and an ordinary click, release's condition), none with the rack full), view_test (the rack's count is one row among the plates and gone when Main says none), view_world_test (every Client3D var sorted: rack_view and _rack_row in VIEW). Client only; no wire change from this side (the command is economy's; release issues the protocol word at economy's first take); no new class_name; no bullet (it lands only inside economy's package, switched on together).
 ## 957. Her fight leash: no chase past 7 cells from a player who stands his ground (companions)
 

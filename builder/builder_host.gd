@@ -972,6 +972,10 @@ static func stub_spots(text: String) -> StubClaude:
 		if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
 			continue
 		var at := Vector2i(int(parts[0]), int(parts[1]))
+		# "-x,y" takes up the spot there (885 amended (3): a joined look's gone mark).
+		if at.x < 0:
+			calls.append({"name": "spot", "input": {"at": [-at.x, at.y], "remove": true}})
+			continue
 		var input: Dictionary = (kinds[calls.size() % kinds.size()] as Dictionary).duplicate()
 		input["at"] = [at.x, at.y]
 		input["face"] = [at.x + 1, at.y]

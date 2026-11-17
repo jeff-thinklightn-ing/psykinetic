@@ -2302,6 +2302,14 @@ func _test_spot_ghost() -> void:
 	var ghost: Array = BuilderHost.proposal_spots(wilds)
 	_check(asked.get("ok", false) and ghost.size() >= 2 and "(190, 196) holds the store chest; lay the spot beside it" in str(asked.get("summary")),
 		"the stub lays spots and passes on the refused one's reason (%s; %s)" % [asked.get("summary"), ghost])
+	# 885 amended (3): "-x,y" takes up the spot there (a joined look's gone mark), on the wilds as maps laid it.
+	var taking := BuilderSession.new(MapDoc.from_level("wilds"), Rect2i(185, 190, 25, 25), "wilds", BuilderHost.stub_spots("spots 194,203;-188,206"))
+	var took: Dictionary = await taking.ask("spots 194,203 -188,206")
+	var states := {}
+	for row: Array in BuilderHost.proposal_spots(taking):
+		states[Vector2i(row[0], row[1])] = row[6]
+	_check(took.get("ok", false) and states.get(Vector2i(188, 206)) == "gone" and states.get(Vector2i(194, 203)) == "new" and states.get(Vector2i(190, 207)) == "kept",
+		"the stub's \"-x,y\" takes up the spot there: gone beside a new one and the kept (%s; %s)" % [took.get("summary"), states])
 
 
 func _test_paved_street() -> void:

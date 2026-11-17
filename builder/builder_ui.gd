@@ -334,6 +334,7 @@ func _open_box(new_area := false) -> void:
 	if new_area:
 		_place_panel()
 	panel.visible = true
+	_strip_aside()
 	_box.grab_focus()
 
 
@@ -576,8 +577,8 @@ func on_message(data: Dictionary) -> void:
 			var made: Dictionary = data.get("new_area", {})
 			var beyond := "" if made.is_empty() else "A new level, %s (%d x %d), beyond the %s edge (outlined in orange)." % [
 				made.get("name", ""), int(made.get("size", [0, 0])[0]), int(made.get("size", [0, 0])[1]), made.get("side", "")]
-			# The answer is the panel's (885); the status line stands aside.
-			_status_plate.visible = false
+			# The answer is the panel's (885); the status line stands aside, emptied (885 amended (3)).
+			_strip_aside()
 			panel.show_answer(data, beyond)
 			if _test_unfold:
 				panel.unfold_all()
@@ -707,7 +708,18 @@ func _test_exit_in(seconds: float, what: String) -> void:
 var _test_answer_exit := 0.0
 
 
+## 885 amended (3) (the coordinator's ruling on builderlook2): while the pane is open it says what goes
+## on, and the strip stands aside holding no words, so none of them comes back stale when it closes.
+func _strip_aside() -> void:
+	_status.text = ""
+	_status_plate.visible = false
+
+
 func _say(text: String) -> void:
+	if panel.visible:
+		_strip_aside()
+		print("[builder] " + text.get_slice("\n", 0))
+		return
 	_status.text = text
 	_status_plate.visible = true
 	var wide := _status_plate.get_combined_minimum_size().x  # Hugging the words, about the top centre.

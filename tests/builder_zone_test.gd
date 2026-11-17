@@ -52,6 +52,7 @@ func _ready() -> void:
 	_test_console()
 	_test_overlay_kinds()
 	await _test_panel_keys()
+	await _test_strip_aside()
 	await _test_home_gives_way()
 	await _test_first_spots_save()
 	await _test_view_settled()
@@ -813,6 +814,37 @@ func _test_panel_keys() -> void:
 	_check(typing_before and ui.is_typing() and panel.box.has_focus() and ui.state == "asking",
 		"Tab while he asks: the box keeps the keys, the focus not moved off it (typing %s then %s)" % [typing_before, ui.is_typing()])
 	ui.escape()
+	ui.toggle()
+	_main._builder.test_turns = []
+
+
+## 885 amended (3) (the coordinator's ruling on builderlook2): while the pane is open the status strip is
+## hidden and holds no words, so the "Checking: ..." said while it worked never comes back when it closes.
+func _test_strip_aside() -> void:
+	print("\n== the status strip stands aside, emptied, while the pane is open ==")
+	var ui: BuilderUI = _main._builder_ui
+	if ui == null:
+		return
+	_main._builder.sessions.clear()
+	_main._builder.test_turns = [[{"name": "spot", "input": {"at": [4, 4], "use": "square", "face": [5, 4], "town": "test"}}], "A spot."]
+	ui.test_ask("%d,%d,%d,%d:a spot" % AREA)
+	_check(ui.panel.visible and not ui._status_plate.visible and ui._status.text.is_empty(),
+		"asking: the pane open, the strip hidden and empty (shown %s, words '%s')" % [ui._status_plate.visible, ui._status.text])
+	await _wait_for("proposal")
+	await get_tree().process_frame
+	_check(ui.state == "proposal" and not ui._status_plate.visible and ui._status.text.is_empty(),
+		"the answer: the strip hidden and empty, no 'Checking: ...' behind it (shown %s, words '%s')" % [ui._status_plate.visible, ui._status.text])
+	ui.escape()  # Cut down: discarded, the box asking again, the pane still open.
+	await _wait_for("discarded")
+	await get_tree().process_frame
+	_check(ui.panel.visible and not ui._status_plate.visible and ui._status.text.is_empty(),
+		"discarded with the pane still open: the strip stays aside (shown %s, words '%s')" % [ui._status_plate.visible, ui._status.text])
+	ui.escape()  # The box closed: the pane goes.
+	await get_tree().process_frame
+	_check(not ui.panel.visible and not ui._status.text.begins_with("Checking") and not ui._status.text.begins_with("Asking"),
+		"the pane closed: no stale words come back (shown %s, words '%s')" % [ui._status_plate.visible, ui._status.text])
+	ui._say("Taken back.")
+	_check(ui._status_plate.visible and ui._status.text == "Taken back.", "with the pane closed the strip says its words again")
 	ui.toggle()
 	_main._builder.test_turns = []
 
