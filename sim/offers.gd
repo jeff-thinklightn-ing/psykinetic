@@ -70,6 +70,7 @@ const OFFERING := "offering"
 ## A knight's remains given back to the priest (decision 714, npc's side): ctx
 ## "relics" lists the player's; Main lays one on the altar (Main._relic_returned).
 const RELIC := "relic"
+const FEED := "feed"  # A hungry resident's "Give <name> some food" (975): one meal's food from the pack.
 const RUNNER := "runner"
 ## Aldous's short asides under his crypt rows (536 amended, dungeon's side;
 ## voice's words, ui's "line", each within LINE_MOST): the offering's, the
@@ -258,6 +259,9 @@ static func of(worker_id: String, player_id: String, given: Dictionary = ctx) ->
 	# first and a second open one.
 	for relic: Dictionary in _relic_offers(worker_id, who, card, player_id, given):
 		out.append(relic)  # The priest takes a knight home from anyone, wronged or not (714, npc's side).
+	var feed := _feed_offer(worker_id, who, player_id, given)
+	if not feed.is_empty():
+		out.append(feed)  # The hungry take a bite from anyone, wronged or not, outside the row cap (975).
 	var regard := Standing.words(card, player_id)
 	var trusted := regard == "trusted"
 	var fresh: Array[Dictionary] = []
@@ -423,6 +427,20 @@ static func _relic_offers(worker_id: String, who: Dictionary, card: Dictionary, 
 ## never running out; "Arrows, 1 gold". A ware's price for [param
 ## player_id] is ctx "vendor_cost" (Economy.vendor_cost) where given: 0 for
 ## the first free one (856), offered in vendor.free_title and free_words.
+## 975: one who begs (Main.beggars, by ctx "beggar_food") offers [param player_id] the one row "Give <name>
+## some food", while they are hungry and the player carries a meal's food: the cheapest such item, named in
+## the row's words before it leaves. {} otherwise, and always with the switch off.
+static func _feed_offer(worker_id: String, who: Dictionary, player_id: String, given: Dictionary) -> Dictionary:
+	var food: Variant = _call(given, "beggar_food", [worker_id, player_id])
+	if not food is Dictionary or (food as Dictionary).is_empty() or int(food.get("uid", 0)) == 0:
+		return {}
+	var rules: Dictionary = Townsfolk.days().get("beggars", {})
+	var item := str(food.get("item", ""))
+	var words := str(rules.get("row_words", "%s, from your pack.")) % Companion._a(Items.name_of(item).to_lower())
+	return _offer(worker_id, FEED, str(food["uid"]), str(rules.get("row", "Give %s some food")) % str(who.get("name", worker_id)),
+		words.left(1).to_upper() + words.substr(1), {"uid": int(food["uid"]), "item": item}, FEED)
+
+
 static func _vendor_offers(worker_id: String, given: Dictionary, player_id := "") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var rule: Variant = _call(given, "vendor")
@@ -1059,6 +1077,9 @@ static func accept(worker_id: String, player_id: String, player_name: String, of
 		RELIC:
 			out["relic"] = int(offer["what"].get("uid", 0))  # Laid on the altar by Main (_relic_returned), 714.
 			out["ok"] = int(out["relic"]) > 0
+		FEED:
+			out["feed"] = int(offer["what"].get("uid", 0))  # Eaten by Main (_beggar_fed), 975.
+			out["ok"] = int(out["feed"]) > 0
 		CAMP_WARES:
 			out["camp_ware"] = str(offer["what"].get("item", ""))  # Sold by Main (Economy.camp_sale), 799.
 			out["ok"] = not out["camp_ware"].is_empty()

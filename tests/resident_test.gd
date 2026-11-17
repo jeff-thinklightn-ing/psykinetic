@@ -127,6 +127,7 @@ func _ready() -> void:
 	_test_lower_first()  # Lore's finding: a name keeps its capital.
 	_test_sick_word()  # 501 amended (2): last, as it moves the day on.
 	_test_cap_rank()  # 333 amended (4): Main._cap_pick on made-up candidates, no steps.
+	_test_beggar()  # 975: last, as it brings two of the folk the cases above parked away home and back.
 
 	Production.type_of = Townsfolk.roll_type
 	remove_child(_main)
@@ -637,6 +638,7 @@ func _test_bodies_in_town() -> void:
 		var reset_card := Townsfolk.card_of(World.production, asked_id)
 		Resident.hails_of(reset_card)["to"]["rs-reset"] = 3
 		Standing.bump(reset_card, "rs-reset", 2, "brought a fish", 10)
+		reset_card["fed_by"] = {"rs-reset": 3, "rs-other": 2}  # 975: the day each fed them.
 		World.production.set_card(asked_id, reset_card)
 		_main._greet_at["%s|rs-reset" % asked_id] = 1
 		_main._rumour_said["%s|rs-reset|3" % STORE] = true
@@ -646,10 +648,12 @@ func _test_bodies_in_town() -> void:
 		_check(cleared.has("hails and greetings") and cleared.has("1 refusal to travel") and not _main._greet_at.has("%s|rs-reset" % asked_id)
 			and not _main._rumour_said.has("%s|rs-reset|3" % STORE) and not _main._hail_heard.has("rs-reset") and not Resident.hails_of(reset_card)["to"].has("rs-reset")
 			and str(World.production.worker(asked_id).get("asked", {}).get("rs-reset", "")).is_empty(), "cleared: %s" % [cleared])
-		_check(Standing.score(reset_card, "rs-reset") == 2, "standing kept by default")
+		_check(Standing.score(reset_card, "rs-reset") == 2 and reset_card["fed_by"].has("rs-reset"), "standing kept by default, and who fed them (975)")
 		cleared = _main.quests_forget("rs-reset", true)
 		_check(cleared == ["standing with 1 resident"] and Standing.entry(Townsfolk.card_of(World.production, asked_id), "rs-reset").is_empty(),
 			"with standing: forgotten (%s)" % [cleared])
+		var fed_after: Dictionary = Townsfolk.card_of(World.production, asked_id).get("fed_by", {})
+		_check(not fed_after.has("rs-reset") and fed_after.has("rs-other"), "with standing: their day of feeding gone from the card, another's kept (975; %s)" % [fed_after])
 	print("\n== a companion handed back for good: a resident of her town, settled (686, npc's side) ==")
 	World.towns.note_companion_in(STORE, "Sel", "cook", "rs-sel")
 	World.production.set_heard("companion:Sel", [{"text": "x"}])
@@ -2739,10 +2743,6 @@ func _test_sought_body() -> void:
 	_sync()
 
 
-## 613 amended (8): the town's own farmer is never sought (Jeff 11-13). A world saved with word out
-## for him (the first rescue, 613 amended (3)) has his body waiting at the refuge, his door note and the
-## town's rumour of him; at the town's next turn he walks in, and with the entry go the body, the note
-## and the rumour: nothing left of him out there.
 ## 613 amended (9): one of the town's own, led home after leaving, says the
 ## sought words' "back" (voice's), never a newcomer's "arrival"; a trade with
 ## no words of its own has the default's.
@@ -2776,6 +2776,123 @@ func _test_home_line() -> void:
 	_sync()
 
 
+## 975: the beggar. Off, nobody begs; on, a hungry resident (never a keeper) begs, at most beggars.most, the
+## longest hungry first; their free stints at the store's front, their work as it was; their greet word the
+## ask; the row only with a meal's food carried (raw fish is not), naming the cheapest; on yes one unit eaten,
+## the meal "given", the regard up, the day on their card by player id, and no row or begging after.
+func _test_beggar() -> void:
+	print("\n== the beggar (975) ==")
+	var rules: Dictionary = Townsfolk.days()["beggars"]
+	var was_on := bool(rules.get("on", false))
+	var was_most := int(rules.get("most", 2))
+	_check(not was_on, "beggars ship off (975)")
+	var fed_before := {}
+	var away_before := {}  # Earlier cases park the town's folk away; here they are home, and parked again after.
+	var plain: Array[String] = []
+	var keeper := ""
+	for who: String in World.towns.residents(STORE):
+		var worker := World.production.worker(who)
+		var trades: Array = worker.get("trades", [])
+		fed_before[who] = [str(worker.get("fed", "")), int(worker.get("hungry_since", 0))]
+		away_before[who] = bool(worker.get("away", false))
+		if trades.is_empty() or Townsfolk.settled().has(who) or who.begins_with(Townsfolk.COMPANION):
+			continue
+		if str(trades[0]) in Main.BEG_KEEPS:
+			keeper = who
+		elif not Townsfolk.is_sick(World.production, who):
+			plain.append(who)
+	plain.sort_custom(func(a: String, b: String) -> bool: return [int(away_before[a]), a] < [int(away_before[b]), b])  # Those at home first.
+	for who: String in plain.slice(0, 2) + ([keeper] if not keeper.is_empty() else []):
+		World.production.set_away(who, false)  # Two and the keeper home: the town under its cap of bodies.
+	_sync()
+	_check(plain.size() >= 2, "(two of the test town's folk who may beg: %s)" % [plain])
+	if plain.size() < 2:
+		return
+	var first := plain[0]
+	var second := plain[1]
+	World.production.note_meal(first, "hungry")
+	World.production.note_meal(second, "hungry")
+	World.production._workers[first]["hungry_since"] = 5
+	World.production._workers[second]["hungry_since"] = 9
+	if not keeper.is_empty():
+		World.production.note_meal(keeper, "hungry")
+	_check(_main.beggars(STORE).is_empty(), "off: nobody begs, however hungry")
+	rules["on"] = true
+	rules["most"] = 1
+	var one: Array = _main.beggars(STORE)
+	_check(one.size() == 1 and str(one[0]) == first, "on, at most one: the longest hungry (%s)" % [one])
+	rules["most"] = 5
+	var begging: Array[String] = _main.beggars(STORE)
+	_check(first in begging and second in begging and (keeper.is_empty() or not keeper in begging), "a keeper keeps their post (%s; %s)" % [begging, keeper])
+	rules["most"] = 1
+	_sync()
+	var body := _body(first)
+	var front: Vector2i = _main._beg_fronts.get(STORE, Vector2i(-1, -1))
+	_check(body != null and body.places.get("square") == Rect2i(front - Vector2i(1, 1), Vector2i(3, 3)) and body.places.get("well") == body.places.get("square")
+		and body.places.get("work") != body.places.get("square"), "their free stints at the store's front, their work as it was (%s)" % [body.places if body != null else {}])
+	var player := _player()
+	_check(player != null and body != null, "(a player and the beggar's body)")
+	if player == null or body == null:
+		rules["on"] = was_on
+		rules["most"] = was_most
+		for who: String in away_before:
+			World.production.set_away(who, away_before[who])
+		return
+	var pid := player.player_id
+	var feed_rows := func() -> Array: return Offers.of(first, pid).filter(func(o: Dictionary) -> bool: return str(o["kind"]) == Offers.FEED)
+	_check((feed_rows.call() as Array).is_empty(), "no food carried: no row")
+	var give := func(id: String) -> int:
+		var made := World.items.mint(id, "stocked", "test", World.zone.name, player.tile)
+		var slot := World.room_for(player, made)
+		if slot >= 0:
+			World.put_item(player, player, slot, made)
+		return made
+	var raw: int = give.call("fish")
+	_check((feed_rows.call() as Array).is_empty(), "raw fish is no meal: no row")
+	var roast: int = give.call("roast")
+	var berries: int = give.call("berries")
+	var rows: Array = feed_rows.call()
+	var name := str(World.production.worker(first).get("name", first))
+	_check(rows.size() == 1 and str(rows[0]["title"]) == "Give %s some food" % name and int(rows[0]["what"]["uid"]) == (berries if int(Items.def("berries").get("value", 0)) <= int(Items.def("roast").get("value", 0)) else roast)
+		and str(rows[0]["words"]).ends_with(", from your pack."), "one row, their name, the cheapest food named before it leaves (%s)" % [rows])
+	if rows.size() != 1:
+		rules["on"] = was_on
+		rules["most"] = was_most
+		return
+	var uid := int(rows[0]["what"]["uid"])
+	var score := Standing.score(Townsfolk.card_of(World.production, first), pid)
+	var result := Offers.accept(first, pid, "Tester", str(rows[0]["id"]), 0)
+	_check(int(result.get("feed", 0)) == uid, "the yes names that food (%s)" % [result])
+	_main._offer_done(player, body, first, result)
+	var card := Townsfolk.card_of(World.production, first)
+	_check(not player.slot_items.has(uid) and not uid in World.slot_uids(player) and World.items.id_of(uid).is_empty(), "that one unit eaten, out of the pack and the book")
+	_check(str(World.production.worker(first).get("fed", "")) == "given" and int(World.production.worker(first).get("hungry_since", -1)) == 0, "the meal counted given")
+	_check(Standing.score(card, pid) > score and card.get("fed_by", {}).has(pid), "their regard up, the day kept by player id (%s -> %s)" % [score, Standing.score(card, pid)])
+	_check((feed_rows.call() as Array).is_empty() and not first in _main.beggars(STORE) and second in _main.beggars(STORE), "fed: no row, no begging; the next hungry begs in their place")
+	# Off, the package is unmentioned (the coordinator, 11-17): hungry and carrying food, no front, no ask, no row, no call.
+	World.production.note_meal(first, "hungry")
+	rules["on"] = false
+	_sync()
+	_main._beggar_calls(Townsfolk.rules().get("hail", {}))
+	_check(not _main._beg_fronts.has(STORE) and (_main._beg_ids.get(STORE, []) as Array).is_empty() and (feed_rows.call() as Array).is_empty()
+		and _body(first) != null and _body(first).places.get("square") != Rect2i(front - Vector2i(1, 1), Vector2i(3, 3)) and not _main._bark_at.has(pid),
+		"off: one hungry, a player carrying food, and still no front, no row, no call")
+	for uid_left: int in [raw, roast, berries]:
+		if uid_left != uid:
+			World.consume(player, uid_left, "test")
+	rules["on"] = was_on
+	rules["most"] = was_most
+	for who: String in fed_before:
+		World.production._workers[who]["fed"] = fed_before[who][0]
+		World.production._workers[who]["hungry_since"] = fed_before[who][1]
+		World.production.set_away(who, away_before[who])
+	_sync()
+
+
+## 613 amended (8): the town's own farmer is never sought (Jeff 11-13). A world saved with word out
+## for him (the first rescue, 613 amended (3)) has his body waiting at the refuge, his door note and the
+## town's rumour of him; at the town's next turn he walks in, and with the entry go the body, the note
+## and the rumour: nothing left of him out there.
 func _test_farmer_walks_in() -> void:
 	print("\n== an old save's sought farmer walks in (613 amended (8)): no body, note or rumour left ==")
 	var id := "rs-old-farmer"

@@ -63645,3 +63645,46 @@ longer held; _fight picks again next tick from what is still there, as it does w
 strays. _fall_back is the guard's own hurt, not a hold, and stays. Resident is off DESPAWN_PENDING, so
 _test_despawn_drift now holds it to every entity-typed field forgotten. Server only; protocol
 unchanged; no new class_name; no bullet.
+## 975. The beggar: hunger a player sees at the store's front
+
+The coordinator's approval, 2026-11-17, of npc's design for the first package of the hungry town (Jeff, 11-14:
+"have hunger be something the players can see and feel - store closes, tavern empty, beggars begging"), package
+"a hungry town: the beggar", off (residents.json "beggars".on) until playtest's joined look in a hungry town.
+Who: a town's resident who went without at their last meal (Production fed "hungry", economy's), not away;
+never a keeper or an official (Main.BEG_KEEPS: vendor, taverner, merchant, priest, acolyte, lawspeaker,
+medicine man, guard: they keep their posts), a companion, the sick or the settled. At most beggars.most (2) a
+town, the longest hungry first (hungry_since). From the first missed meal, gone the moment they eat by any
+way: no day count. One brought home as a sought one may beg (the coordinator: he is a resident like any other).
+Where: their free stints (square, well, inn, temple) at the 3x3 about the store's lamp (level.json's place
+"lamp", else its cell), with the square's, well's, inn's, temple's, talk and fire spot pools taken from them so
+nothing draws them off it; their work, home and bed as they were, so nobody is worse off for begging. One
+place only: the empty shelf and the people waiting by it read as one thing. No word drawn over them (Jeff's
+rule, no explaining captions): they stand there until animation brings a pose (a chair's "sit" would sit on
+air, 853 amended (18)). What a player meets: passing within beggars.bark_cells (6), "Spare a bite, friend?"
+from the nearest of them by the front, once a player in beggars.bark_minutes (10) for all the towns, through
+the hails (Main._beggar_calls, beside 613 amended (7)'s cries). Clicked, the ask over their standing's word
+("Store's bare again. If you've a bite to spare, I'd not say no."). One Offers row (Offers.FEED, outside the
+row cap, wronged or not), "Give <name> some food", shown only while they beg and the player carries a meal's
+food (economy.json folk.needs.meal.tags, today "food": berries, mushrooms, truffles, ration, roast, cooked
+fish; raw meat and fish are not), the cheapest such item named in the row's words before it leaves ("A roast,
+from your pack."). On yes (Main._beggar_fed): checked again that it is still that food and they still beg;
+that one unit out of the pack and ended in the book "eaten", "by <name> at <town>, a gift" (economy's words, no
+player, no gold); Production.note_meal "given" (economy's: it lasts till their next meal is due, so a second
+gift waits for another missed meal); Offers._regard by beggars.regard (2), why "shared food when the store was
+bare" (the clause gossip may repeat after the giver's shown name: only the giving is ever repeated); the game
+day kept on their card by player id ("fed_by", for the thanks of a later package); thanked aloud ("Bless you
+for {count} {item}. That'll see me through the day.", 804's filling); the party log's "<player> gives <name>
+<a thing>." as a favour's. The journal: "[beggar] <town>: a <trade> is fed by a player", no player. Voice's
+words; lore: no fact. The pose is owed (the coordinator, 11-17): a resident standing by a lamp reads as anyone loitering, so a
+person's sit on the ground or a begging pose from animation, its word added to what residents may show, is a
+named piece of the package, and the switch-on waits for it as well as for playtest's look; npc gives animation
+the stand cells and facing when it asks. Off, the package is unmentioned: no front, no ask, no row, no call.
+The coordinator's terms at its landing call (12-12): the thanks' and the call's line picks are seeded by the
+worker's id and the tick alone, so nothing derived from a player's id chooses what goes on the wire. "fed_by" lives
+where standing's player-keyed views do, the card in Production's workers, saved only in the server's world file
+(Production.to_dict into Main's snapshot); no client message, mind prompt or log line reads it (nothing reads it
+yet), and the admin's reset with standing (Main.quests_forget) erases a player's fed_by beside their standing and
+hails. The party log's "<player> gives <name> <a thing>." is voice's seventh string. resident_test runs
+_test_beggar last: it brings two of the folk the cases before park away home, and the keeper, and back.
+resident_test _test_beggar (off and on). Server only; protocol unchanged (Offers rows and speech as before); no
+new class_name; no bullet (the package's, when it is switched on).

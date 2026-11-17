@@ -15627,6 +15627,12 @@ func _sync_residents() -> void:
 			var inn_now := _inn_goers(place_id, DayNight.now())  # 875: who is in the shell inn now, and an hour since.
 			var inn_before := _inn_goers(place_id, DayNight.now() - _inn_walk_steps())
 			wt = World.resident_part("wanted: inn goers", wt)
+			var begging := beggars(place_id)  # 975: the hungry at the store's front in their free stints.
+			_beg_ids[place_id] = begging
+			if begging.is_empty():
+				_beg_fronts.erase(place_id)
+			else:
+				_beg_fronts[place_id] = _beg_front(area, place)
 			for i in folk.size():
 				var each: Dictionary = folk[i]
 				each["town"] = place_id
@@ -15654,6 +15660,8 @@ func _sync_residents() -> void:
 						if k != i and str(folk[k].get("player", "")).is_empty():
 							stops.append({"rect": homes[k], "who": str(folk[k]["name"]), "id": str(folk[k]["key"])})
 					each["places"]["rounds"] = stops
+				if str(each["key"]) in begging:
+					_beg_places(each, _beg_fronts[place_id])
 				wanted[each["key"]] = each
 			# Strangers passing through (711, npc's side): at the inn, the store or the temple by kind.
 			var vt := Time.get_ticks_usec()
@@ -17263,6 +17271,8 @@ func _offer_done(player: Player, body: Resident, worker_id: String, result: Dict
 		_vendor_sells(player, body, str(result["starter"]))
 	elif int(result.get("relic", 0)) > 0:
 		_relic_returned(player, body, int(result["relic"]))
+	elif int(result.get("feed", 0)) > 0:
+		_beggar_fed(player, body, int(result["feed"]))  # 975.
 	elif not str(result.get("watch", "")).is_empty():
 		_watch_sign_on(player, body, str(result["watch"]))  # A post till dawn (771).
 	elif int(result.get("buy", 0)) > 0:
@@ -17362,6 +17372,7 @@ func _offers_context() -> Dictionary:
 		"vendor": func() -> Dictionary: return World.economy.rules.get("vendor", {}) if World.economy != null else {},
 		"vendor_cost": func(player_id: String, item: String) -> int: return World.economy.vendor_cost(player_id, item) if World.economy != null else 1,  # 856.
 		"relics": _relics_held,
+		"beggar_food": _beggar_food,  # 975.
 		"barrow_knight": barrow_knight,
 		"lawspeaker": func(town: String) -> Dictionary: return World.towns.lawspeaker(town) if World.towns != null and World.towns.has_method("lawspeaker") else _lawspeaker_records.get(town, {}).duplicate(true),
 		"set_lawspeaker": func(town: String, record: Dictionary) -> void:
@@ -24682,6 +24693,7 @@ func _hails_tick() -> void:
 		return
 	_balance_hails()  # The herder's word of the wolves, ahead of the mind's hails (761, npc's side (2)).
 	_sought_cries(rules)  # A town's cry for the one it seeks (613 amended (7)), said straight, no mind.
+	_beggar_calls(rules)  # A beggar's word to one passing (975), said straight, no mind.
 	if not _resident_asks.is_empty() or not _resident_out.is_empty() or _mind_slow(rules):
 		return
 	var now_msec := Time.get_ticks_msec()
@@ -25683,6 +25695,8 @@ func _greeted(player: Player, body: Resident) -> void:
 		word = str(waiting[absi(hash(body.worker_id + ":" + str(day))) % waiting.size()])  # On their ask (853 amended (5)): glad of it, over the standing's word.
 	if body.trade == "medicine_man" and in_care(player.player_id, _care_hut_of(body.worker_id)):
 		word = str(rules.get("care", word))  # One in his care hears it (584 amended, npc's side).
+	if body.worker_id in _beg_ids.get(body.town, []):
+		word = _beg_line("ask", hash(body.worker_id + ":" + str(day)), word)  # The hungry ask (975), over the standing's word.
 	_resident_says(body, word, "", player)
 	var rumour := _rumour_for(body.town, player.player_id, day)
 	if not rumour.is_empty():
@@ -26557,6 +26571,184 @@ func _visitor_places(spot: Rect2i) -> Dictionary:
 
 ## The relics [param player_id] carries (decision 714; ctx "relics", the
 ## priest's offers): [{uid, knight}].
+## 975: the beggar (package "a hungry town: the beggar"; residents.json "beggars", off till playtest's look).
+## Who may beg: a town's resident who went without at their last meal (Production fed "hungry"), not away;
+## never a keeper or an official (they keep their posts), a companion, the sick (abed) or the settled.
+const BEG_KEEPS := ["vendor", "taverner", "merchant", "priest", "acolyte", "lawspeaker", "medicine_man", "guard"]
+## The free stints a beggar spends at the store's front, and the spot pools that would draw them elsewhere.
+const BEG_FREE := ["square", "well", "inn", "temple"]
+const BEG_POOLS := ["square", "well", "inn", "temple", "talk", "fire"]
+var _beg_ids: Dictionary = {}  # town -> who begs there, as the last sync found (975).
+var _beg_fronts: Dictionary = {}  # town -> the cell by the store's lamp its beggars keep to (975).
+var _bark_at: Dictionary = {}  # player id -> msec of the last beggar's call they heard (975).
+
+
+static func beg_rules() -> Dictionary:
+	var rules: Variant = Townsfolk.days().get("beggars", {})
+	return rules if rules is Dictionary else {}
+
+
+## Who begs in [param town] now (975): at most beggars.most, the longest hungry first; [] with the switch off.
+func beggars(town: String) -> Array[String]:
+	var out: Array[String] = []
+	var rules := beg_rules()
+	if not bool(rules.get("on", false)) or World.towns == null or World.production == null:
+		return out
+	var settled := Townsfolk.settled()
+	var hungry: Array = []
+	for who: String in World.towns.residents(town):
+		var worker := World.production.worker(who)
+		if worker.is_empty() or str(worker.get("fed", "")) != "hungry" or bool(worker.get("away", false)):
+			continue
+		var trades: Array = worker.get("trades", [])
+		if who.begins_with(Townsfolk.COMPANION) or str(worker.get("origin", "")).begins_with("companion:") or settled.has(who) \
+				or Townsfolk.is_sick(World.production, who) or (not trades.is_empty() and str(trades[0]) in BEG_KEEPS):
+			continue
+		hungry.append([int(worker.get("hungry_since", 0)), who])
+	hungry.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]) or (int(a[0]) == int(b[0]) and str(a[1]) < str(b[1])))
+	for pair: Array in hungry.slice(0, maxi(int(rules.get("most", 2)), 0)):
+		out.append(str(pair[1]))
+	return out
+
+
+## The cell a town's beggars keep to (975): the store's lamp (level.json's place "lamp"), else its cell.
+func _beg_front(area: Dictionary, place: Dictionary) -> Vector2i:
+	var level_places: Variant = area.get("places", {})
+	var own: Variant = (level_places as Dictionary).get(str(place.get("key", ""))) if level_places is Dictionary else null
+	if own is Dictionary and (own as Dictionary).has("lamp"):
+		return _place_cell(own, "lamp")
+	return place.get("cell", Vector2i.ZERO)
+
+
+## [param each]'s free stints at the 3x3 about [param front] (975), with no spot pool to draw them off it;
+## their work, home and bed as they were.
+func _beg_places(each: Dictionary, front: Vector2i) -> void:
+	var places: Dictionary = each["places"]
+	var rect := Rect2i(front - Vector2i(1, 1), Vector2i(3, 3))
+	for use: String in BEG_FREE:
+		places[use] = rect
+	if places.get("spots") is Dictionary:
+		var spots: Dictionary = (places["spots"] as Dictionary).duplicate()
+		for use: String in BEG_POOLS:
+			spots.erase(use)
+		places["spots"] = spots
+
+
+func _beg_line(key: String, seed: int, fallback: String) -> String:
+	var lines: Variant = beg_rules().get(key, [])
+	if lines is String:
+		return str(lines)
+	if lines is Array and not (lines as Array).is_empty():
+		return str(lines[absi(seed) % (lines as Array).size()])
+	return fallback
+
+
+## Offers ctx "beggar_food" (975): what [param player_id] would give [param worker_id], who begs: the cheapest
+## item in their pack whose tags meet a meal's (economy.json folk.needs.meal.tags), {uid, item, worth}; {}
+## when they do not beg, or carry no such food.
+func _beggar_food(worker_id: String, player_id: String) -> Dictionary:
+	if World.production == null:
+		return {}
+	var worker := World.production.worker(worker_id)
+	if worker.is_empty() or not worker_id in beggars(str(worker.get("town", ""))):
+		return {}
+	var player := _player_of_id(player_id)
+	if player == null:
+		return {}
+	var tags: Array = ["food"]
+	if World.economy != null:
+		tags = World.economy.rules.get("folk", {}).get("needs", {}).get("meal", {}).get("tags", tags)
+	var best := {}
+	for slot in player.slots.size():
+		var id := str(player.slots[slot])
+		var uid := World.slot_uid(player, slot)
+		if id.is_empty() or uid == 0 or World.satchel_held(player, slot):
+			continue
+		var own: Array = Items.def(id).get("tags", [])
+		if not tags.any(func(tag: Variant) -> bool: return tag in own):
+			continue
+		var worth := int(Items.def(id).get("value", 0))
+		if best.is_empty() or worth < int(best["worth"]) or (worth == int(best["worth"]) and id < str(best["item"])):
+			best = {"uid": uid, "item": id, "worth": worth}
+	return best
+
+
+## Server: [param player]'s yes to "Give <name> some food" (975): the row's one unit, if it is still the food
+## that row named and they still beg, eaten (ended in the book by their name and town, no gold, no player
+## named); the meal counted "given" (economy's: until their next is due); their regard for the giver up and
+## the day kept on their card by player id; thanked aloud. Nothing else is taken.
+func _beggar_fed(player: Player, body: Resident, uid: int) -> void:
+	var food := _beggar_food(body.worker_id, player.player_id)
+	if food.is_empty() or int(food["uid"]) != uid or not _beg_eat(player, uid, body):
+		return  # Fed meanwhile, or that food gone from the pack: nothing taken.
+	World.production.note_meal(body.worker_id, "given")
+	var rules := beg_rules()
+	Offers._regard(World.production, body.worker_id, player.player_id, int(rules.get("regard", 2)), str(rules.get("why", "shared food when the store was bare")))
+	var card := Townsfolk.card_of(World.production, body.worker_id)
+	if not card.is_empty():
+		var fed_by: Dictionary = card.get("fed_by", {})
+		fed_by[player.player_id] = Townsfolk.day_of(World.production.now())
+		card["fed_by"] = fed_by
+		World.production.set_card(body.worker_id, card)
+	var what := Companion._a(Items.name_of(str(food["item"])).to_lower())
+	var line := _beg_line("thanks", hash(body.worker_id + str(World.tick)), "")
+	if not line.is_empty():
+		_resident_says(body, line.replace("{count} {item}", what).replace("{item}", what), "", player, false)
+	party_log.add("%s gives %s %s." % [_display_name(player), body.person, what])
+	print("[beggar] %s: a %s is fed by a player" % [body.town, body.trade.replace("_", " ")])  # No player in the journal.
+	var keep: Array = _beg_ids.get(body.town, [])
+	keep.erase(body.worker_id)  # Off the store's front at the next sync; no ask from them meanwhile.
+
+
+## One unit of [param uid] out of [param player]'s slots and ended "eaten" by [param body] (975), as World.consume
+## does with its own words; false when it is not theirs to give (held in a satchel, or gone).
+func _beg_eat(player: Player, uid: int, body: Resident) -> bool:
+	if not Net.is_authority() or uid == 0:
+		return false
+	for slot in player.slots.size():
+		if World.slot_uid(player, slot) == uid or uid in World.items.stack_of(World.slot_uid(player, slot)):
+			if World.satchel_held(player, slot) or World._unit_out(player, slot, uid) != uid:
+				return false
+			World._slots_changed(player)
+			World.items.end(uid, "eaten", "by %s at %s, a gift" % [body.person, body.town], body.zone, body.tile)
+			return true
+	return false
+
+
+## A beggar at the store's front calls to a player passing within beggars.bark_cells (975): once a player in
+## beggars.bark_minutes, for all the towns; the nearest who begs and is by the front, as the hails allow.
+func _beggar_calls(rules: Dictionary) -> void:
+	var beg := beg_rules()
+	if not bool(beg.get("on", false)) or _beg_fronts.is_empty():
+		return
+	var now_msec := Time.get_ticks_msec()
+	var wait := int(float(beg.get("bark_minutes", 10)) * 60000.0)
+	var reach := int(beg.get("bark_cells", 6))
+	for other in World.get_entities():
+		var player := other as Player
+		if player == null or not player.spawned or player.player_id.is_empty():
+			continue
+		if now_msec - int(_bark_at.get(player.player_id, -wait)) < wait or _hail_blocked(player, now_msec, rules):
+			continue
+		var caller: Resident = null
+		for entity in World.townsfolk():
+			var body := entity as Resident
+			if body == null or body.zone != player.zone or not body.worker_id in _beg_ids.get(body.town, []) or not _beg_fronts.has(body.town):
+				continue
+			if World.distance(body.tile, _beg_fronts[body.town]) > 2 or World.distance(player.tile, body.tile) > reach or not _hail_able(body):
+				continue
+			if caller == null or World.distance(body.tile, player.tile) < World.distance(caller.tile, player.tile):
+				caller = body
+		if caller == null or _resident_quiet(caller, player):
+			continue
+		var line := _beg_line("bark", hash(caller.worker_id + str(World.tick)), "")
+		if line.is_empty():
+			continue
+		_bark_at[player.player_id] = now_msec
+		_hail_at[player.player_id] = now_msec
+		_resident_says(caller, line, "", player, false)
+
+
 func _relics_held(player_id: String) -> Array:
 	var out: Array = []
 	if altar_turn_in:
@@ -26868,6 +27060,8 @@ func quests_forget(player_id: String, standing := false) -> Array[String]:
 			if standing and card.get("standing") is Dictionary and card["standing"].erase(player_id):
 				known += 1
 				changed = true
+			if standing and card.get("fed_by") is Dictionary and card["fed_by"].erase(player_id):
+				changed = true  # The day they fed a beggar (975): forgotten with the rest of what the town thinks of them.
 			if changed:
 				World.production.set_card(id, card)
 	var grudges := 0
