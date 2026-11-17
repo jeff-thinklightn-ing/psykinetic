@@ -111,6 +111,27 @@ const FOREST_CELL := Vector2i(205, 237)
 const FOREST_STAND := 223.0
 const CANOPY_STAND_COVER := 0.6
 const FOREST_LOOK := 40
+## The camps leg (EARS_ONLY=camps, 974: the camps heard from the road): in
+## the forest by day, at east_bandit_camp's fire (CAMP), CAMP_STANDS cells off
+## on its open side (it faces east), the far one out of the forest calls' hush;
+## then CAMP_WAKE_AT off (the server's nearest walkable), inside the bandits'
+## sight, until they wake and the murmur falls silent; away past their leash
+## until every bandit drawn is IDLE CAMP_SETTLED s, then back at CAMP_REST_AT
+## while it returns, and the far stand again (the calls back); at 23:00 CAMP_NIGHT_AT
+## off. Each second the camp's murmur (Ambience.camp_wake's share) and its
+## holders' alerts are logged ("camp" lines).
+const CAMP := Vector2i(191, 90)
+const CAMP_STANDS: Array[int] = [25, 12, 8]
+const CAMP_FAR_STAND := 90.0
+const CAMP_STAND := 60.0
+const CAMP_WAKE_AT := 2
+const CAMP_WOKEN_STAND := 40.0
+const CAMP_AWAY_AT := 25
+const CAMP_SETTLE := 120.0
+const CAMP_SETTLED := 15.0
+const CAMP_REST_AT := 12
+const CAMP_REST_STAND := 60.0
+const CAMP_NIGHT_AT := 8
 const FOLK_NEAR := 16
 const FOLK_WORKING := 45
 
@@ -204,6 +225,10 @@ func run(bot: Node) -> void:
 		return
 	if OS.get_environment("EARS_ONLY") == "forest":
 		await _forest_leg()
+		_end()
+		return
+	if OS.get_environment("EARS_ONLY") == "camps":
+		await _camps_leg()
 		_end()
 		return
 	await bot.admin("stock wilds/store wood 30")
@@ -377,6 +402,99 @@ func _forest_leg() -> void:
 	_mark("forest stand under canopy %s at %s, canopy %.2f, town %.2f" % [canopy, _bot.cell(), World.fields.canopy_at(_bot.cell()),
 			ambience._town_nearness(_bot.cell())])
 	await _bot.seconds(FOREST_STAND)
+
+
+func _camps_leg() -> void:
+	var ambience: Ambience = _bot.main._client3d.ambience
+	await _bot.admin("hour %d" % DAY)
+	_mark("hour %d" % DAY)
+	await _bot.admin("zone move Tourbot forest")
+	if not await _bot.until(func() -> bool: return _bot.zone() == "forest", 30.0):
+		_mark("not in the forest")
+		return
+	await _bot.seconds(2.0)
+	for off: int in CAMP_STANDS:
+		await _camp_stand(ambience, off, CAMP_FAR_STAND if off == CAMP_STANDS[0] else CAMP_STAND, "by day")
+	# Inside their sight until one wakes, then 5 s more (the fade's 1.5 s and the silence), and away: no
+	# --test-hp on a tour, so the bot does not stay for the fight.
+	var near := _camp_cell(CAMP_WAKE_AT)
+	await _bot.admin("move Tourbot %d %d forest" % [near.x, near.y])
+	_mark("camp stand %d off %s at %s, canopy %.2f, by day, inside their sight" % [CAMP_WAKE_AT, near, _bot.cell(),
+			World.fields.canopy_at(_bot.cell())])
+	var woke_at := -1.0
+	var t := 0.0
+	while t < CAMP_WOKEN_STAND and (woke_at < 0.0 or t < woke_at + 5.0):
+		await _bot.seconds(0.5)
+		t += 0.5
+		var alerts := _camp_log(ambience)
+		if woke_at < 0.0 and alerts.any(func(a: int) -> bool: return a != Monster.Alert.IDLE):
+			woke_at = t
+			_mark("camp woken %.1f s into the stand" % t)
+	var away := _camp_cell(CAMP_AWAY_AT)
+	await _bot.admin("move Tourbot %d %d forest" % [away.x, away.y])
+	_mark("camp away %d off at %s, until its holders are at rest" % [CAMP_AWAY_AT, _bot.cell()])
+	var waited := 0.0
+	var calm := 0.0
+	while waited < CAMP_SETTLE:
+		await _bot.seconds(1.0)
+		waited += 1.0
+		var alerts := _camp_log(ambience)
+		if not alerts.is_empty() and alerts.all(func(a: int) -> bool: return a == Monster.Alert.IDLE):
+			calm += 1.0
+			if calm >= CAMP_SETTLED:
+				break
+		else:
+			calm = 0.0
+	_mark("camp settled after %.0f s" % waited)
+	await _camp_stand(ambience, CAMP_REST_AT, CAMP_REST_STAND, "by day, back at rest")
+	await _camp_stand(ambience, CAMP_STANDS[0], CAMP_FAR_STAND, "by day, out of the calls' hush again")
+	await _bot.admin("hour %d" % NIGHT)
+	_mark("hour %d" % NIGHT)
+	await _camp_stand(ambience, CAMP_NIGHT_AT, CAMP_STAND, "at 23:00")
+
+
+## A walkable cell [param off] cells (Chebyshev) east of CAMP, on its open
+## side, nearest its row.
+func _camp_cell(off: int) -> Vector2i:
+	for dy in [0, 1, -1, 2, -2, 3, -3, 4, -4]:
+		var cell := CAMP + Vector2i(off, dy)
+		if World.is_walkable(cell) and World.get_entity_at(cell) == null:
+			return cell
+	return CAMP + Vector2i(off, 0)
+
+
+## A stand [param off] cells off CAMP for [param seconds], the camp logged each second.
+func _camp_stand(ambience: Ambience, off: int, seconds: float, what: String) -> void:
+	var cell := _camp_cell(off)
+	await _bot.admin("move Tourbot %d %d forest" % [cell.x, cell.y])
+	await _bot.seconds(2.0)
+	_mark("camp stand %d off %s at %s, canopy %.2f, %s" % [off, cell, _bot.cell(), World.fields.canopy_at(_bot.cell()), what])
+	var t := 0.0
+	while t < seconds:
+		await _bot.seconds(1.0)
+		t += 1.0
+		_camp_log(ambience)
+
+
+## One "camp" line: CAMP's murmur share (Ambience.camp_wake), whether a holder
+## is woken, the holders' alerts and cells; returns the alerts.
+func _camp_log(ambience: Ambience) -> Array[int]:
+	var alerts: Array[int] = []
+	var cells: Array = []
+	for id: int in _bot.main._client3d._puppets:
+		var body := instance_from_id(id) as Monster
+		if body == null or body.hp <= 0 or not str(body.spawn_spec.get("kind", "")) in Ambience.CAMP_HOLDERS:
+			continue
+		if maxi(absi(body.tile.x - CAMP.x), absi(body.tile.y - CAMP.y)) <= Ambience.CAMP_HELD_CELLS + 10:
+			alerts.append(int(body.alert))
+			cells.append([body.tile.x, body.tile.y])
+	# Read by name, so the leg runs on a build before 974 too (its "before"): -1 where it has none.
+	var wake: Variant = ambience.get("camp_wake")
+	var woken: Variant = ambience.get("_camp_woken")
+	var state: Vector2 = (wake as Dictionary).get(CAMP, Vector2(-1.0, -1.0)) if wake is Dictionary else Vector2(-1.0, -1.0)
+	_file.store_line(JSON.stringify({"t": _now(), "camp": {"share": snappedf(state.x, 0.01), "rest": snappedf(state.y, 0.1),
+		"woken": woken is Dictionary and (woken as Dictionary).has(CAMP), "alerts": alerts, "bodies": cells}, "cell": _cell()}))
+	return alerts
 
 
 ## The files of [param slot]'s takes the view's sound players play now.

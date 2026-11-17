@@ -121,6 +121,7 @@ func _ready() -> void:
 		_test_idle_people()
 		await _test_bite_heard()
 		await _test_dig_beat()
+		await _test_camp_wake()
 		await _test_monster_death()
 		_test_aura()
 		_test_hip_lantern()
@@ -2493,6 +2494,77 @@ func _test_dig_beat() -> void:
 	for other: Node3D in others:
 		if is_instance_valid(other):
 			other.visible = true
+
+
+## 974: a bandit camp's murmur, held by a drawn bandit by its fire, falls
+## silent as he wakes (Monster.alert off IDLE), never sounds while he is
+## woken or before CAMP_WAKE "rest_s" at rest, then comes back.
+func _test_camp_wake() -> void:
+	print("
+== a bandit camp's murmur falls silent as one of them wakes, and comes back at rest (974) ==")
+	var at := Vector2i(9, 9)  # The idle voices' free row.
+	if World.get_entity_at(at) != null:
+		World.despawn(World.get_entity_at(at))
+	var spec := Level._spec_for("monster_bandit", Level.MONSTER_TYPES)
+	spec["name"] = "CampWake"
+	spec["tile"] = at
+	var bandit := _main._spawn(spec) as Monster
+	var drawn: Node3D = null
+	for i in 30:
+		_rig._process(0.0)
+		drawn = _rig._puppets.get(bandit.get_instance_id()) if bandit != null else null
+		if drawn != null:
+			break
+		await get_tree().process_frame
+	if bandit == null or drawn == null:
+		_check(false, "a bandit drawn (%s, %s)" % [bandit != null, drawn != null])
+		if bandit != null:
+			World.despawn(bandit)
+		return
+	bandit.sight_range = 0  # Still: nothing rouses him but the test.
+	var amb: Ambience = _rig.ambience
+	var had_camps: Variant = _rig._terrain.get("camps")
+	var had_listener: Variant = _rig.sfx.listener
+	var fire := at + Vector2i(1, 0)
+	_rig._terrain["camps"] = [{"at": fire, "mix": "bandit"}]
+	_rig.sfx.listener = fire + Vector2i(2, 0)
+	amb.camp_wake.clear()
+	var takes := not SoundKit.files(Ambience.BANDIT_TALK).is_empty()
+	var weigh := func(alert: Monster.Alert) -> AudioStreamPlayer3D:
+		bandit.alert = alert
+		amb._weigh()
+		amb._step_camps(0.0)
+		return amb.points.get(Ambience.BANDIT_TALK)
+	var talk: AudioStreamPlayer3D = weigh.call(Monster.Alert.IDLE)
+	var full := talk.volume_db if talk != null else 0.0
+	_check(not takes or talk != null and talk.playing and is_equal_approx(full, amb._murmur_db),
+			"a bandit at rest by his fire: the murmur at its full level (%s)" % ("%.1f dB" % full if talk != null else "no takes"))
+	talk = weigh.call(Monster.Alert.SUSPICIOUS)
+	amb._step_camps(0.75)
+	var half := talk.volume_db if talk != null else 0.0
+	amb._step_camps(0.8)
+	talk = weigh.call(Monster.Alert.SUSPICIOUS)
+	_check(not takes or absf(half - (full + linear_to_db(0.5))) < 0.2 and not talk.playing,
+			"he hears something: half way down at 0.75 s (%.1f dB), silent by 1.5 s" % [half])
+	talk = weigh.call(Monster.Alert.HUNTING)
+	amb._step_camps(5.0)
+	talk = weigh.call(Monster.Alert.IDLE)
+	amb._step_camps(9.8)
+	talk = weigh.call(Monster.Alert.IDLE)
+	_check(not takes or not talk.playing, "while he hunts, and 9.8 s after he is at rest again: no murmur")
+	amb._step_camps(0.4)
+	talk = weigh.call(Monster.Alert.IDLE)
+	var back := talk.volume_db if talk != null else 0.0
+	_check(not takes or talk.playing and absf(back - (full + linear_to_db(0.4 / 4.0))) < 0.2,
+			"past 10 s at rest: the murmur coming back, a tenth of the way 0.4 s on (%.1f dB, rising over 4 s)" % [back])
+	World.despawn(bandit)
+	if had_camps == null:
+		_rig._terrain.erase("camps")
+	else:
+		_rig._terrain["camps"] = had_camps
+	_rig.sfx.listener = had_listener
+	amb.camp_wake.clear()
+	amb._weigh()
 
 
 ## 940: a town's people at rest heard now and then: a cleared throat in

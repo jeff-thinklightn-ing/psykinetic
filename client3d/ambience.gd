@@ -223,6 +223,13 @@ const DEALT_POINTS: Array[String] = ["amb.campfire"]
 const DEALT_FADE := 2.0
 ## A dealt point's slot -> its Turns.
 var turns: Dictionary[String, Turns] = {}
+## Each held bandit camp's murmur (974), by its fire: (its share 0..1, the
+## seconds every holder has been at rest; wake_step); the camps with a woken
+## holder; the camp whose murmur plays, and its gain before the share.
+var camp_wake: Dictionary[Vector2i, Vector2] = {}
+var _camp_woken: Dictionary[Vector2i, bool] = {}
+var _murmur_at := Vector2i(-1, -1)
+var _murmur_db := 0.0
 ## The draft through the hidden door (608 amended), while it is heard.
 var _draft: AudioStreamPlayer3D
 ## Stream (its index in the terrain's "streams") -> its held loop, while
@@ -311,6 +318,7 @@ func _process(delta: float) -> void:
 			_set_level(bed, level)
 	for dealt: Turns in turns.values():
 		dealt.step(delta)
+	_step_camps(delta)
 	var town_day := float(levels.get("amb.town_day", 0.0))
 	_play_cue(delta, town_day)
 	_play_chatter(delta, town_day)
@@ -1260,11 +1268,36 @@ func _door_open(edge: Variant) -> bool:
 ## (the square's: Client3D.place_fires, heard as a camp's, not a torch), else off.
 func _place_torch(cell: Vector2i) -> void:
 	_place_point("amb.torch_fire", view.torch_fires(), cell)
-	_place_point("amb.campfire", view.campfire_cells(), cell)
+	var camp_fires := {}
+	for at: Vector2i in view.camp_fires():
+		camp_fires[at] = CAMP_FIRE_DB
+	_place_point("amb.campfire", view.campfire_cells(), cell, [], camp_fires)
 	_place_point(HEARTH, hearth_sources(view.hearth_cells(), World.is_walkable), cell, view.hearth_rooms())
-	var held := held_camps(view._terrain.get("camps", []), _camp_people())
+	var camps: Array = view._terrain.get("camps", [])
+	var people := _camp_people()
+	var held := held_camps(camps, people)
+	var woken := woken_camps(camps, people.get("woken", []))
+	for at: Vector2i in held[BANDIT_TALK]:
+		if not camp_wake.has(at):
+			camp_wake[at] = Vector2(0.0 if at in woken else 1.0, 0.0 if at in woken else float(CAMP_WAKE["rest_s"]))
+	_camp_woken.clear()
+	for at: Vector2i in woken:
+		_camp_woken[at] = true
+	var night := float(CAMP_NIGHT_DB) * (1.0 - day_share(DayNight.daylight(DayNight.now())))
 	for slot: String in CAMP_TALK:
-		_place_point(slot, held[slot], cell)
+		if slot != BANDIT_TALK:
+			_place_point(slot, held[slot], cell)
+			continue
+		# The bandits' murmur: a camp gone silent (camp_wake's share 0) is not placed.
+		var talking: Array[Vector2i] = []
+		var lifts := {}
+		for at: Vector2i in held[slot]:
+			if camp_wake[at].x > 0.0:
+				talking.append(at)
+				lifts[at] = night
+		var best := _place_point(slot, talking, cell, [], lifts)
+		_murmur_at = best.get("cell", Vector2i(-1, -1))
+		_murmur_db = float(best.get("db", 0.0))
 
 
 ## The camps' murmur (795 amended (2), reading 793, maps' side's "mix"): each
@@ -1280,6 +1313,57 @@ const CAMP_HOLDERS: Array[String] = ["bandit", "bandit_brute"]
 ## ("Resident_" + Offers.CAMP): he has no kind on a client.
 const CAMP_TRADER_PREFIX := "Resident_camp_"
 const CAMP_HELD_CELLS := 4
+## The camps heard from the road (974). The bandits' murmur is the warning a
+## camp gives: heard 12 cells off by day in the open (its slot's gain and
+## range 14, the bandits' leash), CAMP_NIGHT_DB more by night. It falls silent
+## as the first of its bandits (CAMP_HOLDERS within CAMP_WAKE_CELLS of its
+## fire, the leash: one gone off hunting still counts) leaves IDLE, over
+## CAMP_WAKE "out_s", so no tell or blow is played over
+## it, and comes back over "in_s" once every one has been IDLE "rest_s"
+## (enemy-ai: SUSPICIOUS counts, a noise or a glimpse, the step a player may
+## still turn back at). A camp's own fire (Client3D.camp_fires) is heard
+## CAMP_FIRE_DB over the square's, which keeps 967's level: under the murmur,
+## under every blow.
+const BANDIT_TALK := "amb.camp_bandit"
+const CAMP_NIGHT_DB := 2.0
+const CAMP_FIRE_DB := 14.0
+const CAMP_WAKE := {"out_s": 1.5, "in_s": 4.0, "rest_s": 10.0}
+const CAMP_WAKE_CELLS := 14
+
+
+## The camps of [param camps] (Level.camps_of) with a woken bandit (a cell of
+## [param woken]) within CAMP_WAKE_CELLS of their fire.
+static func woken_camps(camps: Array, woken: Array) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for camp: Dictionary in camps:
+		var at: Vector2i = camp["at"]
+		if woken.any(func(h: Vector2i) -> bool: return maxi(absi(h.x - at.x), absi(h.y - at.y)) <= CAMP_WAKE_CELLS):
+			out.append(at)
+	return out
+
+
+## A bandit camp's murmur, [param state] (its share 0..1, the seconds every
+## holder has been at rest) [param delta] seconds on: falling to silence over
+## CAMP_WAKE "out_s" while [param woken], never rising then; back over "in_s"
+## once at rest "rest_s".
+static func wake_step(state: Vector2, woken: bool, delta: float) -> Vector2:
+	if woken:
+		return Vector2(maxf(state.x - delta / float(CAMP_WAKE["out_s"]), 0.0), 0.0)
+	var rest := state.y + delta
+	var share := state.x
+	if rest >= float(CAMP_WAKE["rest_s"]):
+		share = minf(share + delta / float(CAMP_WAKE["in_s"]), 1.0)
+	return Vector2(share, rest)
+
+
+## Each bandit camp's murmur stepped (wake_step), and the one playing set to
+## its share.
+func _step_camps(delta: float) -> void:
+	for at: Vector2i in camp_wake.keys():
+		camp_wake[at] = wake_step(camp_wake[at], _camp_woken.has(at), delta)
+	var player: AudioStreamPlayer3D = points.get(BANDIT_TALK)
+	if player != null and player.playing and camp_wake.has(_murmur_at):
+		player.volume_db = _murmur_db + linear_to_db(maxf(camp_wake[_murmur_at].x, 0.0001))
 
 
 ## Each CAMP_TALK loop's fires of [param camps] (Level.camps_of) with one of
@@ -1300,9 +1384,11 @@ static func held_camps(camps: Array, people: Dictionary) -> Dictionary:
 	return out
 
 
-## The cells of the living bandits and camp traders the view draws.
+## The cells of the living bandits and camp traders the view draws, and of
+## the bandits not IDLE ("woken", 974).
 func _camp_people() -> Dictionary:
 	var bandits: Array[Vector2i] = []
+	var woken: Array[Vector2i] = []
 	var traders: Array[Vector2i] = []
 	for id: int in view._puppets:
 		var body := instance_from_id(id) as GridEntity
@@ -1310,9 +1396,11 @@ func _camp_people() -> Dictionary:
 			continue
 		if body is Monster and str((body as Monster).spawn_spec.get("kind", "")) in CAMP_HOLDERS:
 			bandits.append(body.tile)
+			if (body as Monster).alert != Monster.Alert.IDLE:
+				woken.append(body.tile)
 		elif body is Resident and str(body.name).begins_with(CAMP_TRADER_PREFIX):
 			traders.append(body.tile)
-	return {"bandits": bandits, "traders": traders}
+	return {"bandits": bandits, "traders": traders, "woken": woken}
 
 
 ## The goers among [param bodies] (920): residents but the taverner
@@ -1370,7 +1458,10 @@ static func hearth_sources(cells: Array[Vector2i], walkable: Callable) -> Array[
 ## [param cells]' order: a source and a listener both inside its room hear
 ## each other clear of what stands between (920 amended (1): a tavern's
 ## hearth over its tables); a missing or empty room changes nothing.
-func _place_point(slot: String, cells: Array[Vector2i], cell: Vector2i, rooms: Array[Rect2i] = []) -> void:
+## [param lifts]: a source's cell -> dB it is heard over the slot's gain (974:
+## a camp's fire, the bandits' night). Returns {cell, db: heard gain} of the
+## source placed, {} for none.
+func _place_point(slot: String, cells: Array[Vector2i], cell: Vector2i, rooms: Array[Rect2i] = [], lifts: Dictionary = {}) -> Dictionary:
 	var best := {}
 	var best_cell := Vector2i.ZERO
 	var reach := SoundKit.reach(slot)
@@ -1379,21 +1470,24 @@ func _place_point(slot: String, cells: Array[Vector2i], cell: Vector2i, rooms: A
 		if maxi(absi(at.x - cell.x), absi(at.y - cell.y)) > reach:
 			continue
 		var heard := Sfx.hearing(slot, at, cell, -1, in_room(rooms[i] if i < rooms.size() else Rect2i(), at, cell))
-		if heard.heard and (best.is_empty() or float(heard.db) > float(best.db)):
-			best = heard
-			best_cell = at
+		if heard.heard:
+			heard["db"] = float(heard["db"]) + float(lifts.get(at, 0.0))
+			if best.is_empty() or float(heard.db) > float(best.db):
+				best = heard
+				best_cell = at
+	var placed := {} if best.is_empty() else {"cell": best_cell, "db": SoundKit.volume_db(slot) + float(best.db)}
 	if slot in DEALT_POINTS:
 		_deal_point(slot, best, best_cell)
-		return
+		return placed
 	var player: AudioStreamPlayer3D = points.get(slot)
 	if best.is_empty():
 		if player != null and player.playing:
 			player.stop()
-		return
+		return placed
 	if player == null:
 		var stream := _stream(slot)
 		if stream == null:
-			return
+			return {}
 		player = AudioStreamPlayer3D.new()
 		player.name = slot.replace(".", "_")
 		player.stream = stream
@@ -1405,6 +1499,7 @@ func _place_point(slot: String, cells: Array[Vector2i], cell: Vector2i, rooms: A
 	player.volume_db = SoundKit.volume_db(slot) + float(best.db)
 	if not player.playing:
 		player.play()
+	return placed
 
 
 ## A dealt point's (DEALT_POINTS) takes from [param best_cell] as [param best]

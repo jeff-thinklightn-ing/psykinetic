@@ -565,9 +565,9 @@ func _test_ambience_weights() -> void:
 			and "captive" not in Ambience.CAMP_HOLDERS,
 			"the forest's camps read with their mix (%d: %s); a captive holds nothing" % [forest_camps.size(), mixes.keys()])
 	_check(SoundKit.positional("amb.camp_bandit") and SoundKit.noise("amb.camp_bandit") == "" and SoundKit.takes("amb.camp_bandit").size() >= 3
-			and SoundKit.positional("amb.camp_trader") and SoundKit.noise("amb.camp_trader") == "" and SoundKit.takes("amb.camp_trader").size() >= 3
-			and SoundKit.volume_db("amb.camp_bandit") < SoundKit.volume_db("amb.campfire"),
-			"the murmurs placed, unheard by monsters, under the fire, three takes each")
+			and SoundKit.positional("amb.camp_trader") and SoundKit.noise("amb.camp_trader") == "" and SoundKit.takes("amb.camp_trader").size() >= 3,
+			"the murmurs placed, unheard by monsters, three takes each")
+	_test_camps_heard()
 	# 795 amended (3): a beast's cave's way out breathes wind; the wolves growl.
 	var bear_cave := Level.load_level("bear_cave")
 	var cave_mouths: Array = bear_cave.get("terrain", {}).get("lair_mouths", [])
@@ -1337,6 +1337,65 @@ func _test_ui_sounds() -> void:
 ## each still spreads past the bound, so one re-cut is struck off the list.
 const TAKE_SPREAD_DB := 5.0
 const TAKES_OWED_LEVEL: Array[String] = ["amb.forge_roar", "sfx.bow_creak", "sfx.minecart_roll"]
+
+
+## The quietest blow a player hears at a camp, 1 cell off (974): the swing's
+## quietest take, sfx.swing.2 (volumedetect mean -26.1 dB, 11-17) at the
+## slot's -8. A camp's fire stays under it; a change to the swing's gain or
+## takes measures it again.
+const QUIETEST_BLOW_DB := -34.1
+const QUIETEST_BLOW_GAIN := -8.0
+const QUIETEST_BLOW_TAKES := 4
+
+
+## The camps heard from the road (974): the bandits' murmur over the fire,
+## the fire under every blow; the murmur reaching 12 cells by day in the open
+## within the bandits' leash; the wake's fade.
+func _test_camps_heard() -> void:
+	var mean_of := func(slot: String, loudest: bool) -> float:
+		var means: Array[float] = []
+		for take: Dictionary in SoundKit.takes(slot):
+			means.append(float(take.get("mean_db", 0.0)))
+		return means.max() if loudest else means.min()
+	var murmur_low: float = SoundKit.volume_db("amb.camp_bandit") + mean_of.call("amb.camp_bandit", false)
+	var fire_top: float = SoundKit.volume_db("amb.campfire") + Ambience.CAMP_FIRE_DB + mean_of.call("amb.campfire", true)
+	_check(murmur_low > fire_top and fire_top < QUIETEST_BLOW_DB and SoundKit.volume_db("sfx.swing") == QUIETEST_BLOW_GAIN
+			and SoundKit.takes("sfx.swing").size() == QUIETEST_BLOW_TAKES,
+			"the bandits' murmur over the fire, the fire under every blow (heard at the ring: murmur's quietest take %.1f, a camp's fire's loudest %.1f, the quietest blow %.1f)" % [murmur_low, fire_top, QUIETEST_BLOW_DB])
+	# Heard 12 cells off by day in the open, against the forest's day bed: gain + mean + Sfx.hearing's slope.
+	var bed: float = SoundKit.volume_db("amb.forest_day") + mean_of.call("amb.forest_day", false)
+	var reach := SoundKit.reach("amb.camp_bandit")
+	var murmur: float = SoundKit.volume_db("amb.camp_bandit") + (mean_of.call("amb.camp_bandit", false) + mean_of.call("amb.camp_bandit", true)) / 2.0
+	var at_12 := murmur + Sfx.EDGE_DB * (12.0 - 1.0) / float(reach - 1)
+	_check(reach == 14 and absf(at_12 - bed) <= 1.0 and Ambience.CAMP_NIGHT_DB == 2.0,
+			"the murmur the camp's warning: range 14 (the bandits' leash), level with the open forest's day bed 12 cells off (%.1f against %.1f), 2 dB more by night" % [at_12, bed])
+	var trader: float = SoundKit.volume_db("amb.camp_trader") + (mean_of.call("amb.camp_trader", false) + mean_of.call("amb.camp_trader", true)) / 2.0
+	var trader_at_5 := trader + Sfx.EDGE_DB * 4.0 / float(SoundKit.reach("amb.camp_trader") - 1)
+	_check(absf(trader_at_5 - bed) <= 1.0, "the traders' talk heard 5 cells off by day in the open (%.1f against %.1f)" % [trader_at_5, bed])
+	# The wake: out over 1.5 s from the first holder off IDLE, silent while any is, back over 4 s after 10 s at rest.
+	var state := Vector2(1.0, 10.0)
+	var steps := 0
+	while state.x > 0.0 and steps < 100:
+		state = Ambience.wake_step(state, true, 0.05)
+		steps += 1
+	var out_s := steps * 0.05
+	var quiet := true
+	for i in 100:  # 5 s more of a woken camp
+		state = Ambience.wake_step(state, true, 0.05)
+		quiet = quiet and state.x == 0.0
+	for i in 199:  # 9.95 s at rest
+		state = Ambience.wake_step(state, false, 0.05)
+		quiet = quiet and state.x == 0.0
+	steps = 0
+	while state.x < 1.0 and steps < 400:
+		state = Ambience.wake_step(state, false, 0.05)
+		steps += 1
+	_check(absf(out_s - 1.5) < 0.06 and quiet and absf(steps * 0.05 - 4.0) < 0.11,
+			"a camp's murmur falls silent over %.2f s as one of them wakes, never sounds while one is woken or before 10 s at rest, and comes back over %.2f s" % [out_s, steps * 0.05])
+	var camps: Array = [{"at": Vector2i(10, 10), "mix": "bandit"}, {"at": Vector2i(60, 10), "mix": "mixed"}]
+	var woken := Ambience.woken_camps(camps, [Vector2i(24, 12), Vector2i(75, 10)])
+	_check(woken == [Vector2i(10, 10)] and Ambience.CAMP_WAKE_CELLS == 14,
+			"a camp woken by one of its bandits hunting 14 off its fire (the leash), not by one 15 off (%s)" % [woken])
 
 
 func _test_take_levels() -> void:

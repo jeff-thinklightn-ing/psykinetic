@@ -3289,6 +3289,16 @@ func torch_fires() -> Array[Vector2i]:
 ## drawn lit (825, "hill cave rest"), while a player's fire burns there,
 ## and the place fires (place_fires: the square's).
 func campfire_cells() -> Array[Vector2i]:
+	var out := camp_fires()
+	for cell: Vector2i in _hearths_burning():
+		out.append(cell)
+	out.append_array(place_fires())
+	return out
+
+
+## The camps' fires drawn here (777: each camp building's ring, Level.camp_fire),
+## heard Ambience.CAMP_FIRE_DB over the square's (974).
+func camp_fires() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for entry: Dictionary in _buildings:
 		if entry.get("dropped", false) or not entry.get("kind") is Dictionary:
@@ -3296,9 +3306,6 @@ func campfire_cells() -> Array[Vector2i]:
 		var fire := Level.camp_fire(entry["kind"])
 		if fire.x >= 0:
 			out.append(fire)
-	for cell: Vector2i in _hearths_burning():
-		out.append(cell)
-	out.append_array(place_fires())
 	return out
 
 

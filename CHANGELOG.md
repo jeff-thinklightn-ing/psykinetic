@@ -7,9 +7,10 @@ notes (decision 324).
 
 ## Unreleased
 
+- The fire in Umbrage's square crackles under the townsfolk's talk nearby by day, moving through three recordings in turn (967).
+- Out of town by day the woods move through six recordings, with a bird calling or a gust in the treetops every half minute or so, falling quiet while a foe is near (973).
+- A bandit camp in the woods is heard from a good way off by the talk round its fire, and falls quiet the moment one of the band notices something (974).
 - Towns: at night Umbrage's own murmur sits at its daytime level (970).
-- Out of town by day the woods move through six recordings, with a bird calling or a gust in the treetops every half minute or so (973).
-- The fire in Umbrage's square, and a camp's, crackles under the townsfolk's talk nearby by day, moving through three recordings in turn (967).
 - Towns: four logs ring the fire on Umbrage's square, and by day and into the evening one of the townsfolk sits on one, facing the fire (853 amended (18), 774 amended (5)).
 - Ask your companion the way and they stay by you as they answer (960).
 - Builder mode: when the answer comes, its pane moves to the other side if it would cover a spot the change takes away or alters, the short answer reads its parts with "; " between them, and the status line at the top sits on a dark plate (885 amended (2)).

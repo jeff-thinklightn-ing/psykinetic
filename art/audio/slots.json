@@ -2251,7 +2251,7 @@
 			"noise": null,
 			"range": 8,
 			"volume_db": -13.5,
-			"uses": "a camp's fire, fuller than a torch: a rest camp's or a raid camp's (777, sound's side), and the square's (Umbrage's place fire); Ambience, from the nearest camp fire heard (Client3D.campfire_cells), its takes dealt in turn and cross-faded, never looped (967), heard about 3 to 4 dB under the town's chatter two cells off the square's fire",
+			"uses": "a camp's fire, fuller than a torch: a rest camp's or a raid camp's (777, sound's side), and the square's (Umbrage's place fire); Ambience, from the nearest camp fire heard (Client3D.campfire_cells), its takes dealt in turn and cross-faded, never looped (967), heard about 3 to 4 dB under the town's chatter two cells off the square's fire; a camp's own fire (Client3D.camp_fires) 14 dB over that, heard 3 to 4 cells off by day (Ambience.CAMP_FIRE_DB, 974)",
 			"fallback": "amb.torch_fire"
 		},
 		"amb.hearth": {
@@ -2269,9 +2269,9 @@
 			"type": "loop",
 			"bus": "ambience",
 			"noise": null,
-			"range": 10,
-			"volume_db": -18.0,
-			"uses": "a held bandit camp's murmur by its fire: rough men's voices, a laugh now and then (795 amended (2); Ambience, while a bandit lives within 4 of a \"bandit\" or \"mixed\" camp's fire)"
+			"range": 14,
+			"volume_db": -6.5,
+			"uses": "a held bandit camp's murmur by its fire: rough men's voices, a laugh now and then (795 amended (2); Ambience, while a bandit lives within 4 of a \"bandit\" or \"mixed\" camp's fire); the camp's warning, heard 12 cells off by day, 2 dB more by night, silent once one of them wakes (974)"
 		},
 		"amb.camp_trader": {
 			"category": "ambience",
@@ -2279,8 +2279,8 @@
 			"bus": "ambience",
 			"noise": null,
 			"range": 10,
-			"volume_db": -20.0,
-			"uses": "a held trader camp's murmur by its fire: quiet talk (795 amended (2); Ambience, at a \"trader\" or \"mixed\" camp's fire while it is held)"
+			"volume_db": -11.5,
+			"uses": "a held trader camp's murmur by its fire: quiet talk (795 amended (2); Ambience, at a \"trader\" or \"mixed\" camp's fire while it is held), heard 5 cells off by day (974)"
 		},
 		"amb.mine_tunnel": {
 			"category": "ambience",
