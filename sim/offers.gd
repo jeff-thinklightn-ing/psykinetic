@@ -175,7 +175,7 @@ static func sought_words(trade: String) -> Dictionary:
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE)) if FileAccess.file_exists(FILE) else null
 		_sought_words = data.get("sought", {}).duplicate(true) if data is Dictionary and data.get("sought") is Dictionary else {}
 		if not _sought_words.get("default") is Dictionary:
-			_sought_words["default"] = {"freed": "Lead on.", "arrival": "I am the %s you sent for."}
+			_sought_words["default"] = {"freed": "Lead on.", "arrival": "I am the %s you sent for.", "back": "Home, then. Thank you for coming out after me."}
 	var out: Dictionary = (_sought_words["default"] as Dictionary).duplicate()
 	if _sought_words.get(trade) is Dictionary:
 		out.merge(_sought_words[trade], true)

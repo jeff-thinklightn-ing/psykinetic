@@ -16489,18 +16489,31 @@ func _sought_home(body: Resident) -> void:
 	var id := body.sought
 	var trade := body.trade
 	var town_word := str(World.holdings.place(body.town).get("name", body.town))
+	var wandered := bool(World.towns.sought_entry(id).get("wandered", false))  # One of the town's own who had left (613 amended (9)).
 	if World.towns.sought_home(id):
-		Townsfolk.learn(World.production, id, "%s brought you to %s, where you live and work now." % [by, town_word])
+		Townsfolk.learn(World.production, id, ("%s found you and brought you home to %s." if wandered else "%s brought you to %s, where you live and work now.") % [by, town_word])
 		print("[sought] %s the %s is home in %s, brought by a player" % [body.person, trade.replace("_", " "), body.town])
 		var leader := _player_body(body.escort_of)
 		if leader != null:
-			var line := str(Offers.sought_words(trade).get("arrival", "I am the %s you sent for."))
-			_resident_says(body, line % trade.replace("_", " ") if line.contains("%s") else line, "", leader)
+			_resident_says(body, home_line(trade, wandered), "", leader)
 	body.strayed = false
 	body.sought = ""
 	body.holder = ""
 	body.escort_of = ""
 	body.escort_name = ""
+
+
+## What one led home says on the town's ground (613 amended (9)): a newcomer
+## of [param trade] its "arrival" (the trade's word in it); one of the town's
+## own who had left ([param wandered]) its "back", voice's words: thanks for
+## the fetching, no work named, since they may have none. residents.json
+## "sought" by trade over "default".
+static func home_line(trade: String, wandered: bool) -> String:
+	var words := Offers.sought_words(trade)
+	if wandered:
+		return str(words.get("back", "Home, then."))
+	var line := str(words.get("arrival", "I am the %s you sent for."))
+	return line % trade.replace("_", " ") if line.contains("%s") else line
 
 
 ## The hill herder's word of a sought one at his fold (640, npc's side):

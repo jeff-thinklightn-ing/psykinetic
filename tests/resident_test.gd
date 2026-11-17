@@ -63,6 +63,7 @@ func _ready() -> void:
 	_test_sought_cry()  # 613 amended (7): the town's cry for its sought, before the sought test sends the town away.
 	_test_sought_body()
 	_test_farmer_walks_in()
+	_test_home_line()  # 613 amended (9).
 	_test_pointers()  # 837.
 	_test_sought_band()
 	_test_what_is_true()
@@ -2742,6 +2743,39 @@ func _test_sought_body() -> void:
 ## for him (the first rescue, 613 amended (3)) has his body waiting at the refuge, his door note and the
 ## town's rumour of him; at the town's next turn he walks in, and with the entry go the body, the note
 ## and the rumour: nothing left of him out there.
+## 613 amended (9): one of the town's own, led home after leaving, says the
+## sought words' "back" (voice's), never a newcomer's "arrival"; a trade with
+## no words of its own has the default's.
+func _test_home_line() -> void:
+	print("\n== the homecoming line (613 amended (9)) ==")
+	var back := str(Offers.sought_words("no_such_trade").get("back", ""))
+	_check(back == "Home, then. Thank you for coming out after me." and Main.home_line("no_such_trade", true) == back,
+		"one who left, led home, says the back line (%s)" % Main.home_line("no_such_trade", true))
+	_check(Main.home_line("no_such_trade", false) == "I am the no such trade you sent for." and Main.home_line("smith", true) == str(Offers.sought_words("smith").get("back", "")),
+		"a newcomer says the arrival, the trade's word in it; a trade's own back over the default's (%s)" % Main.home_line("no_such_trade", false))
+	# Spoken at a homecoming: one of the town's own who had left, found at the refuge, led onto the town's ground.
+	var player := _player()
+	World.towns._seek(STORE, "rs-back", "Hob", "butcher")
+	var entry: Dictionary = World.towns._town(STORE)["sought"]["rs-back"]
+	entry.merge({"place": NICHE, "where": "hills", "holder": "", "wandered": true}, true)
+	_sync()
+	var found := _body("rs-back")
+	_check(player != null and found != null, "(a player, and one of the town's own who left, at the refuge)")
+	if player == null or found == null:
+		return
+	found.escort_of = player.player_id
+	found.escort_name = "Tester"
+	var before: int = _main.party_log.size()
+	_main._sought_home(found)
+	var said := " ".join(_main.party_log.last(_main.party_log.size() - before))
+	_check(said.contains(Main.home_line("butcher", true)) and not said.contains(Main.home_line("butcher", false)),
+		"led home: the back line spoken, not the arrival (%s)" % said)
+	_check(str(Townsfolk.card_of(World.production, "rs-back").get("facts", [{}]).back().get("text", "")).contains(" found you and brought you home to "),
+		"the card: found and brought home")
+	World.production.set_away("rs-back", true)
+	_sync()
+
+
 func _test_farmer_walks_in() -> void:
 	print("\n== an old save's sought farmer walks in (613 amended (8)): no body, note or rumour left ==")
 	var id := "rs-old-farmer"

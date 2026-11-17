@@ -33989,6 +33989,18 @@ stock word; no farmer's lines ship), and the 643 story-rumour check on a story o
 rumour ships). Server only; protocol unchanged; no new class_name; no bullet (the
 package's, when it is switched on).
 
+**613 amended (9): the homecoming line** (the label from decision_number.sh; the coordinator's rulings of
+11-14 and 11-17). One of the town's own who left (a wandered sought entry; since 918 only an idle bench sends
+anyone off, and rarely) was greeted on the town's ground, when a player led them home, with a newcomer's
+"arrival" ("I am the carpenter you sent for."), and remembered being brought "where you live and work now".
+Main.home_line says the sought words' "back" for a wandered entry (residents.json sought.default, voice's
+words: "Home, then. Thank you for coming out after me.", no work named since they may have none; a trade may
+carry its own) and "arrival" for the rest; their card learns "<by> found you and brought you home to <town>."
+The test-only flag first built beside it (--test-leaver, to stage a leave for playtest's look) was dropped
+before landing: economy's soaks found no leave in thirty days, and the click it was to show is the one a
+sought newcomer takes. resident_test _test_home_line. Server only; protocol unchanged; no new class_name; no
+bullet.
+
 ## 643. The sought's door note and the town's rumour
 
 Jeff (2026-10-23, on the sought of 613): "town knows rumors - they leave a
