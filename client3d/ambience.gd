@@ -185,6 +185,21 @@ const TAVERN := {
 	"murmur_full": 4, "murmur_s": Vector2(40.0, 90.0), "murmur_fade_s": 4.0,
 	"not_goers": ["taverner"], "quiet": ["sleep"],
 }
+## The forest by day (worst 1, the coordinator's go, 2026-11-17): its bed
+## amb.forest_day dealt in "stretch_s" stretches cross-faded over "fade_s",
+## never looped, as 578 amended (4)'s town floor; and now and then, one every
+## "call_every_s", a bird or (a "gust_share" of them) a gust through the crowns,
+## flat, at the forest's day weight (calls_open says when; else tried again
+## after "retry_s"). The calls hush within "quiet_cells" of a creature the view
+## draws (Client3D.creature_near), so none plays where a tell must be read.
+const FOREST := "amb.forest_day"
+const BIRD := "amb.forest_bird"
+const GUST := "amb.forest_gust"
+const FOREST_DAY := {
+	"stretch_s": Vector2(30.0, 60.0), "fade_s": 4.0,
+	"call_every_s": Vector2(20.0, 50.0), "retry_s": 5.0, "gust_share": 0.3,
+	"call_weight": 0.5, "quiet_cells": 18,
+}
 const HEARTH := "amb.hearth"
 ## The far twin of the Ambience bus (Sfx.apply_volumes makes it).
 const FAR_BUS := "Ambience_Far"
@@ -259,6 +274,12 @@ var far_played: Array = []
 ## start, length]).
 var floor_played: Array = _town_floor.played
 var murmur_played: Array = _murmur.played
+## The forest's day bed dealt (FOREST_DAY), every stretch begun ([take path,
+## start, length]); the seconds to its next call; every call played (its slot).
+var _forest := Strand.new(FOREST, FOREST_DAY["stretch_s"], FOREST_DAY["fade_s"], "forest_day", _rng)
+var forest_played: Array = _forest.played
+var _next_call := 0.0
+var calls_played: Array = []
 ## The goers last counted in the room (920), for tests and the ears tour.
 var goers_seen := 0
 ## Whether the listener is under a roof or inside a building (939): the
@@ -283,6 +304,9 @@ func _process(delta: float) -> void:
 			_play_floor(delta, level)
 		elif bed == MURMUR:
 			_murmur.step(self, delta, level, duck_db)
+		elif bed == FOREST:
+			_forest.bus = "Ambience" + (Sfx.MUFFLED_SUFFIX if _roofed() else "")
+			_forest.step(self, delta, level, duck_db)
 		else:
 			_set_level(bed, level)
 	for dealt: Turns in turns.values():
@@ -290,6 +314,7 @@ func _process(delta: float) -> void:
 	var town_day := float(levels.get("amb.town_day", 0.0))
 	_play_cue(delta, town_day)
 	_play_chatter(delta, town_day)
+	_forest_calls(delta)
 
 
 ## Every sound stopped as this goes: a stream still playing at quit is
@@ -1421,6 +1446,49 @@ func _set_level(bed: String, level: float) -> void:
 	if not player.playing:
 		# Start somewhere along it, so two visits don't begin alike.
 		player.play(randf() * maxf(player.stream.get_length() - 1.0, 0.0))
+
+
+## Whether the listener is under a roof (an outdoor bed heard on its muffled twin).
+func _roofed() -> bool:
+	return view != null and view.sfx != null and view.sfx.listener != null and World.fields != null and not World.fields.under_sky(view.sfx.listener)
+
+
+## The forest's calls (FOREST_DAY): when one is due and calls_open lets it,
+## a bird or a gust, flat, at the forest's day weight; else tried again soon.
+func _forest_calls(delta: float) -> void:
+	_next_call -= delta
+	if _next_call > 0.0:
+		return
+	_next_call = float(FOREST_DAY["retry_s"])
+	if view == null or view.sfx == null or view.sfx.listener == null:
+		return
+	var cell: Vector2i = view.sfx.listener
+	var weight := forest_day_weight(levels)
+	var tension := view.music.tension if view.music != null else 0.0
+	var sky := World.fields == null or World.fields.under_sky(cell)
+	if not calls_open(weight, _town_nearness(cell), sky, tension, view.creature_near(cell, int(FOREST_DAY["quiet_cells"]))):
+		return
+	var slot := GUST if _rng.randf() < float(FOREST_DAY["gust_share"]) else BIRD
+	if SoundKit.files(slot).is_empty():
+		slot = BIRD if slot == GUST else GUST
+	if not SoundKit.files(slot).is_empty():
+		view.sfx.play_flat(slot, 1.0, linear_to_db(minf(weight, 1.0)) + duck_db)
+		calls_played.append(slot)
+	var every: Vector2 = FOREST_DAY["call_every_s"]
+	_next_call = _rng.randf_range(every.x, every.y)
+
+
+## The forest's day weight in [param at] (bed -> weight): its open bed's and
+## its canopy's (amb.forest_deep_day) together.
+static func forest_day_weight(at: Dictionary) -> float:
+	return float(at.get(FOREST, 0.0)) + float(at.get("amb.forest_deep_day", 0.0))
+
+
+## Whether the forest's calls may play: its day weight at FOREST_DAY
+## "call_weight" or over, out of every town ([param town] 0), under the sky,
+## no fight's tension, and no creature drawn within "quiet_cells".
+static func calls_open(weight: float, town: float, under_sky: bool, tension: float, creature_near: bool) -> bool:
+	return weight >= float(FOREST_DAY["call_weight"]) and town <= 0.0 and under_sky and tension <= 0.0 and not creature_near
 
 
 ## A take of [param slot], set to loop; null when it has none.

@@ -7,6 +7,8 @@ notes (decision 324).
 
 ## Unreleased
 
+- Towns: at night Umbrage's own murmur sits at its daytime level (970).
+- Out of town by day the woods move through six recordings, with a bird calling or a gust in the treetops every half minute or so (973).
 - The fire in Umbrage's square, and a camp's, crackles under the townsfolk's talk nearby by day, moving through three recordings in turn (967).
 - Towns: four logs ring the fire on Umbrage's square, and by day and into the evening one of the townsfolk sits on one, facing the fire (853 amended (18), 774 amended (5)).
 - Ask your companion the way and they stay by you as they answer (960).

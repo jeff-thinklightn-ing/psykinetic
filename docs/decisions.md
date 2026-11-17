@@ -62896,3 +62896,40 @@ sound_kit_test _test_take_levels: every such take carries mean_db, and each slot
 Not changed: the camps' murmurs (amb.camp_bandit, amb.camp_trader) are held "under the fire" by sound_kit_test's gains alone. By heard level a bandit murmur (-18 gain, takes -21.6 to -24.9) was already over the fire before this, and is more so now; that goes to the coordinator as a line, not done here. The night bed's level (amb.town_night heard 11 dB over the day floor at the east street) is its own line, next.
 
 Client only; protocol unchanged; no levels/ change; no new class_name. One bullet, its words read by voice.
+
+## 970. The town's night bed level with the day (sound; the coordinator's yes, 2026-11-17)
+
+After 967, the night bed was the loudest thing in Umbrage at night: amb.town_night (two takes, both -33.1 mean) at volume_db -12 is heard at -45.1 anywhere in town, against the day floor's -51.3 (amb.town_day.ogg) and -56.0 (amb.town_day.2.ogg) at noon. So a player standing in the square heard the town grow about 6 dB louder at dusk, the reverse of a town going quiet. Heard = gain + the take's mean, as in 967.
+
+amb.town_night's volume_db goes from -12 to -19: heard -52.1, between the day floor's two takes. The fire at night (967's three takes, -57.4 to -60.3 at two cells) is now 5 to 8 dB under it, inside the cap the coordinator set for 967 (at night the fire may lead, never by more than 8.5 dB).
+
+The read, before and after, by the ears tour's night leg (EARS_ONLY=night, tests/tour/tours/ears.gd): the arrival waited out, then two stands of 60 s each, at noon and again at 23:00: (192, 213) by the square's fire and (208, 204) up the east street. Heard medians (gain + mean, quarter-second snapshots):
+
+- before, 23:00: amb.town_night -45.1 at both stands; amb.forest_night.2 -52.5; all the beds together -44.2 and -44.4.
+- after, 23:00: amb.town_night -52.1 at both; amb.forest_night.2 -52.5; together -49.0 and -49.3. By day nothing changes: the floor -51.3 / -56.0 and the chatter's bursts -51.3 to -55.5 at both stands.
+
+The logs, wavs and each stand's heard table (heard.txt) are kept in C:/dev/review/sound/night970/before and after, with the reader (ears_heard.py) and the takes' means (take_means.txt). Read on a joined log, not listened to.
+
+Client only; protocol unchanged; no levels/ change; no new class_name. One bullet, in voice's words: the town's own murmur at its daytime level, since the whole heard at night (-49.0 and -49.3 together, the night forest bed joining) is still 2 to 4 dB over the day's (-53.5, -51.0). It rides in 973's take.
+
+## 973. The forest by day dealt in stretches, with birds and gusts now and then (sound; the coordinator's "cut it", 2026-11-17)
+
+Out of town by day, the wilds' and the forest's day bed was one take, amb.forest_day.ogg (58 s, -38.1 mean), looped: heard at (205, 237), on the road south of Umbrage, as the same 58 s restarting at 51, 110, 168 and 226 s, at -50.1, with no other sound. Under canopy in the forest zone ((219, 47), canopy 1.0) the deep bed (amb.forest_deep_day.2, -41.3) carried it, with forest_day under it at -59.5, and likewise nothing else. Sound's worst thing in the wilds on 11-17: a walk of a few minutes hears its one loop come round.
+
+(a) The bed is dealt, never looped, as 578 amended (4) deals the town's floor: Ambience.FOREST (amb.forest_day) is an Ambience.Strand, stretches of 30 to 60 s ("stretch_s") from a take begun at a random point along it, cross-faded over 4 s ("fade_s"), the next take never the one just played. Five takes are added to the one it had, cut by sound_take.ps1 from the Sonniss GDC bundles (2024: Justsoundeffects' Forest Ambiences, spring noon and an afternoon forest edge; InMotionAudio's The Forest, Forest04. 2021-23: 344 Audio's UK Canals, Parks & Forests, a spring daytime forest, two cuts). Each was peaked so its mean lands at -38.1 to -38.4: the six lie within 0.3 dB, so the bed holds its level from stretch to stretch (967's TAKE_SPREAD_DB). Its gain, -12, is unchanged. Under a roof (World.fields.under_sky false) the strand plays on the muffled ambience bus, like every bed.
+
+(b) Now and then a call is played over it, flat, at the forest's day weight (forest_day + forest_deep_day, at most 1): a bird (amb.forest_bird, eight takes, -23.7 to -24.7 mean, gain -21: heard about -45.5 at full weight, 4 to 5 dB over the bed) or, three times in ten ("gust_share"), a gust through the crowns (amb.forest_gust, four takes, -41.8 to -43.9, gain -10: heard about -53, under the bed). The gusts are high-passed at 400 Hz (sound_take.ps1's new -HighPass, twice over) with a 1.5 s swell in (-FadeIn) and 2 s out, so a gust is the leaves and never a rumble under the music. The birds come from Jake Fielding's Sounds of Spain (one isolated songbird, five calls) and Justsoundeffects' Forests of Norway (a green woodpecker far off, three), each with a short fade at its end. A call is due every 20 to 50 s ("call_every_s"); one held back by its gates is tried again 5 s later ("retry_s").
+
+The gates (Ambience.calls_open, all five): the forest's day weight at 0.5 or over ("call_weight"); out of every town (Ambience._town_nearness 0); under the sky; no fight (Music.tension 0); and no creature drawn within 18 cells of the player ("quiet_cells", Client3D.creature_near). A bird singing next to a wolf would tell the player the wolf is harmless. So a call is held while any monster the client draws is near, a sleeper included, at every alert (enemy-ai's yes, 11-17). Prey (a kind whose Monster.kinds() role is "prey": rabbit, deer, stag) is left out at enemy-ai's asking: a rabbit by the path is the forest at peace. creature_near reads the kinds table, since a client's Animal.role is never set. It skips a puppet that is far, not spawned, dead or hidden.
+
+The read, before and after, by the ears tour's forest leg (EARS_ONLY=forest): at noon, 223 s at (205, 237), then the tour moves to the forest zone and stands 223 s under canopy 0.6 or more (it found (219, 47), canopy 1.0). Heard medians (gain + mean):
+
+- before, the road: one take, restarted at 51, 110, 168 and 226 s, -50.1; no calls. Under canopy: forest_deep_day.2 -41.3, forest_day -59.5; no calls.
+- after, the road: 7 stretches from all six takes, each begun part-way along its take (8 to 84 s), none twice running; five takes at -50.1 to -50.4 and one stretch of .2 at -57.2 while it faded under the next. 6 calls: 3 birds at -44.4 to -46.5 and 3 gusts at -50.9 to -54.6, 24 to 43 s apart.
+- after, under canopy: 6 stretches of forest_day (-59.5 to -59.8, under the deep bed's -42.2), 7 calls: 6 birds at -44.7 to -46.7 and one gust at -54.0.
+
+The logs, wavs and reads (read.txt) are kept in C:/dev/review/sound/forest_day/before and after, with the reader (forest_read.py) and the takes' means (take_means.txt). Read on a joined log, not listened to.
+
+Tests: sound_kit_test's hour without a loop (_test_no_loop) now covers the forest by day as well as the town's floor. _test_forest_calls checks the two slots' shapes (one-shot, flat, the ambience bus), that every gust's original says "high-passed at 400 Hz", FOREST_DAY's sparse figures, forest_day_weight, and calls_open's table (each gate shut alone). view_test's _test_dig_beat ends with creature_near's rows: the digger hushes the calls within 18 cells and not at 19; a hidden puppet hushes nothing; a rabbit drawn 3 cells off hushes nothing.
+
+Client only; protocol unchanged; no levels/ change; no new class_name. The Sonniss rows in THIRD_PARTY.md list the new slots (release's OK). One bullet, in voice's words. It leaves out the hush near a foe or a fight: neither run had a foe drawn near or a fight begun, so the log does not show it; it is added when a joined log shows the calls stop and start again. The take carries 970 as well.

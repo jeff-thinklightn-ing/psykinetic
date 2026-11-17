@@ -31370,6 +31370,33 @@ func _idle_voices(now: int, roll := -1.0) -> void:
 				break
 
 
+## Whether a creature the view draws stands within [param cells] of
+## [param cell] (Chebyshev): a Monster (Animals too) spawned and alive, its
+## puppet shown and in the view's reach (not _far), at any alert, sleepers
+## too; never prey (its levels/monsters.json row's "role" "prey": the rabbit,
+## doe and stag), read from the row, since a client's Animal.role is never set.
+## The forest's birds and gusts hush near one (Ambience.FOREST_DAY, worst 1;
+## enemy-ai's yes, 11-17): a body the view does not show counts for nothing,
+## so the hush tells nothing the screen does not.
+func creature_near(cell: Vector2i, cells: int) -> bool:
+	for id: int in _puppets:
+		if _far.has(id):
+			continue
+		var entity := instance_from_id(id) as Monster
+		if entity == null or not entity.spawned or entity.hp <= 0:
+			continue
+		var puppet := _puppets[id]
+		if not is_instance_valid(puppet) or not puppet.is_visible_in_tree():
+			continue
+		if World.distance(entity.tile, cell) > cells:
+			continue
+		var row: Variant = Monster.kinds().get(str(entity.spawn_spec.get("kind", "")), {})
+		if row is Dictionary and str((row as Dictionary).get("role", "")) == "prey":
+			continue
+		return true
+	return false
+
+
 ## A digger at work by its burrow is heard at its digging (952, package "a
 ## first fight"): while Monster.at_work holds (up, standing, at peace, still
 ## DIG_STILL_S by _moved_ms, within DIG_HOME_CELLS of its burrow), a chink of

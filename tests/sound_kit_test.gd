@@ -34,6 +34,7 @@ func _ready() -> void:
 	_test_credits()
 	_test_take_levels()
 	_test_dealt_point()
+	_test_forest_calls()
 	_test_status_current()
 	print("")
 	print("RESULT: %s (%d failed)" % ["PASS" if _failures == 0 else "FAIL", _failures])
@@ -944,6 +945,13 @@ func _test_no_loop() -> void:
 			func(piece: Dictionary) -> float: return Ambience.next_burst_in(float(piece["length"]), rng))
 	_no_loop_hour("the floor", floor_takes, Ambience.TOWN_DAY["floor_s"], rng,
 			func(piece: Dictionary) -> float: return float(piece["length"]) - fade, false)
+	# Worst 1: the forest by day dealt as the floor is (its takes where synced, else the ones cut).
+	var forest_takes := Ambience.take_lengths(Ambience.FOREST)
+	if forest_takes.size() < 2:
+		forest_takes = [58.0, 43.0, 86.0, 76.0, 118.0, 58.0]
+	var forest_fade := float(Ambience.FOREST_DAY["fade_s"])
+	_no_loop_hour("the forest by day", forest_takes, Ambience.FOREST_DAY["stretch_s"], rng,
+			func(piece: Dictionary) -> float: return float(piece["length"]) - forest_fade, false)
 
 
 ## One layer dealt for an hour from takes [param lengths] in pieces of
@@ -1421,6 +1429,32 @@ func _test_dealt_point() -> void:
 	dealt.stop()
 	_check(not dealt.players[0].playing and not dealt.players[1].playing, "stopped: both still")
 	owner.queue_free()
+
+
+## Worst 1: the forest's calls, birds and gusts in the crowns, flat and
+## sparse, and only where calls_open lets them: out of town, under the sky, by
+## the forest's day weight, in no fight, and no creature drawn near.
+func _test_forest_calls() -> void:
+	print("\n== the forest by day: its bed dealt, its birds and gusts now and then, hushed near a creature (worst 1) ==")
+	_check(SoundKit.spec(Ambience.FOREST).get("type") == "bed" and SoundKit.takes(Ambience.FOREST).size() >= 6,
+			"the forest's day bed: %d takes, dealt" % SoundKit.takes(Ambience.FOREST).size())
+	var shapes := true
+	for slot: String in [Ambience.BIRD, Ambience.GUST]:
+		shapes = shapes and SoundKit.spec(slot).get("type") == "oneshot" and not SoundKit.positional(slot) \
+				and SoundKit.bus(slot) == "ambience" and SoundKit.noise(slot) == "" and SoundKit.takes(slot).size() >= 4
+	var high := SoundKit.takes(Ambience.GUST).all(func(take: Dictionary) -> bool: return "high-passed at 400 Hz" in str(take.get("original", "")))
+	_check(shapes and high, "a bird and a gust: one-shots, flat, on Ambience, unheard by monsters, four takes or more; each gust cut with nothing under 400 Hz")
+	var every: Vector2 = Ambience.FOREST_DAY["call_every_s"]
+	_check(every.x >= 20.0 and every.y <= 50.0 and float(Ambience.FOREST_DAY["gust_share"]) < 0.5 and int(Ambience.FOREST_DAY["quiet_cells"]) == 18,
+			"sparse: one every %.0f to %.0f s, gusts the fewer, hushed within 18 cells" % [every.x, every.y])
+	_check(is_equal_approx(Ambience.forest_day_weight({Ambience.FOREST: 0.3, "amb.forest_deep_day": 0.4, "amb.town_day": 1.0}), 0.7),
+			"the forest's day weight: its open bed's and its canopy's")
+	_check(Ambience.calls_open(0.7, 0.0, true, 0.0, false), "the forest by day, out of town, under the sky, nothing near: a call")
+	_check(not Ambience.calls_open(0.4, 0.0, true, 0.0, false), "the forest faint (dusk, the fields): none")
+	_check(not Ambience.calls_open(0.7, 0.05, true, 0.0, false), "in a town's reach at all: none")
+	_check(not Ambience.calls_open(0.7, 0.0, false, 0.0, false), "under a roof: none")
+	_check(not Ambience.calls_open(0.7, 0.0, true, 0.2, false), "a fight's tension: none")
+	_check(not Ambience.calls_open(0.7, 0.0, true, 0.0, true), "a creature drawn near: none")
 
 
 func _test_status_current() -> void:

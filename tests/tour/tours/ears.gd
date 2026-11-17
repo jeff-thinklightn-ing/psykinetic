@@ -96,6 +96,21 @@ const OUTSIDE_MUGHOUSE := Vector2i(174, 215)
 ## and at 23:00, each stand's mark naming the fire's takes then playing.
 const FIRE_STAND_CELL := Vector2i(192, 213)
 const FIRE_STAND := 90.0
+## The night leg (EARS_ONLY=night, 970: the town's night bed against its
+## day): the square by its fire and the east street (210, 203), each
+## NIGHT_STAND seconds at noon, then at 23:00.
+const NIGHT_STANDS: Array[Vector2i] = [Vector2i(192, 213), Vector2i(208, 204)]
+const NIGHT_STAND := 60.0
+## The forest leg (EARS_ONLY=forest, worst 1: the forest by day dealt, its
+## birds and gusts): at noon FOREST_STAND seconds at FOREST_CELL on the road
+## south, out of every town's reach, then as long in the forest's own level
+## at the nearest open cell under canopy (World.fields.canopy_at at least
+## CANOPY_STAND_COVER) within FOREST_LOOK cells of where it is put; each
+## stand marked with its canopy and town.
+const FOREST_CELL := Vector2i(205, 237)
+const FOREST_STAND := 223.0
+const CANOPY_STAND_COVER := 0.6
+const FOREST_LOOK := 40
 const FOLK_NEAR := 16
 const FOLK_WORKING := 45
 
@@ -181,6 +196,14 @@ func run(bot: Node) -> void:
 		return
 	if OS.get_environment("EARS_ONLY") == "fire":
 		await _fire_leg()
+		_end()
+		return
+	if OS.get_environment("EARS_ONLY") == "night":
+		await _night_leg()
+		_end()
+		return
+	if OS.get_environment("EARS_ONLY") == "forest":
+		await _forest_leg()
 		_end()
 		return
 	await bot.admin("stock wilds/store wood 30")
@@ -305,6 +328,55 @@ func _fire_leg() -> void:
 		_mark("fire stand at %s, the fire's takes playing: %s" % [_bot.cell(), ", ".join(_playing("amb.campfire"))])
 		await _bot.seconds(FIRE_STAND)
 		_mark("fire stand ends, the fire's takes playing: %s" % ", ".join(_playing("amb.campfire")))
+
+
+## 970's read: the town's beds at NIGHT_STANDS by day, then by night.
+func _night_leg() -> void:
+	await _bot.admin("hour %d" % DAY)
+	await _bot.admin("move Tourbot %d %d wilds" % [NIGHT_STANDS[0].x, NIGHT_STANDS[0].y])
+	await _bot.seconds(1.0)
+	_mark("waiting out the arrival %d s at %s" % [ARRIVAL_WAIT, _bot.cell()])
+	await _bot.seconds(ARRIVAL_WAIT)
+	for hour: int in [DAY, NIGHT]:
+		await _bot.admin("hour %d" % hour)
+		_mark("hour %d" % hour)
+		for spot: Vector2i in NIGHT_STANDS:
+			await _bot.admin("move Tourbot %d %d wilds" % [spot.x, spot.y])
+			await _bot.seconds(4.0)
+			_mark("night leg stand %s at %s, hour %d" % [spot, _bot.cell(), hour])
+			await _bot.seconds(NIGHT_STAND)
+
+
+## worst 1's read: the forest's bed, birds and gusts at FOREST_CELL and under canopy.
+func _forest_leg() -> void:
+	var ambience: Ambience = _bot.main._client3d.ambience
+	await _bot.admin("hour %d" % DAY)
+	_mark("hour %d" % DAY)
+	await _bot.admin("move Tourbot %d %d wilds" % [FOREST_CELL.x, FOREST_CELL.y])
+	await _bot.seconds(4.0)
+	_mark("forest stand %s at %s, canopy %.2f, town %.2f" % [FOREST_CELL, _bot.cell(), World.fields.canopy_at(_bot.cell()),
+			ambience._town_nearness(_bot.cell())])
+	await _bot.seconds(FOREST_STAND)
+	await _bot.admin("zone move Tourbot forest")
+	var inside: bool = await _bot.until(func() -> bool: return _bot.zone() == "forest", 30.0)
+	await _bot.seconds(2.0)
+	var canopy := Vector2i(-1, -1)
+	var from: Vector2i = _bot.cell()
+	for r in range(0, FOREST_LOOK):
+		for cell: Vector2i in ([from] as Array[Vector2i] if r == 0 else _ring(from, r)):
+			if World.is_walkable(cell) and World.fields.canopy_at(cell) >= CANOPY_STAND_COVER:
+				canopy = cell
+				break
+		if canopy.x >= 0:
+			break
+	if not inside or canopy.x < 0:
+		_mark("no cell under canopy within %d of %s in the forest (in it: %s)" % [FOREST_LOOK, from, inside])
+		return
+	await _bot.admin("move Tourbot %d %d forest" % [canopy.x, canopy.y])
+	await _bot.seconds(4.0)
+	_mark("forest stand under canopy %s at %s, canopy %.2f, town %.2f" % [canopy, _bot.cell(), World.fields.canopy_at(_bot.cell()),
+			ambience._town_nearness(_bot.cell())])
+	await _bot.seconds(FOREST_STAND)
 
 
 ## The files of [param slot]'s takes the view's sound players play now.

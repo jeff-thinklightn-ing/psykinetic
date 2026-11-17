@@ -231,6 +231,56 @@
 				"mean_db": -47.9
 			}
 		],
+		"amb.forest_bird": [
+			{
+				"file": "amb.forest_bird.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Jake Fielding - Sounds of Spain/BIRDSong_Bird, Nature, Isolated, Spain_Jake Fielding_Sounds of Spain.wav (from 2.85 s for 2.3 s)",
+				"sha256": "cef21665bd74b150b26d6e4d82eacb21a378734ef385b1961ca9245b2b2c390f"
+			},
+			{
+				"file": "amb.forest_bird.2.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Jake Fielding - Sounds of Spain/BIRDSong_Bird, Nature, Isolated, Spain_Jake Fielding_Sounds of Spain.wav (from 6.08 s for 2.3 s)",
+				"sha256": "3a780dd4346627eaea9a10d603f9256243524703c12f8217bf65132b62307af0"
+			},
+			{
+				"file": "amb.forest_bird.3.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Jake Fielding - Sounds of Spain/BIRDSong_Bird, Nature, Isolated, Spain_Jake Fielding_Sounds of Spain.wav (from 9.17 s for 2.45 s)",
+				"sha256": "899de12b739ab684880e3022a713d29719d89d8cb0c504c0d5403f5cd5519162"
+			},
+			{
+				"file": "amb.forest_bird.4.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Jake Fielding - Sounds of Spain/BIRDSong_Bird, Nature, Isolated, Spain_Jake Fielding_Sounds of Spain.wav (from 15.9 s for 2.9 s)",
+				"sha256": "ad0be4244c08bb65a2f5515f3409feb87f8442496af8e0a6cc830e18f0864630"
+			},
+			{
+				"file": "amb.forest_bird.5.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Jake Fielding - Sounds of Spain/BIRDSong_Bird, Nature, Isolated, Spain_Jake Fielding_Sounds of Spain.wav (from 30.45 s for 2.5 s)",
+				"sha256": "16cdda2e7082e69874a4b0a183d4a28954bef96786bf4003e865d4e457d8142e"
+			},
+			{
+				"file": "amb.forest_bird.6.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Justsoundeffects - Forests of Norway/BIRDMisc_Green Woodpeckers Calling On Lakeshore Far Away_JSE_FoN.wav (from 2.67 s for 2.5 s)",
+				"sha256": "bbd89b236f945245bc590a2dc2caba1603a31c7ac7bc949e9deae1d896976120"
+			},
+			{
+				"file": "amb.forest_bird.7.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Justsoundeffects - Forests of Norway/BIRDMisc_Green Woodpeckers Calling On Lakeshore Far Away_JSE_FoN.wav (from 10.52 s for 1.2 s)",
+				"sha256": "047796c44f76671ca52547728c90fd3088500ea2fa802538f5e6cb8fe24370b4"
+			},
+			{
+				"file": "amb.forest_bird.8.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Justsoundeffects - Forests of Norway/BIRDMisc_Green Woodpeckers Calling On Lakeshore Far Away_JSE_FoN.wav (from 17.84 s for 2.2 s)",
+				"sha256": "6f9ad792e8a7f155b7b6239240122e0e1ddca7dbdad55c9ff89f0d710e54bbd0"
+			}
+		],
 		"amb.forest_dawn": [
 			{
 				"file": "amb.forest_dawn.ogg",
@@ -247,6 +297,41 @@
 				"original": "2024/Justsoundeffects - Forest Ambiences/AMBForst_Spring Noon Deciduous Forest Gentle Wind Leaves Rustling Blackbird Raven in Background_JSE_FA.wav (from 5 s for 60 s)",
 				"sha256": "9fa99be4ca80db2e7d8af5af6ad0da14fe363ccbf1c6179c70753ba5743a8858",
 				"mean_db": -38.1
+			},
+			{
+				"file": "amb.forest_day.2.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Justsoundeffects - Forest Ambiences/AMBForst_Spring Noon Deciduous Forest Gentle Wind Leaves Rustling Blackbird Raven in Background_JSE_FA.wav (from 65 s for 45 s)",
+				"sha256": "3a70d336aa834bdf6ce4d6f03407d0882eeaa012dff454a3890184ff625f2ccf",
+				"mean_db": -38.1
+			},
+			{
+				"file": "amb.forest_day.3.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Justsoundeffects - Forest Ambiences/AMBForst_Spring Afternoon Edge of Mixed Forest Yellowhammer Eurasian Blackcap Tree Pipit Insects_JSE_FA.wav (from 0 s for 88 s)",
+				"sha256": "97393506180784bbde6e1848d6a90e07c3c9765e75a4cc9f76da91930bd2d5ed",
+				"mean_db": -38.2
+			},
+			{
+				"file": "amb.forest_day.4.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/InMotionAudio - The Forest/AMBForst_Forest04_InMotionAudio_TheForestSamples.wav (from 0 s for 78 s)",
+				"sha256": "2204170e96ce27cd3abe78ef897a0d4d6cfc0af979d066b9386c0d38598c0bee",
+				"mean_db": -38.3
+			},
+			{
+				"file": "amb.forest_day.5.ogg",
+				"from": "sonniss-gdc-2021-23",
+				"original": "2021-23/344 Audio- UK Canals, Parks & Forests/Forest, Daytime, Birds, Outdoors, Nature, Spring.wav (from 0 s for 120 s)",
+				"sha256": "b18382c3f8b0ec138d51705b20f832457d8d75d85864c08db5b24c604fcce62f",
+				"mean_db": -38.2
+			},
+			{
+				"file": "amb.forest_day.6.ogg",
+				"from": "sonniss-gdc-2021-23",
+				"original": "2021-23/344 Audio- UK Canals, Parks & Forests/Forest, Daytime, Birds, Outdoors, Nature, Spring.wav (from 120 s for 60 s)",
+				"sha256": "b1ac2e0746724bde47632a02806075669109ba67d6c0aad24dc0177e90953279",
+				"mean_db": -38.4
 			}
 		],
 		"amb.forest_deep_day": [
@@ -269,6 +354,32 @@
 				"url": "https://freesound.org/people/felix.blume/sounds/140047/",
 				"license": "CC0 1.0",
 				"mean_db": -27.7
+			}
+		],
+		"amb.forest_gust": [
+			{
+				"file": "amb.forest_gust.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Justsoundeffects - Forests of Norway/WINDVege_Mixed Forest Wind Blowing Through Birches Beeches And Spruces Tree Trunk Squeaking_JSE_FoN_Quad.wav (from 9 s for 5 s) high-passed at 400 Hz",
+				"sha256": "5325492f5801302c86577537599f7c6636b9d1d0641ced1dc4bbea42b5bc4ad1"
+			},
+			{
+				"file": "amb.forest_gust.2.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Justsoundeffects - Forests of Norway/WINDVege_Mixed Forest Wind Blowing Through Birches Beeches And Spruces Tree Trunk Squeaking_JSE_FoN_Quad.wav (from 37 s for 5 s) high-passed at 400 Hz",
+				"sha256": "46b72823981d15fed8b4e6e34c4164edb4f91dd4bff542ff8acae539be6374c2"
+			},
+			{
+				"file": "amb.forest_gust.3.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Justsoundeffects - Forests of Norway/WINDVege_Mixed Forest Wind Blowing Through Birches Beeches And Spruces Tree Trunk Squeaking_JSE_FoN_Quad.wav (from 47 s for 6 s) high-passed at 400 Hz",
+				"sha256": "5729ae0709e210fbce394b3db10ed08e61f11229e4c45e9b984831361023d4ac"
+			},
+			{
+				"file": "amb.forest_gust.4.ogg",
+				"from": "sonniss-gdc-2024",
+				"original": "2024/Justsoundeffects - Forests of Norway/WINDVege_Mixed Forest Wind Blowing Through Birches Beeches And Spruces Tree Trunk Squeaking_JSE_FoN_Quad.wav (from 109 s for 6 s) high-passed at 400 Hz",
+				"sha256": "3eb19ab2e00e90be7a00c0e282b6cc5b1ac98fb04a38ee44d6f537e077a5ebce"
 			}
 		],
 		"amb.forest_night": [

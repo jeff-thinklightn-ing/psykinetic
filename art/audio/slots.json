@@ -1933,7 +1933,23 @@
 			"bus": "ambience",
 			"positional": false,
 			"volume_db": -12.0,
-			"uses": "a forest by day; a bed under a zone, time or weather; Ambience.weights"
+			"uses": "a forest by day; a bed under a zone, time or weather; Ambience.weights; dealt in stretches cross-faded, never looped (Ambience.FOREST_DAY, as 578 amended (4)'s floor)"
+		},
+		"amb.forest_bird": {
+			"category": "ambience",
+			"type": "oneshot",
+			"bus": "ambience",
+			"positional": false,
+			"volume_db": -21.0,
+			"uses": "a bird calling now and then in the forest by day, out of town, never near a creature or in a fight (Ambience.FOREST_DAY's calls)"
+		},
+		"amb.forest_gust": {
+			"category": "ambience",
+			"type": "oneshot",
+			"bus": "ambience",
+			"positional": false,
+			"volume_db": -10.0,
+			"uses": "a gust swelling through the crowns now and then in the forest by day, nothing under 400 Hz, out of town, never near a creature or in a fight (Ambience.FOREST_DAY's calls)"
 		},
 		"amb.forest_night": {
 			"category": "ambience",
@@ -1964,8 +1980,8 @@
 			"type": "bed",
 			"bus": "ambience",
 			"positional": false,
-			"volume_db": -12.0,
-			"uses": "the town at night; a bed under a zone, time or weather; Ambience.weights"
+			"volume_db": -19.0,
+			"uses": "the town at night; a bed under a zone, time or weather; Ambience.weights; at the day floor's gain (970), so the night town is heard about level with the day's"
 		},
 		"amb.town_arrival": {
 			"category": "ambience",

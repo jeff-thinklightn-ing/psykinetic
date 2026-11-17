@@ -2455,7 +2455,44 @@ func _test_dig_beat() -> void:
 		_rig._told_lands.erase(digger.get_instance_id())
 		_rig.sfx.hear_everything = hear_tell
 		_check(drawn and cries == 1, "its told stab: the red drawn and its effort played in the same call, once (%s, %d)" % [drawn, cries])
+	# Worst 1: the forest's birds and gusts hush near a creature the view
+	# draws (Client3D.creature_near), at any alert; never for prey, nor for a
+	# body the view does not show.
+	var quiet := int(Ambience.FOREST_DAY["quiet_cells"])
+	# Only this row's bodies: every other monster the earlier rows left drawn hidden till its end.
+	var others: Array[Node3D] = []
+	for other_id: int in _rig._puppets:
+		var other := _rig._puppets[other_id]
+		if other_id != id and instance_from_id(other_id) is Monster and is_instance_valid(other) and other.visible:
+			other.visible = false
+			others.append(other)
+	_check(_rig.creature_near(at + Vector2i(quiet, 0), quiet) and not _rig.creature_near(at + Vector2i(quiet + 1, 0), quiet),
+			"a drawn digger hushes the wood within %d cells, not past them" % quiet)
+	puppet.visible = false
+	_check(not _rig.creature_near(at, quiet), "a body the view does not show: no hush")
+	puppet.visible = true
 	World.despawn(digger)
+	var rabbit_spec := Level._spec_for("monster_rabbit", Level.MONSTER_TYPES)
+	rabbit_spec["name"] = "HushRabbit"
+	rabbit_spec["tile"] = at + Vector2i(3, 0)
+	var rabbit := _main._spawn(rabbit_spec) as Monster
+	var rabbit_drawn: Node3D = null
+	for i in 30:
+		_rig._process(0.0)
+		rabbit_drawn = _rig._puppets.get(rabbit.get_instance_id()) if rabbit != null else null
+		if rabbit_drawn != null:
+			break
+		await get_tree().process_frame
+	for other: Node3D in others:
+		if is_instance_valid(other):
+			other.visible = false
+	_check(rabbit != null and rabbit_drawn != null and rabbit_drawn.is_visible_in_tree() and not _rig.creature_near(rabbit.tile, quiet),
+			"a rabbit drawn beside the listener: prey, no hush (%s)" % [Monster.kinds().get("rabbit", {}).get("role")])
+	if rabbit != null:
+		World.despawn(rabbit)
+	for other: Node3D in others:
+		if is_instance_valid(other):
+			other.visible = true
 
 
 ## 940: a town's people at rest heard now and then: a cleared throat in

@@ -1,6 +1,6 @@
 # Adds a take to a sound slot from a third-party file (decision 268).
 #   tools\sound_take.ps1 -Slot sfx.door_wood_open -From sonniss-gdc-2024 -Source <file> [-Original <text>]
-#                        [-Start 1.2] [-Length 0.8] [-By <author>] [-Url <page>] [-License <name>] [-PeakDb -3] [-FadeOut 0.1] [-Rate 0.9] [-NoImport]
+#                        [-Start 1.2] [-Length 0.8] [-By <author>] [-Url <page>] [-License <name>] [-PeakDb -3] [-FadeIn 1.5] [-FadeOut 0.1] [-HighPass 400] [-Rate 0.9] [-NoImport]
 #
 # Cuts -Source (any format ffmpeg reads; -Start and -Length in seconds), trims silence off
 # both ends of a one-shot, raises or lowers it to peak at -PeakDb dBFS if given (a quiet source), makes a loop or bed seamless (its end cross-faded into its
@@ -31,6 +31,12 @@ param(
 	# A one-shot cut out of a longer sound (-Length) fades to nothing over its last this many
 	# seconds, so it ends before the source's ring or tail rather than on a step (732).
 	[double]$FadeOut = 0,
+	# A one-shot cut out of a steady sound (a gust out of a wind) swells in over its first this
+	# many seconds, so it begins as a swell rather than on a step (worst 1's forest gusts).
+	[double]$FadeIn = 0,
+	# Everything under this many Hz cut away (two poles twice), measured as made: a gust
+	# kept clear of any footfall's thump (worst 1).
+	[double]$HighPass = 0,
 	# Played at this share of its speed, slower and lower together (0.9: a tenth slower and
 	# about two semitones down), for a voice that shouldn't read as a plain man's (735).
 	[double]$Rate = 1,
@@ -106,7 +112,8 @@ if ($Length -gt 0) { $ffmpegArgs += @('-t', "$($Length / $Rate)") }
 $positional = -not ($spec.PSObject.Properties['positional'] -and $spec.positional -eq $false)
 # The take's channels, folded in float as the encoder folds them: an s16
 # stereo source folded in s16 read 3 dB under it (804 amended (18)).
-$fold = "aformat=sample_fmts=flt:channel_layouts=$(if ($positional) { 'mono' } else { 'stereo' })"
+$pass = if ($HighPass -gt 0) { "highpass=f=${HighPass},highpass=f=${HighPass}," } else { '' }
+$fold = "${pass}aformat=sample_fmts=flt:channel_layouts=$(if ($positional) { 'mono' } else { 'stereo' })"
 # A gain to peak at -PeakDb: the cut's loudest sample measured first.
 $gain = ''
 if ($PeakDb -lt 0) {
@@ -138,6 +145,7 @@ if ($spec.type -eq 'oneshot') {
 		if ($Length -le 0) { Fail '-FadeOut needs -Length' }
 		$fade = "afade=t=out:st=$([math]::Max(0.0, $Length - $FadeOut)):d=$FadeOut,"
 	}
+	if ($FadeIn -gt 0) { $fade = "afade=t=in:d=$FadeIn," + $fade }
 	$ffmpegArgs += @('-af', "$fold,$fade$slow$trim,areverse,$trim,areverse$gain")
 } else {
 	# A loop or a bed loops without a seam: its last LoopFade seconds fade out
@@ -164,6 +172,7 @@ $hash = (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash.ToLower()
 if (-not $Original) { $Original = Split-Path $Source -Leaf }
 if ($Start -ge 0 -or $Length -gt 0) { $Original += " (from $([math]::Max($Start, 0)) s$(if ($Length -gt 0) { " for $Length s" }))" }
 if ($Rate -ne 1) { $Original += " at $Rate speed" }
+if ($HighPass -gt 0) { $Original += " high-passed at $HighPass Hz" }
 
 # A loop's or bed's take carries its mean level (967; Music's aside: never read): what it is
 # heard at is its slot's gain plus this, so its slot's takes are kept level by it.
