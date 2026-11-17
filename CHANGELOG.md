@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Towns: on about half of days a pedlar stands at the stall by Umbrage's store (711 amended (4)).
 - Towns: when a town's carpenter is away a couple of days with a repair or a build waiting, someone of the same trade comes to stand in at the bench and does the work; once the carpenter is back they finish the job in hand and move on, and if the carpenter never comes back they stay as the town's own (522 amended (4)).
 - The dagger stabs five times a second, twice as hard from behind, and the knife is a blade of its own that stabs as quickly, the same from any side (923).
 - The fire in Umbrage's square crackles under the townsfolk's talk nearby by day, moving through three recordings in turn (967).

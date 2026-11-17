@@ -42106,6 +42106,31 @@ longest stay 30); maps' switch only put her stand before it over town_day_test's
   town_day_test, towns_test, farm_test, larder_test, door_day_test, ui_test, suite_test PASS.
 - **Wire.** Server only; protocol unchanged; no class_name.
 
+711 amended (4) (label from tools/decision_number.sh; the coordinator's pick, 2026-11-17, after economy's 30-day
+soaks, from the square count behind 969: ten townsfolk cannot fill Umbrage's square): visitors.chance 0.35 -> 0.7
+and the pedlar's weight 2 -> 4 (traveller 3, pilgrim 1 as before; "most" 2, days 1 to 3, the castle trader every 4
+days and outside "most", all unchanged). What it buys is a pedlar in Umbrage about one day in two, not a fuller square.
+- **The model** (the rules over 200,000 days): a pedlar in town 21% of the time before, 54% after; one comes every 8.8
+  days before, 3.1 after; visitors in town on an average day 0.68 before, 1.28 after ("most" caps them at two). Only
+  the chance adds bodies: the weight alone trades travellers for pedlars.
+- **The soaks** (tools/town_soak, 30 days each on main a72990f68, the wilds, the before and after rules;
+  C:/dev/review/economy/pedlar/soak30_base.txt and soak30_cand.txt): pedlars came 3 times before and 8 after, and one
+  stood in town at the day's start on 4 days of 30 before and 14 after; each bought what Economy.visitor_arrives lets
+  him, the store's spare raws over comfort, 4 at most, and that was 4 wood for 4 gold every time (wood stands far over
+  its comfort of 20, so he never reaches the hide). Day 29: town gold 327 before, 337 after; wood 1140 and 1120; food
+  346 and 340; hungry, dole and short 0 every day in both. It costs the town nothing.
+- **What a newcomer meets**: about 4.0 people about the square at noon before and 4.2 after, 2.7 and 2.9 at 17:00
+  (969's townsfolk, 2.9 at noon and 1.6 at 17:00, with the visitors in town and the trader one day in four): the
+  square's count is the town's ten, not the visitors. The pedlar alone sells flame and barbed arrows, the silver ring
+  and tusks (3 to 5 lines of his wares, none a town's trade makes); wine and spice the castle trader also brings;
+  plain arrows, the buckler and the bandaging kit are Rolf's every day (736), so no archer waits on a pedlar.
+- **The alms**: pilgrims' offerings go to the temple's alms, which pay the priest's wage first (546) and the acolyte's
+  keep (546 amended), the treasury the rest, and the altar's gold above a day's wage goes down with the alms run. A
+  pilgrim's share of the day's roll falls from 1/6 to 1/8, but with the chance doubled pilgrims come more often,
+  about 0.056 a day before and 0.080 after; the soak's 1 against 3 is the day's draw (Towns' seeded roll), not the
+  rule. Nothing is starved.
+- **Wire.** Server only (levels/economy.json; rules, not decor); protocol unchanged; no class_name. On at landing.
+
 ## 719. A struck monster answers its striker
 
 Jeff: "barrow guards aren't aggro enough sometimes just stand and take hits".
@@ -62635,7 +62660,7 @@ coordinator's ruling (in npc's place for Townsfolk.whereabouts):
   no seat decor, and nobody sits on air (Main.fire_seat_spots, the coordinator's, 11-15), so the fire has no "fire"
   spots, 853 amended (18)'s two sitters never sit there, and a rule measured from the seats never applied. On the
   coordinator's ruling it is dropped rather than mended to the fire's own cell; seats at the square's fire are maps'
-  piece of this package, after which the two sitters (and a seated noon) come of 853 amended (18) unchanged.
+  package "the square's fire seats", after which the two sitters (and a seated noon) come of 853 amended (18) unchanged.
 
 A meal is no place: Economy._eat is a need on its own step timer, bought from or doled
 out of the town's shop and store wherever the body stands, and the inn's fee (Economy._stay) is its own timer while the
@@ -62660,7 +62685,7 @@ the square and stand about with nothing, as the store's empty shelves already sh
 Fewer coming as the store's food runs lower is a row of its own after this one, not in it.
 
 Package "Umbrage: the square at noon", economy's to switch on: the stint is the switch, on at landing (its joined look
-passed); maps' seats at the square's fire are a piece of the same package, landing on their own. Server only (the day table is the server's); protocol unchanged; who stands where in Umbrage changes at the
+passed); the package is 969 alone and complete (the coordinator's naming, 11-17); maps' seats at the square's fire are the package "the square's fire seats" (853 amended (18)'s reader with maps' 774 amended (5) logs), landing on their own. Server only (the day table is the server's); protocol unchanged; who stands where in Umbrage changes at the
 deploy that carries it.
 952 amended (1): the digger's told stab heard coming (the coordinator, 2026-11-16: the digger's stab and the old grey's bite are the same lesson for a newcomer in the same first hour, so the stab's tell cries as the bite's does). The digger tells its stab at a 10-tick lead (951, telegraph kind "stab"); its red was silent, as every tell without a TELL_CRIES row. SoundKit.TELL_CRIES gains {"goblin": {"stab": "sfx.goblin_stab_tell"}}, by slot name, so the digger (heard as the sneak, a goblin, by heard_kind) cries it in Client3D.creature_tell, in the call that draws the red, at the sneak's pitch (SoundKit.pitch, 1.05); only a tell of kind "stab" cries it, and today only the digger tells one. The slot: sfx.goblin_stab_tell, creatures, voice bus, range 8 and -6 dB as the snarl's, no fallback (silent without takes, never a blip). Three CC0 1.0 takes from Freesound 868445 (randbsoundbites, a goblin or imp's groans for attacking): 0.55 to 0.62 s each, heard ending by 0.64 s at the sneak's pitch slowed by the jitter, inside the 1.0 s red; about 4 dB under the snarl's level before the slot's volume. Credits OK'd by release; THIRD_PARTY and sound_status regenerated. Tests: sound_kit_test _test_digger (the slot, no fallback, the snarl's reach; no stab cry for a wolf nor bite cry for the digger; each take inside the red); view_test _test_dig_beat (the digger's stab telegraph: its red and its effort in the one call, once). Lands off with the package; client only; protocol unchanged; no new class_name; no bullet.
 ## 946. Daylight indoors: a building's inside lit by the world clock (environment)

@@ -36,6 +36,9 @@ func _ready() -> void:
 	_full = Production.read_rules()
 	_rules = _full.duplicate(true)
 	_rules.erase("decline")
+	# No day's visitor roll in the crop's rows (711 amended (4)): a year of strangers' notes outran the town's log
+	# (Towns.LOG_SIZE) and took "the field is sown" with it; the trader's and the visitors' rows set their own chance.
+	_rules["visitors"]["chance"] = 0.0
 	_test_years()
 	_test_field_work()
 	_test_missed()
