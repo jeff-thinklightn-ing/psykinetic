@@ -141,13 +141,13 @@ func _test_resident_walks(map: String) -> void:
 		var to := froms[(i + (3 if n % 2 == 0 else 12)) % froms.size()]
 		if to == from or maxi(absi(to.x - from.x), absi(to.y - from.y)) > RESIDENT_WALK:
 			continue
-		var open := World.find_path(from, to, false, null, 0, false, {}, true, World.PATH_FIRE_EXTRA, Resident.RESIDENT_BODIES_WITHIN)
+		var open := World.find_path(from, to, false, null, 0, false, {}, true, Resident.FIRE_COST, Resident.RESIDENT_BODIES_WITHIN)
 		if open.is_empty():
 			continue
 		asked += 1
 		longest = maxi(longest, open.size())
 		var bounded := World.find_path(from, to, false, null, Resident.RESIDENT_SEARCH_TILES, false, {}, true,
-				World.PATH_FIRE_EXTRA, Resident.RESIDENT_BODIES_WITHIN)
+				Resident.FIRE_COST, Resident.RESIDENT_BODIES_WITHIN)
 		if bounded.is_empty():
 			missed += 1
 			if missed <= 3:

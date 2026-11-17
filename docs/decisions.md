@@ -41651,6 +41651,21 @@ chase imp's cell cleared first (the walks before it now go round that room's fir
 there). No bullet (release: 707 amended's line already says it). Protocol unchanged, no new
 class_name.
 
+**707 amended (3): a resident's walk keeps off fire at the companion's price** (the label from
+decision_number.sh; the coordinator's ask, 11-17, from economy's reading of the code). A resident's walk
+(four calls: Resident._step's route, its leg to the next road cell (economy's 711 amended (5) via-leg), _path_beside
+and the room check in its cell pick) asked find_path with
+World.PATH_FIRE_EXTRA, a five-step detour, where a companion's uses PATH_FIRE_AVOID, forty: so where bodies
+by a fire made the way round longer than five steps, the cheaper way ran through the burning cell, two hp a
+tick there (World._apply_hazards), never logged for a resident (World._logs_for), and a resident near a player
+never heals. 969 put the square's people round Umbrage's fire at noon, with its seats on the ring. Now
+Resident.FIRE_COST, World.PATH_FIRE_AVOID: the way round whenever there is one within forty steps; with none
+they still cross, as she does. Straightened legs already kept off it (World._line_clear). town_day_test: a wall
+of standing bodies with the fire its only gap, crossed at the old price and gone round at the new (the run
+prints which); and through the sixteen-hour day no townsperson hurt or on a burning cell at any sample. path_bound_test's
+bound row asks the residents' way at their price now.
+Server only; protocol unchanged; no new class_name; no bullet.
+
 ## 703, step 3 (companions). Heel and Guide read a free leader only
 
 6b (703): a player walks free. Heel and Guide drop their grid branch for a

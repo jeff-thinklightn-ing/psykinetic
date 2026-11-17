@@ -38,6 +38,7 @@ var _keeper := {"missing": [], "astray": [], "cells": {}, "doings": {}}  # 333 a
 ## at once before the evening, and any sitter not facing it.
 const FIRE_NOON := Vector2(12.0, 14.0)
 const FIRE_DAY_END := 17.0
+var _hurt: Array[String] = []  # 707 amended (3): a townsperson hurt, or on a burning cell, at a sample.
 var _fire := {"noon": [], "most": 0, "most_at": "", "askew": [], "keepers": [], "keeper_work": 0, "healer_work": 0}
 
 
@@ -76,6 +77,7 @@ func _run() -> void:
 			player = entity
 	var store: Dictionary = World.holdings.place(TOWN)
 	World._relocate(player, _main._nearest_free(store.get("cell", Vector2i.ZERO) + Vector2i(0, 3)))
+	_fire_path_row()  # 707 amended (3).
 	print("== townsfolk keep moving (853): %d hours from %d:00 in Umbrage, a player in the square ==" % [HOURS, FROM_HOUR])
 	while int(DayNight.hour(DayNight.now())) != FROM_HOUR:
 		World.step()
@@ -87,6 +89,7 @@ func _run() -> void:
 		if s % HOUR == 0:
 			await get_tree().process_frame
 	_check(not _worst.is_empty(), "bodies were read (%d)" % _worst.size())
+	_check(_hurt.is_empty(), "707 amended (3): no townsperson is hurt through the day, none on a burning cell at a sample (%s)" % [_hurt.slice(0, 5)])
 	# 853 amended (15): a run whose body is gone at a sample ends there, so one despawned and spawned again
 	# on its own tile and facing starts a new run, never counting the time it had no body.
 	_runs["absent:probe"] = {"tile": Vector2i(1, 1), "facing": Vector2i(0, 1), "since": 0, "told": false, "shut_told": false}
@@ -133,6 +136,10 @@ func _sample() -> void:
 	var now := World.steps
 	var seen := {}
 	_samples += 1
+	for entity in World.townsfolk():
+		var hurt := entity as Resident
+		if hurt != null and hurt.spawned and (hurt.hp < hurt.max_hp or World.is_burning(hurt.tile)) and _hurt.size() < 20:
+			_hurt.append("%s %d/%d at %s%s, %.2f" % [hurt.person, hurt.hp, hurt.max_hp, hurt.tile, " (burning)" if World.is_burning(hurt.tile) else "", DayNight.hour(DayNight.now())])
 	if _samples % TAKEN_EVERY == 0:
 		_sample_taken()
 	for entity in World.townsfolk():
@@ -167,6 +174,38 @@ func _sample() -> void:
 
 
 ## The square's fire (853 amended (18)): who sits at a seat of it, facing in, and how many hold its seats before evening.
+## 707 amended (3): a wall of standing bodies with the square's fire its only gap (bodies as cells never
+## stepped into), a walk from one side to the other. At World.PATH_FIRE_EXTRA, a resident's old price, the
+## way runs through the burning cell (printed: whether the case was reachable); at Resident.FIRE_COST,
+## theirs now, it goes round.
+func _fire_path_row() -> void:
+	var fire := Vector2i(194, 211)
+	var core: Array[Vector2i] = []
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			var at := fire + Vector2i(dx, dy)
+			if World.is_burning(at) and World.is_walkable(at):
+				core.append(at)
+	_check(not core.is_empty(), "707 amended (3): (the square's fire burns on a walkable cell about %s)" % fire)
+	if core.is_empty():
+		return
+	var gap := core[0]
+	var walls := {}
+	for dy in range(-8, 9):
+		var at := Vector2i(gap.x, gap.y + dy)
+		if not World.is_burning(at):
+			walls[at] = true
+	var from: Vector2i = _main._nearest_free(gap + Vector2i(-4, 0))
+	var to: Vector2i = _main._nearest_free(gap + Vector2i(4, 0))
+	var crosses := func(path: Array[Vector2i]) -> bool: return path.any(func(at: Vector2i) -> bool: return World.is_burning(at))
+	var cheap := World.find_path(from, to, false, null, Resident.RESIDENT_SEARCH_TILES, false, walls, true, World.PATH_FIRE_EXTRA, Resident.RESIDENT_BODIES_WITHIN)
+	var dear := World.find_path(from, to, false, null, Resident.RESIDENT_SEARCH_TILES, false, walls, true, Resident.FIRE_COST, Resident.RESIDENT_BODIES_WITHIN)
+	print("  707 amended (3): %s to %s past a wall with the fire %s its gap: at the old price %d steps%s; at the companion's %d steps%s" % [
+		from, to, gap, cheap.size(), " THROUGH THE FIRE (reachable)" if crosses.call(cheap) else " round it", dear.size(), " through the fire" if crosses.call(dear) else " round it"])
+	_check(Resident.FIRE_COST == World.PATH_FIRE_AVOID and not dear.is_empty() and not crosses.call(dear),
+		"707 amended (3): a resident's walk goes round the fire at the companion's price (%d steps)" % dear.size())
+
+
 func _sample_fire() -> void:
 	var hour := DayNight.hour(DayNight.now())
 	var holding := 0

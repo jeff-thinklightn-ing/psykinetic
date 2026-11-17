@@ -90,6 +90,11 @@ const RESIDENT_SEARCH_TILES := 16000
 ## bodies_within, 818): a crowd across the square moves; one beside it is met by
 ## _step's stuck count.
 const RESIDENT_BODIES_WITHIN := 3
+## What a burning cell costs a resident's walk (707 amended (3)): the companion's price, forty steps, so
+## the way round is taken whenever there is one (World.PATH_FIRE_EXTRA's five let a crowd at the square's
+## fire send a walk through it, two hp a tick there, and a resident near a player never heals); with no
+## other way they still cross.
+const FIRE_COST := World.PATH_FIRE_AVOID
 const NO_CELL := Vector2i(-99999, -99999)
 const PLACE_OF := {Doing.WORK: "work", Doing.HOME: "home", Doing.SQUARE: "square", Doing.HIDE: "home",
 	Doing.WELL: "well", Doing.INN: "inn", Doing.TEMPLE: "temple", Doing.ROUNDS: "rounds", Doing.STRAYED: "strayed", Doing.ESCORT: "strayed",
@@ -736,7 +741,7 @@ func _free_cell(area: Rect2i, keep: Array = []) -> Vector2i:
 			return at
 		if not near.has(at) and tries < ROOM_TRIES and World.DIRECTIONS.all(func(way: Vector2i) -> bool: return World.is_walkable(at + way)):
 			tries += 1
-			if not World.find_path(tile, at, false, null, RESIDENT_SEARCH_TILES, false, {}, true, World.PATH_FIRE_EXTRA,
+			if not World.find_path(tile, at, false, null, RESIDENT_SEARCH_TILES, false, {}, true, FIRE_COST,
 					RESIDENT_BODIES_WITHIN).is_empty():
 				return at
 			continue  # Room it has no way to now.
@@ -2071,13 +2076,13 @@ func _step() -> void:
 	if _route.is_empty() and not via.is_empty():
 		# By the road (711 amended (5)): to its next cell along it, the goal after the last.
 		_route = World.legs_path(tile, World.find_path(tile, via[0], false, null, RESIDENT_SEARCH_TILES, false, {}, true,
-				World.PATH_FIRE_EXTRA, RESIDENT_BODIES_WITHIN), via[0], self)
+				FIRE_COST, RESIDENT_BODIES_WITHIN), via[0], self)
 		if _route.is_empty():
 			via.pop_front()  # No way to it now (a body or a cart on it): the next one, or the goal.
 			return
 	if _route.is_empty():
 		_route = World.legs_path(tile, World.find_path(tile, _goal, false, null, RESIDENT_SEARCH_TILES, false, {}, true,
-				World.PATH_FIRE_EXTRA, RESIDENT_BODIES_WITHIN), _goal, self)  # A few long legs, not a staircase (853 amended (6)).
+				FIRE_COST, RESIDENT_BODIES_WITHIN), _goal, self)  # A few long legs, not a staircase (853 amended (6)).
 		if _route.is_empty() and World.distance(tile, _goal) > 1 and World.is_walkable(_goal) and not World.is_free(_goal):
 			_route = _path_beside(_goal)  # Another stands on it (853: one strolled onto the store's cell and the carrier stood).
 		if _route.is_empty():
@@ -2116,7 +2121,7 @@ func _path_beside(cell: Vector2i) -> Array[Vector2i]:
 		return World.distance(a, tile) < World.distance(b, tile))
 	for at in around:
 		var way := World.find_path(tile, at, false, null, RESIDENT_SEARCH_TILES, false, {}, true,
-				World.PATH_FIRE_EXTRA, RESIDENT_BODIES_WITHIN)
+				FIRE_COST, RESIDENT_BODIES_WITHIN)
 		if not way.is_empty():
 			return World.legs_path(tile, way, at, self)
 	return []
