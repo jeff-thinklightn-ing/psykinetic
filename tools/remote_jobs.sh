@@ -1,0 +1,483 @@
+#!/usr/bin/env bash
+# A test scene run alone, on saturn (decision 978: G1 of TASK 14's saturn design,
+# C:/dev/review/perf/saturn_design.md). The gate's scene kind sends a run here, as
+# scene_remote, when saturn_jobs_allowed names the tree and saturn answers
+# (tools/heavy_job.py); nobody runs it by hand. It sends this checkout as it
+# stands, committed or not: HEAD's commits as a bundle (as a landing's), and what
+# differs from HEAD as a tar laid over HEAD's checkout there. The snapshot's own
+# objects go into neither store: here they are written to a private object folder
+# in the job's temp folder (the shared store its alternate), and removed with it;
+# there the tar's files are laid over HEAD and checked by a private object folder
+# of their own, removed after.
+#   tools/remote_jobs.sh available          exit 0: saturn answers and is set up (at most 8 s)
+#   tools/remote_jobs.sh scene [--tree T] [--limit S] -- <tests/x_test.tscn | --serial>...
+#   tools/remote_jobs.sh snapshot <dir>     the snapshot alone, into <dir> (tests/remote_jobs_test.sh's)
+#   tools/remote_jobs.sh script             print what runs on saturn (the same test's)
+# Exit 0: the scenes passed, on this snapshot; 1: a scene failed, or the run or its
+# connection was cut (never a quiet rerun here); 2: a usage fault; 7: not run on
+# saturn, run it here (the line before says why: a file the filter refuses, the
+# snapshot over its cap, saturn's queue waited out, its disk, its checkout not the
+# snapshot); 8: saturn does not answer, run it here.
+# On saturn (~/jobs, beside the landings' ~/land): a checkout a tree, ~/jobs/j-<tree> (a
+# worktree of ~/psykinetic; "j-" so its folder name, and with it its test ports and scratch
+# folders, is never its landing checkout's), its own user:// (~/jobs/.data/<tree>, made
+# fresh each run), and a ledger (~/jobs/.ledger): first come, one job a tree, two at
+# once, none while a landing holds ~/land/.busy, and only with the job's estimate and
+# 8 GB free. A job waits there at most 15 minutes, then runs here.
+set -u
+
+HOST="${PSYKINETIC_REMOTE_HOST:-jequig@saturn}"
+SSH=(ssh -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+SCP=(scp -o BatchMode=yes -o ConnectTimeout=5 -q)
+## The snapshot's tar beyond HEAD, at most (KB): over it, here.
+CAP_KB=51200
+## Saturn's answer, at most (s).
+ANSWER_SECONDS=8
+HERE_CODE=7
+NO_ANSWER_CODE=8
+
+cd "$(dirname "$0")/.." || exit 1
+tree="${PSYKINETIC_TREE:-$(basename "$(pwd)")}"
+
+# The test's own figures (tests/remote_jobs_test.sh), sent only when its saturn is a
+# folder here (PSYKINETIC_REMOTE_HERE): never on a real run.
+test_said() {
+	[ -n "${PSYKINETIC_REMOTE_HERE:-}" ] || { printf -- '-'; return; }
+	said=""
+	for each in mem:PSYKINETIC_JOBS_TEST_MEM_GB wait:PSYKINETIC_JOBS_TEST_WAIT cap:PSYKINETIC_JOBS_TEST_JOBS_CAP_KB floor:PSYKINETIC_JOBS_TEST_FLOOR_GB; do
+		name="${each#*:}"
+		[ -n "${!name:-}" ] && said="$said${said:+;}${each%%:*}=${!name}"
+	done
+	printf '%s' "${said:--}"
+}
+[ -n "${PSYKINETIC_REMOTE_HERE:-}" ] && [ -n "${PSYKINETIC_JOBS_TEST_CAP_KB:-}" ] && CAP_KB="$PSYKINETIC_JOBS_TEST_CAP_KB"
+
+# What runs on saturn, sent on stdin (nothing installed there but Godot and the clone),
+# each argument quoted (878 amended (2)). Bounded to ANSWER_SECONDS for "available".
+remote() {
+	bound=()
+	[ "$1" = available ] && bound=(timeout "$ANSWER_SECONDS")
+	cmd="bash -s --$(printf ' %q' "$@")"
+	if [ -n "${PSYKINETIC_REMOTE_HERE:-}" ]; then
+		remote_script | HOME="$PSYKINETIC_REMOTE_HERE" "${bound[@]}" bash -c "$cmd"
+	else
+		remote_script | "${bound[@]}" "${SSH[@]}" "$HOST" "$cmd"
+	fi
+}
+send() {
+	if [ -n "${PSYKINETIC_REMOTE_HERE:-}" ]; then
+		cp "$1" "$PSYKINETIC_REMOTE_HERE/jobs/.in/$2"
+	else
+		timeout 300 "${SCP[@]}" "$1" "$HOST:jobs/.in/$2"
+	fi
+}
+
+remote_script() {
+	cat <<'REMOTE'
+set -u
+verb="$1"; tree="${2:-}"; sha="${3:-}"
+export PATH="$HOME/.local/bin:$PATH"
+G="$HOME/godot/Godot_v4.7.2-stable_linux.x86_64"
+REPO="$HOME/psykinetic"
+J="$HOME/jobs"
+LEDGER="$J/.ledger"
+MARGIN_GB=8
+GODOT_GB=1.8
+MOST_AT_ONCE=2
+DISK_FLOOR_GB=40
+JOBS_CAP_GB=40
+ASSETS='\.(glb|gltf|blend|png|jpg|jpeg|webp|svg|wav|ogg|mp3|ttf|otf|obj|fbx|exr|hdr|uid)$'
+
+case "$verb" in
+available)
+	[ -x "$G" ] && git -C "$REPO" rev-parse -q --verify main >/dev/null || exit 1
+	mkdir -p "$J/.in" || exit 1
+	git -C "$REPO" for-each-ref --format='have %(objectname)' refs/heads refs/land refs/jobs
+	git -C "$REPO" cat-file -e "$sha^{commit}" 2>/dev/null && echo has
+	exit 0
+	;;
+scene) ;;
+*) echo "remote: no verb '$verb'"; exit 2 ;;
+esac
+
+treesha="$4"; limit="$5"; said="$6"; job="$7"
+shift 7
+valid() { printf '%s' "$1" | grep -qE "$2"; }
+valid "$tree" '^[A-Za-z0-9_.-]+$' && valid "$sha" '^[0-9a-f]{40}$' && valid "$treesha" '^[0-9a-f]{40}$' \
+	&& valid "$limit" '^[0-9]+$' && valid "$job" '^[A-Za-z0-9_.-]+\.tar$' \
+	&& valid "$said" '^(-|[a-z]+=[0-9.]+(;[a-z]+=[0-9.]+)*)$' || { echo "remote: a malformed job line"; exit 2; }
+scenes=0; serial=""
+for arg in "$@"; do
+	case "$arg" in
+	--serial) serial=1 ;;
+	*net_test*) echo "remote: $arg: net_test is no scene"; exit 2 ;;
+	*) valid "$arg" '^tests/[A-Za-z0-9_]+\.tscn$' || { echo "remote: $arg: not --serial or tests/x_test.tscn"; exit 2; }
+		scenes=$(( scenes + 1 )) ;;
+	esac
+done
+[ "$scenes" -gt 0 ] || { echo "remote: no scene named"; exit 2; }
+# The test's figures (its saturn is a folder on the PC); a real job sends "-".
+test_mem=""; wait_most=900; jobs_cap_kb=$(( JOBS_CAP_GB * 1048576 ))
+for each in $(printf '%s' "$said" | tr ';' ' '); do
+	case "$each" in
+	mem=*) test_mem="${each#mem=}" ;;
+	wait=*) wait_most="${each#wait=}" ;;
+	cap=*) jobs_cap_kb="${each#cap=}" ;;
+	floor=*) DISK_FLOOR_GB="${each#floor=}" ;;
+	esac
+done
+at_once=$scenes
+[ -n "$serial" ] && at_once=1
+[ "$at_once" -gt 3 ] && at_once=3
+estimate="$(awk -v n="$at_once" -v g="$GODOT_GB" 'BEGIN { printf "%.1f", n * g }')"
+W="$J/j-$tree"
+mkdir -p "$LEDGER" "$J/.in" "$J/.data"
+IN="$J/.in/$job"
+# A job's tar left by a run that never reached it (its connection lost before its turn).
+find "$J/.in" -maxdepth 1 -name '*.tar' -mmin +120 -delete 2>/dev/null
+here() { rm -f "$IN"; echo "here: $1"; exit 7; }
+
+# This shell leads its own session (sshd starts it so): what it started is stopped by
+# session, never by name (878 amended (2)).
+sid="$(ps -o sid= -p $$ 2>/dev/null | tr -d ' ')"
+end_session() { [ -n "$sid" ] && pkill -TERM -s "$sid" 2>/dev/null; }
+ticket="$LEDGER/$(date +%s%N)-$tree-$$"
+give_back() { [ -e "$ticket" ] && rm -f "$ticket" && echo "remote: $tree's job left the ledger ($1)" >&2; rm -f "$IN"; }
+watcher=""
+stop_watcher() {
+	[ -n "$watcher" ] || return 0
+	pkill -P "$watcher" 2>/dev/null; kill "$watcher" 2>/dev/null
+	watcher=""
+}
+# A blank line to stderr every ten seconds; when it can't be written the job's ticket is
+# given back, its tar removed and its session ended (878 amended (2), as a landing's).
+watch_connection() {
+	( trap '' PIPE; while sleep 10; do echo >&2 || { give_back "the connection was lost"; end_session; sleep 3; [ -n "$sid" ] && pkill -KILL -s "$sid"; exit; }; done ) >/dev/null &
+	watcher=$!
+}
+trap 'trap - TERM HUP INT; give_back "stopped"; end_session' HUP TERM INT
+trap 'stop_watcher; rm -f "$ticket"' EXIT
+running_in() {
+	for p in /proc/[0-9]*; do
+		pid="${p#/proc/}"
+		[ "$pid" = "$$" ] && continue
+		c="$(readlink "$p/cwd" 2>/dev/null)" || continue
+		case "$c" in "$1"|"$1"/*) printf ' %s' "$pid" ;; esac
+	done
+}
+stop_leftovers() {
+	left="$(running_in "$1")"
+	[ -n "$left" ] || return 0
+	echo "remote: stopping what an earlier job left in $1:$left"
+	kill -TERM $left 2>/dev/null; sleep 3; kill -KILL $left 2>/dev/null
+	return 0
+}
+
+# Saturn's disk: never under 40 GB free, and ~/jobs never over its cap (nothing here is
+# cleared by hand: a raise is perf's, on the coordinator's word).
+free_kb="$(df -Pk "$HOME" | awk 'NR == 2 { print $4 }')"
+[ "${free_kb:-0}" -ge $(( DISK_FLOOR_GB * 1048576 )) ] || here "saturn's disk has $(( ${free_kb:-0} / 1048576 )) GB free, under $DISK_FLOOR_GB"
+used_kb="$(du -sk "$J" 2>/dev/null | cut -f1)"
+[ "${used_kb:-0}" -le "$jobs_cap_kb" ] || here "~/jobs holds $(( ${used_kb:-0} / 1024 )) MB, over its cap of $(( jobs_cap_kb / 1024 )) MB"
+
+# The ledger: a ticket a job, "<state> <GB> <since>", named by its arrival (first come)
+# and its shell's pid; a ticket whose shell is gone is dropped.
+lock_ledger() {
+	tries=0
+	until mkdir "$LEDGER.lock" 2>/dev/null; do
+		tries=$(( tries + 1 ))
+		if [ "$tries" -ge 100 ]; then
+			rm -rf "$LEDGER.lock"  # 20 s: its holder died inside (it holds it for milliseconds)
+			tries=0
+		fi
+		sleep 0.2
+	done
+}
+unlock_ledger() { rmdir "$LEDGER.lock" 2>/dev/null; }
+available_gb() {
+	if [ -n "$test_mem" ]; then echo "$test_mem"; return; fi
+	awk '/^MemAvailable:/ { printf "%.1f", $2 / 1048576 }' /proc/meminfo
+}
+# Admits this job (its ticket to "run") or prints why it waits.
+admit() {
+	lock_ledger
+	first=""; running=0; owed=0; same=""; now=$(date +%s)
+	for each in $(ls "$LEDGER" 2>/dev/null | sort); do
+		pid="${each##*-}"
+		if ! kill -0 "$pid" 2>/dev/null; then rm -f "$LEDGER/$each"; continue; fi
+		read -r state gb since <"$LEDGER/$each" 2>/dev/null || continue
+		if [ "$state" = run ]; then
+			running=$(( running + 1 ))
+			rest="${each#*-}"
+			[ "${rest%-*}" = "$tree" ] && same=1
+			[ $(( now - since )) -lt 60 ] && owed="$(awk -v a="$owed" -v b="$gb" 'BEGIN { print a + b }')"
+		elif [ -z "$first" ]; then
+			first="$each"
+		fi
+	done
+	why=""
+	if [ -d "$HOME/land/.busy" ]; then
+		why="a landing holds saturn's slot ($(cat "$HOME/land/.busy/holder" 2>/dev/null))"
+	elif [ "$LEDGER/$first" != "$ticket" ]; then
+		rest="${first#*-}"
+		why="behind ${rest%-*}'s job"
+	elif [ -n "$same" ]; then
+		why="$tree's own other job runs"
+	elif [ "$running" -ge "$MOST_AT_ONCE" ]; then
+		why="$running jobs run, $MOST_AT_ONCE at most"
+	else
+		free="$(available_gb)"
+		if ! awk -v f="$free" -v o="$owed" -v e="$estimate" -v m="$MARGIN_GB" 'BEGIN { exit !(f - o >= e + m) }'; then
+			why="$free GB free less $owed owed is under $estimate + $MARGIN_GB"
+		fi
+	fi
+	if [ -z "$why" ]; then
+		echo "run $estimate $now" >"$ticket"
+		unlock_ledger
+		return 0
+	fi
+	unlock_ledger
+	echo "$why"
+	return 1
+}
+echo "wait $estimate 0" >"$ticket"
+watch_connection
+waited=0; said_why=""
+while ! why="$(admit)"; do
+	[ "$why" != "$said_why" ] && echo "remote: $tree's job waits: $why" && said_why="$why"
+	[ "$waited" -ge "$wait_most" ] && here "saturn's queue waited out ($(( waited / 60 )) min; last: $why)"
+	sleep 5; waited=$(( waited + 5 ))
+done
+[ "$waited" -gt 0 ] && echo "remote: $tree's job admitted after ${waited}s"
+t0=$(date +%s)
+
+# HEAD's commits (a ref a tree, as refs/land/<tree> is a landing's), then HEAD checked out.
+[ -f "$IN" ] || { echo "remote: the job's tar is gone"; exit 1; }
+work="$(mktemp -d "$J/.job.XXXXXX")" || exit 1
+trap 'stop_watcher; rm -f "$ticket"; rm -rf "$work"' EXIT
+tar -xf "$IN" -C "$work" && rm -f "$IN" || { echo "remote: the job's tar did not unpack"; exit 1; }
+if [ -f "$work/head.bundle" ]; then
+	git -C "$REPO" fetch -q --force "$work/head.bundle" "HEAD:refs/jobs/$tree" || { echo "remote: the bundle did not fetch"; exit 1; }
+fi
+git -C "$REPO" cat-file -e "$sha^{commit}" 2>/dev/null || { echo "remote: saturn does not have $sha"; exit 1; }
+stop_leftovers "$W"
+if [ -e "$W/.git" ]; then
+	git -C "$W" checkout -q --force --detach "$sha" && git -C "$W" clean -fdq || { echo "remote: could not check out $sha in $W"; exit 1; }
+else
+	git -C "$REPO" worktree add -q --force --detach "$W" "$sha" || { echo "remote: could not make $W"; exit 1; }
+fi
+cd "$W" || exit 1
+[ "$(git rev-parse HEAD)" = "$sha" ] || { echo "remote: $W is at $(git rev-parse HEAD), not $sha"; exit 1; }
+
+# The files over HEAD, laid on, and the tree they make checked against the snapshot's, in
+# a private object folder (the store its alternate), so none of them enters the store.
+[ -f "$work/overlay.tar" ] && { tar -xf "$work/overlay.tar" -C "$W" || { echo "remote: the overlay did not unpack"; exit 1; }; }
+[ -s "$work/deleted" ] && xargs -0 rm -f -- <"$work/deleted"
+rm -f override.cfg
+priv="$work/verify"
+mkdir -p "$priv/objects"
+cp "$(git rev-parse --path-format=absolute --git-path index)" "$priv/index"
+pg() { GIT_INDEX_FILE="$priv/index" GIT_OBJECT_DIRECTORY="$priv/objects" GIT_ALTERNATE_OBJECT_DIRECTORIES="$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)/objects" git -c gc.auto=0 -c maintenance.auto=false "$@"; }
+pg add -A . && pg rm -q --cached --ignore-unmatch -- override.cfg >/dev/null
+got="$(pg write-tree)"
+if [ "$got" != "$treesha" ]; then
+	git checkout -q --force --detach "$sha"; git clean -fdq
+	here "saturn's checkout made tree $got, not the snapshot's $treesha (tell perf)"
+fi
+# The import's key: the assets and .uid files by content, the scripts and scenes by path,
+# and every class_name line. The checkout is imported on first use (twice, judged on the
+# second, as a landing's), when the key changes, and when the overlay carries an asset (its
+# .import is made here and cleared by the next checkout). Each counts inside the limit.
+key="$( { pg ls-files -s | awk -F '\t' -v a="$ASSETS" '$2 ~ a { print } $2 ~ /\.(gd|tscn|tres)$/ { print $2 }'
+	pg ls-files -z -- '*.gd' | xargs -0 grep -h '^class_name ' 2>/dev/null | sort; } | md5sum | cut -c1-32)"
+rm -rf "$priv"
+mkdir -p .godot build/logs
+passes=0; why=""
+if [ ! -f .godot/global_script_class_cache.cfg ]; then
+	passes=2; why="first use"
+elif [ "$(cat .godot/jobs_import_key 2>/dev/null)" != "$key" ]; then
+	passes=1; why="a class_name, script, scene or asset changed"
+elif [ -f "$work/overlay.tar" ] && tar -tf "$work/overlay.tar" | grep -qiE "$ASSETS"; then
+	passes=1; why="the overlay carries an asset"
+fi
+pass=0
+while [ "$pass" -lt "$passes" ]; do
+	pass=$(( pass + 1 ))
+	timeout 300 "$G" --headless --audio-driver Dummy --path . --import >"build/logs/jobs_import$pass.log" 2>&1 </dev/null
+	code=$?
+done
+if [ "$passes" -gt 0 ]; then
+	if [ "$code" -ne 0 ] || grep -q "SCRIPT ERROR" "build/logs/jobs_import$passes.log"; then
+		grep -E "SCRIPT ERROR|^ERROR" -A3 "build/logs/jobs_import$passes.log" | head -40
+		echo "REMOTE scene: FAIL tree=$treesha sha=$sha $(( $(date +%s) - t0 ))s (the import, exit $code)"
+		exit 1
+	fi
+	echo "$key" >.godot/jobs_import_key
+	echo "remote: imported ($why, $passes pass$([ "$passes" -gt 1 ] && echo es), $(( $(date +%s) - t0 ))s)"
+fi
+# A scene's cap is twice its last run (90 amended (1)): a fresh checkout takes the newest
+# times there are, a landing's or a job's (90 amended (2)).
+if [ ! -f .godot/test_durations.txt ]; then
+	newest="$(ls -t "$HOME"/land/*/.godot/test_durations.txt "$J"/j-*/.godot/test_durations.txt 2>/dev/null | head -1)"
+	[ -n "$newest" ] && cp "$newest" .godot/test_durations.txt
+fi
+
+# Its own user:// (Godot's on Linux is $XDG_DATA_HOME's), fresh; the game's mind at nothing.
+export XDG_DATA_HOME="$J/.data/$tree"
+rm -rf "$XDG_DATA_HOME"; mkdir -p "$XDG_DATA_HOME"
+export GODOT_PATH="$G" HEAVY_JOB_INSIDE=1 PSYKINETIC_TEST_JOBS="$at_once" PSYKINETIC_LLM_URL="http://127.0.0.1:9/api/chat"
+unset PSYKINETIC_LLM_MODEL PSYKINETIC_VOICE_URL PSYKINETIC_VOICE_MODEL
+left=$(( limit - ($(date +%s) - t0) ))
+if [ "$left" -lt 60 ]; then
+	echo "REMOTE scene: FAIL tree=$treesha sha=$sha $(( $(date +%s) - t0 ))s (under a minute of its limit left after the import)"
+	exit 1
+fi
+nice -n 10 timeout --kill-after=10 "$left" bash tests/run.sh "$@" </dev/null 2>&1
+code=$?
+stop_watcher
+echo "REMOTE scene: $([ "$code" -eq 0 ] && echo PASS || echo FAIL) tree=$treesha sha=$sha $(( $(date +%s) - t0 ))s"
+exit "$code"
+REMOTE
+}
+
+# The snapshot (978; the coordinator's corrections 1 and 2) into folder [param 1]: "tree"
+# (the tree of this checkout as `git add -A` sees it, override.cfg left out), "overlay.tar"
+# (every file that differs from HEAD's, LF as a checkout there has it), "deleted" (the paths
+# HEAD has and the checkout not, NUL between) and "count". Its objects are written to
+# [param 1]/objects, never to the shared store (its alternate). Every file sent passes 828's
+# name and contents filter (remote_shot.sh's --with), tracked or not; a refused one sends
+# nothing. Returns HERE_CODE with the line saying why.
+snapshot() {
+	out="$1"
+	mkdir -p "$out/objects" || return 1
+	store="$(git rev-parse --path-format=absolute --git-common-dir)/objects"
+	cp "$(git rev-parse --path-format=absolute --git-path index)" "$out/index" || return 1
+	g() { GIT_INDEX_FILE="$out/index" GIT_OBJECT_DIRECTORY="$out/objects" GIT_ALTERNATE_OBJECT_DIRECTORIES="$store" git -c gc.auto=0 -c maintenance.auto=false "$@"; }
+	g add -A . 2>"$out/add.log" || { cat "$out/add.log"; echo "here: the snapshot's add failed"; return "$HERE_CODE"; }
+	g rm -q --cached --ignore-unmatch -- override.cfg >/dev/null || return 1
+	g write-tree >"$out/tree" || { echo "here: the snapshot's tree was not written"; return "$HERE_CODE"; }
+	: >"$out/deleted"; : >"$out/sent"
+	count=0
+	g diff --cached --raw --no-abbrev -z --no-renames HEAD >"$out/raw" || return 1
+	while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
+		read -r _ mode _ blob status <<<"$meta"
+		case "$status" in
+		D) printf '%s\0' "$path" >>"$out/deleted"; continue ;;
+		esac
+		case "$mode" in
+		100644|100755) ;;
+		*) echo "here: $path is a link or a submodule (mode $mode): never sent"; return "$HERE_CODE" ;;
+		esac
+		# Never a token or a credential, nor anything off the box (828): by name, then by what it holds.
+		case "$(basename "$path" | tr 'A-Z' 'a-z')" in
+		.env*|*.env|*.key|*.pem|*.pfx|*.p12|id_*|*token*|*secret*|*credential*|*password*|*freesound*|override.cfg|project.godot|world.json|mind.log|*.jsonl)
+			echo "here: $path is refused by name (a credential, a token, project.godot or the box's: never sent)"; return "$HERE_CODE" ;;
+		esac
+		if grep -qiE '(api[_-]?key|token|secret|password|passwd|private key)[^a-z]{0,4}[:=]' -- "$path"; then
+			echo "here: $path is refused (it holds what reads as a key or a token)"; return "$HERE_CODE"
+		fi
+		printf '%s %s\t%s\0' "$mode" "$blob" "$path" >>"$out/sent"
+		count=$(( count + 1 ))
+	done <"$out/raw"
+	echo "$count" >"$out/count"
+	if [ -s "$out/sent" ]; then
+		# The overlay's files alone, in a tree of their own (no list of paths on a line).
+		GIT_INDEX_FILE="$out/overlay.index" GIT_OBJECT_DIRECTORY="$out/objects" GIT_ALTERNATE_OBJECT_DIRECTORIES="$store" \
+			git update-index -z --index-info <"$out/sent" || return 1
+		overlay="$(GIT_INDEX_FILE="$out/overlay.index" GIT_OBJECT_DIRECTORY="$out/objects" GIT_ALTERNATE_OBJECT_DIRECTORIES="$store" git write-tree)" || return 1
+		g -c core.autocrlf=false archive --format=tar -o "$out/overlay.tar" "$overlay" || return 1
+		size_kb=$(( ($(stat -c %s "$out/overlay.tar") + 1023) / 1024 ))
+		if [ "$size_kb" -gt "$CAP_KB" ]; then
+			echo "here: the snapshot is $size_kb KB beyond HEAD, over its cap of $CAP_KB KB"; return "$HERE_CODE"
+		fi
+	fi
+	return 0
+}
+
+scene_args=()
+check_scene_args() {
+	[ "$#" -gt 0 ] || { echo "remote_jobs: scene -- <tests/x_test.tscn | --serial>..."; return 2; }
+	named=0
+	for arg in "$@"; do
+		case "$arg" in
+		--serial) ;;
+		*net_test*) echo "remote_jobs: $arg: net_test runs alone as the net kind, never as a scene"; return 2 ;;
+		*) printf '%s' "$arg" | grep -qE '^tests/[A-Za-z0-9_]+\.tscn$' || { echo "remote_jobs: $arg: not --serial or tests/x_test.tscn"; return 2; }
+			[ -f "$arg" ] || { echo "remote_jobs: no scene $arg"; return 2; }
+			named=$(( named + 1 )) ;;
+		esac
+	done
+	[ "$named" -gt 0 ] || { echo "remote_jobs: no scene named"; return 2; }
+}
+
+verb="${1:-}"
+[ "$#" -gt 0 ] && shift
+limit=1200
+while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
+	case "$1" in
+	--tree) tree="${2:-}"; shift 2 ;;
+	--limit) limit="${2:-}"; shift 2 ;;
+	*) [ "$verb" = snapshot ] && break; echo "remote_jobs: $1: no such option"; exit 2 ;;
+	esac
+done
+[ "${1:-}" = "--" ] && shift
+case "$tree" in
+	*[!A-Za-z0-9_.-]*|"") echo "remote_jobs: a tree name of letters, digits, _ . - only (got '$tree')"; exit 2 ;;
+esac
+case "$limit" in ''|*[!0-9]*) echo "remote_jobs: --limit takes seconds"; exit 2 ;; esac
+sha="$(git rev-parse HEAD)" || exit 1
+
+case "$verb" in
+available)
+	remote available "$tree" "$sha" >/dev/null 2>&1 || exit "$NO_ANSWER_CODE"
+	;;
+snapshot)
+	[ -n "${1:-}" ] || { echo "remote_jobs: snapshot <dir>"; exit 2; }
+	snapshot "$1"
+	;;
+script)
+	remote_script
+	;;
+scene)
+	check_scene_args "$@" || exit 2
+	tmp="$(mktemp -d -t psykinetic-jobs.XXXXXX)" || exit 1
+	trap 'rm -rf "$tmp"' EXIT
+	snapshot "$tmp/snap" || { code=$?; [ "$code" = "$HERE_CODE" ] || echo "here: the snapshot failed (exit $code)"; exit "$HERE_CODE"; }
+	treesha="$(cat "$tmp/snap/tree")"
+	there="$(remote available "$tree" "$sha" 2>/dev/null)" || { echo "here: saturn does not answer (in ${ANSWER_SECONDS} s)"; exit "$NO_ANSWER_CODE"; }
+	mkdir -p "$tmp/send"
+	[ -f "$tmp/snap/overlay.tar" ] && mv "$tmp/snap/overlay.tar" "$tmp/send/"
+	mv "$tmp/snap/deleted" "$tmp/send/"
+	if ! printf '%s\n' "$there" | grep -qx has; then
+		# Only what saturn lacks: every commit it names that this checkout knows is left out.
+		known=""
+		for each in $(printf '%s\n' "$there" | sed -n 's/^have //p' | sort -u); do
+			git cat-file -e "$each^{commit}" 2>/dev/null && known="$known ^$each"
+		done
+		git bundle create "$tmp/send/head.bundle" HEAD $known >"$tmp/bundle.log" 2>&1 || { cat "$tmp/bundle.log"; echo "here: HEAD did not bundle"; exit "$HERE_CODE"; }
+	fi
+	count="$(cat "$tmp/snap/count")"
+	# Its snapshot's objects go with its folder, before anything is sent.
+	rm -rf "$tmp/snap"
+	tar -cf "$tmp/job.tar" -C "$tmp/send" . || exit 1
+	job="$tree-$(date +%s)-$$.tar"
+	echo "remote_jobs: $tree's scenes on saturn: HEAD ${sha:0:12}$([ -f "$tmp/send/head.bundle" ] && echo " (bundled)") with $count file(s) over it, tree ${treesha:0:12}, $(( ($(stat -c %s "$tmp/job.tar") + 1023) / 1024 )) KB sent"
+	send "$tmp/job.tar" "$job" || { echo "here: the job did not reach saturn"; exit "$HERE_CODE"; }
+	out="$tmp/out"
+	# Saturn's stderr is only its ten-second line to this connection.
+	remote scene "$tree" "$sha" "$treesha" "$limit" "$(test_said)" "$job" "$@" 2>/dev/null | tee "$out"
+	code="${PIPESTATUS[0]}"
+	[ "$code" = "$HERE_CODE" ] && exit "$HERE_CODE"
+	last="$(grep -E '^REMOTE scene: ' "$out" | tail -1)"
+	# Only this snapshot's own PASS line passes: a cut connection, or a line for another tree, never does.
+	case "$last" in
+		"REMOTE scene: PASS tree=$treesha sha=$sha "*) [ "$code" -eq 0 ] && exit 0 ;;
+	esac
+	[ -n "$last" ] || echo "REMOTE scene: FAIL tree=$treesha sha=$sha (no result line: the connection or the run was cut, exit $code)"
+	exit 1
+	;;
+*)
+	sed -n '2,24p' "$0"
+	exit 2
+	;;
+esac

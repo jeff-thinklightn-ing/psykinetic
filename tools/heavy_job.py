@@ -226,7 +226,7 @@ TAKE_STALE_SECONDS = 30 * 60
 ## any change to how a waiter judges itself or the rows ahead of it (394
 ## amended (41): 36 changed that without raising it, and its waiters and older
 ## ones judged each other wrong).
-GATE_REVISION = 49  # 61: a landing given back to a freeze keeps its queue place; nothing is held.
+GATE_REVISION = 50  # 978: scene_remote (older code would count a running one as a local job).
 ## This checkout, written into every entry (which folder to rebase).
 CHECKOUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 ## A landing's take this old with no beat and no run adopting it: its land
@@ -321,6 +321,15 @@ KINDS = {
     # behind the three it would queue behind); Jeff's 8 GB margin holds.
     "load_check": {"ram_gb": 0.5, "gpu_gb": 0.0, "gpu": False, "max_running": 1, "excludes": ["bench"], "max_minutes": 5,
         "uncounted": True},
+    # A scene run alone on saturn (978, G1 of TASK 14's saturn design): asked
+    # as "scene" and run as this (run(), scene_on_saturn) when the tree may and
+    # saturn answers; never named by a caller ("remote_of"). Here it is a
+    # snapshot, a send and an ssh waiting, so a light row, uncounted as
+    # suite_remote is, its CPU no sign of a hang ("remote"), its limit fixed:
+    # saturn's queue (15 min at most), the import and the scenes' own limit
+    # (20 min, a scene's max_expect) inside it. Saturn keeps its own ledger.
+    "scene_remote": {"ram_gb": 0.3, "gpu_gb": 0.0, "gpu": False, "max_running": 2, "max_minutes": 40,
+        "fixed_limit": True, "remote": True, "uncounted": True, "remote_of": "scene"},
 }
 ## A many-Godot test, by its command (394 amended (24)): a run of one under
 ## another kind is refused, named, before it queues.
@@ -2306,6 +2315,94 @@ def saturn_answers():
     return done.returncode == 0 and done.stdout.strip().splitlines()[-1:] == ["suite_remote"]
 
 
+## A scene on saturn (978): which trees may (the coordinator's correction 7: whether the kinds
+## landed stand as Jeff's OK for every session is his pick 2 on
+## C:/dev/review/decisions/saturn-looks.md; his answer is this one line: () none, ("*",) every
+## tree, or the trees he names). Until he answers, none, and G1 does not land.
+SATURN_JOBS_TREES = ()
+## `tools/remote_jobs.sh available` (978): exit 0 when saturn answers, bounded at 8 s there and
+## JOBS_PROBE_SECONDS here; its "no" kept JOBS_NO_SECONDS, its "yes" JOBS_YES_SECONDS
+## (the coordinator's correction 4), in saturn_jobs.json.
+JOBS_PROBE = ["bash", "tools/remote_jobs.sh", "available"]
+JOBS_PROBE_SECONDS = 12.0
+JOBS_NO_SECONDS = 300.0
+JOBS_YES_SECONDS = 60.0
+## The run itself, its scenes appended; its exits: 7 run it here (the line says why), 8 saturn
+## did not answer (kept as a "no").
+REMOTE_JOBS = ["bash", "tools/remote_jobs.sh", "scene"]
+JOBS_HERE_CODE = 7
+JOBS_NO_ANSWER_CODE = 8
+SCENE_ARG = re.compile(r"^tests/[A-Za-z0-9_]+\.tscn$")
+## A scene run's command, its scenes after it (tests/run.sh, 278 amended (6)).
+RUN_SH = ["bash", "tests/run.sh"]
+
+
+def _test_env(name):
+    """A test's own value of environment variable [name], honoured only when HEAVY_JOBS_DIR names a
+    state folder that is not the real one (as _test_free_gb's); None otherwise."""
+    given, folder = os.environ.get(name), os.environ.get("HEAVY_JOBS_DIR")
+    if given is None or not folder:
+        return None
+    try:
+        if os.path.normcase(os.path.abspath(folder)) == os.path.normcase(os.path.abspath(REAL_STATE_DIR)) or (
+                os.path.exists(folder) and os.path.exists(REAL_STATE_DIR) and os.path.samefile(folder, REAL_STATE_DIR)):
+            return None
+    except OSError:
+        return None
+    return given
+
+
+def saturn_jobs_allowed(tree):
+    """Whether [tree]'s scenes may run on saturn (978): SATURN_JOBS_TREES, the one line Jeff's
+    answer sets; a test names its own trees (HEAVY_JOB_TEST_SATURN_TREES, comma separated)."""
+    trees = SATURN_JOBS_TREES
+    given = _test_env("HEAVY_JOB_TEST_SATURN_TREES")
+    if given is not None:
+        trees = tuple(each for each in given.split(",") if each)
+    return "*" in trees or tree in trees
+
+
+def scene_on_saturn(tree, command):
+    """The scenes of [command] when it is a scene run saturn may take (978): `bash tests/run.sh`
+    with scenes named (tests/x_test.tscn or --serial, at least one scene), the tree allowed,
+    neither LAND_LOCAL nor PSYKINETIC_LOCAL set. None: run it here, unsaid."""
+    if os.environ.get("LAND_LOCAL") or os.environ.get("PSYKINETIC_LOCAL") or not saturn_jobs_allowed(tree):
+        return None
+    if command[:len(RUN_SH)] != RUN_SH:
+        return None
+    scenes = command[len(RUN_SH):]
+    if not all(each == "--serial" or SCENE_ARG.match(each) for each in scenes):
+        return None
+    if not any(each != "--serial" for each in scenes):
+        return None
+    return scenes
+
+
+def saturn_jobs_answer(now=None):
+    """Whether saturn answers for a job (978): the kept answer while fresh, else JOBS_PROBE's exit,
+    kept. A hang past JOBS_PROBE_SECONDS, an error or no script is a "no"."""
+    now = time.time() if now is None else now
+    kept = _read(_path("saturn_jobs.json")) or {}
+    age = now - kept.get("at", 0.0)
+    if kept.get("answer") == "no" and 0 <= age < JOBS_NO_SECONDS:
+        return False
+    if kept.get("answer") == "yes" and 0 <= age < JOBS_YES_SECONDS:
+        return True
+    try:
+        done = subprocess.run(JOBS_PROBE, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=JOBS_PROBE_SECONDS)
+        answer = done.returncode == 0
+    except (subprocess.TimeoutExpired, OSError):
+        answer = False
+    keep_jobs_answer(answer, now)
+    return answer
+
+
+def keep_jobs_answer(answer, now=None):
+    with StateLock():
+        _write(_path("saturn_jobs.json"), {"answer": "yes" if answer else "no", "at": time.time() if now is None else now})
+
+
 def wait_turn(tree, kind, pid, watched, expect_minutes=None, caller=None):
     """Queues, waits to be at the head with room, then moves to running.
     Returns the running entry's file name and the kind whose estimate it
@@ -2747,6 +2844,18 @@ def run(tree, kind, command, expect_minutes=None, no_queue=False):
         print("heavy_job: %s starts several Godots: run it as net, not %s (394 amended (24))" % (many, kind), file=sys.stderr)
         log("refused", tree, kind, "%s is a net run" % many)
         return 2
+    scenes = scene_on_saturn(tree, command) if kind == "scene" and not no_queue else None
+    if scenes is not None and saturn_jobs_answer():
+        # 978: on saturn, as scene_remote; its own lines say what ran where.
+        print("heavy_job: %s scene on saturn (scene_remote, 978)" % tree, file=sys.stderr)
+        limit = int((expect_minutes or kinds()["scene"]["max_expect"]) * 60)
+        code = run(tree, "scene_remote", REMOTE_JOBS + ["--tree", tree, "--limit", str(limit), "--"] + scenes)
+        if code not in (JOBS_HERE_CODE, JOBS_NO_ANSWER_CODE):
+            return code
+        if code == JOBS_NO_ANSWER_CODE:
+            keep_jobs_answer(False)
+        log("here", tree, kind, "saturn's run gave exit %d: run here" % code)
+        print("heavy_job: %s scene here (saturn's run gave exit %d)" % (tree, code), file=sys.stderr)
     restarts = 0
     while True:
         adopted, estimate = _adopt_take(tree, kind)
@@ -3572,6 +3681,9 @@ def main(args):
     if command in ("run", "take", "attach", "release", "holds", "beat", "front") and (len(args) < 3 or args[2] not in kinds()
             or kinds()[args[2]].get("variant_of")):
         print("heavy_job: %s <tree> <kind>, a kind of: %s" % (command, ", ".join(sorted(kinds()))), file=sys.stderr)
+        return 2
+    if command in ("run", "take", "attach") and kinds()[args[2]].get("remote_of"):
+        print("heavy_job: %s is asked as %s, never by name (978)" % (args[2], kinds()[args[2]]["remote_of"]), file=sys.stderr)
         return 2
     if command == "run":
         if "--" not in args or args.index("--") == len(args) - 1:

@@ -1,0 +1,215 @@
+#!/usr/bin/env bash
+# tools/remote_jobs.sh (decision 978, G1 of TASK 14's saturn design): a scene run on saturn from
+# a snapshot of the checkout as it stands. Its saturn is a scratch folder here
+# (PSYKINETIC_REMOTE_HERE as its HOME) with a stand-in Godot; its PC a scratch repo of a few
+# files (the runner, run.sh and what run.sh sources), never this checkout. No ssh.
+#   bash tests/remote_jobs_test.sh     ends "RESULT: PASS" or "RESULT: FAIL (n)"
+set -u
+cd "$(dirname "$0")/.." || exit 1
+src="$(pwd)"
+tmp="$(mktemp -d -t remote_jobs.XXXXXX)"
+bg=""
+trap 'for p in $bg; do kill "$p" 2>/dev/null; done; rm -rf "$tmp"' EXIT
+home="$tmp/saturn"
+pc="$tmp/pc"
+failed=0
+check() { if [ "$1" = 0 ]; then echo "  PASS  $2"; else echo "  FAIL  $2"; failed=$((failed + 1)); fi; }
+
+# The PC: a repo of its own (its store the one the snapshot must leave as it was).
+mkdir -p "$pc/tests" "$pc/tools" "$pc/scripts"
+cp tests/run.sh tests/jobs.sh tests/godot_log.sh "$pc/tests/"
+cp tools/remote_jobs.sh "$pc/tools/"
+printf '* text=auto eol=lf\n*.png binary\n' >"$pc/.gitattributes"
+printf '.godot/\nbuild/\n' >"$pc/.gitignore"
+printf '[application]\nconfig/name="t"\n' >"$pc/project.godot"
+for s in a b fail; do printf '[gd_scene format=3]\n' >"$pc/tests/${s}_test.tscn"; done
+printf 'extends Node\nclass_name Alpha\n' >"$pc/scripts/alpha.gd"
+printf 'one\n' >"$pc/scripts/keep.txt"
+printf 'gone\n' >"$pc/scripts/gone.txt"
+(
+	cd "$pc" && git init -q -b main && git config user.email t@t && git config user.name t \
+		&& git config core.autocrlf false && git add -A && git commit -qm base
+) || { echo "RESULT: FAIL (the scratch repo)"; exit 1; }
+
+# Saturn: its clone, and a stand-in Godot that logs what it was run with.
+mkdir -p "$home/godot" "$home/land"
+git clone -q "$pc" "$home/psykinetic" || { echo "RESULT: FAIL (the clone)"; exit 1; }
+G="$home/godot/Godot_v4.7.2-stable_linux.x86_64"
+cat >"$G" <<'GODOT'
+#!/usr/bin/env bash
+case " $* " in
+*" --import "*)
+	echo "import $(pwd)" >>"$HOME/imports.log"
+	mkdir -p .godot && touch .godot/global_script_class_cache.cfg
+	exit 0 ;;
+esac
+scene=""; prev=""
+for a in "$@"; do [ "$prev" = "--scene" ] && scene="$a"; prev="$a"; done
+{
+	echo "scene $scene"
+	echo "xdg $XDG_DATA_HOME"
+	echo "llm $PSYKINETIC_LLM_URL"
+	echo "keep $(cat scripts/keep.txt 2>/dev/null)"
+	echo "new $(cat scripts/new.txt 2>/dev/null)"
+	echo "gone $([ -e scripts/gone.txt ] && echo there || echo absent)"
+	echo "override $([ -e override.cfg ] && echo there || echo absent)"
+} >>"$HOME/scenes.log"
+sleep "$(cat "$HOME/sleep" 2>/dev/null || echo 0)"
+case "$scene" in *fail*) echo "RESULT: FAIL"; exit 1 ;; esac
+echo "RESULT: PASS"
+GODOT
+chmod +x "$G"
+
+export PSYKINETIC_REMOTE_HERE="$home" PSYKINETIC_TREE=jobtest
+export PSYKINETIC_JOBS_TEST_MEM_GB=64 PSYKINETIC_JOBS_TEST_FLOOR_GB=0 PSYKINETIC_JOBS_TEST_WAIT=15
+unset LAND_LOCAL PSYKINETIC_LOCAL
+run() { out="$(cd "$pc" && timeout 300 bash tools/remote_jobs.sh scene -- "$@" 2>&1)"; code=$?; }
+store_state() {
+	(cd "$pc" && git count-objects -v | grep -E '^(count|in-pack|size-pack):' | tr '\n' ' '; git for-each-ref | md5sum; git stash list | wc -l)
+}
+imports() { grep -c "" "$home/imports.log" 2>/dev/null || echo 0; }
+in_files() { ls "$home/jobs/.in" 2>/dev/null | wc -l | tr -d ' '; }
+
+echo "== a commit saturn lacks, a change, a new file, a deletion and override.cfg =="
+(cd "$pc" && printf 'two\n' >scripts/head.txt && git add -A && git commit -qm second)
+printf 'changed\n' >"$pc/scripts/keep.txt"
+printf 'fresh\n' >"$pc/scripts/new.txt"
+rm "$pc/scripts/gone.txt"
+printf '[display]\nwindow/size/no_focus=true\n' >"$pc/override.cfg"
+before="$(store_state)"
+sha="$(cd "$pc" && git rev-parse HEAD)"
+run tests/a_test.tscn tests/b_test.tscn
+after="$(store_state)"
+line="$(printf '%s\n' "$out" | grep '^REMOTE scene:' | tail -1)"
+check $([ $code = 0 ] && printf '%s' "$line" | grep -qE "^REMOTE scene: PASS tree=[0-9a-f]{40} sha=$sha "; echo $?) "passed on saturn, its own line ($code: $line)"
+check $([ "$before" = "$after" ]; echo $?) "the PC's store, refs and stash as they were ($after)"
+log="$(cat "$home/scenes.log" 2>/dev/null)"
+check $(printf '%s\n' "$log" | grep -qx "keep changed" && printf '%s\n' "$log" | grep -qx "new fresh" \
+	&& printf '%s\n' "$log" | grep -qx "gone absent" && printf '%s\n' "$log" | grep -qx "override absent"; echo $?) \
+	"saturn's checkout is the PC's: changed, new and deleted files laid on, override.cfg never sent"
+treesha="$(printf '%s' "$line" | sed -E 's/.*tree=([0-9a-f]{40}).*/\1/')"
+newblob="$(cd "$pc" && git hash-object scripts/new.txt)"
+check $(cd "$home/psykinetic" && ! git cat-file -e "$treesha" 2>/dev/null && ! git cat-file -e "$newblob" 2>/dev/null \
+	&& git cat-file -e "$sha^{commit}"; echo $?) "saturn's store holds HEAD's commit, and neither the snapshot's tree nor its new file"
+check $(cd "$pc" && ! git cat-file -e "$treesha" 2>/dev/null && ! git cat-file -e "$newblob" 2>/dev/null; echo $?) \
+	"nor does the PC's"
+check $(printf '%s\n' "$log" | grep -qx "xdg $home/jobs/.data/jobtest" && printf '%s\n' "$log" | grep -qx "llm http://127.0.0.1:9/api/chat"; echo $?) \
+	"its own user:// (~/jobs/.data/jobtest) and the game's mind at nothing"
+check $([ "$(imports)" = 2 ] && [ "$(in_files)" = 0 ] && [ -z "$(ls "$home/jobs/.ledger" 2>/dev/null)" ]; echo $?) \
+	"first use imported twice; nothing left in .in or the ledger ($(imports), $(in_files))"
+
+echo "== again: no bundle, no import; a new class_name: one =="
+run tests/a_test.tscn
+check $([ $code = 0 ] && [ "$(imports)" = 2 ] && ! printf '%s' "$out" | grep -q '(bundled)'; echo $?) "nothing changed: no import, nothing bundled ($code, $(imports))"
+printf 'extends Node\nclass_name Beta\n' >"$pc/scripts/beta.gd"
+run tests/a_test.tscn
+check $([ $code = 0 ] && [ "$(imports)" = 3 ]; echo $?) "a new class_name: imported once ($code, $(imports))"
+rm "$pc/scripts/beta.gd"
+run tests/fail_test.tscn
+check $([ $code = 1 ] && printf '%s' "$out" | grep -q '^REMOTE scene: FAIL'; echo $?) "a failing scene fails ($code)"
+
+echo "== refused by the filter: nothing sent, run here =="
+: >"$home/scenes.log"
+for case in "scripts/my_token.txt:plain" "project.godot:changed" "scripts/conf.txt:api_key = x" "scripts/pw.txt:password: hunter"; do
+	file="${case%%:*}"
+	cp "$pc/$file" "$tmp/kept" 2>/dev/null || rm -f "$tmp/kept"
+	printf '%s\n' "${case#*:}" >"$pc/$file"
+	run tests/a_test.tscn
+	check $([ $code = 7 ] && printf '%s' "$out" | grep -q "here: $file is refused" && [ "$(in_files)" = 0 ] && [ ! -s "$home/scenes.log" ]; echo $?) \
+		"$file refused, named, nothing sent ($code: $(printf '%s' "$out" | tail -1))"
+	if [ -f "$tmp/kept" ]; then cp "$tmp/kept" "$pc/$file"; else rm -f "$pc/$file"; fi
+done
+head -c 3000000 /dev/urandom >"$pc/scripts/big.png"
+PSYKINETIC_JOBS_TEST_CAP_KB=1024 run tests/a_test.tscn
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "over its cap of 1024 KB" && [ "$(in_files)" = 0 ]; echo $?) "over the snapshot's cap: run here ($code: $(printf '%s' "$out" | tail -1))"
+rm "$pc/scripts/big.png"
+
+echo "== a usage fault =="
+for bad in "tests/../x_test.tscn" "tests/net_test.tscn" "x.tscn" "tests/nothere_test.tscn"; do
+	run "$bad"
+	check $([ $code = 2 ]; echo $?) "'$bad' refused ($code)"
+done
+
+echo "== saturn's side alone (its script, run here as saturn's) =="
+(cd "$pc" && bash tools/remote_jobs.sh script) >"$tmp/saturn.sh"
+headsha="$(cd "$pc" && git rev-parse HEAD)"
+# A job of [tree] with [tree sha], its tar in .in, run in the background (stderr to [where]).
+job_tar() {
+	mkdir -p "$tmp/send" "$home/jobs/.in"; rm -rf "$tmp/send"/*
+	: >"$tmp/send/deleted"
+	tar -cf "$home/jobs/.in/$1.tar" -C "$tmp/send" .
+}
+saturn() {  # tree treesha said scenes...
+	t="$1"; ts="$2"; said="$3"; shift 3
+	job_tar "$t"
+	HOME="$home" bash "$tmp/saturn.sh" scene "$t" "$headsha" "$ts" 600 "$said" "$t.tar" "$@"
+}
+headtree="$(cd "$pc" && git rev-parse 'HEAD^{tree}')"
+# The checkout is laid from HEAD alone here, but scripts/keep.txt and new.txt are no longer HEAD's.
+(cd "$pc" && git checkout -q -- scripts/keep.txt && rm -f scripts/new.txt override.cfg && git checkout -q -- scripts/gone.txt)
+out="$(saturn mismatch 0123456789012345678901234567890123456789 "floor=0;mem=64" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "not the snapshot's"; echo $?) "a checkout that is not the snapshot: run here ($code)"
+out="$(saturn same "$headtree" "floor=0;mem=64" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ]; echo $?) "HEAD's own tree passes ($code: $(printf '%s' "$out" | tail -1))"
+out="$(saturn disk "$headtree" "floor=999999;mem=64" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "saturn's disk has"; echo $?) "under saturn's disk floor: run here ($code)"
+out="$(saturn cap "$headtree" "floor=0;mem=64;cap=1" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "over its cap"; echo $?) "~/jobs over its cap: run here ($code)"
+
+echo "== the ledger =="
+mkdir -p "$home/land/.busy"; echo "physics 2b928b9f7" >"$home/land/.busy/holder"
+out="$(saturn busy "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "a landing holds saturn's slot (physics 2b928b9f7)" \
+	&& printf '%s' "$out" | grep -q "queue waited out"; echo $?) "a landing's slot: waits, then run here ($code)"
+rm -rf "$home/land/.busy"
+sleep 600 & alive=$!; bg="$bg $alive"
+L="$home/jobs/.ledger"
+now=$(date +%s)
+echo "run 1.8 $now" >"$L/0000000000000000001-other-$alive"
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn tests/b_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ]; echo $?) "one other job: admitted ($code)"
+echo "run 1.8 $now" >"$L/0000000000000000002-third-$alive"
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "2 jobs run, 2 at most"; echo $?) "two running: waits ($code)"
+rm -f "$L/0000000000000000002-third-$alive"
+echo "run 1.8 $now" >"$L/0000000000000000002-mine-$alive"
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "mine's own other job runs"; echo $?) "its own tree's job running: waits ($code)"
+rm -f "$L/0000000000000000002-mine-$alive"
+echo "wait 1.8 0" >"$L/0000000000000000003-early-$alive"
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "behind early's job"; echo $?) "a job waiting ahead: first come ($code)"
+rm -f "$L/0000000000000000003-early-$alive"
+out="$(saturn mine "$headtree" "floor=0;mem=11;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "11 GB free less 1.8 owed is under 1.8 + 8"; echo $?) "short of memory, a start's estimate owed: waits ($code: $(printf '%s' "$out" | grep waits))"
+rm -f "$L/"*
+echo "wait 1.8 0" >"$L/0000000000000000003-dead-999999"
+echo "run 1.8 $now" >"$L/0000000000000000004-dead2-999998"
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ] && [ -z "$(ls "$L")" ]; echo $?) "tickets of shells that are gone: dropped, admitted ($code: $(ls "$L"))"
+
+echo "== the connection lost: its own ticket given back, only its own =="
+echo 25 >"$home/sleep"
+echo "run 1.8 $now" >"$L/0000000000000000001-other-$alive"
+job_tar lost
+( HOME="$home" exec bash "$tmp/saturn.sh" scene lost "$headsha" "$headtree" 600 "floor=0;mem=64" lost.tar tests/a_test.tscn >/dev/null 2>&- ) &
+lost=$!; bg="$bg $lost"
+sleep 3
+during="$(ls "$L" | grep -c -- '-lost-')"
+sleep 12
+after="$(ls "$L" | grep -c -- '-lost-')"
+check $([ "$during" = 1 ] && [ "$after" = 0 ] && [ -e "$L/0000000000000000001-other-$alive" ]; echo $?) \
+	"its ticket given back within the watcher's ten seconds (held $during, then $after), the other's kept"
+wait "$lost" 2>/dev/null
+rm -f "$home/sleep" "$L/"*
+
+echo "== saturn does not answer =="
+out="$(cd "$pc" && PSYKINETIC_REMOTE_HERE="$tmp/nowhere" timeout 60 bash tools/remote_jobs.sh scene -- tests/a_test.tscn 2>&1)"; code=$?
+check $([ $code = 8 ] && printf '%s' "$out" | grep -q "saturn does not answer"; echo $?) "no saturn: exit 8 ($code)"
+(cd "$pc" && PSYKINETIC_REMOTE_HERE="$tmp/nowhere" timeout 60 bash tools/remote_jobs.sh available); code=$?
+check $([ $code = 8 ]; echo $?) "available: 8 ($code)"
+(cd "$pc" && timeout 60 bash tools/remote_jobs.sh available); code=$?
+check $([ $code = 0 ]; echo $?) "available, saturn set up: 0 ($code)"
+
+kill "$alive" 2>/dev/null
+if [ "$failed" = 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL ($failed)"; exit 1; fi

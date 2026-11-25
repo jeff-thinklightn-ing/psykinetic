@@ -35,6 +35,9 @@ os.environ.pop("LAND_LOCAL", None)
 # checkout's own tools/remote_tests.sh kind, which reaches saturn. Stubbed
 # here as "saturn does not answer"; the swap's own checks set their own.
 gate.PROBE_COMMAND = [sys.executable, "-c", "print('suite')"]
+# Nor for a scene (978): no tree is named, and its probe stubbed as "saturn does not answer".
+gate.JOBS_PROBE = [sys.executable, "-c", "import sys; sys.exit(8)"]
+os.environ.pop("HEAVY_JOB_TEST_SATURN_TREES", None)
 # Nor clear this checkout's stray files (394 amended (35)): on for its own checks only.
 gate.STRAY_CHECK = False
 
@@ -2271,7 +2274,7 @@ check(gate.jumps(load48, [scene48], [], 40.0, 40.0)[0] and not gate.jumps(load48
     "never past one of its own kind: first come among them")
 check(not gate.jumps(dict(gate.KINDS["scene"], kind="scene"), [export48], busy48, 40.0, 40.0)[0],
     "a scene does not: first come, as before")
-check(gate.GATE_REVISION == 49, "gate revision 49 (61: a landing given back to a freeze keeps its queue place)")
+check(gate.GATE_REVISION >= 49, "gate revision 49 or later (61: a landing given back to a freeze keeps its queue place)")
 
 mem48, total48, poll48 = gate._memory, gate.total_ram_gb, gate.POLL_SECONDS
 saved48 = gate._read(gate._path("kinds.json"))
@@ -3189,6 +3192,131 @@ gate._memory = mem64
 for name in os.listdir(gate._path("running")):
     gate._retried(os.remove, gate._path("running", name))
 shutil.rmtree(os.path.dirname(lock64), ignore_errors=True)
+
+print("== a scene on saturn: scene_remote (978) ==")
+check(gate.KINDS["scene_remote"]["ram_gb"] == 0.3 and gate.KINDS["scene_remote"].get("uncounted") and gate.KINDS["scene_remote"].get("remote")
+    and gate.KINDS["scene_remote"].get("fixed_limit") and gate.KINDS["scene_remote"].get("remote_of") == "scene",
+    "its row: 0.3 GB, uncounted, remote (no hung check), a fixed limit, asked as scene")
+check(gate.GATE_REVISION >= 50, "the revision raised with it (older code counts it as a local job)")
+for verb in ("run", "take", "attach"):
+    args = [verb, "perf", "scene_remote"] + (["--", sys.executable, "-c", "pass"] if verb == "run" else ["--pid", "1"])
+    said = io.StringIO()
+    with contextlib.redirect_stderr(said):
+        code = gate.main(args)
+    check(code == 2 and "never by name" in said.getvalue(), "%s scene_remote by name: refused (%d)" % (verb, code))
+check(gate.SATURN_JOBS_TREES == (), "no tree's scenes go to saturn until Jeff's pick 2 (the one line, empty)")
+scene_cmd = gate.RUN_SH + ["tests/a_test.tscn"]
+os.environ.pop("HEAVY_JOB_TEST_SATURN_TREES", None)
+check(gate.scene_on_saturn("perf-a", scene_cmd) is None, "no tree named: here")
+os.environ["HEAVY_JOB_TEST_SATURN_TREES"] = "perf-a,perf-b"
+check(gate.scene_on_saturn("perf-a", scene_cmd) == ["tests/a_test.tscn"], "a tree named: its scenes")
+check(gate.scene_on_saturn("perf-c", scene_cmd) is None, "another tree: here")
+check(gate.scene_on_saturn("perf-a", gate.RUN_SH + ["--serial", "tests/a_test.tscn", "tests/b_test.tscn"])
+    == ["--serial", "tests/a_test.tscn", "tests/b_test.tscn"], "--serial with scenes: sent as they are")
+for bad, what in ((gate.RUN_SH + ["--serial"], "--serial alone"), (gate.RUN_SH, "no scene (the whole suite)"),
+        (gate.RUN_SH + ["tests/../a_test.tscn"], "a path out of tests/"), (gate.RUN_SH + ["tests/a_test.tscn", "--x"], "an option of its own"),
+        ([sys.executable, "-c", "pass"], "not run.sh")):
+    check(gate.scene_on_saturn("perf-a", bad) is None, "%s: here" % what)
+for name in ("LAND_LOCAL", "PSYKINETIC_LOCAL"):
+    os.environ[name] = "1"
+    check(gate.scene_on_saturn("perf-a", scene_cmd) is None, "%s set: here" % name)
+    os.environ.pop(name)
+os.environ["HEAVY_JOB_TEST_SATURN_TREES"] = "*"
+check(gate.scene_on_saturn("anyone", scene_cmd) == ["tests/a_test.tscn"], "\"*\": every tree")
+os.environ["HEAVY_JOBS_DIR"] = gate.REAL_STATE_DIR
+check(not gate.saturn_jobs_allowed("anyone"), "a test's trees ignored with the real state folder")
+os.environ["HEAVY_JOBS_DIR"] = STATE
+os.environ["HEAVY_JOB_TEST_SATURN_TREES"] = "perf-a"
+
+asked_jobs = os.path.join(STATE, "asked_jobs.txt")
+
+
+def asks():
+    try:
+        with open(asked_jobs) as handle:
+            return len(handle.read())
+    except OSError:
+        return 0
+
+
+def jobs_probe(code, sleep=0):
+    return [sys.executable, "-c", "import sys, time; open(%r, 'a').write('x'); time.sleep(%r); sys.exit(%d)" % (asked_jobs, sleep, code)]
+
+
+saved_jobs = (gate.JOBS_PROBE, gate.JOBS_PROBE_SECONDS, gate.REMOTE_JOBS, gate.RUN_SH, gate._memory)
+gate._memory = lambda: (60.0, 80.0)
+t0 = time.time()
+gate.JOBS_PROBE = jobs_probe(0)
+check(gate.saturn_jobs_answer(t0) is True and asks() == 1, "answers: yes, asked once")
+check(gate.saturn_jobs_answer(t0 + 59) is True and asks() == 1, "its yes kept a minute: not asked again")
+gate.JOBS_PROBE = jobs_probe(8)
+check(gate.saturn_jobs_answer(t0 + 61) is False and asks() == 2, "a minute on: asked again, no answer")
+gate.JOBS_PROBE = jobs_probe(0)
+check(gate.saturn_jobs_answer(t0 + 61 + 299) is False and asks() == 2, "its no kept five minutes: not asked, still no")
+check(gate.saturn_jobs_answer(t0 + 61 + 301) is True and asks() == 3, "five minutes on: asked again")
+gate.JOBS_PROBE, gate.JOBS_PROBE_SECONDS = jobs_probe(0, sleep=5), 1.0
+started = time.time()
+check(gate.saturn_jobs_answer(t0 + 61 + 301 + 61) is False and time.time() - started < 4.5, "a probe that hangs: no, at its bound")
+gate.JOBS_PROBE_SECONDS = saved_jobs[1]
+
+# The run: a stand-in for tools/remote_jobs.sh (its argv, its kind and its exit) and for run.sh here.
+said_remote = os.path.join(STATE, "remote.txt")
+said_local = os.path.join(STATE, "local.txt")
+remote_exit = os.path.join(STATE, "remote_exit.txt")
+gate.REMOTE_JOBS = [sys.executable, "-c", "import json, os, sys; json.dump([sys.argv[1:], os.environ.get(%r)], open(%r, 'w'));"
+    " sys.exit(int(open(%r).read()))" % (gate.KIND_ENV, said_remote, remote_exit)]
+gate.RUN_SH = [sys.executable, "-c", "import json, os, sys; json.dump([sys.argv[1:], os.environ.get(%r)], open(%r, 'w'))" % (
+    gate.KIND_ENV, said_local)]
+gate.JOBS_PROBE = jobs_probe(0)
+
+
+def scene_run(tree, code, expect=None):
+    for each in (said_remote, said_local, gate._path("saturn_jobs.json")):
+        if os.path.exists(each):
+            os.remove(each)
+    with open(remote_exit, "w") as handle:
+        handle.write(str(code))
+    said = io.StringIO()
+    with contextlib.redirect_stderr(said):
+        got = gate.run(tree, "scene", gate.RUN_SH + ["tests/a_test.tscn", "tests/b_test.tscn"], expect)
+    remote = json.load(open(said_remote)) if os.path.exists(said_remote) else None
+    local = json.load(open(said_local)) if os.path.exists(said_local) else None
+    return got, remote, local, said.getvalue()
+
+
+got, remote, local, said = scene_run("perf-a", 0)
+check(got == 0 and remote == [["--tree", "perf-a", "--limit", "1200", "--", "tests/a_test.tscn", "tests/b_test.tscn"], "scene_remote"]
+    and local is None and "on saturn (scene_remote, 978)" in said,
+    "a pass on saturn: its scenes, a 20-minute limit, as scene_remote; none here (%s %s)" % (got, remote))
+got, remote, local, said = scene_run("perf-a", 1)
+check(got == 1 and local is None, "a fail on saturn is the run's fail: never a quiet rerun here (%s)" % got)
+got, remote, local, said = scene_run("perf-a", 0, expect=5)
+check(got == 0 and remote is not None and remote[0][3] == "300", "--expect 5: saturn's limit 300 s (%s)" % (remote,))
+got, remote, local, said = scene_run("perf-a", 7)
+check(got == 0 and local == [["tests/a_test.tscn", "tests/b_test.tscn"], "scene"] and "scene here (saturn's run gave exit 7)" in said
+    and (gate._read(gate._path("saturn_jobs.json")) or {}).get("answer") == "yes",
+    "exit 7: run here as a scene, saturn still kept as answering (%s %s)" % (got, local))
+got, remote, local, said = scene_run("perf-a", 8)
+check(got == 0 and local is not None and (gate._read(gate._path("saturn_jobs.json")) or {}).get("answer") == "no",
+    "exit 8: run here, saturn's no kept")
+before = asks()
+with open(remote_exit, "w") as handle:
+    handle.write("0")
+os.remove(said_local)
+os.remove(said_remote)
+with contextlib.redirect_stderr(io.StringIO()):
+    got = gate.run("perf-a", "scene", gate.RUN_SH + ["tests/a_test.tscn"])
+check(got == 0 and asks() == before and os.path.exists(said_local) and not os.path.exists(said_remote),
+    "within the kept no: here at once, saturn not asked")
+got, remote, local, said = scene_run("perf-c", 0)
+check(got == 0 and remote is None and local is not None and "saturn" not in said, "a tree not named: here, unsaid")
+with open(gate._path("heavy_jobs.log")) as handle:
+    jobs_log = handle.read()
+check("	here	perf-a	scene	" in jobs_log and "	perf-a	scene_remote	" in jobs_log, "the gate's log names the scene_remote runs and the falls back here")
+(gate.JOBS_PROBE, gate.JOBS_PROBE_SECONDS, gate.REMOTE_JOBS, gate.RUN_SH, gate._memory) = saved_jobs
+os.environ.pop("HEAVY_JOB_TEST_SATURN_TREES", None)
+for name in os.listdir(gate._path("running")):
+    gate._retried(os.remove, gate._path("running", name))
 
 shutil.rmtree(STATE, ignore_errors=True)
 print("\nRESULT: %s" % ("PASS" if failed == 0 else "FAIL (%d failed)" % failed))
