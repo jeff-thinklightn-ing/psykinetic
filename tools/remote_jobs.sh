@@ -31,6 +31,8 @@ SSH=(ssh -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o Serve
 SCP=(scp -o BatchMode=yes -o ConnectTimeout=5 -q)
 ## The snapshot's tar beyond HEAD, at most (KB): over it, here.
 CAP_KB=51200
+## What reads as a key or a token in a file sent (828's contents filter).
+TOKEN_RE='(api[_-]?key|token|secret|password|passwd|private key)[^a-z]{0,4}[:=]'
 ## Saturn's answer, at most (s).
 ANSWER_SECONDS=8
 HERE_CODE=7
@@ -201,13 +203,14 @@ available_gb() {
 # Admits this job (its ticket to "run") or prints why it waits.
 admit() {
 	lock_ledger
-	first=""; running=0; owed=0; same=""; now=$(date +%s)
+	first=""; running=0; owed=0; same=""; used=" "; now=$(date +%s)
 	for each in $(ls "$LEDGER" 2>/dev/null | sort); do
 		pid="${each##*-}"
 		if ! kill -0 "$pid" 2>/dev/null; then rm -f "$LEDGER/$each"; continue; fi
-		read -r state gb since <"$LEDGER/$each" 2>/dev/null || continue
+		read -r state gb since slot <"$LEDGER/$each" 2>/dev/null || continue
 		if [ "$state" = run ]; then
 			running=$(( running + 1 ))
+			used="$used${slot:-} "
 			rest="${each#*-}"
 			[ "${rest%-*}" = "$tree" ] && same=1
 			[ $(( now - since )) -lt 60 ] && owed="$(awk -v a="$owed" -v b="$gb" 'BEGIN { print a + b }')"
@@ -232,7 +235,10 @@ admit() {
 		fi
 	fi
 	if [ -z "$why" ]; then
-		echo "run $estimate $now" >"$ticket"
+		# Its ledger slot, the lowest no running job holds: its test ports' offset.
+		slot=0
+		while [ "$slot" -lt "$MOST_AT_ONCE" ] && case "$used" in *" $slot "*) true ;; *) false ;; esac; do slot=$(( slot + 1 )); done
+		echo "run $estimate $now $slot" >"$ticket"
 		unlock_ledger
 		return 0
 	fi
@@ -249,6 +255,7 @@ while ! why="$(admit)"; do
 	sleep 5; waited=$(( waited + 5 ))
 done
 [ "$waited" -gt 0 ] && echo "remote: $tree's job admitted after ${waited}s"
+read -r _ _ _ slot <"$ticket"
 t0=$(date +%s)
 
 # HEAD's commits (a ref a tree, as refs/land/<tree> is a landing's), then HEAD checked out.
@@ -315,6 +322,22 @@ if [ "$passes" -gt 0 ]; then
 	echo "$key" >.godot/jobs_import_key
 	echo "remote: imported ($why, $passes pass$([ "$passes" -gt 1 ] && echo es), $(( $(date +%s) - t0 ))s)"
 fi
+# Its test ports (the coordinator's correction 2): j-<tree> is unlisted, so its own offset
+# would be the md5 one in UNLISTED_COUNT, which two jobs, or a job and a landing under an
+# unlisted name, can share. Each running job takes an offset of its ledger slot instead,
+# a multiple of STEP above both the listed offsets and the hashed range (test_ports.gd's).
+ports_const() { awk -v n="$1" '$1 == "const" && $2 == n { print $4; exit }' tests/test_ports.gd 2>/dev/null; }
+step="$(ports_const STEP)"; unlisted_base="$(ports_const UNLISTED_BASE)"; unlisted_count="$(ports_const UNLISTED_COUNT)"
+for each in "$step" "$unlisted_base" "$unlisted_count" "$slot"; do
+	case "$each" in
+	''|*[!0-9]*) here "no ports: tests/test_ports.gd gives no STEP, UNLISTED_BASE or UNLISTED_COUNT, or no slot (tell perf)" ;;
+	esac
+done
+port_base=$(( unlisted_base + step * unlisted_count ))
+listed_top="$(awk '!/^#/ && NF == 2 && $2 ~ /^[0-9]+$/ { if ($2 + 0 > m) m = $2 + 0 } END { print m + 0 }' tests/port_offsets.txt 2>/dev/null)"
+[ "${listed_top:-0}" -ge "$port_base" ] && port_base=$(( listed_top + step ))
+export PSYKINETIC_TEST_PORT_OFFSET=$(( port_base + step * slot ))
+echo "remote: test ports at offset $PSYKINETIC_TEST_PORT_OFFSET (slot $slot)"
 # A scene's cap is twice its last run (90 amended (1)): a fresh checkout takes the newest
 # times there are, a landing's or a job's (90 amended (2)).
 if [ ! -f .godot/test_durations.txt ]; then
@@ -334,6 +357,9 @@ if [ "$left" -lt 60 ]; then
 fi
 nice -n 10 timeout --kill-after=10 "$left" bash tests/run.sh "$@" </dev/null 2>&1
 code=$?
+# The run's own exit is 0 or 1 (the coordinator's correction 4): a scene's own 7 or 8 must
+# never read on the PC as "run it here", where a pass would hide this fail.
+[ "$code" -eq 0 ] || code=1
 stop_watcher
 echo "REMOTE scene: $([ "$code" -eq 0 ] && echo PASS || echo FAIL) tree=$treesha sha=$sha $(( $(date +%s) - t0 ))s"
 exit "$code"
@@ -373,8 +399,17 @@ snapshot() {
 		.env*|*.env|*.key|*.pem|*.pfx|*.p12|id_*|*token*|*secret*|*credential*|*password*|*freesound*|override.cfg|project.godot|world.json|mind.log|*.jsonl)
 			echo "here: $path is refused by name (a credential, a token, project.godot or the box's: never sent)"; return "$HERE_CODE" ;;
 		esac
-		if grep -qiE '(api[_-]?key|token|secret|password|passwd|private key)[^a-z]{0,4}[:=]' -- "$path"; then
-			echo "here: $path is refused (it holds what reads as a key or a token)"; return "$HERE_CODE"
+		# A file HEAD has: only the lines the snapshot adds over HEAD's (saturn has the rest
+		# already; main.gd, net.gd and some forty more hold such a word in HEAD); a file HEAD
+		# has not: the whole of it (the coordinator's correction 1 on 978).
+		if [ "$status" = A ]; then
+			holds="$(grep -aiE "$TOKEN_RE" -- "$path" | head -1)"
+		else
+			holds="$(g diff --cached -a -U0 --no-color --no-ext-diff --no-textconv HEAD -- "$path" \
+				| awk '/^@@/ { body = 1; next } body && /^\+/ { print substr($0, 2) }' | grep -aiE "$TOKEN_RE" | head -1)"
+		fi
+		if [ -n "$holds" ]; then
+			echo "here: $path is refused (it holds what reads as a key or a token$([ "$status" = A ] || echo ", in a line it adds over HEAD"))"; return "$HERE_CODE"
 		fi
 		printf '%s %s\t%s\0' "$mode" "$blob" "$path" >>"$out/sent"
 		count=$(( count + 1 ))

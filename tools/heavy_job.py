@@ -2683,6 +2683,20 @@ def _ordinal(n):
     return "%d%s" % (n, "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
 
 
+def _take_to_adopt(tree, kind):
+    """Whether _adopt_take would find a take for [tree]'s run of [kind] (it
+    marks nothing): a scene run inside a tree's own take stays here (978)."""
+    with StateLock():
+        entries = [entry for entry in _entries("running")
+            if kind in (entry["kind"], entry.get("asked")) and not entry.get("watched")]
+    if any(entry["tree"] == tree for entry in entries):
+        return True
+    if not entries:
+        return False
+    mine = set(ancestors(os.getpid()))
+    return any(entry.get("pid") and int(entry["pid"]) in mine for entry in entries)
+
+
 def _adopt_take(tree, kind):
     """The file name of [tree]'s take of [kind] in running/, or of a take
     of [kind] held by this process's own ancestor whatever its tree (394
@@ -2845,6 +2859,10 @@ def run(tree, kind, command, expect_minutes=None, no_queue=False):
         log("refused", tree, kind, "%s is a net run" % many)
         return 2
     scenes = scene_on_saturn(tree, command) if kind == "scene" and not no_queue else None
+    if scenes is not None and _take_to_adopt(tree, kind):
+        # 978 (the coordinator's correction 3): a tree holding its own scene take runs in it, here.
+        log("here", tree, kind, "it runs in this tree's own take of scene")
+        scenes = None
     if scenes is not None and saturn_jobs_answer():
         # 978: on saturn, as scene_remote; its own lines say what ran where.
         print("heavy_job: %s scene on saturn (scene_remote, 978)" % tree, file=sys.stderr)

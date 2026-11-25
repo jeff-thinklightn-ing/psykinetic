@@ -3310,6 +3310,12 @@ check(got == 0 and asks() == before and os.path.exists(said_local) and not os.pa
     "within the kept no: here at once, saturn not asked")
 got, remote, local, said = scene_run("perf-c", 0)
 check(got == 0 and remote is None and local is not None and "saturn" not in said, "a tree not named: here, unsaid")
+check(gate.take("perf-a", "scene", os.getpid()) == 0, "perf-a takes its own scene (take/release form)")
+before = asks()
+got, remote, local, said = scene_run("perf-a", 0)
+check(got == 0 and remote is None and local is not None and asks() == before and "inside this tree's take" in said,
+    "a tree holding its own scene take runs in it, here; saturn not asked (%s %s)" % (got, remote))
+gate.release("perf-a", "scene")
 with open(gate._path("heavy_jobs.log")) as handle:
     jobs_log = handle.read()
 check("	here	perf-a	scene	" in jobs_log and "	perf-a	scene_remote	" in jobs_log, "the gate's log names the scene_remote runs and the falls back here")

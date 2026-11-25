@@ -17,7 +17,7 @@ check() { if [ "$1" = 0 ]; then echo "  PASS  $2"; else echo "  FAIL  $2"; faile
 
 # The PC: a repo of its own (its store the one the snapshot must leave as it was).
 mkdir -p "$pc/tests" "$pc/tools" "$pc/scripts"
-cp tests/run.sh tests/jobs.sh tests/godot_log.sh "$pc/tests/"
+cp tests/run.sh tests/jobs.sh tests/godot_log.sh tests/test_ports.gd tests/port_offsets.txt "$pc/tests/"
 cp tools/remote_jobs.sh "$pc/tools/"
 printf '* text=auto eol=lf\n*.png binary\n' >"$pc/.gitattributes"
 printf '.godot/\nbuild/\n' >"$pc/.gitignore"
@@ -26,6 +26,8 @@ for s in a b fail; do printf '[gd_scene format=3]\n' >"$pc/tests/${s}_test.tscn"
 printf 'extends Node\nclass_name Alpha\n' >"$pc/scripts/alpha.gd"
 printf 'one\n' >"$pc/scripts/keep.txt"
 printf 'gone\n' >"$pc/scripts/gone.txt"
+# A file HEAD has that holds what reads as a token (as main.gd and net.gd do on main).
+printf 'extends Node\nvar token := ""\n' >"$pc/scripts/main.gd"
 (
 	cd "$pc" && git init -q -b main && git config user.email t@t && git config user.name t \
 		&& git config core.autocrlf false && git add -A && git commit -qm base
@@ -49,6 +51,7 @@ for a in "$@"; do [ "$prev" = "--scene" ] && scene="$a"; prev="$a"; done
 	echo "scene $scene"
 	echo "xdg $XDG_DATA_HOME"
 	echo "llm $PSYKINETIC_LLM_URL"
+	echo "port $PSYKINETIC_TEST_PORT_OFFSET"
 	echo "keep $(cat scripts/keep.txt 2>/dev/null)"
 	echo "new $(cat scripts/new.txt 2>/dev/null)"
 	echo "gone $([ -e scripts/gone.txt ] && echo there || echo absent)"
@@ -95,6 +98,8 @@ check $(cd "$pc" && ! git cat-file -e "$treesha" 2>/dev/null && ! git cat-file -
 	"nor does the PC's"
 check $(printf '%s\n' "$log" | grep -qx "xdg $home/jobs/.data/jobtest" && printf '%s\n' "$log" | grep -qx "llm http://127.0.0.1:9/api/chat"; echo $?) \
 	"its own user:// (~/jobs/.data/jobtest) and the game's mind at nothing"
+# Above the listed offsets and the hashed range (5600 + 200 x 100): its ledger slot's, 0.
+check $(printf '%s\n' "$log" | grep -qx "port 25600"; echo $?) "its test ports at its slot's offset, 25600 ($(printf '%s\n' "$log" | grep '^port' | sort -u | tr '\n' ' '))"
 check $([ "$(imports)" = 2 ] && [ "$(in_files)" = 0 ] && [ -z "$(ls "$home/jobs/.ledger" 2>/dev/null)" ]; echo $?) \
 	"first use imported twice; nothing left in .in or the ledger ($(imports), $(in_files))"
 
@@ -107,6 +112,11 @@ check $([ $code = 0 ] && [ "$(imports)" = 3 ]; echo $?) "a new class_name: impor
 rm "$pc/scripts/beta.gd"
 run tests/fail_test.tscn
 check $([ $code = 1 ] && printf '%s' "$out" | grep -q '^REMOTE scene: FAIL'; echo $?) "a failing scene fails ($code)"
+cp "$pc/tests/run.sh" "$tmp/run.sh.kept"
+printf '#!/usr/bin/env bash\nexit 7\n' >"$pc/tests/run.sh"
+run tests/a_test.tscn
+check $([ $code = 1 ] && printf '%s' "$out" | grep -q '^REMOTE scene: FAIL'; echo $?) "run.sh's own exit 7 on saturn is a fail, never \"run it here\" ($code)"
+cp "$tmp/run.sh.kept" "$pc/tests/run.sh"
 
 echo "== refused by the filter: nothing sent, run here =="
 : >"$home/scenes.log"
@@ -119,6 +129,15 @@ for case in "scripts/my_token.txt:plain" "project.godot:changed" "scripts/conf.t
 		"$file refused, named, nothing sent ($code: $(printf '%s' "$out" | tail -1))"
 	if [ -f "$tmp/kept" ]; then cp "$tmp/kept" "$pc/$file"; else rm -f "$pc/$file"; fi
 done
+printf 'func f():\n\tpass\n' >>"$pc/scripts/main.gd"
+run tests/a_test.tscn
+check $([ $code = 0 ]; echo $?) "an edit to a file whose HEAD holds a token-like line: sent, only its added lines read ($code: $(printf '%s' "$out" | grep '^here' | tail -1))"
+printf 'var secret = "x"\n' >>"$pc/scripts/main.gd"
+: >"$home/scenes.log"
+run tests/a_test.tscn
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "here: scripts/main.gd is refused (it holds what reads as a key or a token, in a line it adds over HEAD)" \
+	&& [ "$(in_files)" = 0 ] && [ ! -s "$home/scenes.log" ]; echo $?) "a token-like line added to it: refused, named, nothing sent ($code)"
+(cd "$pc" && git checkout -q -- scripts/main.gd)
 head -c 3000000 /dev/urandom >"$pc/scripts/big.png"
 PSYKINETIC_JOBS_TEST_CAP_KB=1024 run tests/a_test.tscn
 check $([ $code = 7 ] && printf '%s' "$out" | grep -q "over its cap of 1024 KB" && [ "$(in_files)" = 0 ]; echo $?) "over the snapshot's cap: run here ($code: $(printf '%s' "$out" | tail -1))"
@@ -187,6 +206,21 @@ echo "wait 1.8 0" >"$L/0000000000000000003-dead-999999"
 echo "run 1.8 $now" >"$L/0000000000000000004-dead2-999998"
 out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 0 ] && [ -z "$(ls "$L")" ]; echo $?) "tickets of shells that are gone: dropped, admitted ($code: $(ls "$L"))"
+
+echo "== two jobs at once: an offset each =="
+rm -f "$L/"*
+echo 6 >"$home/sleep"
+: >"$home/scenes.log"
+( saturn duo1 "$headtree" "floor=0;mem=64;wait=30" tests/a_test.tscn >"$tmp/duo1.out" 2>/dev/null ) &
+duo1=$!; bg="$bg $duo1"
+sleep 2
+out="$(saturn duo2 "$headtree" "floor=0;mem=64;wait=30" tests/a_test.tscn 2>/dev/null)"; code=$?
+wait "$duo1"; code1=$?
+ports="$(grep '^port ' "$home/scenes.log" | sort -u | tr '\n' ' ')"
+check $([ $code = 0 ] && [ $code1 = 0 ] && [ "$ports" = "port 25600 port 25800 " ] && ! printf '%s' "$out" | grep -q 'waits' \
+	&& grep -q "offset 25600 (slot 0)" "$tmp/duo1.out" && printf '%s' "$out" | grep -q "offset 25800 (slot 1)"; echo $?) \
+	"both ran together, each at its slot's offset ($code $code1: $ports)"
+rm -f "$home/sleep" "$L/"*
 
 echo "== the connection lost: its own ticket given back, only its own =="
 echo 25 >"$home/sleep"

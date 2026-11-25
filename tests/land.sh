@@ -271,7 +271,7 @@ if git diff --name-only origin/main...HEAD -- tools/remote_tests.sh tests/remote
 else
 	echo "remote_slot_test: not run (the take changes neither tools/remote_tests.sh nor its test)"
 fi
-# A scene on saturn (978), about 140 s, on a scratch HOME with a stand-in Godot: only when the take
+# A scene on saturn (978), about 210 s, on a scratch HOME with a stand-in Godot: only when the take
 # changes tools/remote_jobs.sh or the test.
 if git diff --name-only origin/main...HEAD -- tools/remote_jobs.sh tests/remote_jobs_test.sh 2>/dev/null | grep -q .; then
 	tool_part remote_jobs_test bash tests/remote_jobs_test.sh
