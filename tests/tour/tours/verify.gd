@@ -2789,6 +2789,13 @@ func _look229(bot: Node) -> void:
 		var rig2: Variant = pup2.get_meta("rig") if pup2 != null and pup2.has_meta("rig") else null
 		var face_deg: float = rad_to_deg(atan2(float(e.facing.x), float(e.facing.y))) if e.get("facing") is Vector2i else 0.0
 		for side: float in [90.0, 270.0]:
+			if not is_instance_valid(e):
+				e = _find_person(bot, who)
+				if e == null:
+					bot.log_line("%s B: %s gone from my client before side %d" % [tag, who, int(side)])
+					break
+				pup2 = _fl_puppet(view, e) if view != null else null
+				rig2 = pup2.get_meta("rig") if pup2 != null and pup2.has_meta("rig") else null
 			await _lk_cam(bot, fposmod(face_deg + side, 360.0), true)
 			bot.log_line("%s B (joined) %s at %s facing %s (me %s), base clip %s, activity %s, hp %s; side %d; plumb %s; %s" % [tag, who, e.tile, e.get("facing"), bot.cell(), (rig2 as AnimRig).base_clip() if rig2 is AnimRig else "-", e.get("activity"), e.get("hp"), int(side), _lk_plumb(pup2), _sg_cam(bot)])
 			await bot.still("look229_lean_%s_%d" % [who.to_lower(), int(side)])
@@ -3066,7 +3073,7 @@ func _fi_clip(pup: Node3D) -> String:
 
 ## While _fi_on: every 0.5 s a row of where I am and she is (cells and the puppets' metres, how far behind me along my way), each
 ## clip and my pace; every 66 ms a frame of the window at half size, kept in memory (saved after the run: saved mid-run they stall it).
-func _fi_watch(bot: Node, view: Node, her: GridEntity, t0: int) -> void:
+func _fi_watch(bot: Node, view: Node, t0: int) -> void:
 	var tag := "VERIFY lookfallin"
 	var last_row := -100000
 	var last_grab := -100000
@@ -3075,11 +3082,10 @@ func _fi_watch(bot: Node, view: Node, her: GridEntity, t0: int) -> void:
 	var windowed := DisplayServer.get_name() != "headless" and view != null
 	while _fi_on:
 		await bot.frames(1)
-		if bot.companion() != null:
-			her = bot.companion()
+		var her: GridEntity = bot.companion()  # Fetched each frame: a re-sent body is a new entity.
 		var t: int = bot.now_msec() - t0
 		var my_pup := _fl_puppet(view, bot.me()) if view != null else null
-		var her_pup := _fl_puppet(view, her) if view != null else null
+		var her_pup := _fl_puppet(view, her) if view != null and her != null else null
 		if t - last_row >= 500:
 			var row := "%s %.1fs me %s" % [tag, t / 1000.0, bot.cell()]
 			var apart := World.distance(her.tile, bot.cell()) if is_instance_valid(her) else -1
@@ -3130,7 +3136,7 @@ func _lookfallin(bot: Node) -> void:
 	bot.log_line("%s: the course %s; setup console: %s" % [tag, course, await bot.admin("move Tourbot %d %d wilds" % [(course[0] as Vector2i).x, (course[0] as Vector2i).y])])
 	await bot.until(func() -> bool: return bot.cell() == course[0], 10.0)
 	await bot.settled()
-	var near: bool = await bot.until(func() -> bool: return is_instance_valid(her) and World.distance(her.tile, bot.cell()) <= 2, 25.0)
+	var near: bool = await bot.until(func() -> bool: return bot.companion() != null and World.distance(bot.companion().tile, bot.cell()) <= 2, 25.0)
 	await _close_panels(bot)
 	var way := Vector2(course[1] - course[0])
 	if view != null:
@@ -3140,14 +3146,14 @@ func _lookfallin(bot: Node) -> void:
 		view.set("_zoom_to", 1.0)
 		view.set("zoom", 1.0)
 	await bot.seconds(1.5)
-	bot.log_line("%s: at the start %s, she %s (%s); low %s, zoom %s, yaw %s (side-on to the first straight, %s)" % [tag, bot.cell(), her.tile if is_instance_valid(her) else "-",
+	bot.log_line("%s: at the start %s, she %s (%s); low %s, zoom %s, yaw %s (side-on to the first straight, %s)" % [tag, bot.cell(), bot.companion().tile if bot.companion() != null else "-",
 		"beside me" if near else "NOT within 2", Net.get("camera_low"), view.get("zoom") if view != null else "-", view.get("yaw") if view != null else "-", way])
 	_fi_frames.clear()
 	_fi_times.clear()
 	_fi_behind.clear()
 	_fi_on = true
 	var t0: int = bot.now_msec()
-	_fi_watch(bot, view, her, t0)
+	_fi_watch(bot, view, t0)
 	await bot.seconds(0.5)
 	var t_go: int = bot.now_msec() - t0
 	var got := true
