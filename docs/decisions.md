@@ -14273,6 +14273,36 @@ the face's own hue reads as hair against the face at the nearest zoom.
   reading anything; it now loads the wilds level and reads Umbrage at noon (1.000) and at midnight (0). Client only,
   protocol unchanged, no new class_name.
 
+419 amended (13) (pc-character, 2026-11-28; label by decision_number.sh; the coordinator's TASK 18, from Jeff's answer
+A of 11-25 on C:/dev/review/answered_pages/womans-hem.md): the woman's wider hem, and her cloak over it.
+- body_gen.torso_rings, the woman's first station (her tunic's hem, pelvis.z - 0.17): half-width 0.225 to 0.26. Depth,
+  height and every other station as they were; no clip, bone or weight change. The man is built byte for byte as main
+  has him (human_m.glb unchanged). At rest the hem's half-width goes 0.213 to 0.247 on the middling build (lean 0.201
+  to 0.232, heavy 0.232 to 0.268, hips 0.9 0.236 to 0.273, heavy with hips 0.255 to 0.295).
+- Jeff's words with his pick: "looks depend on clothing design and body - so could differ". So each garment a woman
+  wears over the legs was measured on eight builds (middling, lean, heavy, hips 0.9, lean, heavy and narrow with hips,
+  old and heavy with hips), at rest and posed through the idle, walk, jog and sprint (eight phases each). The measure:
+  a level ray in to each tunic vertex of the hem's lowest 12 cm, its clearance under the garment; and, apart, the count
+  of those vertices from which a ray outward meets no garment at all.
+  - The apron, coat, leather jerkin, mail, plate's skirt and robes are built from the hem ring, so they widen with it.
+    At rest each one's clearance is as main's (apron +0.9 cm, coat +0.5, mail +1.0, plate +1.5, robes +0.9).
+  - Posed, the apron, mail, plate and leather count as main's within two vertices of 36 (the apron's back and the
+    jerkin's sides are open on both).
+  - The coat and robes already show the hem's lowest row in a stride on main (10 and 8 vertices of 36 at the jog's
+    worst phase, at 57 to 76 degrees from the front). On this take that is 16 and 14. Their clip and weights are
+    unchanged, so the look judges them; nothing here moves them further.
+  - The cloak and the strapped cloak are fixed widths, so the wider hem came 3.3 to 3.6 cm closer to their sides in
+    every gait and build. CLOAK_OVER_HEM_FEMALE (0.045, times the torso's and the hips' morphs) widens the woman's cloak
+    rows at the hem, knee and calf: the hem's 0.035 gain, plus about a centimetre the thighs carry its sides out in a
+    stride or the idle's stance (0.035 alone left it up to 1 cm short of main). Posed, her cloak's least clearance is
+    now main's within 3 mm at the idle and 0.4 to 1.7 cm more in the walk, jog and sprint. The idle's -2.2 to -2.8 cm
+    at the sides on the hips builds is main's own and is unchanged.
+  - The straps and the vest end above the hem.
+- Tests: view_bodies_test (the bodies' rows), anim_rig_test, anim_rig_poses_test, view_test, view_world_test,
+  art_kit_test and parts_test pass on the take, gated, solo. The look (each changed garment on the woman, standing and
+  jogging, beside Jeff's goblin at zoom 0.4 and 1.0) is ui-design's. Art only (human_f.glb and .blend rebuilt from
+  body_gen); protocol unchanged, no new class_name.
+
 ## 438. The counter's work: what can be done, ordered and collected; the reforge
 
 On items' 432 (Items.reforge_cost, reforge_targets, ItemBook.reforge) and

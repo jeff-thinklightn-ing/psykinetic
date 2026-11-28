@@ -547,7 +547,7 @@ def torso_rings(J: dict) -> list:
 		# bust (a fuller front at the chest), narrower shoulders and neck.
 		hem = pelvis.z - 0.17
 		stations = [
-			(hem, 0.225, 0.150, 0.3, 0.0, 0.0, 0.0),
+			(hem, 0.260, 0.150, 0.3, 0.0, 0.0, 0.0),
 			(pelvis.z - 0.08, 0.205, 0.136, 0.35, 0.0, 0.008, 0.0),
 			(pelvis.z + 0.02, 0.188, 0.120, 0.4, 0.0, 0.022, 0.0),
 			(s1.z, 0.140, 0.094, 0.45, 0.005, 0.0, -0.005),
@@ -1967,6 +1967,11 @@ def robes(J: dict) -> list:
 ## sides lower down, so the arms swing out of its open front. Its rings at and below the hips
 ## move with the pelvis alone (pins), hung clear of the legs behind.
 CLOAK_THICK = 0.012
+## The woman's cloak's rows from the hem down, this much wider than the man's: her tunic's hem
+## gained 0.035 in half-width (torso_rings' first female station, 0.225 to 0.26, Jeff's pick of
+## 11-25), and the thighs carry its sides about another centimetre out in a stride or the idle's
+## stance, so the cloak falls as far clear of her hem in every gait as it did of the narrower one.
+CLOAK_OVER_HEM_FEMALE = 0.045
 
 
 def cloak_ring(centre: Vector, w: float, d: float, span: float, n: int = 16) -> list:
@@ -1988,12 +1993,14 @@ def cloak(J: dict, strapped: bool = False) -> list:
 	knee, ankle = J["calf_l"], J["foot_l"]
 	hem = torso_rings(J)[0][0].z
 	ws, wt = m("shoulders") * m("torso"), m("torso")
+	# The woman's wider hem (CLOAK_OVER_HEM_FEMALE): the cloak's hem, knee and calf rows wider.
+	flare = CLOAK_OVER_HEM_FEMALE * wt * m("hips") if female() else 0.0
 	# (height, half-width, depth, centre's y behind, span of a turn)
 	rows = [(n.z + 0.025, 0.088 * ws, 0.082 * wt, 0.005, 0.94), (n.z - 0.01, 0.175 * ws, 0.11 * wt, 0.005, 0.9),
 		(s3.z + 0.07, 0.245 * ws, 0.14 * wt, 0.01, 0.78), (s3.z - 0.02, 0.27 * ws, 0.16 * wt, 0.015, 0.66),
 		(s3.z - 0.10, 0.275 * ws, 0.17 * wt, 0.02, 0.6), (s1.z, 0.27 * wt, 0.18 * wt, 0.03, 0.58),
-		(pelvis.z, 0.27 * wt, 0.19 * wt, 0.04, 0.58), (hem, 0.275 * wt, 0.2 * wt, 0.06, 0.58),
-		(knee.z, 0.29 * wt, 0.21 * wt, 0.09, 0.58), (knee.lerp(ankle, 0.45).z, 0.3 * wt, 0.22 * wt, 0.11, 0.58)]
+		(pelvis.z, 0.27 * wt, 0.19 * wt, 0.04, 0.58), (hem, 0.275 * wt + flare, 0.2 * wt, 0.06, 0.58),
+		(knee.z, 0.29 * wt + flare, 0.21 * wt, 0.09, 0.58), (knee.lerp(ankle, 0.45).z, 0.3 * wt + flare, 0.22 * wt, 0.11, 0.58)]
 	if strapped:
 		# Rows enough over the hips that the bag's ease bends the cloak there and not to the knee.
 		def between(a, b, t):
