@@ -105,7 +105,7 @@ esac
 treesha="$4"; limit="$5"; said="$6"; job="$7"
 shift 7
 valid() { printf '%s' "$1" | grep -qE "$2"; }
-valid "$tree" '^[A-Za-z0-9_.-]+$' && valid "$sha" '^[0-9a-f]{40}$' && valid "$treesha" '^[0-9a-f]{40}$' \
+valid "$tree" '^[A-Za-z0-9][A-Za-z0-9_.-]*$' && valid "$sha" '^[0-9a-f]{40}$' && valid "$treesha" '^[0-9a-f]{40}$' \
 	&& valid "$limit" '^[0-9]+$' && valid "$job" '^[A-Za-z0-9_.-]+\.tar$' \
 	&& valid "$said" '^(-|[a-z]+=[0-9.]+(;[a-z]+=[0-9.]+)*)$' || { echo "remote: a malformed job line"; exit 2; }
 scenes=0; serial=""
@@ -457,7 +457,7 @@ while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
 done
 [ "${1:-}" = "--" ] && shift
 case "$tree" in
-	*[!A-Za-z0-9_.-]*|"") echo "remote_jobs: a tree name of letters, digits, _ . - only (got '$tree')"; exit 2 ;;
+	*[!A-Za-z0-9_.-]*|[!A-Za-z0-9]*|"") echo "remote_jobs: a tree name of letters, digits, _ . - only, its first a letter or digit (got '$tree')"; exit 2 ;;
 esac
 case "$limit" in ''|*[!0-9]*) echo "remote_jobs: --limit takes seconds"; exit 2 ;; esac
 sha="$(git rev-parse HEAD)" || exit 1

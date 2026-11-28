@@ -148,6 +148,8 @@ for bad in "tests/../x_test.tscn" "tests/net_test.tscn" "x.tscn" "tests/nothere_
 	run "$bad"
 	check $([ $code = 2 ]; echo $?) "'$bad' refused ($code)"
 done
+out="$(cd "$pc" && timeout 60 bash tools/remote_jobs.sh scene --tree .. -- tests/a_test.tscn 2>&1)"; code=$?
+check $([ $code = 2 ] && printf '%s' "$out" | grep -q "its first a letter or digit"; echo $?) "tree '..' refused ($code)"
 
 echo "== saturn's side alone (its script, run here as saturn's) =="
 (cd "$pc" && bash tools/remote_jobs.sh script) >"$tmp/saturn.sh"
@@ -170,6 +172,8 @@ out="$(saturn mismatch 0123456789012345678901234567890123456789 "floor=0;mem=64"
 check $([ $code = 7 ] && printf '%s' "$out" | grep -q "not the snapshot's"; echo $?) "a checkout that is not the snapshot: run here ($code)"
 out="$(saturn same "$headtree" "floor=0;mem=64" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 0 ]; echo $?) "HEAD's own tree passes ($code: $(printf '%s' "$out" | tail -1))"
+out="$(HOME="$home" bash "$tmp/saturn.sh" scene .. "$headsha" "$headtree" 600 "floor=0;mem=64" "dots.tar" tests/a_test.tscn 2>&1)"; code=$?
+check $([ $code = 2 ] && printf '%s' "$out" | grep -q "a malformed job line" && [ ! -e "$home/jobs/j-.." ]; echo $?) "saturn's side: tree '..' refused, nothing under ~/jobs made ($code)"
 out="$(saturn disk "$headtree" "floor=999999;mem=64" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 7 ] && printf '%s' "$out" | grep -q "saturn's disk has"; echo $?) "under saturn's disk floor: run here ($code)"
 out="$(saturn cap "$headtree" "floor=0;mem=64;cap=1" tests/a_test.tscn 2>/dev/null)"; code=$?
