@@ -2921,6 +2921,22 @@ func _lp_click_ahead(bot: Node, at: Vector2i, last: Vector2i, fall_back := true)
 	return c
 
 
+## A strip's first click (_look_pass): _lp_click_ahead with the fallbacks, and the zoom and yaw put back before the strip's first
+## still if they were needed (each logged), so a strip never stills a camera of its own making; the strip's later clicks pass
+## fall_back false.
+func _lp_strip_first(bot: Node, view: Node, at: Vector2i) -> Vector2i:
+	var zoom0: float = float(view.get("zoom"))
+	var yaw0: float = float(view.get("yaw"))
+	var c := await _lp_click_ahead(bot, at, Vector2i(-1, -1))
+	if not is_equal_approx(float(view.get("zoom")), zoom0) or not is_equal_approx(float(view.get("yaw")), yaw0):
+		bot.log_line("VERIFY walk: the strip's first click needed the fallback (zoom %s, yaw %s): put back to zoom %s, yaw %s before its first still" % [view.get("zoom"), view.get("yaw"), zoom0, yaw0])
+		view.set("_zoom_to", zoom0)
+		view.set("zoom", zoom0)
+		_lp_yaw(view, yaw0)
+		await bot.seconds(0.3)
+	return c
+
+
 ## A walk as a player clicks it: bot.click (an input event at the cell's point on the screen) on the farthest cell of the route that
 ## is on the screen (_lp_pick), clicked ahead again every 0.4 s while I go, as a player clicks ahead. The tag's walk_to clicks 24
 ## cells on, off the screen at the low camera's nearest zoom (v0.1.229's look runs failed "a click at ... has a point on the screen",
@@ -3123,7 +3139,7 @@ func _fi_watch(bot: Node, view: Node, t0: int) -> void:
 ## start is set up by the console's move (named), the walk is the player's.
 func _lookfallin(bot: Node) -> void:
 	var tag := "VERIFY lookfallin"
-	await bot.admin("hour 12")
+	bot.log_line("%s console: %s" % [tag, await bot.admin("hour 12")])
 	await bot.settled()
 	var view: Node = bot.main.get("_client3d")
 	await bot.until(func() -> bool: return bot.companion() != null, 30.0)
@@ -3206,20 +3222,20 @@ func _look_pass(bot: Node) -> void:
 	var home: Vector2i = bot.cell()
 	var out_to: Vector2i = _cell_off(bot, home, 9)
 	bot.log_line("VERIFY look: walking %s -> %s and back; companion %s" % [home, out_to, bot.label(pet) if pet != null else "none"])
-	var leg := await _lp_click_ahead(bot, out_to, Vector2i(-1, -1))
+	var leg := await _lp_strip_first(bot, view, out_to)
 	await bot.seconds(0.6)
 	for k in 8:
 		await _look_snap(bot, view, "player_walk_%d" % k, bot.me())
 		await bot.seconds(0.12)
-		leg = await _lp_click_ahead(bot, out_to, leg)
+		leg = await _lp_click_ahead(bot, out_to, leg, false)
 	await _lp_walk(bot, out_to, 1, 15.0)
 	await bot.seconds(1.5)
-	leg = await _lp_click_ahead(bot, home, Vector2i(-1, -1))
+	leg = await _lp_strip_first(bot, view, home)
 	await bot.seconds(0.8)
 	for k in 8:
 		await _look_snap(bot, view, "companion_follow_%d" % k, pet if pet != null else bot.me())
 		await bot.seconds(0.15)
-		leg = await _lp_click_ahead(bot, home, leg)
+		leg = await _lp_click_ahead(bot, home, leg, false)
 	await _lp_walk(bot, home, 1, 15.0)
 	await _look_rolf(bot, view)
 	_look_zoom(bot, view)
