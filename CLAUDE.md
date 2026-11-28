@@ -57,13 +57,19 @@ place, and a text and loot don't go in before a quest is in."
   complete; the coordinator rules on each (switch it off, or hold the cut) before the
   build goes out. Cut checklists list only complete packages.
 
-## One task at a time (Jeff, 2026-11-17)
+## A few tasks at a time (Jeff, 2026-11-28; one at a time since 2026-11-17)
+
+"im going to cautiosly release the one item hold" (Jeff, 2026-11-28, after the trees had sat
+idle three days behind one pick of his). The coordinator now names a few tasks at once, three
+to start (its reading of "cautiously", his to change), each with its own active trees. A task
+that waits on Jeff is parked, not held in front of the rest. Everything else below stands: a
+tree not named is idle, and the message and usage rules are as they were.
 
 "relax the no tree is idle rule, lets do this, coordinator chooses 1 task at a time, and selects
 which trees are active for that task, the rest can sit idle until that task is done." (His usage
 had run out for nine hours that day; this replaces 2026-11-11's "no tree is idle".)
 
-- The coordinator names one task and the trees active for it. A tree not named is idle: it
+- The coordinator names each task and the trees active for it. A tree not named is idle: it
   starts nothing (no gated job, laptop run, look, audit or three-worst list), sends nothing, and
   answers no tree but the coordinator. Its work stays owed and waits for its call; it commits
   what it has on its local branch and keeps one line of state in its tree's memory file.
