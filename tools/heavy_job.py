@@ -2318,8 +2318,9 @@ def saturn_answers():
 ## A scene on saturn (978): which trees may (the coordinator's correction 7: whether the kinds
 ## landed stand as Jeff's OK for every session is his pick 2 on
 ## C:/dev/review/decisions/saturn-looks.md; his answer is this one line: () none, ("*",) every
-## tree, or the trees he names). Until he answers, none, and G1 does not land.
-SATURN_JOBS_TREES = ()
+## tree, or the trees he names). His answer, 11-25 11:37: A, every tree once the tools have landed;
+## G1 lands with perf's alone (the coordinator's call, TASK 17), "*" a line of its own after.
+SATURN_JOBS_TREES = ("perf",)
 ## `tools/remote_jobs.sh available` (978): exit 0 when saturn answers, bounded at 8 s there and
 ## JOBS_PROBE_SECONDS here; its "no" kept JOBS_NO_SECONDS, its "yes" JOBS_YES_SECONDS
 ## (the coordinator's correction 4), in saturn_jobs.json.

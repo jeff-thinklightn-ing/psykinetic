@@ -3204,7 +3204,7 @@ for verb in ("run", "take", "attach"):
     with contextlib.redirect_stderr(said):
         code = gate.main(args)
     check(code == 2 and "never by name" in said.getvalue(), "%s scene_remote by name: refused (%d)" % (verb, code))
-check(gate.SATURN_JOBS_TREES == (), "no tree's scenes go to saturn until Jeff's pick 2 (the one line, empty)")
+check(gate.SATURN_JOBS_TREES == ("perf",), "perf's scenes alone go to saturn as G1 lands (Jeff's pick 2 = A; the one line)")
 scene_cmd = gate.RUN_SH + ["tests/a_test.tscn"]
 os.environ.pop("HEAVY_JOB_TEST_SATURN_TREES", None)
 check(gate.scene_on_saturn("perf-a", scene_cmd) is None, "no tree named: here")
