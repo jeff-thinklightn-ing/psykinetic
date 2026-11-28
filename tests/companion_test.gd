@@ -171,6 +171,7 @@ func _ready() -> void:
 	_test_keeps_off_fire()
 	_test_quiet()
 	_test_dodge()
+	_test_read_by_temperament()
 	_test_firing_cone()
 	_test_bandage_words()
 	_test_held_for_bandage()
@@ -6801,6 +6802,86 @@ func _test_lying_cat() -> void:
 	_settle(pet)
 
 
+## Her read of a plain told blow by her temperament (TASK 19, Jeff's pick A
+## on companion-in-a-fight): each blow's read is drawn once, as she first
+## sees it, from her group's reads (companion_traits.json "dodge"); the best
+## readers quickest, the slowest slowest, each slower under half health,
+## never under DODGE_REACT_PLAIN; a temperament not listed reads as middle.
+func _test_read_by_temperament() -> void:
+	print("\n== her read of a told bite by her temperament (TASK 19, Jeff's pick A) ==")
+	var pet := _companion()
+	var temper_was: Variant = pet.traits.get("temperament", null)
+	var hp_was := pet.hp
+	var table: Dictionary = CompanionCard.tables()["dodge"]
+	var of: Dictionary = table["read_group"]
+	var groups := {}  # Group -> its reads as ints (the JSON's are floats).
+	for group: String in table["read_groups"]:
+		groups[group] = (table["read_groups"][group] as Array).map(func(v: Variant) -> int: return int(v))
+	var unlisted: Array[String] = []
+	for temper: String in CompanionCard.tables()["temperament"]:
+		if not of.has(temper):
+			unlisted.append(temper)
+	_check(unlisted.is_empty() and of.size() == (CompanionCard.tables()["temperament"] as Array).size(),
+		"every temperament has its read group (unlisted %s)" % [unlisted])
+	seed(19)
+	var means := {}
+	var strays: Array[String] = []
+	for hurt: bool in [false, true]:
+		for temper: String in of.keys() + [""]:
+			pet.traits["temperament"] = temper
+			pet.hp = maxi(1, (pet.max_hp - 1) / 2) if hurt else pet.max_hp
+			var group := str(of.get(temper, "middle"))
+			var sum := 0
+			for i in 400:
+				var r := pet._plain_read()
+				sum += r
+				if r < Companion.DODGE_REACT_PLAIN or not r in (groups[group] as Array):
+					strays.append("%s %d" % [temper, r])
+			var key := "%s %s" % [group, "hurt" if hurt else "whole"]
+			means[key] = (means.get(key, []) as Array) + [sum / 400.0]
+	var avg := func(key: String) -> float:
+		var all: Array = means[key]
+		return all.reduce(func(a: float, b: float) -> float: return a + b, 0.0) / all.size()
+	_check(strays.is_empty(), "each read one of her group's, none under %d (%s)" % [Companion.DODGE_REACT_PLAIN, strays.slice(0, 4)])
+	_check(avg.call("best whole") < avg.call("middle whole") and avg.call("middle whole") < avg.call("slowest whole"),
+		"the best readers quickest, the slowest slowest (%.2f, %.2f, %.2f ticks)" % [avg.call("best whole"), avg.call("middle whole"), avg.call("slowest whole")])
+	_check(avg.call("best hurt") > avg.call("best whole") and avg.call("middle hurt") > avg.call("middle whole")
+			and avg.call("slowest hurt") > avg.call("slowest whole"),
+		"each a little slower under half health (%.2f, %.2f, %.2f ticks)" % [avg.call("best hurt"), avg.call("middle hurt"), avg.call("slowest hurt")])
+	# One blow's read is drawn as she first sees it, kept while it shows
+	# (her temperament or health changing does not draw it again), and
+	# dropped with it.
+	_kill_monsters()
+	pet.hp = pet.max_hp
+	pet.traits["temperament"] = "careful and thoughtful"
+	_put(pet, Vector2i(10, 6))
+	pet.current_intent = Companion.Intent.FOLLOW
+	var imp := _spawn_imp(pet.tile + Vector2i(1, 0))
+	imp.acts = false
+	var told := World.telegraph(imp, "bite", {"kind": "ring", "origin": [imp.tile.x, imp.tile.y], "facing": [1, 0], "length": 2}, 30)
+	World.step()
+	var first: Variant = pet._dodge_read.get(told, null)
+	pet.traits["temperament"] = "blunt and fearless"
+	pet.hp = 1
+	var kept := true
+	for i in 6:
+		World.step()
+		kept = kept and pet._dodge_read.get(told, null) == first
+	pet.hp = pet.max_hp
+	World.end_telegraph(told, false)
+	World.step()
+	_check(first != null and int(first) in (groups["middle"] as Array) and kept and not pet._dodge_read.has(told),
+		"one blow's read drawn as she first sees it (%s), kept while it shows (%s), dropped with it" % [first, kept])
+	_kill_monsters()
+	if temper_was == null:
+		pet.traits.erase("temperament")
+	else:
+		pet.traits["temperament"] = temper_was
+	pet.hp = hp_was
+	pet.current_intent = Companion.Intent.FOLLOW
+	pet.intent_target = null
+
+
 func _test_dodge() -> void:
 	print("\n== a boss's telegraph over her she steps clear of (decision 663; Jeff's draugr) ==")
 	_kill_monsters()
@@ -7623,6 +7704,11 @@ func _test_great_bear() -> void:
 	# her cell, 7 ticks, flank-marked), each begun at another point of her
 	# swing; caught when she stands on it as it lands. A read with no hold
 	# caught none on saturn and a read after the lead all.
+	# Since TASK 19 each bite's read is drawn: the row is a best reader's
+	# (whose reads sit round the old one-tick stopgap), from a fixed seed.
+	var temper_row: Variant = pet.traits.get("temperament", null)
+	pet.traits["temperament"] = "quick and wary"
+	seed(663)
 	var caught := 0
 	var laid := 0
 	var held_flanks := 0
@@ -7649,6 +7735,10 @@ func _test_great_bear() -> void:
 		World.step()
 	_check(laid >= 12 and caught >= 1 and caught * 2 <= laid and held_flanks == 0,
 		"told bites beside the bear: she is caught by some, as her swing holds her, never most, and never steps round mid-stand (%d of %d caught; %d flank steps while held)" % [caught, laid, held_flanks])
+	if temper_row == null:
+		pet.traits.erase("temperament")
+	else:
+		pet.traits["temperament"] = temper_row
 	pet._quarry = null
 	pet.current_intent = Companion.Intent.FOLLOW
 	pet.intent_target = null

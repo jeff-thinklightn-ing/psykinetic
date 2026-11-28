@@ -482,7 +482,12 @@
 	},
 	"dodge": {
 		"_note": "Her reading of told blows (decision 663 amended (2), drafts for Jeff): a telegraph whose kind is in plain_tells she steps clear of only after Companion.DODGE_REACT_PLAIN ticks; every other telegraph after DODGE_REACT. Enemy-ai names a new plain told blow to companions before it lands one.",
-		"plain_tells": ["bite"]
+		"plain_tells": ["bite"],
+		"_read_note": "How soon she reads a plain told blow (663 amended (5), TASK 19; Jeff's pick A on companion-in-a-fight, 11-25): each blow she first sees, one of her temperament's group's reads, ticks, is drawn (the server's own draw); under hurt_below of her health, the slowest of hurt_draws draws. A read under Companion.DODGE_REACT_PLAIN is raised to it. A temperament not listed reads as middle.",
+		"read_groups": {"best": [6, 7, 7, 8], "middle": [7, 7, 7, 8, 8], "slowest": [7, 7, 8, 8, 8]},
+		"read_group": {"quick and wary": "best", "steady and watchful": "best", "careful and thoughtful": "middle", "quiet and patient": "middle", "cheerful under pressure": "middle", "warm and talkative": "slowest", "restless and curious": "slowest", "blunt and fearless": "slowest"},
+		"hurt_below": 0.5,
+		"hurt_draws": 2
 	},
 	"quiet": {
 		"_note": "Her quiet moments (decision 803 amended, step 4): calm, her player near and not speaking for player_quiet_s, she is asked now and then with one thing to speak of, and may answer nothing. first_s after she comes, gap_s after any line of hers (doubled after each moment she lets pass, up to max_gap_s), new_place_s when a zone is new today, at most per_hour. focus_weights: what a moment offers, by weight, never the same twice running: sight (something she sees, not yet told of today), today (what happened lately), likes (her hobby or food), ask (a question for her player), place (where she is and the sky; least, as weather talk reads as filler). Seconds. Drafts for Jeff.",

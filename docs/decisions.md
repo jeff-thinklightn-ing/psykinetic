@@ -36740,6 +36740,32 @@ laying is read 7 after its from_tick; one first noticed 2, 3 or 5 ticks after it
 companion_test's row: 2 of 16 caught at 7, 0 of 16 at 6 (it fails, as main's 6 is untouchable).
 Server only, protocol unchanged, no new class_name; no bullet.
 
+663 amended (5): her read of a plain told blow varies from blow to blow and by her temperament
+(TASK 19; Jeff's answer of 11-25 on C:/dev/review/answered_pages/companion-in-a-fight.md, question 1:
+A). The one-tick stopgap of 663 amended (3) goes. As she first sees a plain told blow (the counting
+from its laying stays as (3) set it), its read is drawn once (Companion._plain_read, kept in
+_dodge_read by telegraph id and dropped with _dodge_seen) from her temperament's group in
+companion_traits.json "dodge": "read_groups" best [6, 7, 7, 8] (quick and wary, steady and watchful),
+middle [7, 7, 7, 8, 8] (careful and thoughtful, quiet and patient, cheerful under pressure), slowest
+[7, 7, 8, 8, 8] (warm and talkative, restless and curious, blunt and fearless); a temperament not
+listed reads as middle. Under half her health ("hurt_below" 0.5) the slower of two draws ("hurt_draws"
+2). DODGE_REACT_PLAIN is 6, only the floor (the best readers' quickest); DODGE_WARY is still added
+when she hangs back. The draw is the server's own (the global randi_range, as her other fight draws):
+nothing of a player's id goes in it, and no print names her or her temperament. A read is drawn once
+per blow, so her temperament or health changing while it shows does not draw it again.
+The lists are measured, not worked (companions' probe from monster_test's _grey_fight along row, 128
+seeded starts a row, the temperaments of a group in turn; C:/dev/review/companions/read_by_temperament.md):
+her harm a fight beside a reading player 2.58 / 3.83 / 4.88 (31 / 48 / 60% of the bites at her
+landing; the page's worked 2.5 / 3.9 / 4.8), beside a careless one 2.66 / 3.79 / 4.80; never down,
+every fight won; the stopgap's was 2.07. The first lists, best [6, 7, 7, 8], middle [7, 8], slowest
+[7, 8, 8], ran 2.58 / 4.41 / 5.63 and were eased: her harm runs about 8.2 times the share of bites
+landed, a read of 6 lands none, 7 about a quarter, 8 most. Under half health (she starts at 9 of 20)
+the share landed rises to 50 / 69 / 89% while her harm a fight falls (she pulls back at half, as
+before). companion_test's told-bite fight row is held to a best reader from a fixed seed (6 of 16
+caught); a new row checks each read is her group's, the groups' order, the slower draws hurt, and one
+blow's read kept while it shows. Server only, protocol unchanged, no replicated value, no new
+class_name.
+
 ## 548 amended, enemy-ai's side: paid once, a payer fights the draugr again for no gold till won
 
 Jeff picked (b): "as long as you paid once you get unlimited attempts". The
