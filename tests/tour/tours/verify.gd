@@ -2900,34 +2900,61 @@ func _lw_back(yaw: float) -> Vector2:
 
 
 ## Every drawn piece the lens check reads, once a stand (find_children is not cheap): [piece, the puppet it belongs to or null, a
-## name]. Particles, name tags, sprites and multimeshes (grass, a wood's trees: their box is the whole stand) are left out.
+## name, its kind]. Every puppet in Client3D._puppets is a body, mine among them (bot.seen() leaves me out: on 58015c400 my own Body
+## piece went in unowned as "GeneralSkeleton/Body" and voided every still of me, TASK 20's reshoot). A body is one row
+## [puppet, puppet, "my body" | "the body of <name>" | "an unseen body <id>", "mine" | "body"], tested as an upright capsule
+## (LENS_BODY_R round its feet to LENS_BODY_TOP up), not by its skinned boxes. Every other piece is a row [piece, null,
+## "<parent>/<name> (box) at <path>", "unowned"], tested by its box. Particles, name tags, sprites and multimeshes (grass, a wood's
+## trees: their box is the whole stand) are left out. One line logs the table's count by owner.
+const LENS_BODY_R := 0.3
+const LENS_BODY_TOP := 1.8
+
+
 func _lens_pieces(bot: Node, view: Node) -> Array:
 	var bodies := {}
-	for e: GridEntity in bot.seen():
-		var pp := _fl_puppet(view, e)
-		if pp != null:
-			bodies[pp] = bot.label(e)
+	var pups: Variant = view.get("_puppets")
+	for key: Variant in (pups as Dictionary).keys() if pups is Dictionary else []:
+		var pp: Variant = (pups as Dictionary)[key]
+		if not is_instance_valid(pp) or not pp is Node3D:
+			continue
+		var e: Variant = instance_from_id(int(key))
+		if e == bot.me():
+			bodies[pp] = ["my body", "mine"]
+		elif e is GridEntity and is_instance_valid(e):
+			bodies[pp] = ["the body of %s" % bot.label(e as GridEntity), "body"]
+		else:
+			bodies[pp] = ["an unseen body %s" % str(key), "body"]
 	var out: Array = []
+	for pp: Variant in bodies:
+		out.append([pp, pp, bodies[pp][0], bodies[pp][1]])
+	var unowned := 0
 	for n: Node in view.find_children("*", "GeometryInstance3D", true, false):
 		if n is MultiMeshInstance3D or n is Label3D or n is Sprite3D or n is GPUParticles3D or n is CPUParticles3D:
+			continue
+		var owned := false
+		var a: Node = n
+		while a != null and a != view:
+			if bodies.has(a):
+				owned = true
+				break
+			a = a.get_parent()
+		if owned:
 			continue
 		var g := n as GeometryInstance3D
 		var box: AABB = g.global_transform * g.get_aabb()
 		if box.size.x > LENS_BIG and box.size.z > LENS_BIG:
 			continue
-		var pup: Node = null
-		var a: Node = g
-		while a != null and a != view:
-			if bodies.has(a):
-				pup = a
-				break
-			a = a.get_parent()
-		out.append([g, pup, ("the body of %s" % bodies[pup]) if pup != null else "%s/%s" % [g.get_parent().name, g.name]])
+		out.append([g, null, "%s/%s (box) at %s" % [g.get_parent().name, g.name, view.get_path_to(g)], "unowned"])
+		unowned += 1
+	var named := bodies.values().filter(func(b: Array) -> bool: return b[1] == "body").map(func(b: Array) -> String: return str(b[0]).trim_prefix("the body of "))
+	bot.log_line("VERIFY lens table: %d rows: mine %d, named bodies %d (%s), unowned pieces %d" % [out.size(),
+		bodies.values().filter(func(b: Array) -> bool: return b[1] == "mine").size(), named.size(), ", ".join(named), unowned])
 	return out
 
 
-## What is drawn between the lens and [param who]'s point 1.0 m and 1.6 m up (stopping 0.45 m short of it, its gear): each piece's
-## name once, any body's but [param who]'s own among them; [] when clear, or headless.
+## What is drawn between the lens and [param who]'s point 1.0 m and 1.6 m up (stopping 0.45 m short of it, its gear): each row's
+## name once; [param who]'s own body never; [] when clear, or headless. A body blocks when the line passes within LENS_BODY_R of
+## its upright axis (feet to LENS_BODY_TOP); a piece when the line crosses its box or the eye is inside it.
 func _lens_blocks(bot: Node, view: Node, who: GridEntity, pieces: Array) -> Array:
 	if view == null or DisplayServer.get_name() == "headless" or not is_instance_valid(who):
 		return []
@@ -2941,11 +2968,23 @@ func _lens_blocks(bot: Node, view: Node, who: GridEntity, pieces: Array) -> Arra
 		var to := pup.global_position + Vector3.UP * up
 		var short := from + (to - from) * maxf(0.0, 1.0 - 0.45 / maxf(from.distance_to(to), 0.01))
 		for p: Array in pieces:
-			var g: GeometryInstance3D = p[0]
-			if not is_instance_valid(g) or p[1] == pup or not g.is_visible_in_tree():
+			var raw: Variant = p[0]
+			if not is_instance_valid(raw) or p[1] == pup or out.has(p[2]):
+				continue
+			if p[3] != "unowned":
+				var body := raw as Node3D
+				if not body.is_visible_in_tree():
+					continue
+				var foot := body.global_position
+				var near := Geometry3D.get_closest_points_between_segments(from, short, foot, foot + Vector3.UP * LENS_BODY_TOP)
+				if near.size() == 2 and near[0].distance_to(near[1]) < LENS_BODY_R:
+					out.append(p[2])
+				continue
+			var g := raw as GeometryInstance3D
+			if g == null or not g.is_visible_in_tree():
 				continue
 			var box: AABB = g.global_transform * g.get_aabb()
-			if (box.has_point(from) or box.intersects_segment(from, short) != null) and not out.has(p[2]):  # the eye inside it counts
+			if box.has_point(from) or box.intersects_segment(from, short) != null:  # the eye inside it counts
 				out.append(p[2])
 	return out
 

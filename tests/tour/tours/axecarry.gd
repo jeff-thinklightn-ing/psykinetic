@@ -205,22 +205,42 @@ func _save_crop(bot: Node, img: Image, name: String) -> bool:
 const LENS_BIG := 9.0
 
 
+## [piece or puppet, kind, name]: every other body (Client3D._puppets but mine) one row, kind "body", tested as an upright capsule
+## (LENS_BODY_R round its feet to LENS_BODY_TOP: a skinned body's boxes are coarse); every other piece one row, kind "box", by its box.
+const LENS_BODY_R := 0.3
+const LENS_BODY_TOP := 1.8
+
+
 func _lens_pieces(bot: Node) -> Array:
 	var out: Array = []
 	var view := _view(bot)
 	var mine := _pup(bot, bot.me())
 	if view == null:
 		return out
+	var bodies := {}
+	var pups: Variant = view.get("_puppets")
+	for key: Variant in (pups as Dictionary).keys() if pups is Dictionary else []:
+		var pp: Variant = (pups as Dictionary)[key]
+		if is_instance_valid(pp) and pp is Node3D:
+			var e: Variant = instance_from_id(int(key))
+			bodies[pp] = "my body" if pp == mine else ("the body of %s" % str((e as Node).name) if e is Node and is_instance_valid(e) else "an unseen body %s" % str(key))
+			if pp != mine:
+				out.append([pp, "body", bodies[pp]])
 	for n: Node in view.find_children("*", "GeometryInstance3D", true, false):
 		if n is MultiMeshInstance3D or n is Label3D or n is Sprite3D or n is GPUParticles3D or n is CPUParticles3D:
 			continue
-		if mine != null and (n == mine or mine.is_ancestor_of(n)):
+		var a: Node = n
+		while a != null and a != view and not bodies.has(a):
+			a = a.get_parent()
+		if a != null and bodies.has(a):
 			continue
 		var g := n as GeometryInstance3D
 		var box: AABB = g.global_transform * g.get_aabb()
 		if box.size.x > LENS_BIG and box.size.z > LENS_BIG:
 			continue
-		out.append(g)
+		out.append([g, "box", "%s/%s (box) at %s" % [g.get_parent().name, g.name, view.get_path_to(g)]])
+	bot.log_line("%s lens table: %d rows: other bodies %d, pieces %d; mine left out %s" % [TAG, out.size(),
+		out.filter(func(r: Array) -> bool: return r[1] == "body").size(), out.filter(func(r: Array) -> bool: return r[1] == "box").size(), mine != null])
 	return out
 
 
@@ -234,13 +254,23 @@ func _lens_blocked(bot: Node, pieces: Array) -> Array:
 	for up: float in [1.0, 1.6]:
 		var to := pup.global_position + Vector3.UP * up
 		var short := from + (to - from) * maxf(0.0, 1.0 - 0.45 / maxf(from.distance_to(to), 0.01))
-		for g: GeometryInstance3D in pieces:
-			if not is_instance_valid(g) or not g.is_visible_in_tree():
+		for r: Array in pieces:
+			var raw: Variant = r[0]
+			if not is_instance_valid(raw) or out.has(r[2]):
 				continue
-			var name := "%s/%s" % [g.get_parent().name, g.name]
+			var node := raw as Node3D
+			if node == null or not node.is_visible_in_tree():
+				continue
+			if r[1] == "body":
+				var foot := node.global_position
+				var near := Geometry3D.get_closest_points_between_segments(from, short, foot, foot + Vector3.UP * LENS_BODY_TOP)
+				if near.size() == 2 and near[0].distance_to(near[1]) < LENS_BODY_R:
+					out.append(r[2])
+				continue
+			var g := node as GeometryInstance3D
 			var box: AABB = g.global_transform * g.get_aabb()
-			if not out.has(name) and (box.has_point(from) or box.intersects_segment(from, short) != null):  # the eye inside it: the blur
-				out.append(name)
+			if box.has_point(from) or box.intersects_segment(from, short) != null:  # the eye inside it: the blur
+				out.append(r[2])
 	return out
 
 
