@@ -10,8 +10,10 @@ extends RefCounted
 ##
 ## The lantern (a fresh player's is lit, sim/player.gd): at noon every stand's low still twice, the lantern put out
 ## (_low: the ambient alone) and lit (_low_lit: what a new player sees), the inside view put out (_inside), my face put
-## out (_face, _face_back: the FaceLight shows only while the lantern does, so these read the ambient on the face), and
-## the _lamp still lit. At 21:00 every still lit, as a player arrives. The lantern is put out and lit by its own key as
+## out (_face, _face_back: the FaceLight shows only while the lantern does, so these read the ambient on the face), the
+## same pair lit (_face_lit, _face_back_lit, zoom 0.4, the same yaws) and the _lamp still lit: 50 stills a run, noon 36
+## and 21:00 14. An _inside still whose own line reads the low camera or the inside view off is VOID and fails the run
+## (read only where there is a view, so not headless). At 21:00 every still lit, as a player arrives. The lantern is put out and lit by its own key as
 ## an input event (Input.parse_input_event), never Main's handler called; emit_light is on every still's line.
 ## Before every still any window open (a walk's click may land on a body and open its talk bar) is shut with Esc as an
 ## input event, pressed only while one is open (with none, Esc opens the game menu); the line names what was open.
@@ -131,7 +133,8 @@ func _to_stand(bot: Node, level: String, stand: String, at: Vector2i) -> void:
 
 ## A stand's stills at [param hour]. At noon: the lantern out, the low view at the nearest zoom (_low), the inside view
 ## (_inside, W pressed) and back (S); at the [param face] stand my face from the game's yaw and the other side; then the
-## lantern lit, the low view again (_low_lit) and at the face stand the lamp at the playing zoom (_lamp). At 21:00 the
+## lantern lit, the low view again (_low_lit) and at the face stand my face again (_face_lit, _face_back_lit) and the
+## lamp at the playing zoom (_lamp). At 21:00 the
 ## lantern lit, _low and _inside.
 func _stand_stills(bot: Node, ftag: String, stand: String, hour: int, face: bool) -> void:
 	var view: Node = bot.main.get("_client3d")
@@ -145,19 +148,27 @@ func _stand_stills(bot: Node, ftag: String, stand: String, hour: int, face: bool
 	if not noon:
 		return
 	if face:
-		await _zoom(bot, _low_nearest(view))
-		var yaw := float(view.get("yaw")) if view != null else 0.0
-		await _still(bot, "mug_%s_%s_h12_face" % [ftag, stand], NAN)
-		await _still(bot, "mug_%s_%s_h12_face_back" % [ftag, stand], fposmod(yaw + 180.0, 360.0))
-		if view != null:
-			for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to"]:
-				view.set(key, yaw)
+		await _face_pair(bot, ftag, stand, "")
 	await _lantern(bot, true)
 	await _zoom(bot, _low_nearest(view))
 	await _still(bot, "mug_%s_%s_h12_low_lit" % [ftag, stand], NAN)
 	if face:
+		await _face_pair(bot, ftag, stand, "_lit")
 		await _zoom(bot, PLAY_ZOOM)
 		await _still(bot, "mug_%s_%s_h12_lamp" % [ftag, stand], NAN)
+
+
+## My face at the nearest zoom from the game's yaw (_face[param tail]) and the other side (_face_back[param tail]), the
+## yaw put back after.
+func _face_pair(bot: Node, ftag: String, stand: String, tail: String) -> void:
+	var view: Node = bot.main.get("_client3d")
+	await _zoom(bot, _low_nearest(view))
+	var yaw := float(view.get("yaw")) if view != null else 0.0
+	await _still(bot, "mug_%s_%s_h12_face%s" % [ftag, stand, tail], NAN)
+	await _still(bot, "mug_%s_%s_h12_face_back%s" % [ftag, stand, tail], fposmod(yaw + 180.0, 360.0))
+	if view != null:
+		for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to"]:
+			view.set(key, yaw)
 
 
 ## The inside view on ([param on], W) or off (S), the key pressed as an input event; if the view does not follow, the
@@ -268,9 +279,17 @@ func _still(bot: Node, name: String, yaw: float) -> void:
 		var light := pup.get_node_or_null("FaceLight") as OmniLight3D if pup != null else null
 		face = ("%.4f%s" % [light.light_energy, "" if light.visible else " (hidden)"]) if light != null else "none"
 		camera = "%s, zoom %.2f, yaw %.1f, pitch %s" % ["overhead" if bool(view.get("overhead")) else "low", float(view.get("zoom")), float(view.get("yaw")), view.get("pitch")]
+	# An _inside still read as the low camera or with the inside view off shows what it is not named for: VOID, and the
+	# run fails. Headless (no view) nothing is read and nothing is judged.
+	var void_mark := ""
+	if name.ends_with("_inside") and view != null:
+		var held := bool(view.get("overhead")) and (view.call("inside_building") as Rect2i).has_area()
+		if not held:
+			void_mark = "VOID "
+		bot.expect(held, "%s still %s in the inside view (overhead, the inside view on)" % [TAG, name], "camera %s; %s" % [camera, inside])
 	var knob: Variant = Client3D.inside_day_knob.get(level, null)
-	bot.log_line("%s still %s: %s; level %s, hour %.2f (light %.3f), knob %s, ambient energy set %s; camera %s; %s; lantern dark at my cell %s, my face light %s, my emit_light %.2f; me %s; %s; keys %s" % [
-		TAG, name, path if path != "" else "(none)", level, DayNight.hour(DayNight.now()), DayNight.light,
+	bot.log_line("%s %sstill %s: %s; level %s, hour %.2f (light %.3f), knob %s, ambient energy set %s; camera %s; %s; lantern dark at my cell %s, my face light %s, my emit_light %.2f; me %s; %s; keys %s" % [
+		TAG, void_mark, name, path if path != "" else "(none)", level, DayNight.hour(DayNight.now()), DayNight.light,
 		("%.2f" % float(knob)) if knob != null else "none (level.json's %s)" % ((view.get("_terrain") as Dictionary).get("day_ambient", "unset, INSIDE_DAY_AMBIENT") if view != null else "-"),
 		energy, camera, inside, dark, face, float(bot.me().get("emit_light")) if bot.me() != null else 0.0, bot.cell(), panels,
 		"pressed as input events" if _keys_note == "" else _keys_note])

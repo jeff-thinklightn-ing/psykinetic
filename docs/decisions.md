@@ -62706,7 +62706,7 @@ through (one line). No window changes. view_test: each floor at noon and 21:30, 
 asserted, the knob set and cleared; level_test: the key on up and attic only. The look's tour: tests/tour/tours/inside_day.gd,
 its sweep a section a run (sweep_a, sweep_b, sweep_c, and sweep_main: 0.30 and 0.10, main's noon exactly, energy 0.4125
 and 0.1375, which view_test asserts); at noon each stand's low still with the lantern out and lit, the inside view and the
-face out, the lamp lit; at 21:00 lit; the lantern, W and S pressed as input events, any open window shut by Esc first,
+face out and lit, the lamp lit; at 21:00 lit (50 stills a run); an inside-view still read as the low camera is VOID and fails the run; the lantern, W and S pressed as input events, any open window shut by Esc first,
 each still's line naming what was open and any key held through Main.test_keys_held. The server goes out with the client that carries it.
 
 ## 977. The people's run as a body: the lean from the feet, the arms in, the pelvis and the chest (animation; the coordinator's approval, 2026-11-17)
