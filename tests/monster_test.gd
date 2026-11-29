@@ -3093,6 +3093,32 @@ func _test_great_bear() -> void:
 		World.step()
 		if bear._move.is_empty():
 			break
+	# 780 amended (40): one player and a companion beside it is no slam (she is
+	# not counted); it swipes the player as it would alone.
+	var beside_kin := EntityFactory.build({"script": "res://sim/companion.gd", "shape": "capsule", "name": "BearSlamKin",
+		"props": {"max_hp": 999}}) as Companion
+	_room.add_child(beside_kin)
+	World.lay_again(hunter, bear.tile + Vector2i(1, 0))
+	World.spawn(beside_kin, bear.tile + Vector2i(0, 1) if World.is_free(bear.tile + Vector2i(0, 1)) else bear.tile + Vector2i(0, -1))
+	beside_kin.keeper = hunter
+	bear._next_slam = 0
+	bear._next_swipe = World.tick + 1000
+	var kin_slam := false
+	var both_beside := 0
+	for i in 20:
+		World.step()
+		if World.distance(bear.tile, beside_kin.tile) <= 1 and World.distance(bear.tile, hunter.tile) <= 1:
+			both_beside += 1
+		if not tells.call("slam").is_empty() or bear._move.get("move", "") == "slam":
+			kin_slam = true
+			break
+	_check(not kin_slam and both_beside >= 10,
+			"one player and a companion beside it: no slam, she is not counted (both beside it %d of 20 steps)" % both_beside)
+	World.despawn(beside_kin)
+	for i in 30:
+		World.step()
+		if bear._move.is_empty():
+			break
 	# The slam: two beside it.
 	var second := EntityFactory.build(SPECS["P"].merged({"name": "BearHunter2"})) as GridEntity
 	_room.add_child(second)

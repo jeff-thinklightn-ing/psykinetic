@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- With only you and your companion beside it, the great bear swipes at you as it would if you were alone; its slam comes when two players are beside it (780 amended (40)).
 - How soon your companion steps clear of a great beast's warned bite follows their temperament: a quick and wary or a steady and watchful companion is the quickest to move (663 amended (5)).
 - Ask your companion the way and they stay by you as they answer (960).
 - Builder mode: when the answer comes, its pane moves to the other side if it would cover a spot the change takes away or alters, the short answer reads its parts with "; " between them, and the status line at the top sits on a dark plate (885 amended (2)).

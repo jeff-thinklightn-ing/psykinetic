@@ -24,7 +24,9 @@ extends Animal
 ## - swipe: a cone, 2 ahead. Each body in it takes SWIPE's damage, swept
 ##   back (World.sweep, impulse: 2 cells on a player).
 ## - slam: a ring round it. It rears, then slams: damage, pushed and knocked
-##   down. Taken with two or more foes beside it.
+##   down. Taken with two or more players beside it; a companion beside it
+##   is not counted (780 amended (40): with her along he slammed one player
+##   he never slams alone).
 ## - charge: a line, 6 at most, at a foe 3 or more off. A roar, then a rush
 ##   (World.rush). The first body met takes the blow and the damage. A
 ##   charge that meets nobody leaves it winded (stamina 0, decision 597):
@@ -459,7 +461,7 @@ func _special_tick() -> bool:
 func _foes_beside() -> int:
 	var count := 0
 	for each in World.sought():
-		if each != self and each.hp > 0 and (World.distance(tile, each.tile) <= 1 or _in_strike_reach(each)):
+		if each is Player and each.hp > 0 and (World.distance(tile, each.tile) <= 1 or _in_strike_reach(each)):
 			count += 1
 	return count
 
