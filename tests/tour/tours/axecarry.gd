@@ -198,6 +198,52 @@ func _save_crop(bot: Node, img: Image, name: String) -> bool:
 	return _save(bot, img, name + "_crop")
 
 
+## The drawn pieces between the lens and my body's chest and head (look-242b, TASK 20: woman_pick_jog_before_other1 was a flat blur
+## at the lens, most likely the pedlar's stall, building M3 at (203, 207), on the run's north side where the other side's eye sits):
+## each piece's parent and name once; [] when clear. [param pieces] from _lens_pieces, once a run. My own body's pieces are left out,
+## and so are multimeshes, particles, tags and anything over LENS_BIG m both ways (the ground, water, the sky).
+const LENS_BIG := 9.0
+
+
+func _lens_pieces(bot: Node) -> Array:
+	var out: Array = []
+	var view := _view(bot)
+	var mine := _pup(bot, bot.me())
+	if view == null:
+		return out
+	for n: Node in view.find_children("*", "GeometryInstance3D", true, false):
+		if n is MultiMeshInstance3D or n is Label3D or n is Sprite3D or n is GPUParticles3D or n is CPUParticles3D:
+			continue
+		if mine != null and (n == mine or mine.is_ancestor_of(n)):
+			continue
+		var g := n as GeometryInstance3D
+		var box: AABB = g.global_transform * g.get_aabb()
+		if box.size.x > LENS_BIG and box.size.z > LENS_BIG:
+			continue
+		out.append(g)
+	return out
+
+
+func _lens_blocked(bot: Node, pieces: Array) -> Array:
+	var cam := _cam(bot)
+	var pup := _pup(bot, bot.me())
+	var out: Array = []
+	if cam == null or pup == null or DisplayServer.get_name() == "headless":
+		return out
+	var from := cam.global_position
+	for up: float in [1.0, 1.6]:
+		var to := pup.global_position + Vector3.UP * up
+		var short := from + (to - from) * maxf(0.0, 1.0 - 0.45 / maxf(from.distance_to(to), 0.01))
+		for g: GeometryInstance3D in pieces:
+			if not is_instance_valid(g) or not g.is_visible_in_tree():
+				continue
+			var name := "%s/%s" % [g.get_parent().name, g.name]
+			var box: AABB = g.global_transform * g.get_aabb()
+			if not out.has(name) and (box.has_point(from) or box.intersects_segment(from, short) != null):  # the eye inside it: the blur
+				out.append(name)
+	return out
+
+
 func _grab(bot: Node) -> Image:
 	RenderingServer.force_draw()
 	await RenderingServer.frame_post_draw
@@ -646,6 +692,7 @@ func _run(bot: Node, row: Array, weapon: String, gait: String, carry: bool) -> v
 	_yaw(bot, side)
 	await bot.frames(3)
 	var camera := await _settle(bot, name)
+	var pieces: Array = _lens_pieces(bot) if not _quiet and DisplayServer.get_name() != "headless" else []
 	var all := 0 if _quiet else SIDE_AT.size() + OTHER_AT.size() + FRONT_AT.size()
 	var rig := _rig(bot)
 	var lines: PackedStringArray = []
@@ -691,15 +738,17 @@ func _run(bot: Node, row: Array, weapon: String, gait: String, carry: bool) -> v
 				_yaw(bot, look)
 				await bot.frames(2)
 			var hidden := s >= when and bool(_view(bot).call("_body_hidden", _pup(bot, bot.me())))
-			if s >= when and hidden and taken == sides and s < when + OTHER_WAIT and stopped < 0.0:
-				pass  # the other side's first: the body hidden, wait for it in view
+			var blocked: Array = _lens_blocked(bot, pieces) if s >= when else []
+			if s >= when and (hidden or not blocked.is_empty()) and taken == sides and s < when + OTHER_WAIT and stopped < 0.0:
+				pass  # the other side's first: the body hidden or the lens blocked, wait for it in view
 			elif s >= when:
 				if taken == sides:
 					shift = s - OTHER_AT[0]
 				var still := "%s_%s%d" % [name, "side" if taken < sides else "other" if taken < others else "front",
 					taken + 1 if taken < sides else taken - sides + 1 if taken < others else taken - others + 1]
 				var img := await _grab(bot)
-				var said := "%.2f s, %s%s" % [(Time.get_ticks_msec() - t0) / 1000.0, _state(bot), "; the body HIDDEN from the camera" if hidden else ""]
+				var said := "%.2f s, tick %d, %s%s%s" % [(Time.get_ticks_msec() - t0) / 1000.0, World.tick, _state(bot), "; the body HIDDEN from the camera" if hidden else "",
+					"; VOID: between the lens and me %s" % ", ".join(blocked.slice(0, 4)) if not blocked.is_empty() else ""]
 				stills.append([still, img, _crop_of(bot, img), said])
 				if wrist and (taken == 1 or taken == others):
 					var got: Array = await _wrist_grab(bot, img)

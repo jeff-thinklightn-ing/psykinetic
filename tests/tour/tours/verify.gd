@@ -2797,7 +2797,14 @@ func _look229(bot: Node) -> void:
 				pup2 = _fl_puppet(view, e) if view != null else null
 				rig2 = pup2.get_meta("rig") if pup2 != null and pup2.has_meta("rig") else null
 			await _lk_cam(bot, fposmod(face_deg + side, 360.0), true)
-			bot.log_line("%s B (joined) %s at %s facing %s (me %s), base clip %s, activity %s, hp %s; side %d; plumb %s; %s" % [tag, who, e.tile, e.get("facing"), bot.cell(), (rig2 as AnimRig).base_clip() if rig2 is AnimRig else "-", e.get("activity"), e.get("hp"), int(side), _lk_plumb(pup2), _sg_cam(bot)])
+			# No talk window in a lean still (TASK 20 question 7: v0.1.229's tour walked by bot.walk_to, whose click on her own cell
+			# opened talk, so she turned to me, played Idle_Talking and the yaw, taken from her facing, swung half round).
+			var lean_panels := _panels(bot)
+			await _close_panels(bot)
+			var lean_faults := _lens_faults(bot, view, e, fposmod(face_deg + side, 360.0)) if view != null else []
+			bot.log_line("%s B (joined) %s at %s facing %s (me %s), base clip %s, activity %s, hp %s; side %d (yaw %.1f); panels open before %s; plumb %s; %s; tick %d, %s; %s" % [tag, who, e.tile,
+				e.get("facing"), bot.cell(), (rig2 as AnimRig).base_clip() if rig2 is AnimRig else "-", e.get("activity"), e.get("hp"), int(side), fposmod(face_deg + side, 360.0), lean_panels,
+				_lk_plumb(pup2), _sg_cam(bot), World.tick, _lw_clips(bot, view), "the lens clear" if lean_faults.is_empty() else "VOID: " + "; ".join(lean_faults)])
 			await bot.still("look229_lean_%s_%d" % [who.to_lower(), int(side)])
 	# (A) the Mughouse's three floors (the coordinator's TASK 20, 11-28): at noon, and at 21, an hour the game's clock calls night
 	# (DayNight.HOURS: "night" from 19.5 to 22; v0.1.229 shot 19, "dusk"). Each floor with the game's own view and the overhead
@@ -2812,6 +2819,24 @@ func _look229(bot: Node) -> void:
 		await _lp_walk(bot, door, 0, 60.0)
 		walked_in = await bot.until(func() -> bool: return bot.zone() == "umbrage_tavern", 5.0)
 	bot.log_line("%s A: after the walk, me %s in %s, she %s; my server lines %s" % [tag, bot.cell(), bot.zone(), bot.companion().tile if bot.companion() != null else "-", bot.server_lines("Player1").slice(-3)])
+	if not walked_in and door.x >= 0:
+		# look-242b, TASK 20 (a): why the click on the door's link cell planned no route, as the client's own grid reads it.
+		var near: Array[String] = []
+		for d: Vector2i in World.DIRECTIONS:
+			near.append("%s %s" % [door + d, "walkable" if World.is_walkable(door + d) else "not"])
+		# And what a press at the door cell's own screen point picks (Client3D.mouse_grid through press_at, as the bot's click is picked).
+		var dview: Node = bot.main.get("_client3d")
+		var picked := "no view"
+		if dview != null:
+			var dpt := _lw_screen(bot, door)
+			dview.set("press_at", dpt)
+			var g: Vector2 = dview.call("mouse_grid")
+			dview.set("press_at", Vector2(INF, INF))
+			picked = "the screen's %s picks %s (cell %s)" % [dpt, g, Vector2i(g.round()) if not is_nan(g.x) else "none"]
+		bot.log_line("%s A: the door cell %s from me %s: %s; walkable %s, held by %s, the edge from me blocks %s; find_path %s; the client's links %s; beside it %s" % [tag, door, bot.cell(), picked,
+			World.is_walkable(door), World._occupancy.get(door, "nobody"),
+			World.edge_blocks(bot.cell(), door - bot.cell()) if World.distance(door, bot.cell()) == 1 else "(not beside)",
+			World.find_path(bot.cell(), door, true, bot.me()), (bot.main.level.get("links", []) as Array).filter(func(l: Variant) -> bool: return str(l).contains("umbrage")).map(func(l: Variant) -> String: return "%s %s stands %s" % [l.get("tile"), "closed" if l.get("closed", false) else "open", l.get("stands", {})]), ", ".join(near)])
 	if not walked_in:
 		await _lk_cam(bot, NAN, true)
 		await bot.still("look229_door_h12_not_in")
@@ -2859,8 +2884,185 @@ func _look229(bot: Node) -> void:
 
 # --- look-242 (the coordinator's TASK 20, 11-28): every move in a shot section as a player makes it, the fall-in -----------------
 
+# --- look-242b (the coordinator's TASK 20 mends, 11-28): the lens clear of what stands between it and the bodies -------------------
+
+## A drawn piece wider than this both ways (m) is the ground's chunk, water or the sky: never counted at the lens.
+const LENS_BIG := 9.0
+## A still's yaw drawn further than this (degrees) off the yaw set marks it VOID (the coordinator, 11-28: Rolf's).
+const LENS_YAW_SLACK := 4.0
+## The eye pulled in under this share of its distance (Client3D.eye_clear_share, decision 864) marks the stand as against a wall.
+const LENS_PULL_LEAST := 0.95
+
+
+## The way toward the lens on the ground at [param yaw] (Client3D._camera_offset_at's (1, 1) turned by the yaw; grid x, y).
+func _lw_back(yaw: float) -> Vector2:
+	return Vector2(1.0, 1.0).normalized().rotated(-deg_to_rad(yaw))
+
+
+## Every drawn piece the lens check reads, once a stand (find_children is not cheap): [piece, the puppet it belongs to or null, a
+## name]. Particles, name tags, sprites and multimeshes (grass, a wood's trees: their box is the whole stand) are left out.
+func _lens_pieces(bot: Node, view: Node) -> Array:
+	var bodies := {}
+	for e: GridEntity in bot.seen():
+		var pp := _fl_puppet(view, e)
+		if pp != null:
+			bodies[pp] = bot.label(e)
+	var out: Array = []
+	for n: Node in view.find_children("*", "GeometryInstance3D", true, false):
+		if n is MultiMeshInstance3D or n is Label3D or n is Sprite3D or n is GPUParticles3D or n is CPUParticles3D:
+			continue
+		var g := n as GeometryInstance3D
+		var box: AABB = g.global_transform * g.get_aabb()
+		if box.size.x > LENS_BIG and box.size.z > LENS_BIG:
+			continue
+		var pup: Node = null
+		var a: Node = g
+		while a != null and a != view:
+			if bodies.has(a):
+				pup = a
+				break
+			a = a.get_parent()
+		out.append([g, pup, ("the body of %s" % bodies[pup]) if pup != null else "%s/%s" % [g.get_parent().name, g.name]])
+	return out
+
+
+## What is drawn between the lens and [param who]'s point 1.0 m and 1.6 m up (stopping 0.45 m short of it, its gear): each piece's
+## name once, any body's but [param who]'s own among them; [] when clear, or headless.
+func _lens_blocks(bot: Node, view: Node, who: GridEntity, pieces: Array) -> Array:
+	if view == null or DisplayServer.get_name() == "headless" or not is_instance_valid(who):
+		return []
+	var cam: Camera3D = view.get("_camera")
+	var pup := _fl_puppet(view, who)
+	if cam == null or pup == null:
+		return []
+	var from := cam.global_position
+	var out: Array = []
+	for up: float in [1.0, 1.6]:
+		var to := pup.global_position + Vector3.UP * up
+		var short := from + (to - from) * maxf(0.0, 1.0 - 0.45 / maxf(from.distance_to(to), 0.01))
+		for p: Array in pieces:
+			var g: GeometryInstance3D = p[0]
+			if not is_instance_valid(g) or p[1] == pup or not g.is_visible_in_tree():
+				continue
+			var box: AABB = g.global_transform * g.get_aabb()
+			if (box.has_point(from) or box.intersects_segment(from, short) != null) and not out.has(p[2]):  # the eye inside it counts
+				out.append(p[2])
+	return out
+
+
+## The faults of a still about to be drawn of [param who] (and of me, whom the camera follows) at [param set_yaw] (NAN: none set):
+## the drawn yaw off the set one, the eye pulled in to a wall or inside a building's box, and what is drawn between the lens and either
+## body; [] when the lens is clear. Headless: [].
+func _lens_faults(bot: Node, view: Node, who: GridEntity, set_yaw: float, pieces: Array = []) -> Array:
+	if view == null or DisplayServer.get_name() == "headless":
+		return []
+	var out: Array = []
+	var drawn := float(view.get("yaw"))
+	if not is_nan(set_yaw) and absf(angle_difference(deg_to_rad(drawn), deg_to_rad(set_yaw))) > deg_to_rad(LENS_YAW_SLACK):
+		out.append("drawn yaw %.1f, set %.1f" % [drawn, set_yaw])
+	var share: float = float(view.call("eye_clear_share")) if view.has_method("eye_clear_share") else 1.0
+	if bool(Net.get("camera_low")) and share < LENS_PULL_LEAST:
+		out.append("the eye pulled in to %.2f of its distance (a wall or roof at the lens)" % share)
+	if view.has_method("eye_in_box_now") and bool(view.call("eye_in_box_now")):
+		out.append("the eye inside a building's box")
+	if pieces.is_empty():
+		pieces = _lens_pieces(bot, view)
+	for body: GridEntity in ([bot.me(), who] if is_instance_valid(who) and who != bot.me() else [bot.me()]):
+		var b := _lens_blocks(bot, view, body, pieces)
+		if not b.is_empty():
+			out.append("between the lens and %s: %s" % ["me" if body == bot.me() else bot.label(body), ", ".join(b.slice(0, 4))])
+	return out
+
+
+## The inside view (671) for a still's line: "the inside view off" when Client3D.inside_building() is the empty rect (the raw
+## "[P: (0, 0), S: (0, 0)]" the lines printed before, TASK 20 question d), else "the inside view on <rect>".
+func _lw_inside(view: Node) -> String:
+	if view == null or not view.has_method("inside_building"):
+		return "the inside view ?"
+	var r: Rect2i = view.call("inside_building")
+	return "the inside view off" if not r.has_area() else "the inside view on %s" % r
+
+
+## My clip and my companion's (base, and the upper one with its share when one plays), for a still's line.
+func _lw_clips(bot: Node, view: Node) -> String:
+	if view == null:
+		return "clips - (no Client3D)"
+	var one := func(e: GridEntity) -> String:
+		var pup := _fl_puppet(view, e)
+		var rig: Variant = pup.get_meta("rig") if pup != null and pup.has_meta("rig") else null
+		if not rig is AnimRig:
+			return "-"
+		var r := rig as AnimRig
+		return "%s%s" % [r.base_clip(), (" + %s %.2f" % [r.upper_clip(), r.upper_share()]) if r.upper_clip() != "" and r.upper_share() > 0.01 else ""]
+	var her: GridEntity = bot.companion()
+	return "my clip %s, hers %s" % [one.call(bot.me()), one.call(her) if is_instance_valid(her) else "- (no companion)"]
+
+
+## The cells beside [param who] (one and two off) I may stand on for its stills: walkable, out of any building, off a link, no one
+## on them, the nearest me first.
+func _lens_stands(bot: Node, who: GridEntity) -> Array:
+	var links := _lk_links(bot)
+	var taken: Array = bot.seen().filter(func(e: GridEntity) -> bool: return e != bot.me() and is_instance_valid(e)).map(func(e: GridEntity) -> Vector2i: return e.tile)
+	var out: Array = []
+	for r in [1, 2]:
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				var c: Vector2i = who.tile + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) != r or not World.is_walkable(c) or links.has(c) or taken.has(c) or not Companion.building_at(c).is_empty():
+					continue
+				out.append(c)
+	out.sort_custom(func(x: Vector2i, y: Vector2i) -> bool: return World.distance(x, bot.cell()) < World.distance(y, bot.cell()))
+	return out
+
+
+## The camera at [param yaw] for a still of [param who], and the lens made clear if it can be: the faults read (_lens_faults); with any,
+## up to [param tries] other cells beside it (_lens_stands) walked to as a player walks (_lp_walk) and the yaw set again, each try
+## logged; the faults of the stand kept ([] clear). The still's line marks any left VOID.
+func _lens_ready(bot: Node, view: Node, who: GridEntity, yaw: float, tag: String, tries := 4, settle := 0.5) -> Array:
+	_lp_yaw(view, yaw)
+	await bot.seconds(settle)
+	await _close_panels(bot)
+	var faults := _lens_faults(bot, view, who, yaw)
+	if faults.is_empty() or not is_instance_valid(who):
+		return faults
+	var stands := _lens_stands(bot, who)
+	for k in mini(tries, stands.size()):
+		var c: Vector2i = stands[k]
+		bot.log_line("%s: the lens at yaw %d from %s not clear (%s): try %d, the stand %s" % [tag, int(yaw), bot.cell(), "; ".join(faults), k + 1, c])
+		await _lp_walk(bot, c, 0, 6.0)
+		_lp_yaw(view, yaw)
+		await bot.seconds(maxf(settle, 0.6))
+		await _close_panels(bot)
+		if not is_instance_valid(who):
+			return ["%s gone" % tag]
+		faults = _lens_faults(bot, view, who, yaw)
+		if faults.is_empty():
+			bot.log_line("%s: the lens at yaw %d clear from %s" % [tag, int(yaw), bot.cell()])
+			return faults
+	return faults
+
+
+## Whether a press at screen point [param point] would land on a drawn body (anyone's, mine too) rather than the ground: its puppet's
+## upright span on the screen, feet to 1.9 m up, a third of its height either side.
+func _lp_over_body(bot: Node, view: Node, point: Vector2) -> bool:
+	var cam: Camera3D = view.get("_camera")
+	if cam == null:
+		return false
+	for e: GridEntity in bot.seen():
+		var pup := _fl_puppet(view, e)
+		if pup == null or World.distance(e.tile, bot.cell()) > 26 or cam.is_position_behind(pup.global_position):
+			continue
+		var foot := cam.unproject_position(pup.global_position)
+		var head := cam.unproject_position(pup.global_position + Vector3.UP * 1.9)
+		var half := maxf(absf(foot.y - head.y) / 3.0, 10.0)
+		if point.y >= minf(foot.y, head.y) - 4.0 and point.y <= maxf(foot.y, head.y) + 4.0 and absf(point.x - (foot.x + head.x) * 0.5) <= half:
+			return true
+	return false
+
+
 ## The farthest cell of my route to [param at], within a click's reach (the tag's bot.CLICK_LEG, 24) and no one standing on it, whose
-## ground point is on the screen (bot.screen_point), or (-1, -1). Headless (no view to press through) the leg walk_to would click.
+## ground point is on the screen (bot.screen_point) and not under a drawn body (_lp_over_body: the press would pick the body; TASK 20's
+## y90 leg pressed and planned no route), or (-1, -1). Headless (no view to press through) the leg walk_to would click.
 func _lp_ahead(bot: Node, at: Vector2i) -> Vector2i:
 	var route: Array = World.walk_path(bot.cell(), at, bot.me())
 	if route.is_empty():
@@ -2869,9 +3071,11 @@ func _lp_ahead(bot: Node, at: Vector2i) -> Vector2i:
 	if DisplayServer.get_name() == "headless" or bot.main.get("_client3d") == null:
 		return route[reach - 1]
 	var taken: Array = bot.seen().filter(func(e: GridEntity) -> bool: return e != bot.me() and World.distance(e.tile, bot.cell()) <= 26).map(func(e: GridEntity) -> Vector2i: return e.tile)
+	var view: Node = bot.main.get("_client3d")
 	for i in range(reach - 1, -1, -1):
 		var c: Vector2i = route[i]
-		if not taken.has(c) and not is_nan((bot.screen_point(c) as Vector2).x):
+		var pt: Vector2 = bot.screen_point(c)
+		if not taken.has(c) and not is_nan(pt.x) and not _lp_over_body(bot, view, pt):
 			return c
 	return Vector2i(-1, -1)
 
@@ -3029,8 +3233,11 @@ func _lp_floor_stills(bot: Node, view: Node, tag: String, fname: String, hour: i
 			await _lk_cam(bot, yaw, true)
 			var y := "here" if is_nan(yaw) else str(int(yaw))
 			var nm := ("look229_mug_h%d_%s" % [hour, y]) if fname == "ground" and hour == 12 and not over else ("look242_mug_%s_h%d_%s_%s" % [fname, hour, "over" if over else "view", y])
-			bot.log_line("%s A (joined) %s: %s, pitch %s, overhead %s" % [tag, nm, _sg_cam(bot), view.get("pitch") if view != null else "-", view.get("overhead") if view != null else "-"])
+			# look-242b, TASK 20 (e): Rhea's arm raised in the four "here" stills: her clip and upper layer beside the tick, at the still.
+			bot.log_line("%s A (joined) %s: %s, pitch %s, overhead %s; tick %d, %s" % [tag, nm, _sg_cam(bot), view.get("pitch") if view != null else "-", view.get("overhead") if view != null else "-",
+				World.tick, _lw_clips(bot, view)])
 			await bot.still(nm)
+			bot.log_line("%s A (joined) %s taken: tick %d, %s" % [tag, nm, World.tick, _lw_clips(bot, view)])
 	await _lp_press(bot, KEY_S)
 	await bot.seconds(1.0)
 	bot.log_line("%s A: S pressed: overhead %s, pitch %s" % [tag, view.get("overhead") if view != null else "-", view.get("pitch") if view != null else "-"])
@@ -3043,12 +3250,21 @@ func _lp_floor_stills(bot: Node, view: Node, tag: String, fname: String, hour: i
 
 ## A course of open ground: [param a] cells one way, [param b] across, [param c] the first way again (two turns); every cell walkable,
 ## dry, out of any building and off any link, over 6 from SQUARE; the start the nearest SQUARE within 40: [start, turn, turn, end] or [].
+## The fall-in's course (look-242b, TASK 20: v0.1.242's ran between houses, the lens against a wall at frame 024 and her out of frame
+## from 032 to 048): every cell of it and its eight neighbours open ground (_lw_open), the ground toward the lens open for FI_DEPTH
+## cells at the yaw side-on to the first straight (_lw_lens_open; at zoom 1.0 the eye stands further off than at 0.4), and the turn
+## across made toward the lens, so she trails away from it on that straight, never between it and me.
+const FI_DEPTH := 10
+
+
 func _lp_course(bot: Node, a: int, b: int, c: int) -> Array:
 	var links: Array = []
 	for l: Variant in bot.main.level.get("links", []):
 		if l is Dictionary:
 			links.append((l as Dictionary).get("tile", Vector2i(-1, -1)))
-	var open := func(cell: Vector2i) -> bool: return World.is_walkable(cell) and not World.is_water(cell) and World.distance(cell, SQUARE) > 6 and not links.has(cell) and Companion.building_at(cell).is_empty()
+	for l: Vector2i in _lk_links(bot):
+		links.append(l)
+	var open := func(cell: Vector2i) -> bool: return World.distance(cell, SQUARE) > 6 and _lw_open(bot, cell, links)
 	for rr in range(8, 41):
 		for dx in range(-rr, rr + 1):
 			for dy in range(-rr, rr + 1):
@@ -3058,15 +3274,19 @@ func _lp_course(bot: Node, a: int, b: int, c: int) -> Array:
 				if not open.call(s):
 					continue
 				for d1: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var back := _lw_back(fposmod(-45.0 - rad_to_deg(Vector2(d1).angle()), 360.0))
 					for side: int in [1, -1]:
 						var d2 := Vector2i(d1.y, d1.x) * side
+						if Vector2(d2).dot(back) < 0.5:
+							continue  # The turn across goes toward the lens: she trails away from it.
 						var t1: Vector2i = s + d1 * a
 						var t2: Vector2i = t1 + d2 * b
 						var e: Vector2i = t2 + d1 * c
 						var ok := true
 						for seg: Array in [[s, d1, a], [t1, d2, b], [t2, d1, c]]:
 							for i in range(1, int(seg[2]) + 1):
-								if not open.call((seg[0] as Vector2i) + (seg[1] as Vector2i) * i):
+								var cc: Vector2i = (seg[0] as Vector2i) + (seg[1] as Vector2i) * i
+								if not open.call(cc) or not _lw_lens_open(cc, back, FI_DEPTH):
 									ok = false
 									break
 							if not ok:
@@ -3080,6 +3300,9 @@ var _fi_on := false
 var _fi_frames: Array = []
 var _fi_times: PackedStringArray = []
 var _fi_behind: Array = []
+var _fi_pieces: Array = []
+var _fi_off := 0
+var _fi_faulty := 0
 
 
 func _fi_clip(pup: Node3D) -> String:
@@ -3103,7 +3326,7 @@ func _fi_watch(bot: Node, view: Node, t0: int) -> void:
 		var my_pup := _fl_puppet(view, bot.me()) if view != null else null
 		var her_pup := _fl_puppet(view, her) if view != null and her != null else null
 		if t - last_row >= 500:
-			var row := "%s %.1fs me %s" % [tag, t / 1000.0, bot.cell()]
+			var row := "%s %.1fs tick %d me %s" % [tag, t / 1000.0, World.tick, bot.cell()]
 			var apart := World.distance(her.tile, bot.cell()) if is_instance_valid(her) else -1
 			row += ", she %s, %d cells apart" % [her.tile if is_instance_valid(her) else "-", apart]
 			if my_pup != null and her_pup != null:
@@ -3119,6 +3342,15 @@ func _fi_watch(bot: Node, view: Node, t0: int) -> void:
 				if not is_nan(behind):
 					_fi_behind.append(behind)
 				me_was = me_at
+			if windowed:
+				var faults := _lens_faults(bot, view, her, NAN, _fi_pieces)
+				var hp: Vector2 = bot.screen_point(her.tile) if is_instance_valid(her) else Vector2(NAN, NAN)
+				var shown := not is_nan(hp.x) and Rect2(Vector2.ZERO, bot.get_viewport().get_visible_rect().size).has_point(hp)
+				if not shown:
+					_fi_off += 1
+				if not faults.is_empty():
+					_fi_faulty += 1
+				row += "; she %s; %s" % ["in frame" if shown else "OUT of frame", "the lens clear" if faults.is_empty() else "VOID: " + "; ".join(faults)]
 			bot.log_line(row)
 			cell_was = bot.cell()
 			last_row = t
@@ -3128,7 +3360,8 @@ func _fi_watch(bot: Node, view: Node, t0: int) -> void:
 			var img := bot.get_viewport().get_texture().get_image()
 			if img != null and not img.is_empty():
 				img.resize(img.get_width() / 2, img.get_height() / 2, Image.INTERPOLATE_BILINEAR)
-				_fi_times.append("%03d %.3f me %s she %s" % [_fi_frames.size(), t / 1000.0, bot.cell(), her.tile if is_instance_valid(her) else "-"])
+				_fi_times.append("%03d %.3f tick %d me %s %s she %s %s" % [_fi_frames.size(), t / 1000.0, World.tick, bot.cell(), _fi_clip(my_pup), her.tile if is_instance_valid(her) else "-",
+					_fi_clip(her_pup)])
 				_fi_frames.append(img)
 
 
@@ -3167,6 +3400,9 @@ func _lookfallin(bot: Node) -> void:
 	_fi_frames.clear()
 	_fi_times.clear()
 	_fi_behind.clear()
+	_fi_off = 0
+	_fi_faulty = 0
+	_fi_pieces = _lens_pieces(bot, view) if view != null and DisplayServer.get_name() != "headless" else []
 	_fi_on = true
 	var t0: int = bot.now_msec()
 	_fi_watch(bot, view, t0)
@@ -3189,16 +3425,16 @@ func _lookfallin(bot: Node) -> void:
 			saved += 1
 	var times := FileAccess.open(folder.path_join("times.txt"), FileAccess.WRITE)
 	if times != null:
-		times.store_string("# frame, seconds after the watch began (the first click %.2f s, the stop %.2f s), my cell, hers\n%s\n" % [t_go / 1000.0, t_stop / 1000.0, "\n".join(_fi_times)])
+		times.store_string("# frame, seconds after the watch began (the first click %.2f s, the stop %.2f s), the tick, my cell and clip, her cell and clip\n%s\n" % [t_go / 1000.0, t_stop / 1000.0, "\n".join(_fi_times)])
 		times.close()
 	var most := -INF
 	var sum := 0.0
 	for b: float in _fi_behind:
 		most = maxf(most, b)
 		sum += b
-	bot.log_line("%s verdict (joined): server script errors %d; the course run %s in %.1f s; she behind me %s m on average, %s m at most (%d rows on the move); %d of %d clip frames saved in %s" % [tag,
+	bot.log_line("%s verdict (joined): server script errors %d; the course run %s in %.1f s; she behind me %s m on average, %s m at most (%d rows on the move); rows with her out of frame %d, with the lens not clear %d (%s); %d of %d clip frames saved in %s" % [tag,
 		bot.server_lines("SCRIPT ERROR").size(), "whole" if got else "NOT whole", (t_stop - t_go) / 1000.0, "%.2f" % (sum / _fi_behind.size()) if not _fi_behind.is_empty() else "-",
-		"%.2f" % most if not _fi_behind.is_empty() else "-", _fi_behind.size(), saved, _fi_frames.size(), folder])
+		"%.2f" % most if not _fi_behind.is_empty() else "-", _fi_behind.size(), _fi_off, _fi_faulty, "GOOD" if _fi_off + _fi_faulty == 0 else "VOID", saved, _fi_frames.size(), folder])
 	_fi_frames.clear()
 
 
@@ -3255,11 +3491,15 @@ func _look_pass(bot: Node) -> void:
 				continue
 			kinds.append(e)
 		kinds.sort_custom(func(x: GridEntity, y: GridEntity) -> bool: return World.distance(x.tile, bot.cell()) < World.distance(y.tile, bot.cell()))
-		for e: GridEntity in kinds:
+		for v: Variant in kinds:
 			if bot.now_msec() - t0 > 600000:
 				break
+			# Untyped, and asked before the cast (TASK 20: a body freed while I walked to the one before crashed the typed loop here).
+			if not is_instance_valid(v):
+				continue
+			var e := v as GridEntity
 			var key := _look_key(e)
-			if done.has(key) or not is_instance_valid(e):
+			if done.has(key):
 				continue
 			done[key] = true
 			await _lp_walk(bot, e.tile, 2, 40.0)
@@ -3290,12 +3530,17 @@ func _look_zoom(bot: Node, view: Node) -> void:
 	bot.log_line("VERIFY look: camera zoom set to %s (nearest), low camera %s, yaw %s" % [nearest, Net.get("camera_low"), view.get("yaw")])
 
 
-func _look_snap(bot: Node, view: Node, name: String, who: GridEntity) -> void:
+## A look still of [param who]: its line with the tick and both clips (TASK 20), the drawn yaw beside [param set_yaw] when one was set,
+## and the lens's faults (_lens_faults), the still marked VOID by any.
+func _look_snap(bot: Node, view: Node, name: String, who: GridEntity, set_yaw := NAN) -> void:
 	_look_n += 1
 	var me_at: Vector2i = bot.cell()
 	var inside_b := Companion.building_at(me_at)
-	bot.log_line("VERIFY look still %s (my cell %s, the camera inside %s): %s at %s, %d from me at %s; zoom %s yaw %s pitch %s" % [name, ("in %s %s" % [inside_b.get("slot", "?"), inside_b.get("rect", "")]) if not inside_b.is_empty() else "outdoors", view.call("inside_building") if view.has_method("inside_building") else "?", bot.label(who) if is_instance_valid(who) else "-",
-		who.tile if is_instance_valid(who) else "-", World.distance(who.tile, me_at) if is_instance_valid(who) else -1, me_at, view.get("zoom"), view.get("yaw"), view.get("pitch")])
+	var faults := _lens_faults(bot, view, who if is_instance_valid(who) else bot.me(), set_yaw)
+	bot.log_line("VERIFY look still %s (tick %d, %s; my cell %s, %s): %s at %s, %d from me at %s; zoom %s, yaw drawn %.1f%s, pitch %s; %s" % [name, World.tick, _lw_clips(bot, view),
+		("in %s %s" % [inside_b.get("slot", "?"), inside_b.get("rect", "")]) if not inside_b.is_empty() else "outdoors", _lw_inside(view), bot.label(who) if is_instance_valid(who) else "-",
+		who.tile if is_instance_valid(who) else "-", World.distance(who.tile, me_at) if is_instance_valid(who) else -1, me_at, view.get("zoom"), float(view.get("yaw")),
+		"" if is_nan(set_yaw) else " (set %.1f)" % set_yaw, view.get("pitch"), "the lens clear" if faults.is_empty() else "VOID: " + "; ".join(faults)])
 	await _snap(bot, "look_%s" % name)
 
 
@@ -3313,18 +3558,22 @@ func _look_rolf(bot: Node, view: Node) -> void:
 	await _lp_walk(bot, STALL, 2, 120.0)
 	await bot.until(func() -> bool: return _find_person(bot, "Rolf") != null, 20.0)
 	var rolf: GridEntity = _find_person(bot, "Rolf")
+	if rolf != null:
+		# Beside Rolf himself (TASK 20: from STALL v0.1.242 stood 9 cells off him at (212, 203), Rolf at (203, 196)).
+		await _lk_stand_by(bot, rolf)
+		bot.log_line("VERIFY look rolf: beside him, me at %s, Rolf at %s" % [bot.cell(), rolf.tile if is_instance_valid(rolf) else "-"])
 	await _close_panels(bot)
 	for zoom: float in [1.0, float(view.get("ZOOM_MIN")) if view.get("ZOOM_MIN") != null else 0.5]:
 		view.set("_zoom_to", zoom)
 		view.set("zoom", zoom)
-		for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to"]:
-			view.set(key, -45.0)
-		view.set("_ease_t", 1.0)
-		await bot.seconds(1.0)
+		# The lens clear of the doorway and the stall's cloth, and the yaw drawn as set (TASK 20: v0.1.242's drew 28.5 and 30.0, 73 off,
+		# turned after it was set, 9 cells from him): another cell beside Rolf when not, waited a second each for any turn.
+		var faults: Array = await _lens_ready(bot, view, rolf, -45.0, "VERIFY look rolf zoom %s" % zoom, 6, 1.0) if rolf != null else []
 		var named: bool = bot.texts().any(func(t: String) -> bool: return t.strip_edges() == "Rolf")
-		bot.log_line("VERIFY look rolf: zoom %s; the drawn yaw %s (set -45), low camera %s; Rolf at %s, %d from me at %s; his name among the HUD's 2D texts %s (a 3D name tag is judged in the still)" % [zoom, view.get("yaw"),
-			Net.get("camera_low"), rolf.tile if rolf != null else "-", World.distance(rolf.tile, bot.cell()) if rolf != null else -1, bot.cell(), named])
-		await _look_snap(bot, view, "rolf_yaw-45_zoom%s" % str(zoom).replace(".", ""), rolf if rolf != null else bot.me())
+		bot.log_line("VERIFY look rolf: zoom %s; the drawn yaw %.1f (set -45.0), low camera %s; Rolf at %s, %d from me at %s; his name among the HUD's 2D texts %s (a 3D name tag is judged in the still); %s" % [zoom,
+			float(view.get("yaw")), Net.get("camera_low"), rolf.tile if rolf != null else "-", World.distance(rolf.tile, bot.cell()) if rolf != null else -1, bot.cell(), named,
+			"the lens clear" if faults.is_empty() else "VOID: " + "; ".join(faults)])
+		await _look_snap(bot, view, "rolf_yaw-45_zoom%s" % str(zoom).replace(".", ""), rolf if rolf != null else bot.me(), -45.0)
 	Net.set("camera_low", was_low)
 
 
@@ -7586,9 +7835,10 @@ func _lk_snap(bot: Node, name: String, note: String) -> String:
 	var win := bot.get_window().position
 	var lk_b := Companion.building_at(bot.cell())
 	var lk_v: Node = bot.main.get("_client3d")
-	note += "; my cell %s, the camera inside %s" % [("in %s %s" % [lk_b.get("slot", "?"), lk_b.get("rect", "")]) if not lk_b.is_empty() else "outdoors", lk_v.call("inside_building") if lk_v != null and lk_v.has_method("inside_building") else "?"]
-	bot.log_line("still %s: %s (tick %d, at %s in %s, window at %s%s); %s" % [name, path if error == OK else "FAILED %d" % error, World.tick, bot.cell(), bot.zone(), win,
-		" ON SCREEN" if win.x < 3840 else "", note])
+	note += "; my cell %s, %s" % [("in %s %s" % [lk_b.get("slot", "?"), lk_b.get("rect", "")]) if not lk_b.is_empty() else "outdoors", _lw_inside(lk_v)]
+	# Both clips beside the tick (TASK 20: a still is read by its clip's name, not its look).
+	bot.log_line("still %s: %s (tick %d, %s; at %s in %s, window at %s%s); %s" % [name, path if error == OK else "FAILED %d" % error, World.tick, _lw_clips(bot, lk_v), bot.cell(),
+		bot.zone(), win, " ON SCREEN" if win.x < 3840 else "", note])
 	return path.get_file() if error == OK else ""
 
 
@@ -7669,41 +7919,187 @@ func _lookbind(bot: Node) -> void:
 	bot.log_line("%s verdict (joined): server script errors %d; stills %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), shots])
 
 
+## The walk's legs (look-242b, TASK 20): cells walked in a leg, and the lead-in walked first so the companion falls in behind on the
+## line (485 amended (7)) rather than standing where the console left her.
+const LW_RUN := 10
+const LW_LEAD := 2
+## How many cells toward the lens from each cell of a run must be open ground (no building, walkable or water).
+const LW_DEPTH := 6
+
+
+## A cell to walk a leg on: it and its eight neighbours walkable, dry, out of any building and off a link.
+func _lw_open(bot: Node, c: Vector2i, links: Array) -> bool:
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			var n: Vector2i = c + Vector2i(dx, dy)
+			if not World.is_walkable(n) or World.is_water(n) or links.has(n) or not Companion.building_at(n).is_empty():
+				return false
+	return World.distance(c, SQUARE) > 4
+
+
+## Whether the ground from [param c] toward the lens ([param back], LW_DEPTH cells, a cell either side) holds no building and no wall
+## (each cell walkable or water). Props (lamp posts, signs, stalls) are not on the grid: _lens_faults reads those in the window.
+func _lw_lens_open(c: Vector2i, back: Vector2, depth := LW_DEPTH) -> bool:
+	var side := Vector2(-back.y, back.x)
+	for k in range(1, depth + 1):
+		for s: float in [-1.0, 0.0, 1.0]:
+			var p := Vector2(c) + back * float(k) + side * s
+			var cell := Vector2i(roundi(p.x), roundi(p.y))
+			if not Companion.building_at(cell).is_empty() or not (World.is_walkable(cell) or World.is_water(cell)):
+				return false
+	return true
+
+
+## Up to [param most] runs side-on to the lens at [param yaw] (way the grid diagonal across the view, [param flip] the other way), the
+## nearest SQUARE first, 4 to 30 cells off it: LW_LEAD + LW_RUN cells each _lw_open and _lw_lens_open. Each {at, way}.
+func _lw_runs(bot: Node, yaw: float, flip: bool, most := 4) -> Array:
+	var back := _lw_back(yaw)
+	var w := Vector2(-back.y, back.x) * (-1.0 if flip else 1.0)
+	var way := Vector2i(roundi(w.x), roundi(w.y))
+	var links := _lk_links(bot)
+	var out: Array = []
+	for r in range(4, 31):
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var at: Vector2i = SQUARE + Vector2i(dx, dy)
+				var ok := true
+				for i in range(0, LW_LEAD + LW_RUN + 1):
+					var c: Vector2i = at + way * i
+					if not _lw_open(bot, c, links) or not _lw_lens_open(c, back):
+						ok = false
+						break
+				if ok:
+					out.append({"at": at, "way": way})
+					if out.size() >= most:
+						return out
+	return out
+
+
+## My companion from me in cells: x toward the lens ([param back]), y across the view; Vector2.INF without one.
+func _lw_her(bot: Node, back: Vector2) -> Vector2:
+	var her: GridEntity = bot.companion()
+	if not is_instance_valid(her):
+		return Vector2.INF
+	var d := Vector2(her.tile - bot.cell())
+	return Vector2(d.dot(back), absf(d.dot(Vector2(-back.y, back.x))))
+
+
+## Whether she stands between the lens and me by the grid (_lw_her): ahead of me toward the lens and within a cell of my line of sight.
+func _lw_between(h: Vector2) -> bool:
+	return h != Vector2.INF and h.x > 0.4 and h.y < 1.0
+
+
+## The walk seen from four sides (look-242b, the coordinator's TASK 20 mend: v0.1.242's y0, y90 and y180 legs void). Each leg at its yaw
+## walks side-on across the view (the way the grid diagonal across it, the other way each leg), on open ground with nothing on the grid
+## toward the lens (_lw_runs), after a lead-in so she falls in behind; each click is on the screen at the nearest zoom (_lp_ahead, off
+## any drawn body) and clicked again when I am within 2 cells of it. Every still's line carries both clips, her place from me and the
+## lens's faults (_lens_faults; a still with any is VOID). A leg is VOID when its stills show me on one cell, her between the lens and
+## me, or a still with a fault; its verdict line says which.
 func _lookwalk(bot: Node) -> void:
 	var tag := "VERIFY lookwalk"
 	await bot.admin("hour 12")
-	var spot := _lk_run(8)
-	if spot.is_empty():
-		bot.log_line("%s verdict (joined): server script errors %d; NO run of 8 walkable cells near %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), SQUARE])
-		return
-	var a: Vector2i = spot["at"]
-	var b: Vector2i = a + (spot["way"] as Vector2i) * 8
-	await _pl_go(bot, a)
-	await bot.settled()
-	var wview: Node = bot.main.get("_client3d")
-	if wview != null:
-		_look_zoom(bot, wview)
+	var view: Node = bot.main.get("_client3d")
 	var shots: Array = []
-	var legs := 0
-	for yaw: float in [0.0, 90.0, 180.0, 270.0]:
+	var verdicts: Array = []
+	for leg in 4:
+		var yaw := 90.0 * leg
+		var back := _lw_back(yaw)
+		var runs := _lw_runs(bot, yaw, leg % 2 == 1)
+		if runs.is_empty():
+			bot.log_line("%s leg %d, yaw %d: NO run of %d open cells side-on near %s" % [tag, leg + 1, int(yaw), LW_LEAD + LW_RUN, SQUARE])
+			verdicts.append("y%d VOID (no run)" % int(yaw))
+			continue
+		var run: Dictionary = {}
+		var start_faults: Array = []
+		for r: Dictionary in runs:
+			var at: Vector2i = r["at"]
+			var way: Vector2i = r["way"]
+			await _pl_go(bot, at)
+			await bot.settled()
+			await _lk_cam(bot, yaw, true)
+			await _lp_walk(bot, at + way * LW_LEAD, 0, 8.0)
+			if view != null:
+				_lp_yaw(view, yaw)
+			await bot.until(func() -> bool:
+				var h := _lw_her(bot, back)
+				return h == Vector2.INF or (World.distance(bot.companion().tile, bot.cell()) <= 3 and not _lw_between(h)), 6.0)
+			await bot.seconds(0.4)
+			start_faults = _lens_faults(bot, view, bot.companion(), yaw)
+			bot.log_line("%s leg %d, yaw %d: the run from %s way %s, me at %s, her %s from me (toward the lens, across); the lens %s" % [tag, leg + 1, int(yaw), at, way,
+				bot.cell(), _lw_her(bot, back), "clear" if start_faults.is_empty() else "NOT clear: " + "; ".join(start_faults)])
+			run = r
+			if start_faults.is_empty():
+				break
+		var to: Vector2i = (run["at"] as Vector2i) + (run["way"] as Vector2i) * (LW_LEAD + LW_RUN)
 		var from: Vector2i = bot.cell()
-		var to: Vector2i = b if from != b else a
-		await _lk_cam(bot, yaw, true)
-		var wleg := await _lp_click_ahead(bot, to, Vector2i(-1, -1), false)
+		var pieces: Array = _lens_pieces(bot, view) if view != null and DisplayServer.get_name() != "headless" else []
+		var clicked := await _lw_click(bot, to, Vector2i(-1, -1), tag)
 		var t0: int = bot.now_msec()
 		var n := 0
-		while bot.cell() != to and bot.now_msec() - t0 < 8000 and n < 24:
-			while bot.now_msec() - t0 < 120 * (n + 1):
+		var cells := {}
+		var between := 0
+		var faulty: Array = []
+		var off := 0
+		while n < 28 and bot.now_msec() - t0 < 10000:
+			while bot.now_msec() - t0 < 150 * (n + 1):
 				await bot.frames(1)
 			n += 1
-			shots.append(await _lk_snap(bot, "walk_y%d_%02d" % [int(yaw), n], "%s -> %s" % [from, to]))
-			if n % 3 == 0:
-				wleg = await _lp_click_ahead(bot, to, wleg, false)
-		await _lp_walk(bot, to, 0, 6.0)
-		legs += 1
-		bot.log_line("%s leg %d, yaw %d: %s -> %s in %.1f s, %d stills" % [tag, legs, int(yaw), from, bot.cell(), (bot.now_msec() - t0) / 1000.0, n])
-		await bot.seconds(1.0)
-	bot.log_line("%s verdict (joined): server script errors %d; %d legs; %d stills" % [tag, bot.server_lines("SCRIPT ERROR").size(), legs, shots.filter(func(x: String) -> bool: return x != "").size()])
+			var h := _lw_her(bot, back)
+			var faults := _lens_faults(bot, view, bot.companion(), yaw, pieces)
+			if _lw_between(h) or faults.any(func(x: String) -> bool: return x.contains("the body of")):
+				between += 1
+			if not faults.is_empty():
+				faulty.append(n)
+			var pt: Vector2 = _lw_screen(bot, bot.cell())
+			if view != null and is_nan(pt.x):
+				off += 1
+			cells[bot.cell()] = true
+			var name := "walk_y%03d_%02d" % [int(yaw), n]
+			var path := await _lk_snap(bot, name, "%s -> %s, clicked %s; her %s from me (toward the lens, across)%s%s" % [from, to, clicked, h,
+				"" if not is_nan(pt.x) else "; me OFF the screen", "" if faults.is_empty() else "; VOID: " + "; ".join(faults)])
+			shots.append(path)
+			if bot.cell() == to:
+				break
+			if clicked.x < 0 or World.distance(bot.cell(), clicked) <= 2:
+				clicked = await _lw_click(bot, to, clicked, tag)
+		var why: Array = []
+		if cells.size() <= 1:
+			why.append("I stood on %s in every still" % bot.cell())
+		if between > 0:
+			why.append("her between the lens and me in %d stills" % between)
+		if not faulty.is_empty():
+			why.append("the lens not clear in stills %s" % [faulty])
+		if off > 0:
+			why.append("me off the screen in %d stills" % off)
+		var word := "GOOD" if why.is_empty() else "VOID (%s)" % "; ".join(why)
+		verdicts.append("y%d %s" % [int(yaw), "GOOD" if why.is_empty() else "VOID"])
+		bot.log_line("%s leg %d, yaw %d verdict: %s; %s -> %s in %.1f s over %d cells, %d stills" % [tag, leg + 1, int(yaw), word, from, bot.cell(), (bot.now_msec() - t0) / 1000.0,
+			cells.size(), n])
+		await bot.seconds(0.8)
+	bot.log_line("%s verdict (joined): server script errors %d; legs %s; %d stills" % [tag, bot.server_lines("SCRIPT ERROR").size(), verdicts,
+		shots.filter(func(x: String) -> bool: return x != "").size()])
+
+
+## One click of a walk leg: _lp_ahead's cell (on the screen, off any body) if it is not [param last], logged with its tick and point.
+func _lw_click(bot: Node, to: Vector2i, last: Vector2i, tag: String) -> Vector2i:
+	var c := _lp_ahead(bot, to)
+	if c.x < 0:
+		bot.log_line("%s: no cell of the route to %s on the screen from %s (tick %d): not clicked" % [tag, to, bot.cell(), World.tick])
+		return last
+	if c == last:
+		return last
+	var pt: Vector2 = _lw_screen(bot, c)
+	await bot.click(c)
+	bot.log_line("%s: clicked %s at the screen's (%d, %d), tick %d, me at %s" % [tag, c, int(pt.x), int(pt.y), World.tick, bot.cell()])
+	return c
+
+
+## Cell [param c]'s ground point on the screen (bot.screen_point), or NaN with no Client3D (headless: the look-242b headless run met
+## 104 calls on a null view here).
+func _lw_screen(bot: Node, c: Vector2i) -> Vector2:
+	return bot.screen_point(c) if bot.main.get("_client3d") != null else Vector2(NAN, NAN)
 
 
 var _lk_tele: Array = []
@@ -8786,14 +9182,16 @@ func _lk_ring(bot: Node, view: Node, base: String, who: GridEntity) -> Array:
 		who.get("facing") if is_instance_valid(who) else "-", bot.cell()])
 	for k in 8:
 		var yaw := 45.0 * k
-		for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to"]:
-			view.set(key, yaw)
-		view.set("_ease_t", 1.0)
+		# The lens made clear first (TASK 20: walls, backs, stalls, a lamp post, the companion's hood): another cell beside it when not.
+		var faults: Array = await _lens_ready(bot, view, who, yaw, "VERIFY look ring %s_y%03d" % [base, int(yaw)])
+		_lp_yaw(view, yaw)
 		await bot.seconds(0.35)
 		var open := _panels(bot)
 		if not open.is_empty():
 			await _close_panels(bot)
-		await _look_snap(bot, view, "%s_y%03d" % [base, int(yaw)], who if is_instance_valid(who) else bot.me())
+		if not faults.is_empty():
+			bot.log_line("VERIFY look ring %s_y%03d: no clear stand found (%s); the still is VOID" % [base, int(yaw), "; ".join(faults)])
+		await _look_snap(bot, view, "%s_y%03d" % [base, int(yaw)], who if is_instance_valid(who) else bot.me(), yaw)
 		out.append(int(yaw))
 	return out
 
@@ -8872,10 +9270,13 @@ func _lookkinds(bot: Node, people: bool) -> void:
 		for round in 3:
 			var kinds: Array = bot.seen().filter(func(e: GridEntity) -> bool: return e is Resident and e != pet and e.spawned and World.distance(e.tile, bot.cell()) <= 70 and not done.has(_look_key(e)))
 			kinds.sort_custom(func(x: GridEntity, y: GridEntity) -> bool: return World.distance(x.tile, bot.cell()) < World.distance(y.tile, bot.cell()))
-			for e: GridEntity in kinds:
+			for v: Variant in kinds:
 				if bot.now_msec() - t0 > 540000:
 					break
-				if not is_instance_valid(e) or done.has(_look_key(e)):
+				if not is_instance_valid(v):
+					continue  # Asked before the cast: a freed body in a typed loop crashes it (_look_pass's, TASK 20).
+				var e := v as GridEntity
+				if done.has(_look_key(e)):
 					continue
 				var key := _look_key(e)
 				done[key] = true
