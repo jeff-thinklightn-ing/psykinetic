@@ -3941,8 +3941,10 @@ func setup(terrain: Dictionary, centre := Vector2i.ZERO) -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--look-watch=") and not OS.has_feature("template"):
 			look_watch = arg.trim_prefix("--look-watch=")  # 916's look hook: one resident drawn watching.
-		if arg.begins_with("--look-inside-lift=") and not OS.has_feature("template"):
-			inside_day_lift = arg.trim_prefix("--look-inside-lift=").to_float()  # 451 amended (9)'s sweep.
+		if arg.begins_with("--look-inside-day=") and not OS.has_feature("template"):
+			for pair: String in arg.trim_prefix("--look-inside-day=").split(",", false):  # 946 amended (3)'s sweep.
+				if pair.contains("="):
+					inside_day_knob[pair.get_slice("=", 0)] = pair.get_slice("=", 1).to_float()
 		if arg.begins_with("--look-hands=") and arg.contains(":") and not OS.has_feature("template"):
 			var spec := arg.trim_prefix("--look-hands=")
 			var held_ids := spec.get_slice(":", 1).split(",")
@@ -4297,8 +4299,8 @@ func _apply_sky() -> void:
 		_environment.ambient_light_energy = float(look[1]) * share
 		_sun.light_color = SUN
 		_sun.light_energy = SUN_ENERGY * share
-		# An inside's night look, the clock's day lifted from it (946).
-		_inside_night = [_environment.ambient_light_color, _environment.ambient_light_energy]
+		# An inside's night look and its noon's energy, the clock's day between (946; 946 amended (3)).
+		_inside_night = [_environment.ambient_light_color, _environment.ambient_light_energy, inside_day_energy(_terrain, float(look[1]))]
 		_inside_step = -1
 		# A cave's floor (304 amended): drawn no darker than CAVE_FLOOR of its
 		# own colour (the sim's cell light left as it is), so its edge reads
@@ -26483,15 +26485,16 @@ func _lantern_dark_at(cell: Vector2i) -> float:
 	if not lantern_by_day:
 		return 1.0
 	if not _outdoor and _inside_lit():
-		return inside_lantern_dark(DayNight.light, ambient_share(_terrain))
+		return inside_lantern_dark(DayNight.light, inside_lantern_share(_terrain))
 	return lantern_dark(World.fields.ambient_at(cell) if World.fields != null else DayNight.light, _outdoor)
 
 
 ## A carried lantern's dark on an inside 946 lights (451 amended (9), the coordinator's ruling of
 ## 2026-11-17): 1 - day_share of the sky's [param light] (DayNight.light, the clock 946's windows
-## follow) times the floor's [param share] of its zone's light (ambient_share: the Mughouse's
-## ground floor 0.875, upstairs 0.375, the attic 0.125). Full at night on every floor; by day in
-## the common room nearly out, in the attic nearly full.
+## follow) times the floor's [param share] of the day (inside_lantern_share, its noon's, 946 amended
+## (k): the Mughouse's ground floor 0.875, upstairs 0.55, the attic 0.3625; by its night's
+## ambient_share before, upstairs 0.375, the attic 0.125). Full at night on every floor; by day in
+## the common room nearly out.
 static func inside_lantern_dark(light: float, share: float) -> float:
 	return 1.0 - day_share(light) * clampf(share, 0.0, 1.0)
 
@@ -31575,14 +31578,26 @@ const INSIDE_PANE_BLUE := 0.6
 ## boards behind it; ui-design's pane7 look).
 const INSIDE_PANE_FADED := 0.1
 ## The room's ambient by day: the sky look's colour toward the indoor warm
-## grey by INSIDE_DAY_WARM, its energy INSIDE_DAY_LIFT times the night's;
-## by night the zone's look as before (the hearth and candles carry it; the
-## Mughouse's 0.48).
-const INSIDE_DAY_LIFT := 2.0
-## (2.0 since 451 amended (9), 1.6 before.) A look's knob for the lift (451 amended (9)'s sweep): set by the client flag
-## --look-inside-lift=<f>; INSIDE_DAY_LIFT by default, ignored in a release build
-## (OS.has_feature("template")); it changes only the drawn room's ambient.
-static var inside_day_lift := INSIDE_DAY_LIFT
+## grey by INSIDE_DAY_WARM; its energy the zone's look at the floor's noon
+## (inside_noon), by the clock from the night's; by night the zone's look at
+## the level's "ambient" as before (the hearth and candles carry it; the
+## Mughouse's 0.48). A floor's noon is INSIDE_DAY_AMBIENT in level.json
+## "ambient"'s own units, or its "day_ambient" (a floor kept dimmer), never
+## under its night (946 amended (3), TASK 22: the day was the night lifted
+## twice, INSIDE_DAY_LIFT 2.0 since 451 amended (9), 1.6 before, so a floor
+## dark by night stayed dark at noon: upstairs 0.15, the attic 0.05). 0.70
+## is the ground floor's 0.35 lifted twice: its noon as it was.
+const INSIDE_DAY_AMBIENT := 0.70
+## A look's knob for a floor's noon (TASK 22's sweep): set by the client flag
+## --look-inside-day=<level>=<f>[,<level>=<f>...], a level's noon over its
+## "day_ambient" (set_inside_day); ignored in a release build
+## (OS.has_feature("template")); it changes only the drawn room's ambient and
+## its carried lights' dark.
+static var inside_day_knob := {}
+## A carried lantern is out where a floor's noon reaches INSIDE_LANTERN_OUT
+## times its zone's base ambient (0.8 indoors): the ground floor's 0.70 is
+## 0.875 of it, its share of the day as before (inside_lantern_share).
+const INSIDE_LANTERN_OUT := 2.0
 const INSIDE_DAY_WARM := 0.35
 ## The patches (additive, unshaded): the sun's through a window, warm white,
 ## at INSIDE_SUN_PATCH of the sun's height share; the sky's at a window's
@@ -31728,6 +31743,41 @@ var _inside_patches: MultiMeshInstance3D
 var _inside_apron: MeshInstance3D
 var _inside_step := -1
 var _inside_night: Array = []
+
+
+## A floor's noon light in level.json "ambient"'s units (946 amended (3)): the knob's for its level
+## (inside_day_knob), else its terrain "day_ambient", else INSIDE_DAY_AMBIENT; never under its
+## "ambient", the night's.
+static func inside_noon(terrain: Dictionary) -> float:
+	var night := float(terrain.get("ambient", DayNight.base_ambient(str(terrain.get("zone", "indoors")))))
+	var noon := float(inside_day_knob.get(str(terrain.get("level", "")), terrain.get("day_ambient", INSIDE_DAY_AMBIENT)))
+	return maxf(noon, night)
+
+
+## The room's ambient energy at noon (946 amended (3)): [param zone_energy] (its zone's look, ZONE_LOOK)
+## at the floor's noon over the zone's base ambient, as _apply_sky's night is at its "ambient".
+static func inside_day_energy(terrain: Dictionary, zone_energy: float) -> float:
+	var base := DayNight.base_ambient(str(terrain.get("zone", "indoors")))
+	return zone_energy * inside_noon(terrain) / base if base > 0.0 else zone_energy
+
+
+## How much of the day reaches a floor for its carried lights (451 amended (9), 946 amended (3)): its
+## noon over INSIDE_LANTERN_OUT times the zone's base, 0..1; the ground floor's 0.875.
+static func inside_lantern_share(terrain: Dictionary) -> float:
+	var base := DayNight.base_ambient(str(terrain.get("zone", "indoors")))
+	return clampf(inside_noon(terrain) / (base * INSIDE_LANTERN_OUT), 0.0, 1.0) if base > 0.0 else 1.0
+
+
+## Sets the look's knob for [param level]'s noon to [param noon] ("ambient"'s units; negative clears
+## it), and draws it at once if it is the room this view lights (a tour's mid-run set: the next step).
+func set_inside_day(level: String, noon: float) -> void:
+	if noon < 0.0:
+		inside_day_knob.erase(level)
+	else:
+		inside_day_knob[level] = noon
+	if _inside_night.size() == 3 and str(_terrain.get("level", "")) == level:
+		_inside_night[2] = inside_day_energy(_terrain, float(ZONE_LOOK.get(str(_terrain.get("zone", "indoors")), ZONE_LOOK["indoors"])[1]))
+		_inside_step = -1
 
 
 ## Whether this view lights an inside by the clock (946).
@@ -32045,14 +32095,14 @@ static func inside_patch_custom(colour: Color, strength: float, length: float, s
 
 ## The inside's look for the clock (946) from [param look] (sky_look's at
 ## the sun's height), its daylight [param day] and the night's
-## [[param night_colour], [param night_energy]]: {ambient, ambient_energy,
-## pane, pane_energy, haze (the background), apron (the ground's near
-## colour)}.
-static func inside_look(look: Dictionary, day: float, night_colour: Color, night_energy: float) -> Dictionary:
-	var day_ambient := (look["ambient"] as Color).lerp(night_colour, INSIDE_DAY_WARM)
+## [[param night_colour], [param night_energy]], and the noon's
+## [param day_energy] (inside_day_energy): {ambient, ambient_energy, pane,
+## pane_energy, haze (the background), apron (the ground's near colour)}.
+static func inside_look(look: Dictionary, day: float, night_colour: Color, night_energy: float, day_energy: float) -> Dictionary:
+	var day_colour := (look["ambient"] as Color).lerp(night_colour, INSIDE_DAY_WARM)
 	var horizon: Color = look["horizon"]
-	return {"ambient": night_colour.lerp(day_ambient, day),
-		"ambient_energy": lerpf(night_energy, night_energy * inside_day_lift, day),
+	return {"ambient": night_colour.lerp(day_colour, day),
+		"ambient_energy": lerpf(night_energy, day_energy, day),
 		"pane": INSIDE_PANE_NIGHT.lerp(horizon.lerp(INSIDE_PANE_SKY, INSIDE_PANE_BLUE), day), "pane_energy": lerpf(INSIDE_PANE_NIGHT_ENERGY, INSIDE_PANE_DAY, day),
 		"haze": INSIDE_HAZE_NIGHT.lerp(shade(horizon, INSIDE_HAZE_DAY), day),
 		"apron": INSIDE_APRON_NIGHT.lerp(INSIDE_APRON_DAY, day),
@@ -32082,7 +32132,7 @@ func _update_inside() -> void:
 	var fraction := float(step) / SKY_STEPS
 	var elevation := DayNight.elevation_at(fraction)
 	var day := smoothstep(DayNight.TWILIGHT_LOW, DayNight.TWILIGHT_HIGH, elevation)
-	var look := inside_look(sky_look(elevation), day, _inside_night[0], _inside_night[1])
+	var look := inside_look(sky_look(elevation), day, _inside_night[0], _inside_night[1], _inside_night[2])
 	_environment.ambient_light_color = look["ambient"]
 	_environment.ambient_light_energy = look["ambient_energy"]
 	_environment.background_color = look["haze"]

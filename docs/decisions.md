@@ -62682,6 +62682,27 @@ spacing rule and laid 11 panes and their patches in its walls, unmeasured by per
 Its dark (ambient 0.05 against upstairs' 0.15, 811's numbers for a loft under the thatch; 946 lifts each floor's by
 the same INSIDE_DAY_LIFT) stays: lit by the player's lantern alone, by day and night. view_test: panes 4, 4 and 0.
 
+946 amended (3): an inside's noon by its own light (environment; TASK 22, the coordinator's ruling of 11-29 on the cause: the
+Mughouse's upstairs and attic dark at noon in v0.1.242). Each floor's noon was twice its own night (INSIDE_DAY_LIFT 2.0 on
+its "ambient"), and the upper floors' ambients, 0.15 and 0.05, were set for candle nights, so their noons stayed near the
+dark of the ground floor's night. "ambient" is the sim's light and stays as it is. An inside's noon is now its own:
+Client3D.inside_noon reads the level's optional "day_ambient" ("ambient"'s units; INSIDE_DAY_AMBIENT 0.70 when unset, so
+the ground floor's noon energy stays main's 0.55 x 0.70 / 0.4 = 0.9625), never below its night; the clock's lerp between
+night and noon stays as it was. The Mughouse's spec (levels/interiors/umbrage_tavern.json) sets upstairs 0.44 and the
+attic 0.29, starting values: each floor's noon under the floor below it, the last word the coordinator's from a look's
+sweep. Every night as main (0.48125, 0.20625, 0.06875). INSIDE_DAY_LIFT and --look-inside-lift are gone; the knob is
+--look-inside-day=<level>=<f>[,...] (Client3D.inside_day_knob, set_inside_day; ignored in a template build). A carried
+lantern's dark inside goes by the floor's day share, its noon over twice the base (inside_lantern_share, INSIDE_LANTERN_OUT
+2.0): 0.875, 0.55 and 0.3625, so at noon the ground floor's dark stays main's 0.125, upstairs 0.45 (0.625 before), the
+attic 0.6375 (0.875 before), and every floor's night 1; the face light at noon 0.0225, 0.081, 0.11475 (0.0225, 0.1125,
+0.1575 before). "day_ambient" is drawn only: Level.level_from passes it into the terrain, read by Client3D alone;
+level_test fails if anything under sim/, net/, server/, builder/ or main.gd reads it beyond that pass-through. The terrain
+message for an overlaid level carries the level's config whole, so the key rides in it where the level has it; an older
+server's overlay of a floor above lacks it and draws 0.70 there. tools/make_interior.py passes a floor's "day_ambient"
+through (one line). No window changes. view_test: each floor at noon and 21:30, main's nights and the ground floor's noon
+asserted, the knob set and cleared; level_test: the key on up and attic only. The look's tour: tests/tour/tours/inside_day.gd,
+its sweep a section a run (sweep_a, sweep_b, sweep_c). The server goes out with the client that carries it.
+
 ## 977. The people's run as a body: the lean from the feet, the arms in, the pelvis and the chest (animation; the coordinator's approval, 2026-11-17)
 
 Jeff on v0.1.230, 11-17: "running animation is better but not done yet, the alternating arms is good, but body the arms

@@ -4508,6 +4508,45 @@ func _test_tavern_zone(wilds: Dictionary) -> void:
 	_check(marked["umbrage_tavern"] == four and marked["umbrage_tavern_up"] == four
 		and (marked["umbrage_tavern_attic"] as Array).is_empty() and bad.is_empty(),
 		"the Mughouse's windows: four on each of its floors, on its outside's sides, each on an outer wall off its links, arrivals and hearth; none in the attic (%s)" % [bad])
+	# 946 amended (3): a floor's noon light ("day_ambient", "ambient"'s units) set upstairs and in the attic alone, each
+	# over its night and under the floor below's noon (the ground's Client3D's INSIDE_DAY_AMBIENT, 0.70); its terrain
+	# carries it as level.json has it; the sim's light ("ambient") as it was.
+	var noons := {}
+	var nights := {}
+	for name: String in names:
+		var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://levels/%s/level.json" % name))
+		noons[name] = config.get("day_ambient", -1.0)
+		nights[name] = float((floors[name] as Dictionary)["terrain"]["ambient"])
+		if config.has("day_ambient") != (floors[name] as Dictionary)["terrain"].has("day_ambient") \
+				or not is_equal_approx(float((floors[name] as Dictionary)["terrain"].get("day_ambient", -1.0)), float(noons[name])):
+			noons[name] = "terrain %s" % [(floors[name] as Dictionary)["terrain"].get("day_ambient")]
+	var up_noon: Variant = noons["umbrage_tavern_up"]
+	var attic_noon: Variant = noons["umbrage_tavern_attic"]
+	_check(is_equal_approx(float(noons["umbrage_tavern"]), -1.0) and (up_noon is float) and (attic_noon is float)
+		and float(up_noon) > float(nights["umbrage_tavern_up"]) and float(up_noon) < 0.70
+		and float(attic_noon) > float(nights["umbrage_tavern_attic"]) and float(attic_noon) < float(up_noon)
+		and nights.values() == [0.35, 0.15, 0.05],
+		"the Mughouse's noon light: set upstairs and in the attic alone (%s), each over its night and under the floor below's; the sim's ambient %s as it was" % [noons, nights.values()])
+	# Drawn only: no script under sim/, net/, server/, builder/ or main.gd reads "day_ambient" but level.gd's one pass-through.
+	var readers: Array[String] = []
+	var dirs: Array[String] = ["res://sim", "res://net", "res://server", "res://builder"]
+	var files: Array[String] = ["res://main.gd"]
+	while not dirs.is_empty():
+		var dir := dirs.pop_back() as String
+		for sub: String in DirAccess.get_directories_at(dir):
+			dirs.append(dir.path_join(sub))
+		for file: String in DirAccess.get_files_at(dir):
+			if file.ends_with(".gd"):
+				files.append(dir.path_join(file))
+	for file: String in files:
+		var text := FileAccess.get_file_as_string(file)
+		var reads := text.count("day_ambient")
+		if file == "res://sim/level.gd":
+			reads -= 3 if text.count("\"day_ambient\"") == 3 else 0  # The pass-through's has, its key and its read.
+		if reads > 0:
+			readers.append("%s %d" % [file.trim_prefix("res://"), reads])
+	_check(readers.is_empty() and files.size() > 20,
+		"\"day_ambient\" read by the client alone: none in %d server-side scripts but level.gd's pass-through (%s)" % [files.size(), readers])
 	var storeys := Level.storeys_of("umbrage_tavern")
 	var beds: Array = storeys["beds"]
 	var laid := beds.filter(func(bed: Dictionary) -> bool:

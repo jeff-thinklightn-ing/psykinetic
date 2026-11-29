@@ -589,6 +589,7 @@ def lay(spec, floor):
         "building": spec["building"],
         "storeys": [f["level"] for f in spec["floors"]],
         "ambient": floor["ambient"],
+        **({"day_ambient": floor["day_ambient"]} if "day_ambient" in floor else {}),  # Its noon's light, drawn only (946 amended (3)).
         "walls": spec["walls"],
         "floors": spec["floors_set"],
         "starts": starts,

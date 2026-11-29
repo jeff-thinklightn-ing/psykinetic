@@ -3598,14 +3598,14 @@ func _test_face_light() -> void:
 		_check(her_face != null and her_face.light_cull_mask == int(hers.get_meta("face_layer", -1)) and Client3D.FACE_LAYERS.has(her_face.light_cull_mask)
 				and not her_face.shadow_enabled, "the companion's face light the same, on her own face layer")
 	# Its dark, the carried lantern's (_lantern_dark_at; 451 amended (9)): an inside the clock lights by how
-	# much of the day reaches that floor (inside_lantern_dark, ambient_share); any other room or underground
+	# much of the day reaches that floor (inside_lantern_dark, inside_lantern_share: its noon's; 946 amended (3)); any other room or underground
 	# full; out of doors by the open's day.
 	var floors := {}
 	for level: String in ["umbrage_tavern", "umbrage_tavern_up", "umbrage_tavern_attic"]:
-		var share := Client3D.ambient_share(Level.load_level(level)["terrain"])
+		var share := Client3D.inside_lantern_share(Level.load_level(level)["terrain"])
 		floors[level] = [snappedf(Client3D.inside_lantern_dark(1.0, share), 0.001), Client3D.inside_lantern_dark(DayNight.NIGHT, share)]
 	var crypt_noon := Client3D.lantern_dark(1.0, false)
-	_check(floors["umbrage_tavern"][0] < 0.2 and floors["umbrage_tavern_attic"][0] > 0.8
+	_check(is_equal_approx(floors["umbrage_tavern"][0], 0.125) and floors["umbrage_tavern_attic"][0] < 0.9
 			and floors["umbrage_tavern_up"][0] > floors["umbrage_tavern"][0] and floors["umbrage_tavern_up"][0] < floors["umbrage_tavern_attic"][0]
 			and floors.values().all(func(r: Array) -> bool: return is_equal_approx(float(r[1]), 1.0)) and is_equal_approx(crypt_noon, 1.0)
 			and is_zero_approx(Client3D.lantern_dark(1.0, true)) and is_equal_approx(Client3D.lantern_dark(DayNight.NIGHT, true), 1.0),
@@ -3616,7 +3616,7 @@ func _test_face_light() -> void:
 	_rig._outdoor = false
 	DayNight.light = 1.0
 	_rig._process(0.0)
-	var want_dark := Client3D.inside_lantern_dark(1.0, Client3D.ambient_share(_rig._terrain))
+	var want_dark := Client3D.inside_lantern_dark(1.0, Client3D.inside_lantern_share(_rig._terrain))
 	var one_dark := is_equal_approx(_rig._lantern_dark_at(player.tile), want_dark) \
 			and is_equal_approx(lantern.light_energy, _rig._lantern_lit_energy() * want_dark)
 	_check(one_dark and is_equal_approx(light.light_energy, Client3D.FACE_LIGHT_ENERGY * want_dark * float(light.get_meta("lift", 1.0)))
@@ -5229,7 +5229,8 @@ func _test_daylight_indoors() -> void:
 	DayNight.phase = phase_was
 	DayNight.anchor = anchor_was
 	DayNight.update()
-	_check(is_equal_approx(float(noon[0]), float(night[0]) * Client3D.INSIDE_DAY_LIFT) and is_equal_approx(float(night[0]), float(_rig._inside_night[1]))
+	_check(is_equal_approx(float(noon[0]), Client3D.inside_day_energy(_rig._terrain, float(Client3D.ZONE_LOOK["indoors"][1])))
+			and is_equal_approx(float(night[0]), float(_rig._inside_night[1]))
 			and (noon[1] as Color).v > 0.7 and (night[1] as Color).b > 0.2 and (night[1] as Color).v < 0.4
 			and (noon[2] as Color).v > (night[2] as Color).v and (night[2] as Color).v > 0.0 and int(noon[3]) > int(night[3]) and int(night[3]) == doors.size(),
 			"noon's ambient %.2f over 21:30's %.2f (the night's as before), its panes %s by day, %s by night, the background %s over %s, %d patches by day and the way out's %d pools at night"
@@ -5238,8 +5239,8 @@ func _test_daylight_indoors() -> void:
 	# threshold, as wide as its doorway; by day the ground under the floor's
 	# light, by night the wilds' grass under the moon, never black.
 	var way: Array = Client3D.inside_way(_rig._inside_rows)
-	var noon_look: Dictionary = Client3D.inside_look(Client3D.sky_look(60.0), 1.0, _rig._inside_night[0], _rig._inside_night[1])
-	var night_look: Dictionary = Client3D.inside_look(Client3D.sky_look(-30.0), 0.0, _rig._inside_night[0], _rig._inside_night[1])
+	var noon_look: Dictionary = Client3D.inside_look(Client3D.sky_look(60.0), 1.0, _rig._inside_night[0], _rig._inside_night[1], _rig._inside_night[2])
+	var night_look: Dictionary = Client3D.inside_look(Client3D.sky_look(-30.0), 0.0, _rig._inside_night[0], _rig._inside_night[1], _rig._inside_night[2])
 	_check(is_equal_approx((way[1] as Vector2).length(), 1.0) and float(way[2]) >= 1.0
 			and (noon_look["apron"] as Color).get_luminance() < 0.25 and (night_look["apron"] as Color).get_luminance() > 0.08
 			and (night_look["haze"] as Color).get_luminance() > 0.07 and (night_look["dirt"] as Color).r > (night_look["apron"] as Color).r,
@@ -5280,6 +5281,9 @@ func _test_daylight_indoors() -> void:
 	var lamp_anchor_was := DayNight.anchor
 	var lamp_by_day_was := Client3D.lantern_by_day
 	Client3D.lantern_by_day = true
+	var floor_energies := {}
+	var face_noons := {}
+	var knob_read: Array = []
 	for name: String in ["umbrage_tavern", "umbrage_tavern_up", "umbrage_tavern_attic"]:
 		var storey_level := Level.load_level(name)
 		_rig.rebuild(storey_level["terrain"], storey_level["spawn_points"].values()[0])
@@ -5293,7 +5297,26 @@ func _test_daylight_indoors() -> void:
 		DayNight.set_hour(21.5)
 		var night_dark := _rig._lantern_dark_at(at)
 		lantern_darks.append("%.3f/%.3f" % [noon_dark, night_dark])
-		var noon_want := Client3D.inside_lantern_dark(1.0, Client3D.ambient_share(_rig._terrain))
+		# 946 amended (3): the room's ambient energy at noon and 21:30, as _update_inside draws it.
+		var energies: Array[float] = []
+		for hour: float in [12.0, 21.5]:
+			DayNight.set_hour(hour)
+			_rig._inside_step = -1
+			_rig._update_inside()
+			energies.append(_rig._environment.ambient_light_energy)
+		floor_energies[name] = energies
+		face_noons[name] = snappedf(Client3D.FACE_LIGHT_ENERGY * noon_dark, 0.0001)
+		if name == "umbrage_tavern_up":
+			# The look's knob set mid-run (set_inside_day): drawn at the next step, then cleared back.
+			DayNight.set_hour(12.0)
+			_rig._update_inside()
+			_rig.set_inside_day(name, 0.52)
+			_rig._update_inside()
+			knob_read = [_rig._environment.ambient_light_energy, _rig._lantern_dark_at(at)]
+			_rig.set_inside_day(name, -1.0)
+			_rig._update_inside()
+			knob_read.append(_rig._environment.ambient_light_energy)
+		var noon_want := Client3D.inside_lantern_dark(1.0, Client3D.inside_lantern_share(_rig._terrain))
 		if not is_equal_approx(noon_dark, noon_want) or not is_equal_approx(night_dark, 1.0):
 			lantern_darks.append("BAD " + name)
 	DayNight.phase = lamp_phase_was
@@ -5304,10 +5327,27 @@ func _test_daylight_indoors() -> void:
 			and no_apron == ["umbrage_tavern_up", "umbrage_tavern_attic"] and panes == [4, 4, 0],
 			"the Mughouse's storeys %s: the ground floor's apron laid, none round the floors above (%s); panes %s, none in the attic" % [storeys, no_apron, panes])
 	var noon_darks := lantern_darks.map(func(pair: String) -> float: return float(pair.split("/")[0]) if not pair.begins_with("BAD") else -1.0)
-	_check(lantern_darks.size() == 3 and noon_darks[0] < 0.2 and noon_darks[0] < noon_darks[1] and noon_darks[1] < noon_darks[2] and noon_darks[2] > 0.8
+	_check(lantern_darks.size() == 3 and is_equal_approx(noon_darks[0], 0.125) and noon_darks[0] < noon_darks[1] and noon_darks[1] < noon_darks[2] and noon_darks[2] < 0.9
 			and is_equal_approx(Client3D.inside_lantern_dark(DayNight.NIGHT, 0.875), 1.0) and is_equal_approx(Client3D.inside_lantern_dark(1.0, 0.0), 1.0)
 			and is_equal_approx(Client3D.inside_lantern_dark(1.0, 1.0), 0.0),
 			"a carried lantern's dark in the Mughouse, noon/21:30 by floor, the room's own day (451 amended (9)): %s; full at night on every floor" % [lantern_darks])
+	# 946 amended (3), TASK 22: each floor's ambient energy [noon, 21:30]. Every night main's own (the zone's 0.55 at
+	# "ambient" over 0.4: 0.48125, 0.20625, 0.06875), the ground floor's noon main's (0.9625, its night lifted twice), and
+	# each floor's noon under the floor below's and over its own night. The face light's noon (FACE_LIGHT_ENERGY times
+	# the dark) printed beside them; the look's knob drawn at once when set mid-run, and cleared back.
+	var main_nights := {"umbrage_tavern": 0.48125, "umbrage_tavern_up": 0.20625, "umbrage_tavern_attic": 0.06875}
+	var energy_bad: Array[String] = []
+	for name: String in main_nights:
+		var pair: Array = floor_energies.get(name, [-1.0, -1.0])
+		if not is_equal_approx(float(pair[1]), float(main_nights[name])) or float(pair[0]) <= float(pair[1]):
+			energy_bad.append(name)
+	var noons: Array = main_nights.keys().map(func(name: String) -> float: return float((floor_energies.get(name, [-1.0]) as Array)[0]))
+	_check(energy_bad.is_empty() and is_equal_approx(noons[0], 0.9625) and noons[1] < noons[0] and noons[2] < noons[1]
+			and knob_read.size() == 3 and is_equal_approx(float(knob_read[0]), 0.55 * 0.52 / 0.4) and is_equal_approx(float(knob_read[1]), 1.0 - 0.52 / 0.8)
+			and is_equal_approx(float(knob_read[2]), noons[1]),
+			"the Mughouse's ambient energy [noon, 21:30] by floor %s (bad %s): nights and the ground floor's noon main's; the face light at noon %s; upstairs at the knob's 0.52 %s"
+			% [floor_energies, energy_bad, face_noons, knob_read])
+	Client3D.inside_day_knob.clear()
 	# An outdoor level none of it.
 	var wilds := Level.load_level("wilds")
 	_rig.rebuild(wilds["terrain"], wilds["centre"])

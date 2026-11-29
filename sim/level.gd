@@ -1249,6 +1249,10 @@ static func _interior_from(level: Dictionary, config: Dictionary, warnings: Arra
 	# is there, even empty (Client3D draws no spacing rule's then).
 	level["terrain"]["windows_marked"] = config.has("windows")
 	level["terrain"]["windows"] = windows_from(config, floor, warnings)
+	# Its noon's light, "ambient"'s units (946 amended (3)): drawn only, read by Client3D alone
+	# (inside_noon); the sim's light stays "ambient". Unset, an inside's noon is Client3D's.
+	if config.has("day_ambient"):
+		level["terrain"]["day_ambient"] = clampf(float(config["day_ambient"]), 0.0, 1.0)
 	var beds: Array[Dictionary] = []
 	var given: Variant = config.get("beds", [])
 	for entry: Variant in given if given is Array else []:

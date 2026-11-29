@@ -1070,8 +1070,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | stencil_mode read, write, compare_not_equal, 1; | `client3d/client3d.gd` setup() |
 |  | stencil_mode read, compare_not_equal, 1; | `client3d/client3d.gd` setup() |
 |  | stencil_mode read, compare_not_equal, 1; | `client3d/client3d.gd` setup() |
-|  | --look-inside-lift= | `client3d/client3d.gd` setup() |
-|  | --look-inside-lift= | `client3d/client3d.gd` setup() |
+|  | --look-inside-day= | `client3d/client3d.gd` setup() |
+|  | --look-inside-day= | `client3d/client3d.gd` setup() |
 |  | %s at +%.1f s, the eye %.1f m inside its box | `client3d/client3d.gd` _box_why() |
 |  | stencil_mode write, compare_always, %d; | `client3d/client3d.gd` _marking_shader() |
 |  | stencil_mode write, compare_always, %d; | `client3d/client3d.gd` _marking_shader() |

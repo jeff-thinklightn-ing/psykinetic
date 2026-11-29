@@ -40,6 +40,7 @@
 			"name": "The Mughouse, upstairs",
 			"size": [18, 14],
 			"ambient": 0.15,
+			"day_ambient": 0.44,
 			"rooms": [
 				{"id": "hall_up", "use": "hall", "rect": [0, 6, 18, 2]},
 				{"id": "room_1", "use": "room", "name": "Hired room", "rect": [0, 0, 6, 6],
@@ -72,6 +73,7 @@
 			"name": "The Mughouse attic",
 			"size": [18, 8],
 			"ambient": 0.05,
+			"day_ambient": 0.29,
 			"windows": [],
 			"rooms": [
 				{"id": "attic", "use": "attic", "name": "Attic", "rect": [0, 0, 18, 8],
