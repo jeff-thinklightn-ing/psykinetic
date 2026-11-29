@@ -412,6 +412,7 @@ func apply(scene: Node3D, tunic := Color.WHITE) -> void:
 		if tunic != Color.WHITE:
 			mesh.set_instance_shader_parameter("tunic", tunic)
 	dye_hood(scene)
+	flare_hem(scene)
 
 
 ## A hood worn with a cape is one garment, a hooded mantle (419 amended (2), the coordinator's
@@ -427,6 +428,30 @@ static func dye_hood(scene: Node3D) -> void:
 		return
 	var dyed := hood.visible and cape.visible
 	hood.set_instance_shader_parameter("dye", cape_colour(cape) if dyed else Color(0, 0, 0, 0))
+
+
+## The woman's tunic hem flared (Jeff's answer A, 419 amended (13)) is her Body's HEM_FLARE key
+## (body_gen.HEM_FEMALE): her hem is built as it was, the key widens it. It shows only where the tunic
+## is the outermost thing over her legs: under a coat or robes (HEM_COVERED, built over the hem as it
+## was) it stays off, so those are drawn as before. A body without the key (the man, an orc) is left alone.
+const HEM_FLARE := "Hem_Flare"
+const HEM_COVERED: Array[String] = ["Coat", "Armour_Robes"]
+
+
+## [param scene]'s HEM_FLARE key at full, or none while it shows a HEM_COVERED part. Run after anything
+## that shows or hides one (apply, wear).
+static func flare_hem(scene: Node3D) -> void:
+	var body := scene.find_child("Body", true, false) as MeshInstance3D
+	if body == null:
+		return
+	var key := body.find_blend_shape_by_name(HEM_FLARE)
+	if key < 0:
+		return
+	var covered := false
+	for name in HEM_COVERED:
+		var part := scene.find_child(name, true, false) as MeshInstance3D
+		covered = covered or (part != null and part.visible)
+	body.set_blend_shape_value(key, 0.0 if covered else 1.0)
 
 
 static var _cape_colours := {}
@@ -662,6 +687,7 @@ func wear(scene: Node3D, id: String) -> void:
 		elif name in GARB_UNDER_ARMOUR:
 			mesh.visible = name in parts and part.is_empty()
 	dye_hood(scene)
+	flare_hem(scene)
 
 
 ## The first kind in the catalog whose armour looks [param look]; "" for none.

@@ -522,10 +522,38 @@ def torso(J: dict) -> Part:
 	return p
 
 
-def torso_rings(J: dict) -> list:
+## The woman's tunic hem's half-width (metres, at 1.75 m): as it was, and flared (Jeff's answer A
+## of 11-25 on C:/dev/review/answered_pages/womans-hem.md, 419 amended (13)). The flare shows only
+## where her tunic is the outermost thing over her legs: her Body is built with the hem as it was,
+## and its HEM_FLARE_KEY shape key flares it; PersonLook.flare_hem sets that key, at full unless a
+## coat or robes is shown (HEM_COVERS). Those two are built over the hem as it was, so they are
+## main's meshes as they were: built over the flared hem they belled at the hips and still let it
+## through at mid-thigh standing (the look of 2026-11-28). Everything else worn over the legs (the
+## apron, leather, mail, plate, both cloaks and the straps) is built over the flared hem, HEM_FLARE
+## true while they are built.
+HEM_FEMALE = (0.225, 0.260)
+HEM_FLARE_KEY = "Hem_Flare"
+HEM_COVERS = ("Coat", "Armour_Robes")
+HEM_FLARE = False
+
+
+def _hem_keyed() -> bool:
+	"""Whether this body's Body carries HEM_FLARE_KEY: the human woman's."""
+	return female() and PEOPLE == "human"
+
+
+def _covers_flared():
+	"""torso_rings' flared for HEM_COVERS: the hem as it was where the Body has the key, else as the rest."""
+	return False if _hem_keyed() else None
+
+
+def torso_rings(J: dict, flared: bool = None) -> list:
 	"""The tunic's rings of 12, hem to neck, by MORPH. Widths and depths (half, metres, at
 	1.75 m) read off the concept's front: the hem flares to 0.20 across the hips, the waist
-	0.15 at the belt, the chest 0.18, the shoulders' top 0.17 before the arms."""
+	0.15 at the belt, the chest 0.18, the shoulders' top 0.17 before the arms. The woman's hem
+	[flared] (HEM_FLARE when not given) or as before Jeff's pick (HEM_FLARE's comment)."""
+	if flared is None:
+		flared = HEM_FLARE
 	rings = []
 	pelvis, s1, s2, s3, neck = J["pelvis"], J["spine_01"], J["spine_02"], J["spine_03"], J["neck_01"]
 	hem = pelvis.z - 0.09
@@ -547,7 +575,7 @@ def torso_rings(J: dict) -> list:
 		# bust (a fuller front at the chest), narrower shoulders and neck.
 		hem = pelvis.z - 0.17
 		stations = [
-			(hem, 0.260, 0.150, 0.3, 0.0, 0.0, 0.0),
+			(hem, HEM_FEMALE[1] if flared else HEM_FEMALE[0], 0.150, 0.3, 0.0, 0.0, 0.0),
 			(pelvis.z - 0.08, 0.205, 0.136, 0.35, 0.0, 0.008, 0.0),
 			(pelvis.z + 0.02, 0.188, 0.120, 0.4, 0.0, 0.022, 0.0),
 			(s1.z, 0.140, 0.094, 0.45, 0.005, 0.0, -0.005),
@@ -1747,7 +1775,7 @@ def coat(J: dict) -> list:
 	down past the hem to the knees, flaring."""
 	p = Part("Coat", "Coat")
 	p.bones = TORSO_BONES + ["calf_l", "calf_r"]
-	rings = torso_rings(J)
+	rings = torso_rings(J, _covers_flared())  # Over the hem as it was (HEM_COVERS).
 	knee = J["calf_l"].z - 0.03
 	hem = rings[0]
 	for z, flare in [(knee, 1.22), ((knee + hem[0].z) * 0.5, 1.12)]:
@@ -1851,12 +1879,13 @@ def _out(r: list, k: float, dz: float = 0.0, margin: float = 0.0, belly: float =
 	return out
 
 
-def _shell(J: dict, name: str, rows: range, out: float, hem: list = None) -> Part:
+def _shell(J: dict, name: str, rows: range, out: float, hem: list = None, flared: bool = None) -> Part:
 	"""A shell over the torso, its rings [rows] of torso_rings [out] times as far out; [hem]
-	(heights below the tunic's hem, each with its flare) hang below it first."""
+	(heights below the tunic's hem, each with its flare) hang below it first; over the hem
+	[flared] (torso_rings')."""
 	p = Part(name, "Tunic")
 	p.bones = TORSO_BONES + (["calf_l", "calf_r"] if hem and min(z for z, _ in hem) < J["calf_l"].z + 0.05 else [])
-	rings = torso_rings(J)
+	rings = torso_rings(J, flared)
 	for z, flare in hem or []:
 		p.add([Vector((q.x * flare, q.y * flare, z)) for q in rings[0]])
 	for k in rows:
@@ -1953,7 +1982,8 @@ def robes(J: dict) -> list:
 	knee, ankle = J["calf_l"], J["foot_l"]
 	hem = torso_rings(J)[0][0].z
 	shin = knee.lerp(ankle, 0.55).z
-	out = [_shell(J, "Robe", range(0, 8), 1.04, [(shin, 1.32), (knee.z, 1.2), ((knee.z + hem) * 0.5, 1.1)])]
+	# Over the hem as it was (HEM_COVERS).
+	out = [_shell(J, "Robe", range(0, 8), 1.04, [(shin, 1.32), (knee.z, 1.2), ((knee.z + hem) * 0.5, 1.1)], _covers_flared())]
 	for side in ("l", "r"):
 		out.append(_arm(J, side, "Robe_Sleeve_" + side, [(-1.0, 0.052, 0.075), (0.05, 0.060, 0.074), (0.45, 0.058, 0.058),
 			(1.0, 0.052, 0.054), (1.5, 0.056, 0.056), (1.95, 0.066, 0.064)], 1.1, shoulder=True))
@@ -2535,9 +2565,12 @@ def main() -> None:
 		arm, J = skeleton(ual, BUILD_HEIGHT)
 	else:
 		arm, J = people_skeleton(ual, 1.0)
-	global MORPH
+	global MORPH, HEM_FLARE
 	objects = []
 	for which in ["Body"] + PEOPLE_WEARABLES.get(PEOPLE, [w for w in WEARABLES if w != "Cap_Candle"]):
+		# The woman's hem flared for everything worn over it; her Body's flare is its key (HEM_FEMALE).
+		# Another people's woman (none built yet) has no key: flared throughout, as before the key.
+		HEM_FLARE = which != "Body" or not _hem_keyed()
 		obj = assemble(J, which)
 		# The shape keys: it built again by each KEYS' proportions.
 		obj.shape_key_add(name="Basis", from_mix=False)
@@ -2553,8 +2586,22 @@ def main() -> None:
 			mesh = other.data
 			bpy.data.objects.remove(other)
 			bpy.data.meshes.remove(mesh)
+		if which == "Body" and _hem_keyed():
+			# Her hem flared (HEM_FEMALE): the Body built again with it, as KEYS' are.
+			HEM_FLARE = True
+			other = assemble(J, which)
+			HEM_FLARE = False
+			if len(other.data.vertices) != len(obj.data.vertices):
+				raise SystemExit("Body key %s: %d vertices, %d unkeyed" % (HEM_FLARE_KEY, len(other.data.vertices), len(obj.data.vertices)))
+			key = obj.shape_key_add(name=HEM_FLARE_KEY, from_mix=False)
+			for v, w in zip(key.data, other.data.vertices):
+				v.co = w.co.copy()
+			mesh = other.data
+			bpy.data.objects.remove(other)
+			bpy.data.meshes.remove(mesh)
 		obj.name = which  # The key builds took the name for a moment.
 		objects.append(obj)
+	HEM_FLARE = False
 	if PEOPLE != "human":
 		# Built at the UAL's BUILD_HEIGHT on the people's joints: scaled whole so the body's
 		# top (its head's, not a cap's or a horn's) is at the height, its skeleton with it.
@@ -2581,7 +2628,7 @@ def main() -> None:
 		lo = min(v.co.z for v in obj.data.vertices)
 		hi = max(v.co.z for v in obj.data.vertices)
 		print("built %s: %d tris, %.3f..%.3f m" % (obj.name, tris, lo, hi))
-	print("keys: %s" % "/".join(KEYS))
+	print("keys: %s" % "/".join(list(KEYS) + ([HEM_FLARE_KEY] if _hem_keyed() else [])))
 	bpy.ops.object.select_all(action="DESELECT")
 	arm.select_set(True)
 	for obj in objects:

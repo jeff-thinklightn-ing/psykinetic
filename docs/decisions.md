@@ -14275,10 +14275,22 @@ the face's own hue reads as hair against the face at the nearest zoom.
 
 419 amended (13) (pc-character, 2026-11-28; label by decision_number.sh; the coordinator's TASK 18, from Jeff's answer
 A of 11-25 on C:/dev/review/answered_pages/womans-hem.md): the woman's wider hem, and her cloak over it.
-- body_gen.torso_rings, the woman's first station (her tunic's hem, pelvis.z - 0.17): half-width 0.225 to 0.26. Depth,
-  height and every other station as they were; no clip, bone or weight change. The man is built byte for byte as main
-  has him (human_m.glb unchanged). At rest the hem's half-width goes 0.213 to 0.247 on the middling build (lean 0.201
-  to 0.232, heavy 0.232 to 0.268, hips 0.9 0.236 to 0.273, heavy with hips 0.255 to 0.295).
+- body_gen.torso_rings, the woman's first station (her tunic's hem, pelvis.z - 0.17): half-width 0.225 to 0.26
+  (HEM_FEMALE) where flared. Depth, height and every other station as they were; no clip or bone change. The man is
+  built byte for byte as main has him (human_m.glb unchanged).
+- The flare shows only where her tunic is the outermost thing over her legs (the coordinator's ruling of 11-28, after
+  ui-design's look of the first take: built over the flared hem the coat let it through at mid-thigh standing, and a
+  coat and robes pushed out to cover it belled at the hips where main's fall near-straight). So her Body is built with
+  the hem as it was, its skin weights main's, and a shape key, Hem_Flare (body_gen.HEM_FLARE_KEY: the Body built again
+  flared, as KEYS' are), widens it. PersonLook.flare_hem sets the key at full, or at none while a coat or robes is shown
+  (HEM_COVERED); apply and wear call it. The coat and robes are built over the hem as it was (torso_rings(J, False),
+  _shell's flared), so they are main's meshes untouched: positions, every key and weights the same as main's glb, and
+  with the key off her Body is main's too. Everything else worn over the legs is built over the flared hem (HEM_FLARE
+  while it is built), as on the first take. A body that does not set the key (none yet) draws main's hem.
+- At rest with the key at full, the middling build's hem is the first take's to the vertex: half-width 0.213 to 0.247.
+  The key is not scaled by the build keys, so on them it is the take's within a few millimetres (lean 0.6 0.201 to 0.234,
+  the take 0.232; heavy at 1.0 0.244 to 0.277, the take 0.282; hips 0.9 0.237 to 0.270, the take 0.273; heavy 0.6
+  with hips 0.9 0.255 to 0.288, the take 0.295).
 - Jeff's words with his pick: "looks depend on clothing design and body - so could differ". So each garment a woman
   wears over the legs was measured on eight builds (middling, lean, heavy, hips 0.9, lean, heavy and narrow with hips,
   old and heavy with hips), at rest and posed through the idle, walk, jog and sprint (eight phases each). The measure:
@@ -14289,8 +14301,15 @@ A of 11-25 on C:/dev/review/answered_pages/womans-hem.md): the woman's wider hem
   - Posed, the apron, mail, plate and leather count as main's within two vertices of 36 (the apron's back and the
     jerkin's sides are open on both).
   - The coat and robes already show the hem's lowest row in a stride on main (10 and 8 vertices of 36 at the jog's
-    worst phase, at 57 to 76 degrees from the front). On this take that is 16 and 14. Their clip and weights are
-    unchanged, so the look judges them; nothing here moves them further.
+    worst phase, at 57 to 76 degrees from the front). On the first take that was 16 and 14. With the key off under
+    them they are main's: a probe sampling 510 points inside the tunic's lowest 12 cm (build/hemprobe, not committed),
+    a level ray out from the hips, counts the same points showing as main's on the middling, lean and heavy-with-hips
+    builds in every gait, worst phase of eight (coat and robes standing 16/8, 20/8, 14/8; jogging 119/87, 121/87,
+    116/88; the first take's 24/10, 24/10, 29/12 and 171/133, 171/129, 174/133).
+  - The same probe under the others, the key at full, against main and the first take: apron, mail and plate within
+    a few points of both; both cloaks as main's (their open front counted); the leather jerkin standing fewer than
+    both (54 to 56 points of 510 against main's 96 to 106 and the take's 74 to 88), walking and jogging 4 to 14 points
+    more than main's (132 against 118 to 119 on the middling and lean builds walking; the take's 119 to 122).
   - The cloak and the strapped cloak are fixed widths, so the wider hem came 3.3 to 3.6 cm closer to their sides in
     every gait and build. CLOAK_OVER_HEM_FEMALE (0.045, times the torso's and the hips' morphs) widens the woman's cloak
     rows at the hem, knee and calf: the hem's 0.035 gain, plus about a centimetre the thighs carry its sides out in a
@@ -14299,9 +14318,10 @@ A of 11-25 on C:/dev/review/answered_pages/womans-hem.md): the woman's wider hem
     at the sides on the hips builds is main's own and is unchanged.
   - The straps and the vest end above the hem.
 - Tests: view_bodies_test (the bodies' rows), anim_rig_test, anim_rig_poses_test, view_test, view_world_test,
-  art_kit_test and parts_test pass on the take, gated, solo. The look (each changed garment on the woman, standing and
-  jogging, beside Jeff's goblin at zoom 0.4 and 1.0) is ui-design's. Art only (human_f.glb and .blend rebuilt from
-  body_gen); protocol unchanged, no new class_name.
+  art_kit_test and parts_test pass on the first take, gated, solo; view_bodies_test, art_kit_test, view_test,
+  load_check and land.sh --checks on the key's. The look (each changed garment on the woman, standing and
+  jogging, beside Jeff's goblin at zoom 0.4 and 1.0) is ui-design's. Art (human_f.glb and .blend rebuilt from
+  body_gen) and the client's PersonLook.flare_hem; protocol unchanged, no new class_name.
 
 ## 438. The counter's work: what can be done, ordered and collected; the reforge
 
