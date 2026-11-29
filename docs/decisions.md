@@ -62697,11 +62697,17 @@ lantern's dark inside goes by the floor's day share, its noon over twice the bas
 attic 0.6375 (0.875 before), and every floor's night 1; the face light at noon 0.0225, 0.081, 0.11475 (0.0225, 0.1125,
 0.1575 before). "day_ambient" is drawn only: Level.level_from passes it into the terrain, read by Client3D alone;
 level_test fails if anything under sim/, net/, server/, builder/ or main.gd reads it beyond that pass-through. The terrain
-message for an overlaid level carries the level's config whole, so the key rides in it where the level has it; an older
-server's overlay of a floor above lacks it and draws 0.70 there. tools/make_interior.py passes a floor's "day_ambient"
+message for an overlaid level carries the level's config whole, so the key rides in it where the level has it. An
+overlay or registered floor made before the key lacks it: Client3D.pack_noon then reads the pack's own level.json for that
+name (res://levels/, once a level, never an overlay's or a registered config), so the floor draws the pack's noon, not
+0.70, on the box's joined clients and locally alike, with nobody reading the box's overlay folders; view_test registers
+the upstairs without the key and reads 0.44. tools/make_interior.py passes a floor's "day_ambient"
 through (one line). No window changes. view_test: each floor at noon and 21:30, main's nights and the ground floor's noon
 asserted, the knob set and cleared; level_test: the key on up and attic only. The look's tour: tests/tour/tours/inside_day.gd,
-its sweep a section a run (sweep_a, sweep_b, sweep_c). The server goes out with the client that carries it.
+its sweep a section a run (sweep_a, sweep_b, sweep_c, and sweep_main: 0.30 and 0.10, main's noon exactly, energy 0.4125
+and 0.1375, which view_test asserts); at noon each stand's low still with the lantern out and lit, the inside view and the
+face out, the lamp lit; at 21:00 lit; the lantern, W and S pressed as input events, any open window shut by Esc first,
+each still's line naming what was open and any key held through Main.test_keys_held. The server goes out with the client that carries it.
 
 ## 977. The people's run as a body: the lean from the feet, the arms in, the pelvis and the chest (animation; the coordinator's approval, 2026-11-17)
 

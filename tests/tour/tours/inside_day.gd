@@ -7,15 +7,27 @@ extends RefCounted
 ## a floor, at noon: the lantern held lit at the playing zoom (1.0), and my face at zoom 0.4 at the game's yaw and from
 ## the other side. Every still's line: the level, the hour, the knob's value, the ambient energy the client set, the
 ## camera (low or overhead, zoom, yaw), the inside view, the lantern's dark at my cell and my face light's energy.
+##
+## The lantern (a fresh player's is lit, sim/player.gd): at noon every stand's low still twice, the lantern put out
+## (_low: the ambient alone) and lit (_low_lit: what a new player sees), the inside view put out (_inside), my face put
+## out (_face, _face_back: the FaceLight shows only while the lantern does, so these read the ambient on the face), and
+## the _lamp still lit. At 21:00 every still lit, as a player arrives. The lantern is put out and lit by its own key as
+## an input event (Input.parse_input_event), never Main's handler called; emit_light is on every still's line.
+## Before every still any window open (a walk's click may land on a body and open its talk bar) is shut with Esc as an
+## input event, pressed only while one is open (with none, Esc opens the game menu); the line names what was open.
+## W and S are pressed as input events; if the view does not follow, they are held through Main.test_keys_held, which
+## is not a key press, and every still shot through that fallback says so on its line.
 ## Floors are climbed by their stairs (the link walked onto); the console's move only as a logged fallback, and the first
 ## step inside (from the wilds to the common room) is the console's move, logged.
 ##
 ## The sweep (the coordinator's 12, a section a run, TOUR_ONLY or remote_shot.sh's --tour-only): the tour sets the same
-## knob --look-inside-day sets (Client3D.inside_day_knob, through Client3D.set_inside_day), since a laptop's tour takes no
-## godot args of the caller's:
+## knob --look-inside-day sets, by writing Client3D.inside_day_knob itself (the static dict the flag fills; the tour does
+## not call set_inside_day), since a laptop's tour takes no godot args of the caller's:
 ##   sweep_a: umbrage_tavern_up 0.40, umbrage_tavern_attic 0.22
 ##   sweep_b: umbrage_tavern_up 0.44, umbrage_tavern_attic 0.29 (the spec file's own values, set by the knob as well)
 ##   sweep_c: umbrage_tavern_up 0.52, umbrage_tavern_attic 0.35
+##   sweep_main: umbrage_tavern_up 0.30, umbrage_tavern_attic 0.10 (main's noon exactly, each floor's night ambient
+##     twice: energy 0.4125 and 0.1375, the lantern's dark 0.625 and 0.875; view_test's row checks those numbers)
 ##   (none): no knob, the level.json's day_ambient.
 ## Headless (tour.sh without --offscreen) there is no Client3D: the stands are walked and logged, no still is taken.
 
@@ -24,7 +36,11 @@ const SWEEPS := {
 	"sweep_a": {"umbrage_tavern_up": 0.40, "umbrage_tavern_attic": 0.22},
 	"sweep_b": {"umbrage_tavern_up": 0.44, "umbrage_tavern_attic": 0.29},
 	"sweep_c": {"umbrage_tavern_up": 0.52, "umbrage_tavern_attic": 0.35},
+	"sweep_main": {"umbrage_tavern_up": 0.30, "umbrage_tavern_attic": 0.10},
 }
+## Main's windows Main.escape shuts, by the names it shuts them in (a CanvasItem shown).
+const PANELS := ["admin_panel", "tuning_panel", "_bar", "find_panel", "deal_panel", "note_sheet", "card_page", "town_panel",
+		"world_map_panel", "game_menu", "options_panel", "hint_panel"]
 ## [floor tag, level, [[stand name, cell], ...], the lantern and face stand's name].
 const FLOORS := [
 	["ground", "umbrage_tavern", [["common", Vector2i(6, 8)]], "common"],
@@ -35,6 +51,7 @@ const MUG_DOOR := Vector2i(5, 13)  # The common room's floor inside the street d
 const PLAY_ZOOM := 1.0  # The low camera's playing zoom.
 
 var _knob := {}
+var _keys_note := ""  # Set while the camera stands where Main.test_keys_held put it (not a key press).
 
 
 func run(bot: Node) -> void:
@@ -66,9 +83,7 @@ func run(bot: Node) -> void:
 			await bot.seconds(2.0)
 			for stand: Array in f[2]:
 				await _to_stand(bot, f[1], stand[0], stand[1])
-				await _stand_stills(bot, f[0], stand[0], hour)
-				if hour == 12 and stand[0] == f[3]:
-					await _lamp_and_face(bot, f[0], stand[0])
+				await _stand_stills(bot, f[0], stand[0], hour, stand[0] == f[3])
 	Client3D.inside_day_knob.clear()
 	bot.log_line("%s done: server script errors %d" % [TAG, bot.server_lines("SCRIPT ERROR").size()])
 
@@ -114,51 +129,105 @@ func _to_stand(bot: Node, level: String, stand: String, at: Vector2i) -> void:
 	await bot.seconds(1.0)
 
 
-## A stand's two stills at [param hour]: the low view at the nearest zoom, then the inside view (W pressed) and back (S).
-func _stand_stills(bot: Node, ftag: String, stand: String, hour: int) -> void:
+## A stand's stills at [param hour]. At noon: the lantern out, the low view at the nearest zoom (_low), the inside view
+## (_inside, W pressed) and back (S); at the [param face] stand my face from the game's yaw and the other side; then the
+## lantern lit, the low view again (_low_lit) and at the face stand the lamp at the playing zoom (_lamp). At 21:00 the
+## lantern lit, _low and _inside.
+func _stand_stills(bot: Node, ftag: String, stand: String, hour: int, face: bool) -> void:
 	var view: Node = bot.main.get("_client3d")
+	var noon := hour == 12
+	await _lantern(bot, not noon)
 	await _zoom(bot, _low_nearest(view))
 	await _still(bot, "mug_%s_%s_h%d_low" % [ftag, stand, hour], NAN)
-	await _press(bot, KEY_W)
-	await bot.seconds(1.0)
-	if view != null and not bool(view.get("overhead")):
-		bot.main.set("test_keys_held", "w")
-		await bot.frames(4)
-		bot.main.set("test_keys_held", "")
-		await bot.seconds(1.0)
-		bot.log_line("%s the W press not read; fallback W held through Main.test_keys_held: overhead %s" % [TAG, view.get("overhead")])
+	await _overhead(bot, true)
 	await _still(bot, "mug_%s_%s_h%d_inside" % [ftag, stand, hour], NAN)
-	await _press(bot, KEY_S)
+	await _overhead(bot, false)
+	if not noon:
+		return
+	if face:
+		await _zoom(bot, _low_nearest(view))
+		var yaw := float(view.get("yaw")) if view != null else 0.0
+		await _still(bot, "mug_%s_%s_h12_face" % [ftag, stand], NAN)
+		await _still(bot, "mug_%s_%s_h12_face_back" % [ftag, stand], fposmod(yaw + 180.0, 360.0))
+		if view != null:
+			for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to"]:
+				view.set(key, yaw)
+	await _lantern(bot, true)
+	await _zoom(bot, _low_nearest(view))
+	await _still(bot, "mug_%s_%s_h12_low_lit" % [ftag, stand], NAN)
+	if face:
+		await _zoom(bot, PLAY_ZOOM)
+		await _still(bot, "mug_%s_%s_h12_lamp" % [ftag, stand], NAN)
+
+
+## The inside view on ([param on], W) or off (S), the key pressed as an input event; if the view does not follow, the
+## key held through Main.test_keys_held (not a key press), logged and marked on every still's line until the next W.
+func _overhead(bot: Node, on: bool) -> void:
+	var view: Node = bot.main.get("_client3d")
+	var key := KEY_W if on else KEY_S
+	if on:
+		_keys_note = ""
+	await _press(bot, key)
 	await bot.seconds(1.0)
-	if view != null and bool(view.get("overhead")):
-		bot.main.set("test_keys_held", "s")
+	if view != null and bool(view.get("overhead")) != on:
+		bot.main.set("test_keys_held", "w" if on else "s")
 		await bot.frames(4)
 		bot.main.set("test_keys_held", "")
 		await bot.seconds(1.0)
-		bot.log_line("%s the S press not read; fallback S held through Main.test_keys_held: overhead %s" % [TAG, view.get("overhead")])
+		_keys_note = "%s held through Main.test_keys_held, not a key press" % ("the inside view by W" if on else "the low view back by S")
+		bot.log_line("%s the %s press not read; fallback: %s; overhead %s" % [TAG, "W" if on else "S", _keys_note, view.get("overhead")])
+	elif not on:
+		_keys_note = ""
 
 
-## At noon: my lantern lit (its key, as a player presses it), a still at the playing zoom; my face at zoom 0.4 at the
-## game's yaw and from the other side; the lantern back as it was.
-func _lamp_and_face(bot: Node, ftag: String, stand: String) -> void:
-	var view: Node = bot.main.get("_client3d")
-	var was_lit := float(bot.me().get("emit_light")) > 0.0
-	if not was_lit:
-		await bot.key(Keys.code("lantern") as Key)
-		await bot.until(func() -> bool: return float(bot.me().get("emit_light")) > 0.0, 3.0)
-	bot.log_line("%s my lantern lit %s (it was %s): emit_light %.2f" % [TAG, float(bot.me().get("emit_light")) > 0.0, "lit" if was_lit else "covered", float(bot.me().get("emit_light"))])
-	await _zoom(bot, PLAY_ZOOM)
-	await _still(bot, "mug_%s_%s_h12_lamp" % [ftag, stand], NAN)
-	await _zoom(bot, _low_nearest(view))
-	var yaw := float(view.get("yaw")) if view != null else 0.0
-	await _still(bot, "mug_%s_%s_h12_face" % [ftag, stand], NAN)
-	await _still(bot, "mug_%s_%s_h12_face_back" % [ftag, stand], fposmod(yaw + 180.0, 360.0))
-	if view != null:
-		for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to"]:
-			view.set(key, yaw)
-	if not was_lit:
-		await bot.key(Keys.code("lantern") as Key)
-		await bot.until(func() -> bool: return float(bot.me().get("emit_light")) <= 0.0, 3.0)
+## My lantern lit ([param lit]) or put out by its own key, pressed as an input event; logged.
+func _lantern(bot: Node, lit: bool) -> void:
+	if bot.me() == null:
+		return
+	var was := float(bot.me().get("emit_light")) > 0.0
+	if was != lit:
+		await _press(bot, Keys.code("lantern") as Key)
+		await bot.until(func() -> bool: return (float(bot.me().get("emit_light")) > 0.0) == lit, 3.0)
+	var now := float(bot.me().get("emit_light")) > 0.0
+	bot.log_line("%s my lantern %s (it was %s, %s): emit_light %.2f" % [TAG, "lit" if now else "out", "lit" if was else "out",
+			"its key pressed" if was != lit else "no key needed", float(bot.me().get("emit_light"))])
+	bot.expect(now == lit, "%s my lantern %s by its key" % [TAG, "lit" if lit else "out"], "emit_light %.2f" % float(bot.me().get("emit_light")))
+
+
+## The windows open now (PANELS, the barter window, a chest's or companion's pack, the pack, the big map).
+func _open_panels(bot: Node) -> Array[String]:
+	var out: Array[String] = []
+	for name: String in PANELS:
+		var p: Variant = bot.main.get(name)
+		if p is CanvasItem and (p as CanvasItem).visible:
+			out.append(name)
+	var barter: Variant = bot.main.get("barter_panel")
+	if barter is Object and (barter as Object).has_method("is_open") and bool((barter as Object).call("is_open")):
+		out.append("barter_panel")
+	var pack: Variant = bot.main.get("pack_panel")
+	if pack is Object:
+		if (pack as Object).get("other") != null:
+			out.append("pack_panel (another's)")
+		if bool((pack as Object).get("shown")):
+			out.append("pack_panel")
+	var minimap: Variant = bot.main.get("minimap")
+	if minimap is Object and bool((minimap as Object).get("big")):
+		out.append("minimap (big)")
+	return out
+
+
+## Every open window shut by Esc as an input event, pressed only while one is open; what was open, for the still's line.
+func _shut_panels(bot: Node) -> String:
+	var was := _open_panels(bot)
+	for i: int in 8:
+		if _open_panels(bot).is_empty():
+			break
+		await _press(bot, KEY_ESCAPE)
+		await bot.frames(2)
+	var left := _open_panels(bot)
+	if not was.is_empty():
+		bot.log_line("%s windows open before a still: %s; shut by Esc, still open %s" % [TAG, was, left])
+	return "windows open none" if was.is_empty() else "windows open %s (shut by Esc; left %s)" % [was, left]
 
 
 ## The low camera's nearest zoom (Client3D.LOW_ZOOM_MIN, 0.4).
@@ -179,6 +248,7 @@ func _zoom(bot: Node, zoom: float) -> void:
 ## A still (bot.still, the low camera, [param yaw] or the game's) with its line: level, hour, knob, energy, camera, lights.
 func _still(bot: Node, name: String, yaw: float) -> void:
 	var view: Node = bot.main.get("_client3d")
+	var panels: String = await _shut_panels(bot)
 	var path: String = await bot.still(name, yaw, true)
 	var level: String = bot.zone()
 	var energy := "-"
@@ -199,10 +269,11 @@ func _still(bot: Node, name: String, yaw: float) -> void:
 		face = ("%.4f%s" % [light.light_energy, "" if light.visible else " (hidden)"]) if light != null else "none"
 		camera = "%s, zoom %.2f, yaw %.1f, pitch %s" % ["overhead" if bool(view.get("overhead")) else "low", float(view.get("zoom")), float(view.get("yaw")), view.get("pitch")]
 	var knob: Variant = Client3D.inside_day_knob.get(level, null)
-	bot.log_line("%s still %s: %s; level %s, hour %.2f (light %.3f), knob %s, ambient energy set %s; camera %s; %s; lantern dark at my cell %s, my face light %s, my emit_light %.2f; me %s" % [
+	bot.log_line("%s still %s: %s; level %s, hour %.2f (light %.3f), knob %s, ambient energy set %s; camera %s; %s; lantern dark at my cell %s, my face light %s, my emit_light %.2f; me %s; %s; keys %s" % [
 		TAG, name, path if path != "" else "(none)", level, DayNight.hour(DayNight.now()), DayNight.light,
 		("%.2f" % float(knob)) if knob != null else "none (level.json's %s)" % ((view.get("_terrain") as Dictionary).get("day_ambient", "unset, INSIDE_DAY_AMBIENT") if view != null else "-"),
-		energy, camera, inside, dark, face, float(bot.me().get("emit_light")) if bot.me() != null else 0.0, bot.cell()])
+		energy, camera, inside, dark, face, float(bot.me().get("emit_light")) if bot.me() != null else 0.0, bot.cell(), panels,
+		"pressed as input events" if _keys_note == "" else _keys_note])
 
 
 ## A key pressed as a player presses it, through Input (the click scheme's W and S are read held), then let go.

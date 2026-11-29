@@ -26492,7 +26492,7 @@ func _lantern_dark_at(cell: Vector2i) -> float:
 ## A carried lantern's dark on an inside 946 lights (451 amended (9), the coordinator's ruling of
 ## 2026-11-17): 1 - day_share of the sky's [param light] (DayNight.light, the clock 946's windows
 ## follow) times the floor's [param share] of the day (inside_lantern_share, its noon's, 946 amended
-## (k): the Mughouse's ground floor 0.875, upstairs 0.55, the attic 0.3625; by its night's
+## (3): the Mughouse's ground floor 0.875, upstairs 0.55, the attic 0.3625; by its night's
 ## ambient_share before, upstairs 0.375, the attic 0.125). Full at night on every floor; by day in
 ## the common room nearly out.
 static func inside_lantern_dark(light: float, share: float) -> float:
@@ -31594,6 +31594,8 @@ const INSIDE_DAY_AMBIENT := 0.70
 ## (OS.has_feature("template")); it changes only the drawn room's ambient and
 ## its carried lights' dark.
 static var inside_day_knob := {}
+## pack_noon's answers by level, read once (the pack's files do not change while the game runs).
+static var _pack_noons := {}
 ## A carried lantern is out where a floor's noon reaches INSIDE_LANTERN_OUT
 ## times its zone's base ambient (0.8 indoors): the ground floor's 0.70 is
 ## 0.875 of it, its share of the day as before (inside_lantern_share).
@@ -31746,12 +31748,35 @@ var _inside_night: Array = []
 
 
 ## A floor's noon light in level.json "ambient"'s units (946 amended (3)): the knob's for its level
-## (inside_day_knob), else its terrain "day_ambient", else INSIDE_DAY_AMBIENT; never under its
-## "ambient", the night's.
+## (inside_day_knob), else its terrain "day_ambient", else its pack's own (pack_noon), else
+## INSIDE_DAY_AMBIENT; never under its "ambient", the night's.
 static func inside_noon(terrain: Dictionary) -> float:
+	var level := str(terrain.get("level", ""))
 	var night := float(terrain.get("ambient", DayNight.base_ambient(str(terrain.get("zone", "indoors")))))
-	var noon := float(inside_day_knob.get(str(terrain.get("level", "")), terrain.get("day_ambient", INSIDE_DAY_AMBIENT)))
+	var noon := INSIDE_DAY_AMBIENT
+	if inside_day_knob.has(level):
+		noon = float(inside_day_knob[level])
+	elif terrain.has("day_ambient"):
+		noon = float(terrain["day_ambient"])
+	elif pack_noon(level) >= 0.0:
+		noon = pack_noon(level)
 	return maxf(noon, night)
+
+
+## [param level_name]'s noon in its own pack's level.json ("day_ambient", res://levels/), or -1 for none, read
+## once a level (946 amended (3)): an overlay or a registered floor made before its "day_ambient" was laid
+## carries none, and its terrain (an overlaid level's terrain message too) is drawn at the pack's noon, not
+## INSIDE_DAY_AMBIENT's. Never an overlay's or a registered level's own config: the pack's file alone.
+static func pack_noon(level_name: String) -> float:
+	if not _pack_noons.has(level_name):
+		var noon := -1.0
+		var path := Level.DIR + level_name + "/level.json"
+		if level_name != "" and FileAccess.file_exists(path):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if parsed is Dictionary and (parsed as Dictionary).has("day_ambient"):
+				noon = clampf(float((parsed as Dictionary)["day_ambient"]), 0.0, 1.0)
+		_pack_noons[level_name] = noon
+	return float(_pack_noons[level_name])
 
 
 ## The room's ambient energy at noon (946 amended (3)): [param zone_energy] (its zone's look, ZONE_LOOK)

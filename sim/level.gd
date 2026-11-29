@@ -1250,7 +1250,8 @@ static func _interior_from(level: Dictionary, config: Dictionary, warnings: Arra
 	level["terrain"]["windows_marked"] = config.has("windows")
 	level["terrain"]["windows"] = windows_from(config, floor, warnings)
 	# Its noon's light, "ambient"'s units (946 amended (3)): drawn only, read by Client3D alone
-	# (inside_noon); the sim's light stays "ambient". Unset, an inside's noon is Client3D's.
+	# (inside_noon); the sim's light stays "ambient". Unset (an overlay made before the key), Client3D
+	# draws the pack's own (pack_noon), else its default.
 	if config.has("day_ambient"):
 		level["terrain"]["day_ambient"] = clampf(float(config["day_ambient"]), 0.0, 1.0)
 	var beds: Array[Dictionary] = []
