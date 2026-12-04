@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- By day the Mughouse's upstairs rooms and attic are lit as the common room below is, floors and walls alike, and they darken with the evening (946 amended (3)).
 - If you play a woman, your tunic flares a little at the hem (419 amended (13)).
 - With only you and your companion beside it, the great bear swipes at you as it would if you were alone; its slam comes when two players are beside it (780 amended (40)).
 - How soon your companion steps clear of a great beast's warned bite follows their temperament: a quick and wary or a steady and watchful companion is the quickest to move (663 amended (5)).
