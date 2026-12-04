@@ -58,7 +58,10 @@ const QUICK_SECONDS := 60
 const WALK_RUNS: Array[String] = ["battle_axe", "giant_axe"]
 const WALK_CLIP_START := 1.6  # s after the first click the walk's clip runs to; then again from the cell before RUN_TO
 ## A plain jog's steady pace (tiles a second, from the second cell to the seventh), expected: the coordinator's 11-25
-## (6), a run read about 2 at 1d3acca3f, put down to the stills saved mid-run; this run settles it.
+## (6), a run read about 2 at 1d3acca3f, put down to the stills saved mid-run; this run settles it. Read by the server's
+## own ticks (TASK 20, 12-04): the tick of the server's state (FreeNet.Own.server) whose held cell is first 2, then 7,
+## cells on, so a frame stalled by a still or a clip frame does not move it (the Lenovo's 3.57 to 4.84 were the window's
+## cell changes; the server's ticks read 3.85 to 4.17, 5 cells over 12 or 13 ticks, the code's 4.0). The clock's beside it.
 const PLAIN_PACE: Array[float] = [3.6, 4.4]
 ## The other side's stills wait, up to OTHER_WAIT s, for the body in view (Client3D._body_hidden, the client's own test
 ## of what stands between the camera and the chest): at 969f33fa7 the first stood behind the square's stall on most
@@ -740,6 +743,8 @@ func _run(bot: Node, row: Array, weapon: String, gait: String, carry: bool) -> v
 	var moved := -1.0
 	var at_two := -1.0  # the times the runner's cell is 2 and 7 cells on: the steady pace between
 	var at_seven := -1.0
+	var tick_two := -1  # the server's ticks for the same two cells (its state's held cell and tick)
+	var tick_seven := -1
 	var stopped := -1.0
 	var ready_in := -1.0  # after the stop, the first frame the carry is out and the ready in (upper_share READY_SHARE)
 	var buff_at_step := "none"  # the client's speed buff at the first moving frame
@@ -803,6 +808,14 @@ func _run(bot: Node, row: Array, weapon: String, gait: String, carry: bool) -> v
 			at_two = now
 		if at_seven < 0.0 and absi(bot.cell().x - start.x) >= 7:
 			at_seven = now
+		var own: Variant = bot.me().get("free_view") if bot.me() != null else null
+		var st: Dictionary = own.server if own is Main.FreeNet.Own else {}
+		if st.get("held") is Vector2i and st.has("tick"):
+			var on := absi((st["held"] as Vector2i).x - start.x)
+			if tick_two < 0 and on >= 2:
+				tick_two = int(st["tick"])
+			if tick_seven < 0 and on >= 7:
+				tick_seven = int(st["tick"])
 		if moved >= 0.0 and stopped < 0.0 and rig.base_clip() == Client3D.CLIP_IDLE:
 			stopped = now
 		if stopped >= 0.0 and ready_in < 0.0 and rig.carry_amount() <= 0.01 and rig.upper_share() >= READY_SHARE:
@@ -813,9 +826,10 @@ func _run(bot: Node, row: Array, weapon: String, gait: String, carry: bool) -> v
 			least = minf(least, rig.carry_amount())
 		lines.append("%.3f %s" % [now, _state(bot)])
 	var cells := absi(bot.cell().x - start.x)
-	var steady := 5.0 / maxf(at_seven - at_two, 0.001) if at_two >= 0.0 and at_seven > at_two else 0.0
-	var pace := "%d cells %.2f s: %.2f tiles/s; steady (the 2nd cell to the 7th) %.2f tiles/s; the sprint takes over above %.2f" % [
-		cells, stopped - moved, cells / maxf(stopped - moved, 0.001), steady, _sprint_from(bot)]
+	var by_clock := 5.0 / maxf(at_seven - at_two, 0.001) if at_two >= 0.0 and at_seven > at_two else 0.0
+	var steady := 5.0 / (float(tick_seven - tick_two) / World.TICK_RATE) if tick_two >= 0 and tick_seven > tick_two else 0.0
+	var pace := "%d cells %.2f s: %.2f tiles/s; steady (the 2nd cell to the 7th) %.2f tiles/s by the server's ticks (%d to %d), %.2f by the window's clock; the sprint takes over above %.2f" % [
+		cells, stopped - moved, cells / maxf(stopped - moved, 0.001), steady, tick_two, tick_seven, by_clock, _sprint_from(bot)]
 	var file := FileAccess.open((bot.own_dir() as String).path_join(name + "_frames.txt"), FileAccess.WRITE)
 	if file != null:
 		file.store_line("# %s: %s; worn: %s; buffs %s; the speed buff at the first step %s (set %+.2f); camera %.2f m from the runner at the start; first step at %.2f s, the stop at %.2f s, the ready in at %.2f s (%s); the other side's stills %.2f s late (the body hidden); seconds after the first click%s, base clip, carry clip and amount, upper clip and its share (the ready's ease-in, upper_in), bow_state, camera distance and zoom, cell" % [

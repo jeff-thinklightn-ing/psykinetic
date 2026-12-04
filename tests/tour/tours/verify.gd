@@ -1,6 +1,7 @@
 extends RefCounted
-## Jeff's reports checked by play on a released build (playtest, 11-10, the coordinator's standing job; run branches only,
-## copied in as tests/tour/tours/verify.gd, never pushed). One section per report, picked by TOUR_ONLY:
+## Jeff's reports checked by play on a released build (playtest, 11-10, the coordinator's standing job), and the look passes. On main
+## since TASK 20 (12-04); run on a release from that tag's checkout with main's verify.gd copied in. No suite test loads it. One
+## section per report, picked by TOUR_ONLY:
 ##   folk_day  townsfolk "frozen staring at the wall all day": Umbrage watched at six hours of a normal-speed day
 ##   deed      deed text "stays faintly on screen": a boar fought, the gains drawn after the banner's time
 ##   rolf      Rolf's store played as a player who was not told how (see _rolf)
@@ -210,6 +211,8 @@ func run(bot: Node) -> void:
 			await _lookwalk(bot)
 		"standstill":
 			await _standstill(bot)
+		"standstill2":
+			await _standstill2(bot)
 		"pace243":
 			await _pace243(bot)
 		"look243":
@@ -8506,6 +8509,89 @@ func _standstill(bot: Node) -> void:
 			await _ss_try(bot, tag, inside, "click at once after the door", false)
 	bot.log_line("%s: the server's [free] lines: %s" % [tag, bot.server_lines("[free]").slice(-12)])
 	bot.log_line("%s verdict (joined, one client, no window): server script errors %d" % [tag, bot.server_lines("SCRIPT ERROR").size()])
+
+
+## The count fault without the console (the coordinator's TASK 20, 12-04, (2)): can a player meet it? Each, no window, on a local
+## server, then a click and the keys held from where I stand, watched as _standstill's tries are (_ss_try: a stand-still's lines
+## name the replay's unapplied commands and the server's acked):
+##   (b) a reconnect while a click walk is going (Net.reconnect, as the menu's reconnect does);
+##   (a) a death while the keys are held and walking, brought back in the wilds in the same frame (the server's
+##       --test-die-travel=SS2_DIE_TICK,wilds: the harshest death, its commands still going; the game's own deaths go down first);
+##   (d) a zone edge crossed at a jog, by a click and with the keys held (the wilds' east edge to the hills, (239, 128)).
+## (c) from the code, the travels the game itself gives inside one zone: none while walking (main.gd's in-zone re-joins are the
+## near-death return by a keeper, 26971, and the respawn, 7288, both after the body is down; the rest are the console's and
+## test flags'). Run with TOUR_SERVER_ARGS="--test-die-travel=900,wilds".
+const SS2_DIE_TICK := 900
+const SS2_RUN_FROM := Vector2i(228, 207)
+const SS2_RUN_TO := Vector2i(218, 217)
+const SS2_EDGE := Vector2i(239, 128)
+
+
+func _standstill2(bot: Node) -> void:
+	var tag := "VERIFY standstill2"
+	await bot.admin("hour 12")
+	await bot.settled()
+	bot.log_line("%s: the server's extra args \"%s\"; (c) in-zone travels the game gives while walking: none found in the code (the near-death return and the respawn re-join a body already down)" % [tag,
+		OS.get_environment("TOUR_SERVER_ARGS")])
+	# (b) a reconnect mid-walk.
+	for how: String in ["click", "keys"]:
+		await _pl_go(bot, SS2_RUN_FROM)
+		await bot.settled()
+		await bot.click(SS2_RUN_TO)
+		await bot.seconds(0.6)
+		var own0: Variant = bot.me().get("free_view")
+		bot.log_line("%s (b) %s: walking at %s (%d commands unapplied): reconnect now" % [tag, how, own0.shown(bot.me()) if own0 != null else "-",
+			(own0.pending as Array).size() if own0 != null else -1])
+		var authed: int = bot.server_lines("authenticated as Tourbot").size()
+		var t0: int = bot.now_msec()
+		Net.reconnect()
+		await bot.until(func() -> bool: return bot.server_lines("authenticated as Tourbot").size() > authed, 20.0)
+		await bot.until(func() -> bool: return bot.me() != null and bot.me().get("free_view") is Main.FreeNet.Own, 20.0)
+		bot.log_line("%s (b) %s: back at %s after %.1f s" % [tag, how, bot.cell(), (bot.now_msec() - t0) / 1000.0])
+		await _ss_try(bot, tag, _ss2_spot(bot, "(b) reconnect", Vector2i(-1, 1)), how + " at once after the reconnect", false)
+	# (a) a death while walking, keys held through it.
+	if World.tick > SS2_DIE_TICK - 12:
+		bot.log_line("%s (a): MISSED, the tick %d is past the death's %d" % [tag, World.tick, SS2_DIE_TICK])
+	else:
+		await _pl_go(bot, SS2_RUN_FROM)
+		await bot.settled()
+		await bot.until(func() -> bool: return World.tick >= SS2_DIE_TICK - 10, 120.0)
+		Net.controls = "wasd"
+		bot.main.set("test_keys_held", "w")
+		var me0: Variant = bot.me()
+		bot.log_line("%s (a): the keys \"w\" held from %s at tick %d; the death at %d" % [tag, bot.cell(), World.tick, SS2_DIE_TICK])
+		await bot.until(func() -> bool: return bot.me() != null and not is_same(bot.me(), me0) and bot.me().get("free_view") is Main.FreeNet.Own, 20.0)
+		bot.log_line("%s (a): back at %s in %s at tick %d (the server: %s), the keys still held" % [tag, bot.cell(), bot.zone(), World.tick, bot.server_lines("[test]").slice(-1)])
+		bot.main.set("test_keys_held", "")
+		await _ss_try(bot, tag, _ss2_spot(bot, "(a) death", Vector2i(-1, -1)), "keys held through the death", false)
+		Net.controls = "click"
+		await _ss_try(bot, tag, _ss2_spot(bot, "(a) death", Vector2i(-1, -1)), "click after the death", false)
+	# (d) a zone edge at a jog.
+	for how: String in ["click", "keys"]:
+		await _pl_go(bot, SS2_EDGE + Vector2i(-10, 0))
+		await bot.settled()
+		bot.log_line("%s (d) %s: from %s to the edge %s at a jog" % [tag, how, bot.cell(), SS2_EDGE])
+		if how == "keys":
+			Net.controls = "wasd"
+			bot.main.set("test_keys_held", "ds")
+		else:
+			await bot.click(SS2_EDGE)
+		await bot.until(func() -> bool: return bot.zone() != "wilds", 8.0)
+		await bot.until(func() -> bool: return bot.me() != null and bot.me().get("free_view") is Main.FreeNet.Own, 10.0)
+		bot.main.set("test_keys_held", "")
+		bot.log_line("%s (d) %s: in %s at %s" % [tag, how, bot.zone(), bot.cell()])
+		if bot.zone() == "wilds":
+			continue
+		await _ss_try(bot, tag, _ss2_spot(bot, "(d) edge", Vector2i(1, 0)), how + " at once over the edge", false)
+	Net.controls = "click"
+	bot.log_line("%s verdict (joined, one client, no window): server script errors %d" % [tag, bot.server_lines("SCRIPT ERROR").size()])
+
+
+## A _ss_try spot from where I stand, [param way] on: [label, here, 3 on (clicked), 2 on (made for), the keys for [param way] at yaw 0
+## twice] ("w" (-1, -1), "a" (-1, 1), "ds" (1, 0)).
+func _ss2_spot(bot: Node, label: String, way: Vector2i) -> Array:
+	var keys := {Vector2i(-1, -1): "w", Vector2i(-1, 1): "a", Vector2i(1, 0): "ds"}.get(way, "w") as String
+	return [label, bot.cell(), bot.cell() + way * 3, bot.cell() + way * 2, keys, keys]
 
 
 ## One try of _standstill's at [param spot] by [param how] ("click", or keys), from the console's start when [param from_start]:
