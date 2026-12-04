@@ -97,6 +97,18 @@ Until Jeff lifts it (what counts as RAM intensive is the coordinator's reading, 
 - Still run here, through the gate as always and one at a time a tree: an import, a load_check,
   an export, one solo scene (each under 2 GB by the gate's record). A job of any other kind
   whose own run takes more than about 2 GB is asked of the coordinator with its figure first.
+- Since 978 amended (1) (735150101; Jeff's pick of 11-25 and his own "saturn ok" in perf's
+  session, 12-03) a solo scene through the gate (`sh tools/heavy_job.sh run <tree> scene -- bash
+  tests/run.sh tests/x_test.tscn </dev/null`) runs on saturn as scene_remote when saturn
+  answers, for every tree, and its first line names the path: `scene on saturn (scene_remote,
+  978)` or `scene here (<why>)`. When saturn does not answer, or its run gives exit 7 (its
+  queue or a landing waited out for 15 minutes, its disk, a file the filter refuses), the same
+  scene runs here as the local gated scene. While this rule stands, a run whose line reads
+  `scene here` names one scene, or `--serial`: run.sh starts several Godots at once.
+  sound_kit_test always runs here. A FAIL from saturn is the scene's own and is never rerun
+  here. `PSYKINETIC_LOCAL=1` keeps a run here. `waits: it yields to a landing` is saturn's
+  slot held by a landing, not a fault. Exit 2 is the command's own usage fault (not
+  tests/x_test.tscn, net_test, or the whole suite).
 
 ## Looks (Jeff, 2026-11-11)
 
@@ -251,10 +263,11 @@ that the walk looks like skipping and the people look like "bad claymation place
   out; nobody clears one by hand. A first landing under a new tree name takes
   saturn's newest scene times (90 amended (2)); the landing log's "durations:" line says where
   its caps came from, and a tree that reads "durations: none" tells perf. `LAND_LOCAL=1` keeps
-  everything here (the cut's suite on main does); `land.ps1` has no saturn path. This is the
-  only thing of a tree's that runs on saturn: a solo scene, a probe or a bench there is asked
-  of the coordinator, and beyond a landing's own run no session writes to saturn without
-  Jeff's own OK in that session.
+  everything here (no longer the cut's suite: This PC's memory, above); `land.ps1` has no
+  saturn path. Beside a landing, a tree's gated solo scene runs on saturn too since 978
+  amended (1) (This PC's memory, above). A probe or a bench there is still asked of the
+  coordinator, and beyond those two tool paths no session writes to saturn without Jeff's own
+  OK in that session.
   Never wait on the gate while holding the land lock. The suite take covers that landing's
   import; elsewhere run an import as `sh tools/heavy_job.sh run <tree> godot_import --
   "$GODOT_PATH" --headless --path . --import`, and a plain test run just calls land.sh,
