@@ -7,10 +7,6 @@ notes (decision 324).
 
 ## Unreleased
 
-- By day the Mughouse's upstairs rooms and attic are lit as the common room below is, floors and walls alike, and they darken with the evening (946 amended (3)).
-- If you play a woman, your tunic flares a little at the hem (419 amended (13)).
-- With only you and your companion beside it, the great bear swipes at you as it would if you were alone; its slam comes when two players are beside it (780 amended (40)).
-- How soon your companion steps clear of a great beast's warned bite follows their temperament: a quick and wary or a steady and watchful companion is the quickest to move (663 amended (5)).
 - Ask your companion the way and they stay by you as they answer (960).
 - Builder mode: when the answer comes, its pane moves to the other side if it would cover a spot the change takes away or alters, the short answer reads its parts with "; " between them, and the status line at the top sits on a dark plate (885 amended (2)).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
@@ -20,6 +16,13 @@ notes (decision 324).
 - In the crypt, when another player takes up the fallen knight's task, lays remains on his bier or proves their strength to him, you're told so by their name (666 amended (2)).
 - Towns: a house's door lantern is dark by day and lights with its windows in the evening, and the temple's burns low by day and full after dark (489 amended (9)).
 - Towns: a pedlar comes into Umbrage along the road from the south-west to a stall by the store, and when they go on, they walk back out the same way and are gone where the road leaves (711 amended (3)).
+
+## v0.1.243
+
+- By day the Mughouse's upstairs rooms and attic are lit as the common room below is, floors and walls alike, and they darken with the evening (946 amended (3)).
+- If you play a woman, your tunic flares a little at the hem (419 amended (13)).
+- With only you and your companion beside it, the great bear swipes at you as it would if you were alone; its slam comes when two players are beside it (780 amended (40)).
+- How soon your companion steps clear of a great beast's warned bite follows their temperament: a quick and wary or a steady and watchful companion is the quickest to move (663 amended (5)).
 
 ## v0.1.242
 
