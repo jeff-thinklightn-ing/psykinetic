@@ -22,7 +22,7 @@ cp tools/remote_jobs.sh "$pc/tools/"
 printf '* text=auto eol=lf\n*.png binary\n' >"$pc/.gitattributes"
 printf '.godot/\nbuild/\n' >"$pc/.gitignore"
 printf '[application]\nconfig/name="t"\n' >"$pc/project.godot"
-for s in a b fail; do printf '[gd_scene format=3]\n' >"$pc/tests/${s}_test.tscn"; done
+for s in a b fail free_net; do printf '[gd_scene format=3]\n' >"$pc/tests/${s}_test.tscn"; done
 printf 'extends Node\nclass_name Alpha\n' >"$pc/scripts/alpha.gd"
 printf 'one\n' >"$pc/scripts/keep.txt"
 printf 'gone\n' >"$pc/scripts/gone.txt"
@@ -148,6 +148,11 @@ for bad in "tests/../x_test.tscn" "tests/net_test.tscn" "x.tscn" "tests/nothere_
 	run "$bad"
 	check $([ $code = 2 ]; echo $?) "'$bad' refused ($code)"
 done
+run tests/net_test.tscn
+check $([ $code = 2 ] && printf '%s' "$out" | grep -q "net_test runs alone as the net kind"; echo $?) "net_test refused by its own name ($code)"
+: >"$home/scenes.log"
+run tests/free_net_test.tscn
+check $([ $code = 0 ] && grep -q "^scene .*tests/free_net_test.tscn" "$home/scenes.log"; echo $?) "free_net_test, a name with net_test inside it: run on saturn ($code: $(printf '%s' "$out" | tail -1))"
 out="$(cd "$pc" && timeout 60 bash tools/remote_jobs.sh scene --tree .. -- tests/a_test.tscn 2>&1)"; code=$?
 check $([ $code = 2 ] && printf '%s' "$out" | grep -q "its first a letter or digit"; echo $?) "tree '..' refused ($code)"
 
@@ -174,6 +179,10 @@ out="$(saturn same "$headtree" "floor=0;mem=64" tests/a_test.tscn 2>/dev/null)";
 check $([ $code = 0 ]; echo $?) "HEAD's own tree passes ($code: $(printf '%s' "$out" | tail -1))"
 out="$(HOME="$home" bash "$tmp/saturn.sh" scene .. "$headsha" "$headtree" 600 "floor=0;mem=64" "dots.tar" tests/a_test.tscn 2>&1)"; code=$?
 check $([ $code = 2 ] && printf '%s' "$out" | grep -q "a malformed job line" && [ ! -e "$home/jobs/j-.." ]; echo $?) "saturn's side: tree '..' refused, nothing under ~/jobs made ($code)"
+out="$(saturn net "$headtree" "floor=0;mem=64" tests/net_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 2 ] && printf '%s' "$out" | grep -q "net_test is no scene"; echo $?) "saturn's side: net_test refused by its own name ($code)"
+out="$(saturn freenet "$headtree" "floor=0;mem=64" tests/free_net_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ]; echo $?) "saturn's side: free_net_test passes ($code: $(printf '%s' "$out" | tail -1))"
 out="$(saturn disk "$headtree" "floor=999999;mem=64" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 7 ] && printf '%s' "$out" | grep -q "saturn's disk has"; echo $?) "under saturn's disk floor: run here ($code)"
 out="$(saturn cap "$headtree" "floor=0;mem=64;cap=1" tests/a_test.tscn 2>/dev/null)"; code=$?

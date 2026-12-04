@@ -112,7 +112,7 @@ scenes=0; serial=""
 for arg in "$@"; do
 	case "$arg" in
 	--serial) serial=1 ;;
-	*net_test*) echo "remote: $arg: net_test is no scene"; exit 2 ;;
+	net_test.tscn|*/net_test.tscn) echo "remote: $arg: net_test is no scene"; exit 2 ;;
 	*) valid "$arg" '^tests/[A-Za-z0-9_]+\.tscn$' || { echo "remote: $arg: not --serial or tests/x_test.tscn"; exit 2; }
 		scenes=$(( scenes + 1 )) ;;
 	esac
@@ -475,7 +475,7 @@ check_scene_args() {
 	for arg in "$@"; do
 		case "$arg" in
 		--serial) ;;
-		*net_test*) echo "remote_jobs: $arg: net_test runs alone as the net kind, never as a scene"; return 2 ;;
+		net_test.tscn|*/net_test.tscn) echo "remote_jobs: $arg: net_test runs alone as the net kind, never as a scene"; return 2 ;;
 		*) printf '%s' "$arg" | grep -qE '^tests/[A-Za-z0-9_]+\.tscn$' || { echo "remote_jobs: $arg: not --serial or tests/x_test.tscn"; return 2; }
 			[ -f "$arg" ] || { echo "remote_jobs: no scene $arg"; return 2; }
 			named=$(( named + 1 )) ;;
