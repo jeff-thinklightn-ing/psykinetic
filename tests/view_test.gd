@@ -291,6 +291,7 @@ func _ready() -> void:
 		_test_fish_rise()
 		await _test_axe_edge_leads()
 		_test_guard_arms()
+		_test_hem_flare_seen()
 		await _test_goblins_differ()
 		_test_allies()
 		_test_barrow_dead()
@@ -20089,6 +20090,53 @@ func _test_guard_arms() -> void:
 	_check(not bool(puppet.get_meta("lying", false)), "helped up: rising")
 	guard.free()
 	_rig._sync_worn(player, puppet)
+	_rig._process(0.0)
+
+
+## Another player's woman as this view draws her (419 amended (13), TASK 18): her wear is what
+## replication sets (worn, read by _sync_worn into PersonLook.wear), and flare_hem keys her Body and
+## both cloaks: Hem_Flare full in her tunic alone, none under her robes, jerkin, mail or plate (main's
+## hem, which they were built over), full again with them off.
+func _test_hem_flare_seen() -> void:
+	print("
+== another player's woman: her hem flared in her tunic, main's under robes or armour (419 amended (13)) ==")
+	var tile := Vector2i(-1, -1)
+	for cell: Vector2i in [Vector2i(10, 8), Vector2i(11, 8), Vector2i(10, 9), Vector2i(12, 8), Vector2i(11, 9)]:
+		if World.is_walkable(cell) and World.get_entity_at(cell) == null:
+			tile = cell
+			break
+	_check(tile != Vector2i(-1, -1), "a free cell for her")
+	if tile == Vector2i(-1, -1):
+		return
+	var her := _main._spawn({"script": "res://sim/player.gd", "shape": "capsule", "name": "HemSeen", "tile": tile,
+		"peer": 77, "label": "Hem"}) as Player
+	her.body = &"female"
+	_rig._process(0.0)
+	var puppet: Node3D = _rig._puppets.get(her.get_instance_id())
+	var model := puppet.get_node_or_null("Body/Model") as Node3D if puppet != null else null
+	_check(her.owner_peer != Net.local_id and model != null and model.scene_file_path == Client3D.HUMAN_F["scene"],
+			"drawn: another peer's (%d, this view %d), in the woman's body" % [her.owner_peer, Net.local_id])
+	if model == null:
+		World.despawn(her)
+		_rig._process(0.0)
+		return
+	var keys := func() -> Array:
+		var out := []
+		for part: String in ["Body", "Worn_Cloak", "Worn_Cloak_Strapped"]:
+			var mesh := model.find_child(part, true, false) as MeshInstance3D
+			var key := mesh.find_blend_shape_by_name(PersonLook.HEM_FLARE) if mesh != null else -1
+			out.append(mesh.get_blend_shape_value(key) if key >= 0 else -1.0)
+		return out
+	var rows := []
+	for worn: String in ["", "robes", "", "leather_armour", "mail_armour", "plate_armour", ""]:
+		her.worn = worn
+		_rig._process(0.0)
+		rows.append([worn, keys.call()])
+	var want := func(row: Array) -> bool:
+		var on := 0.0 if str(row[0]) != "" else 1.0
+		return (row[1] as Array).all(func(v: float) -> bool: return v == on)
+	_check(rows.all(want), "Body and both cloaks: Hem_Flare 1 in her tunic, 0 under robes, jerkin, mail, plate, 1 again off (%s)" % [rows])
+	World.despawn(her)
 	_rig._process(0.0)
 
 

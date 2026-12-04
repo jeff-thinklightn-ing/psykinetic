@@ -526,14 +526,17 @@ def torso(J: dict) -> Part:
 ## of 11-25 on C:/dev/review/answered_pages/womans-hem.md, 419 amended (13)). The flare shows only
 ## where her tunic is the outermost thing over her legs: her Body is built with the hem as it was,
 ## and its HEM_FLARE_KEY shape key flares it; PersonLook.flare_hem sets that key, at full unless a
-## coat or robes is shown (HEM_COVERS). Those two are built over the hem as it was, so they are
-## main's meshes as they were: built over the flared hem they belled at the hips and still let it
-## through at mid-thigh standing (the look of 2026-11-28). Everything else worn over the legs (the
-## apron, leather, mail, plate, both cloaks and the straps) is built over the flared hem, HEM_FLARE
-## true while they are built.
+## coat, robes, jerkin, mail or plate is shown (HEM_COVERS). Those are built over the hem as it was,
+## so they are main's meshes as they were: built over the flared hem the coat and robes belled at the
+## hips and still let it through at mid-thigh standing (the look of 2026-11-28), and the jerkin, mail
+## and plate showed more of her below their front hem in a stride (the look of 2026-11-29). Both
+## cloaks are built over the hem as it was too and carry the key of their own (HEM_KEYED), which
+## widens them for the flared hem; flare_hem sets it with the Body's. The apron alone is built over
+## the flared hem, HEM_FLARE true while it is built (the straps and the vest end above the hem).
 HEM_FEMALE = (0.225, 0.260)
 HEM_FLARE_KEY = "Hem_Flare"
-HEM_COVERS = ("Coat", "Armour_Robes")
+HEM_COVERS = ("Coat", "Armour_Robes", "Armour_Leather", "Armour_Mail", "Armour_Plate")
+HEM_KEYED = ("Body", "Worn_Cloak", "Worn_Cloak_Strapped")
 HEM_FLARE = False
 
 
@@ -1936,7 +1939,7 @@ def _shin(J: dict, side: str, name: str, at: list, scale: float, square: float =
 def leather_armour(J: dict) -> list:
 	"""Leather: a jerkin over the tunic from its hem to the shoulders, bracers on the forearms,
 	greaves on the shins over the boots."""
-	out = [_shell(J, "Jerkin", range(0, 8), 1.06)]
+	out = [_shell(J, "Jerkin", range(0, 8), 1.06, None, _covers_flared())]  # Over the hem as it was (HEM_COVERS).
 	for side in ("l", "r"):
 		out.append(_arm(J, side, "Bracer_" + side, [(1.2, 0.050, 0.052), (1.55, 0.048, 0.048), (1.92, 0.044, 0.042)], 1.22))
 		out.append(_shin(J, side, "Greave_" + side, [(0.06, 0.074, 0.078), (0.3, 0.080, 0.084), (0.62, 0.070, 0.072)], 1.1))
@@ -1946,7 +1949,8 @@ def leather_armour(J: dict) -> list:
 def mail_armour(J: dict) -> list:
 	"""Mail: a long shirt to mid-thigh, its sleeves to the elbow."""
 	hem = torso_rings(J)[0][0].z
-	out = [_shell(J, "Mail_Shirt", range(0, 8), 1.05, [(hem - pick(0.16, 0.10), 1.1), (hem - pick(0.08, 0.05), 1.07)])]
+	# Over the hem as it was (HEM_COVERS).
+	out = [_shell(J, "Mail_Shirt", range(0, 8), 1.05, [(hem - pick(0.16, 0.10), 1.1), (hem - pick(0.08, 0.05), 1.07)], _covers_flared())]
 	for side in ("l", "r"):
 		out.append(_arm(J, side, "Mail_Sleeve_" + side, [(-1.0, 0.052, 0.075), (0.05, 0.060, 0.074), (0.45, 0.058, 0.058),
 			(1.05, 0.050, 0.052)], 1.12, shoulder=True))
@@ -1957,7 +1961,7 @@ def plate_armour(J: dict) -> list:
 	"""Plate: a cuirass with its skirt of plates, pauldrons over the shoulders, vambraces,
 	cuisses on the thighs and greaves on the shins; squarer than cloth."""
 	hem = torso_rings(J)[0][0].z
-	cuirass = _shell(J, "Cuirass", range(0, 8), 1.09, [(hem - 0.07, 1.12)])
+	cuirass = _shell(J, "Cuirass", range(0, 8), 1.09, [(hem - 0.07, 1.12)], _covers_flared())  # Over the hem as it was (HEM_COVERS).
 	out = [cuirass]
 	for side in ("l", "r"):
 		out.append(_arm(J, side, "Pauldron_" + side, [(-1.0, 0.070, 0.085), (0.0, 0.088, 0.096), (0.22, 0.082, 0.086),
@@ -2023,8 +2027,9 @@ def cloak(J: dict, strapped: bool = False) -> list:
 	knee, ankle = J["calf_l"], J["foot_l"]
 	hem = torso_rings(J)[0][0].z
 	ws, wt = m("shoulders") * m("torso"), m("torso")
-	# The woman's wider hem (CLOAK_OVER_HEM_FEMALE): the cloak's hem, knee and calf rows wider.
-	flare = CLOAK_OVER_HEM_FEMALE * wt * m("hips") if female() else 0.0
+	# The woman's wider hem (CLOAK_OVER_HEM_FEMALE): the cloak's hem, knee and calf rows wider, in her
+	# cloaks' HEM_FLARE_KEY (HEM_KEYED: built over main's hem, the key flares them with the Body's).
+	flare = CLOAK_OVER_HEM_FEMALE * wt * m("hips") if female() and (HEM_FLARE or not _hem_keyed()) else 0.0
 	# (height, half-width, depth, centre's y behind, span of a turn)
 	rows = [(n.z + 0.025, 0.088 * ws, 0.082 * wt, 0.005, 0.94), (n.z - 0.01, 0.175 * ws, 0.11 * wt, 0.005, 0.9),
 		(s3.z + 0.07, 0.245 * ws, 0.14 * wt, 0.01, 0.78), (s3.z - 0.02, 0.27 * ws, 0.16 * wt, 0.015, 0.66),
@@ -2568,9 +2573,10 @@ def main() -> None:
 	global MORPH, HEM_FLARE
 	objects = []
 	for which in ["Body"] + PEOPLE_WEARABLES.get(PEOPLE, [w for w in WEARABLES if w != "Cap_Candle"]):
-		# The woman's hem flared for everything worn over it; her Body's flare is its key (HEM_FEMALE).
-		# Another people's woman (none built yet) has no key: flared throughout, as before the key.
-		HEM_FLARE = which != "Body" or not _hem_keyed()
+		# The woman's hem flared for the apron; her Body's and cloaks' flare is their key (HEM_KEYED);
+		# HEM_COVERS are built over the hem as it was. Another people's woman (none can be built) has
+		# no key: flared throughout, as before the key.
+		HEM_FLARE = which not in HEM_KEYED or not _hem_keyed()
 		obj = assemble(J, which)
 		# The shape keys: it built again by each KEYS' proportions.
 		obj.shape_key_add(name="Basis", from_mix=False)
@@ -2586,13 +2592,13 @@ def main() -> None:
 			mesh = other.data
 			bpy.data.objects.remove(other)
 			bpy.data.meshes.remove(mesh)
-		if which == "Body" and _hem_keyed():
-			# Her hem flared (HEM_FEMALE): the Body built again with it, as KEYS' are.
+		if which in HEM_KEYED and _hem_keyed():
+			# Her hem flared (HEM_FEMALE): it built again with it, as KEYS' are.
 			HEM_FLARE = True
 			other = assemble(J, which)
 			HEM_FLARE = False
 			if len(other.data.vertices) != len(obj.data.vertices):
-				raise SystemExit("Body key %s: %d vertices, %d unkeyed" % (HEM_FLARE_KEY, len(other.data.vertices), len(obj.data.vertices)))
+				raise SystemExit("%s key %s: %d vertices, %d unkeyed" % (which, HEM_FLARE_KEY, len(other.data.vertices), len(obj.data.vertices)))
 			key = obj.shape_key_add(name=HEM_FLARE_KEY, from_mix=False)
 			for v, w in zip(key.data, other.data.vertices):
 				v.co = w.co.copy()
