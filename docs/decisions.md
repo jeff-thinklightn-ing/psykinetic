@@ -62688,9 +62688,9 @@ its "ambient"), and the upper floors' ambients, 0.15 and 0.05, were set for cand
 dark of the ground floor's night. "ambient" is the sim's light and stays as it is. An inside's noon is now its own:
 Client3D.inside_noon reads the level's optional "day_ambient" ("ambient"'s units; INSIDE_DAY_AMBIENT 0.70 when unset, so
 the ground floor's noon energy stays main's 0.55 x 0.70 / 0.4 = 0.9625), never below its night; the clock's lerp between
-night and noon stays as it was. The Mughouse's spec (levels/interiors/umbrage_tavern.json) sets upstairs 0.44 and the
-attic 0.29, starting values: each floor's noon under the floor below it, the last word the coordinator's from a look's
-sweep. Every night as main (0.48125, 0.20625, 0.06875). INSIDE_DAY_LIFT and --look-inside-lift are gone; the knob is
+night and noon stays as it was. The Mughouse's spec (levels/interiors/umbrage_tavern.json) sets upstairs 0.46 and the
+attic 0.44, starting values (the first sweep's 0.44 and 0.29 raised with the day floor lift, below), the last word the
+coordinator's from a look's sweep. Every night as main (0.48125, 0.20625, 0.06875). INSIDE_DAY_LIFT and --look-inside-lift are gone; the knob is
 --look-inside-day=<level>=<f>[,...] (Client3D.inside_day_knob, set_inside_day; ignored in a template build). A carried
 lantern's dark inside goes by the floor's day share, its noon over twice the base (inside_lantern_share, INSIDE_LANTERN_OUT
 2.0): 0.875, 0.55 and 0.3625, so at noon the ground floor's dark stays main's 0.125, upstairs 0.45 (0.625 before), the
@@ -62701,13 +62701,28 @@ message for an overlaid level carries the level's config whole, so the key rides
 overlay or registered floor made before the key lacks it: Client3D.pack_noon then reads the pack's own level.json for that
 name (res://levels/, once a level, never an overlay's or a registered config), so the floor draws the pack's noon, not
 0.70, on the box's joined clients and locally alike, with nobody reading the box's overlay folders; view_test registers
-the upstairs without the key and reads 0.44. tools/make_interior.py passes a floor's "day_ambient"
+the upstairs without the key and reads 0.46. tools/make_interior.py passes a floor's "day_ambient"
 through (one line). No window changes. view_test: each floor at noon and 21:30, main's nights and the ground floor's noon
 asserted, the knob set and cleared; level_test: the key on up and attic only. The look's tour: tests/tour/tours/inside_day.gd,
 its sweep a section a run (sweep_a, sweep_b, sweep_c, and sweep_main: 0.30 and 0.10, main's noon exactly, energy 0.4125
 and 0.1375, which view_test asserts); at noon each stand's low still with the lantern out and lit, the inside view and the
 face out and lit, the lamp lit; at 21:00 lit (50 stills a run); an inside-view still read as the low camera is VOID and fails the run; the lantern, W and S pressed as input events, any open window shut by Esc first,
-each still's line naming what was open and any key held through Main.test_keys_held. The server goes out with the client that carries it.
+each still's line naming what was open and any key held through Main.test_keys_held, and the ground's least beside the
+ambient energy (sweep_main no longer draws main's floor: the knob gives it a noon of its own, so main's look is the
+stills of cc8d25707).
+The day floor lift (TASK 22, the coordinator's ruling of 12-04 on environment's measure): the ground shader draws an
+inside's floor colour times max(the sim's cell light's floor_brightness, sky_floor)^2.2, and under a roof the sim's
+light is the level's "ambient" at every hour, so upstairs (0.15) and in the attic (0.05) the floor sat at FLOOR_DARKEST
+0.30 (0.0707 of its colour) however bright the noon: the first sweep lightened the walls and left the floors black
+(the probe: the floor's ambient term 0.043 upstairs and 0.028 in the attic against the ground floor's 0.167, a wall's
+the noon energy whole). Client3D.inside_floor_lift: while a level has a noon of its own (inside_day_keyed: the knob,
+its config's key or its pack's), _update_inside sets the ground material's sky_floor and sky_floor_roof to
+floor_brightness(its noon) times the day; sky_floor_base stays -1 indoors (as _apply_sky sets it, or the shader's
+default on a ground built after), so the lift is in the albedo's max() and none in EMISSION's. _apply_sky clears it to
+_floor_least; a ground built between steps takes it at once (_inside_floor_least). By night the lift is 0, so every
+night's floor is main's; the ground floor, the smithy, the mine and every other inside without the key are main's at
+every hour. The sim's light, sight, stealth and the lantern rule are untouched. view_world_test: the uniforms at 12:00,
+21:00 and 03:00 on the three floors and the smithy, and the knob's. The server goes out with the client that carries it.
 
 ## 977. The people's run as a body: the lean from the feet, the arms in, the pelvis and the chest (animation; the coordinator's approval, 2026-11-17)
 

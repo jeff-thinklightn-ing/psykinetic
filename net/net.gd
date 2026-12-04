@@ -682,7 +682,7 @@ signal status_received(address: String, port: int, result: Dictionary)
 ## 951 (a first fight, enemy-ai): a "telegraph" may carry kind "stab" (a told lead's one cell, any row with "tells"); an old client draws its cell only. No new number (release).
 ## No new number (419 amended (11), release): a look may carry hair "tail" and beard "long" (PersonLook.PLAYER_CHOICES); an old client draws its seeded pick, an old server drops the word.
 ## 733 amended (2): a "huts" entry may carry "rack": [laid, need] and "rack_cell": [x, y] (healers.rack.on, a hut not standing or under a mend), and a new command "hut_give" {hut, count}; an old client ignores both keys and draws the hut as before, an old server drops the command. No new number (release).
-## 946 amended (3) (an inside's noon, environment): a level may carry "day_ambient", drawn only (Client3D; nothing under sim/, net/, server/, builder/ or main.gd reads it beyond Level.level_from's pass-through); a floor without it draws its pack's level.json noon, else 0.70; it rides an overlaid level's terrain message whole. No new number (release).
+## 946 amended (3) (an inside's noon, environment): a level may carry a noon of its own (the day-ambient key, Level.level_from), drawn only (Client3D; nothing under sim/, net/, server/, builder/ or main.gd reads it beyond Level.level_from's pass-through); a floor without it draws its pack's level.json noon, else 0.70; it rides an overlaid level's terrain message whole. No new number (release).
 const PROTOCOL_REVISION := 59
 ## The scripts whose RPCs are part of the wire.
 const RPC_SCRIPTS: Array[String] = ["res://net/net.gd", "res://sim/world.gd", "res://sim/grid_entity.gd", "res://sim/monster.gd"]

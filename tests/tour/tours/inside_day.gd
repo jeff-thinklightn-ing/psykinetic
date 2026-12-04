@@ -25,19 +25,23 @@ extends RefCounted
 ## The sweep (the coordinator's 12, a section a run, TOUR_ONLY or remote_shot.sh's --tour-only): the tour sets the same
 ## knob --look-inside-day sets, by writing Client3D.inside_day_knob itself (the static dict the flag fills; the tour does
 ## not call set_inside_day), since a laptop's tour takes no godot args of the caller's:
-##   sweep_a: umbrage_tavern_up 0.40, umbrage_tavern_attic 0.22
-##   sweep_b: umbrage_tavern_up 0.44, umbrage_tavern_attic 0.29 (the spec file's own values, set by the knob as well)
-##   sweep_c: umbrage_tavern_up 0.52, umbrage_tavern_attic 0.35
-##   sweep_main: umbrage_tavern_up 0.30, umbrage_tavern_attic 0.10 (main's noon exactly, each floor's night ambient
-##     twice: energy 0.4125 and 0.1375, the lantern's dark 0.625 and 0.875; view_test's row checks those numbers)
+##   sweep_a: umbrage_tavern_up 0.42, umbrage_tavern_attic 0.40
+##   sweep_b: umbrage_tavern_up 0.46, umbrage_tavern_attic 0.44 (the spec file's own values, set by the knob as well)
+##   sweep_c: umbrage_tavern_up 0.52, umbrage_tavern_attic 0.50
+##   sweep_main: umbrage_tavern_up 0.30, umbrage_tavern_attic 0.10 (main's walls and lantern at noon: energy 0.4125 and
+##     0.1375, the lantern's dark 0.625 and 0.875; view_test's row checks those numbers). Not main's floor since the day
+##     floor lift: the knob gives the floor a noon of its own, so its ground is lifted to floor_brightness(0.30) by day;
+##     main's own look is the stills shot at cc8d25707.
+## The knob sets each floor's walls (its ambient energy) and its ground (the day floor lift, inside_floor_lift) together;
+## each still's line gives the ground's least (sky_floor) beside the ambient energy.
 ##   (none): no knob, the level.json's day_ambient.
 ## Headless (tour.sh without --offscreen) there is no Client3D: the stands are walked and logged, no still is taken.
 
 const TAG := "INSIDE_DAY"
 const SWEEPS := {
-	"sweep_a": {"umbrage_tavern_up": 0.40, "umbrage_tavern_attic": 0.22},
-	"sweep_b": {"umbrage_tavern_up": 0.44, "umbrage_tavern_attic": 0.29},
-	"sweep_c": {"umbrage_tavern_up": 0.52, "umbrage_tavern_attic": 0.35},
+	"sweep_a": {"umbrage_tavern_up": 0.42, "umbrage_tavern_attic": 0.40},
+	"sweep_b": {"umbrage_tavern_up": 0.46, "umbrage_tavern_attic": 0.44},
+	"sweep_c": {"umbrage_tavern_up": 0.52, "umbrage_tavern_attic": 0.50},
 	"sweep_main": {"umbrage_tavern_up": 0.30, "umbrage_tavern_attic": 0.10},
 }
 ## Main's windows Main.escape shuts, by the names it shuts them in (a CanvasItem shown).
@@ -307,6 +311,7 @@ func _still(bot: Node, name: String, yaw: float) -> void:
 	var path: String = await bot.still(name, yaw, true)
 	var level: String = bot.zone()
 	var energy := "-"
+	var least := "-"
 	var inside := "the inside view ?"
 	var dark := "-"
 	var face := "-"
@@ -316,6 +321,8 @@ func _still(bot: Node, name: String, yaw: float) -> void:
 		level = str(terrain.get("level", ""))
 		var env: Environment = view.get("_environment")
 		energy = "%.4f" % env.ambient_light_energy if env != null else "-"
+		var ground: ShaderMaterial = view.get("_ground_shader_material")
+		least = "%.4f (base %s)" % [float(ground.get_shader_parameter("sky_floor")), ground.get_shader_parameter("sky_floor_base")] if ground != null else "-"
 		var r: Rect2i = view.call("inside_building")
 		inside = "the inside view off" if not r.has_area() else "the inside view on %s" % r
 		dark = "%.4f" % float(view.call("_lantern_dark_at", bot.cell()))
@@ -332,10 +339,10 @@ func _still(bot: Node, name: String, yaw: float) -> void:
 			void_mark = "VOID "
 		bot.expect(held, "%s still %s in the inside view (overhead, the inside view on)" % [TAG, name], "camera %s; %s" % [camera, inside])
 	var knob: Variant = Client3D.inside_day_knob.get(level, null)
-	bot.log_line("%s %sstill %s: %s; level %s, hour %.2f (light %.3f), knob %s, ambient energy set %s; camera %s; %s; lantern dark at my cell %s, my face light %s, my emit_light %.2f; me %s; %s; keys %s" % [
+	bot.log_line("%s %sstill %s: %s; level %s, hour %.2f (light %.3f), knob %s, ambient energy set %s, the ground's least %s; camera %s; %s; lantern dark at my cell %s, my face light %s, my emit_light %.2f; me %s; %s; keys %s" % [
 		TAG, void_mark, name, path if path != "" else "(none)", level, DayNight.hour(DayNight.now()), DayNight.light,
 		("%.2f" % float(knob)) if knob != null else "none (level.json's %s)" % ((view.get("_terrain") as Dictionary).get("day_ambient", "unset, INSIDE_DAY_AMBIENT") if view != null else "-"),
-		energy, camera, inside, dark, face, float(bot.me().get("emit_light")) if bot.me() != null else 0.0, bot.cell(), panels,
+		energy, least, camera, inside, dark, face, float(bot.me().get("emit_light")) if bot.me() != null else 0.0, bot.cell(), panels,
 		"pressed as input events" if _keys_note == "" else _keys_note])
 
 

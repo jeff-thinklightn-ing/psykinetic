@@ -3452,7 +3452,8 @@ var _sky_step := -1
 var _look := {}
 var _look_daylight := 0.0
 ## Indoors, the least the floor is drawn at (a cave's CAVE_FLOOR, 304
-## amended; else 0, the sim's cell light alone).
+## amended; else 0, the sim's cell light alone). A floor with a noon of its own
+## is lifted over it by day (inside_floor_lift, 946 amended (3)), not here.
 var _floor_least := 0.0
 ## The sun's height the look was last worked out at (degrees).
 var _look_elevation := 90.0
@@ -18691,8 +18692,8 @@ func _ground_material(bytes: PackedByteArray, across: int, down: int, origin: Ve
 	material.set_shader_parameter("needles_own", needles != null)
 	if ArtKit.has(PineStands.NEEDLES_SLOT):
 		material.set_shader_parameter("needles_tile", float(ArtKit.spec(PineStands.NEEDLES_SLOT).get("tile_m", 4.0)))
-	material.set_shader_parameter("sky_floor", _sky_floor if _outdoor else _floor_least)
-	material.set_shader_parameter("sky_floor_roof", _sky_floor if _outdoor else _floor_least)
+	material.set_shader_parameter("sky_floor", _sky_floor if _outdoor else _inside_floor_least())
+	material.set_shader_parameter("sky_floor_roof", _sky_floor if _outdoor else _inside_floor_least())
 	material.set_shader_parameter("floors", _floor_mask)
 	for floor_set: String in FLOOR_SWATCHES:
 		var at: Vector2i = FLOOR_SWATCHES[floor_set]
@@ -31786,6 +31787,35 @@ static func inside_day_energy(terrain: Dictionary, zone_energy: float) -> float:
 	return zone_energy * inside_noon(terrain) / base if base > 0.0 else zone_energy
 
 
+## Whether [param terrain]'s floor has a noon of its own (946 amended (3)): the look's knob, its config's
+## "day_ambient" or its pack's (pack_noon), as inside_noon reads it. A level without (the Mughouse's ground floor,
+## the smithy, the mine) none.
+static func inside_day_keyed(terrain: Dictionary) -> bool:
+	var level := str(terrain.get("level", ""))
+	return inside_day_knob.has(level) or terrain.has("day_ambient") or pack_noon(level) >= 0.0
+
+
+## The least a keyed floor's ground is drawn at by daylight [param day] (946 amended (3), TASK 22): the floor's
+## brightness for its noon (floor_brightness(inside_noon)) times the day, in the ground shader's albedo max() with the
+## sim's cell light (sky_floor and sky_floor_roof; sky_floor_base stays -1 indoors, so none of it goes to EMISSION's
+## lift). The sim's light under a roof is the level's "ambient" at every hour, so without it an upper floor's ground
+## stays at FLOOR_DARKEST however bright its noon: the walls take the noon's energy whole, the floor's albedo
+## FLOOR_DARKEST^2.2 of it. By night (day 0) none, so the night's floor is main's; a level without a noon of its own
+## (inside_day_keyed) none at any hour.
+static func inside_floor_lift(terrain: Dictionary, day: float) -> float:
+	return floor_brightness(inside_noon(terrain)) * clampf(day, 0.0, 1.0) if inside_day_keyed(terrain) else 0.0
+
+
+## The ground's least now (the ground shader's sky_floor indoors): _floor_least, and on a lit inside its day
+## floor lift at the inside's step of the clock, as _update_inside sets it (for a ground built between steps).
+func _inside_floor_least() -> float:
+	if _outdoor or not _inside_lit() or _inside_night.is_empty():
+		return _floor_least
+	var fraction := float(floori(DayNight.fraction(DayNight.now()) * SKY_STEPS) % SKY_STEPS) / SKY_STEPS
+	var day := smoothstep(DayNight.TWILIGHT_LOW, DayNight.TWILIGHT_HIGH, DayNight.elevation_at(fraction))
+	return maxf(_floor_least, inside_floor_lift(_terrain, day))
+
+
 ## How much of the day reaches a floor for its carried lights (451 amended (9), 946 amended (3)): its
 ## noon over INSIDE_LANTERN_OUT times the zone's base, 0..1; the ground floor's 0.875.
 static func inside_lantern_share(terrain: Dictionary) -> float:
@@ -32179,6 +32209,11 @@ func _update_inside() -> void:
 		apron.set_shader_parameter("far_colour", look["haze"])
 		apron.set_shader_parameter("dirt_colour", look["dirt"])
 		apron.set_shader_parameter("cobble_colour", look["cobble"])
+	# A floor with its own noon lit by day (946 amended (3)): the two uniforms only, sky_floor_base left at -1.
+	if _ground_shader_material != null:
+		var least := maxf(_floor_least, inside_floor_lift(_terrain, day))
+		_ground_shader_material.set_shader_parameter("sky_floor", least)
+		_ground_shader_material.set_shader_parameter("sky_floor_roof", least)
 	if _inside_patches == null:
 		return
 	var toward := _level_direction(DayNight.sun_at(fraction)).normalized()
