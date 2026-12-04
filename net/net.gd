@@ -683,7 +683,12 @@ signal status_received(address: String, port: int, result: Dictionary)
 ## No new number (419 amended (11), release): a look may carry hair "tail" and beard "long" (PersonLook.PLAYER_CHOICES); an old client draws its seeded pick, an old server drops the word.
 ## 733 amended (2): a "huts" entry may carry "rack": [laid, need] and "rack_cell": [x, y] (healers.rack.on, a hut not standing or under a mend), and a new command "hut_give" {hut, count}; an old client ignores both keys and draws the hut as before, an old server drops the command. No new number (release).
 ## 946 amended (3) (an inside's noon, environment): a level may carry a noon of its own (the day-ambient key, Level.level_from), drawn only (Client3D; nothing under sim/, net/, server/, builder/ or main.gd reads it beyond Level.level_from's pass-through); a floor without it draws its pack's level.json noon, else 0.70; it rides an overlaid level's terrain message whole. No new number (release).
-const PROTOCOL_REVISION := 59
+## 60 (689 amended (14), a free body's command count kept across a re-join; release's number): a client's new own body
+## counts its commands on from its last + FreeNet.Own.COUNT_GAP (1024), not from 1, and the server starts a placed body's
+## count at its connection's last taken + World.FREE_FLOOR_GAP (512). The message shapes are the same, but an old client
+## counts from 1 after every travel, near-death return or room rebuild, and a new server drops those commands as taken
+## till they pass the floor: about 17 s or more standing still after each.
+const PROTOCOL_REVISION := 60
 ## The scripts whose RPCs are part of the wire.
 const RPC_SCRIPTS: Array[String] = ["res://net/net.gd", "res://sim/world.gd", "res://sim/grid_entity.gd", "res://sim/monster.gd"]
 ## Every kind of message (message, message_to, broadcast, broadcast_to).

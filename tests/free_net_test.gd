@@ -56,6 +56,10 @@ func _ready() -> void:
 	_test_throttle_steady()
 	_test_blow_stands()
 	_test_hitch_eased()
+	_test_count_across_a_placement()
+	_test_count_wraps_in_a_walk()
+	_test_count_wraps_across_a_placement()
+	_test_count_host_and_new_connection()
 	print("")
 	print("RESULT: %s (%d failed)" % ["PASS" if _failures == 0 else "FAIL", _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -641,6 +645,131 @@ func own_pace(player: Player) -> float:
 
 
 ## World stepped [param frames] frames with [param own] holding [param intent], a host's way.
+## 689 amended (14), TASK 23 (physics' fallwalk tour, 12-04: after the near-death return with the keys held, the server held
+## the body 11.13 s and 10.87 s; a room rebuilt under a walking body, 1.01 s and 1.26 s): a body placed again (a re-join
+## at the same path) took its old body's last commands still in flight, so its count stood at the old one, and the new
+## body's replay, counted from 1, was dropped as taken (World.take_free) till it passed it. Walking, the old body's last
+## few commands held back as in flight; the body re-joined at once on another cell; the held commands delivered after it
+## (as World.free_from finds them at the same path), then the new body's replay walks the other way. The control: the
+## same commands delivered before the re-join.
+func _test_count_across_a_placement() -> void:
+	print("\n== 689 amended (14): a body placed again while its old commands are in flight: the new ones taken, the old not walked ==")
+	for late: bool in [true, false]:
+		var run := _placed_again(Vector2i(1, 1), Vector2i(8, 3), late)
+		var what := "in flight, delivered after the re-join" if late else "the control: delivered before it"
+		_check(run["taken"], "%s: every command of the new body's taken (the server's acked %d, the new replay's last %d, from %d)" % [
+				what, run["acked"], run["last"], run["first"]])
+		_check(run["moved"] >= 0.3, "%s: the new body walks its way within 0.3 s (%.2f of a cell west)" % [what, run["moved"]])
+		_check(run["old_walked"] < 0.01, "%s: the old body's commands walked nowhere on the new one (%.3f of a cell)" % [what, run["old_walked"]])
+
+
+## 689 amended (14): the counts are u16 and wrap. A walk whose count runs past 65535 is acknowledged as it goes: the
+## server's free_acked by the wrapping order, not the larger number (else it stood at 65535 and the replay was never let
+## go; a client's count goes on across its bodies now, so it wraps after 64 re-joins, not 36 minutes' walking).
+func _test_count_wraps_in_a_walk() -> void:
+	print("\n== 689 amended (14): the count wrapping at 65536 within a walk ==")
+	var player := _build(OPEN, Vector2i(1, 1))
+	var own := FreeNet.Own.new()
+	own.next_seq = 65533
+	player.free_view = own
+	var first := own.next_seq
+	_frames(player, own, Vector2.RIGHT, 24)
+	_frames(player, own, Vector2.ZERO, 30)
+	_check(first == 65533 and own.next_seq < 100 and player.free_acked == (own.next_seq - 1) & 0xFFFF and own.pending.is_empty(),
+			"a walk counted from %d through 65535 to %d: the server's acked %d, the replay let go (%d unapplied)" % [
+			first, (own.next_seq - 1) & 0xFFFF, player.free_acked, own.pending.size()])
+
+
+## 689 amended (14): a re-join whose floor and new start both run past 65535 takes the new and drops the old.
+func _test_count_wraps_across_a_placement() -> void:
+	print("\n== 689 amended (14): the count wrapping at 65536 across a placement ==")
+	var run := _placed_again(Vector2i(1, 1), Vector2i(8, 3), true, 65200)
+	_check(run["floor"] < 65200 - 65536 + World.FREE_FLOOR_GAP + 50 and run["first"] < 65200 - 65536 + FreeNet.Own.COUNT_GAP + 50,
+			"the old count near 65200: the floor (%d) and the new start (%d) both past 65535" % [run["floor"], run["first"]])
+	_check(run["taken"] and run["moved"] >= 0.3 and run["old_walked"] < 0.01,
+			"across it: the new taken (acked %d, last %d), walking (%.2f), the old in flight walked nowhere (%.3f)" % [
+			run["acked"], run["last"], run["moved"], run["old_walked"]])
+
+
+## 689 amended (14): a host's own body (its commands to World.take_free at once, none in flight) placed again walks at
+## once; a connection the server has not seen, or forgotten (its peer gone, World.reset), takes any count, and a client on
+## a new connection counts from 1 again.
+func _test_count_host_and_new_connection() -> void:
+	print("\n== 689 amended (14): a host's own body placed again; a new connection's count ==")
+	var player := _build(OPEN, Vector2i(1, 1))
+	var own := FreeNet.Own.new()
+	player.free_view = own
+	_frames(player, own, Vector2.RIGHT, 24)
+	var again := _respawned(player, Vector2i(8, 3))
+	var own2 := FreeNet.Own.new()
+	again.free_view = own2
+	var from := again.free_pos
+	_frames(again, own2, Vector2.LEFT, 18)
+	var moved := from.x - again.free_pos.x
+	_frames(again, own2, Vector2.ZERO, 18)
+	_check(moved >= 0.3 and again.free_acked == (own2.next_seq - 1) & 0xFFFF,
+			"the host's own body placed again: walks at once (%.2f of a cell), every command taken (acked %d, last %d)" % [
+			moved, again.free_acked, (own2.next_seq - 1) & 0xFFFF])
+	World.free_forget(Net.local_id)
+	var third := _respawned(again, Vector2i(5, 1))
+	_check(third.free_seen == -1 and not World.free_last.has(Net.local_id), "its peer gone (free_forget): a body placed for it takes any count (%d)" % third.free_seen)
+	_frames(third, FreeNet.Own.new(), Vector2.RIGHT, 6)
+	_check(World.free_last.has(Net.local_id), "its count kept again once it sends")
+	World.reset()
+	_check(World.free_last.is_empty(), "World.reset: no connection's count kept")
+	FreeNet.Own._count_peer = Net.local_id + 1
+	_check(FreeNet.Own.new().next_seq == 1, "a client on a new connection (another peer id): counts from 1")
+
+
+## _test_count_across_a_placement's run: a body walking from [param at] east (its replay's count from [param start] if
+## given), its last commands held as in flight, placed again at [param to] at once; the held ones delivered after the re-join ([param late]) or before it; then its new
+## replay walks west 0.3 s. Whether each new command was taken, how far west it went, how far the held ones moved it.
+func _placed_again(at: Vector2i, to: Vector2i, late: bool, start := -1) -> Dictionary:
+	var player := _build(OPEN, at)
+	var own := FreeNet.Own.new()
+	if start >= 0:
+		own.next_seq = start
+	player.free_view = own
+	_frames(player, own, Vector2.RIGHT, 24)
+	var held: Array[Dictionary] = []
+	for i in 6:
+		held.append_array(own.hold(player, Vector2.RIGHT, FRAME))
+	if not late:
+		player.free_allowance = World.FREE_COMMANDS_PER_SECOND
+		World.take_free(player, held)
+	var again := _respawned(player, to)
+	var floor_at := again.free_seen
+	if late:
+		again.free_allowance = World.FREE_COMMANDS_PER_SECOND
+		World.take_free(again, held)
+	for i in 3:
+		World.step()
+	var old_walked := again.free_pos.distance_to(Vector2(to))
+	var own2 := FreeNet.Own.new()
+	again.free_view = own2
+	var first := own2.next_seq
+	var from := again.free_pos
+	_frames(again, own2, Vector2.LEFT, 18)
+	var moved := from.x - again.free_pos.x
+	_frames(again, own2, Vector2.ZERO, 18)  # Let go: what is queued applied, each command acknowledged.
+	var last := (own2.next_seq - 1) & 0xFFFF
+	return {"taken": again.free_acked == last, "acked": again.free_acked, "last": last, "first": first, "floor": floor_at,
+			"moved": moved, "old_walked": old_walked}
+
+
+## [param old] gone and the same peer's body placed at [param to] at once (Main._join_player's spawn: its peer in its spec,
+## so World.spawn knows it), as the near-death return and a room rebuilt re-join one.
+func _respawned(old: Player, to: Vector2i) -> Player:
+	World.despawn(old)
+	var again := EntityFactory.build({"script": "res://sim/player.gd", "shape": "capsule", "name": "Again%d" % _frame, "tile": to,
+			"peer": Net.local_id}) as Player
+	_room.add_child(again)
+	World.spawn(again, to)
+	again.free_allowance = World.FREE_COMMANDS_PER_SECOND
+	again.free_allowance_at = Time.get_ticks_msec()
+	return again
+
+
 func _frames(player: Player, own: FreeNet.Own, intent: Vector2, frames: int) -> void:
 	for i in frames:
 		var commands := own.hold(player, intent, FRAME)

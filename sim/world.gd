@@ -2110,6 +2110,7 @@ func reset() -> void:
 	_hurt_folds.clear()  # 544 amended (2): no room's fire told in the next.
 	_fight_foes.clear()
 	_steady.clear()  # 843.
+	free_last.clear()  # 689 amended (14): a rebuilt room's (Main._start_level) are carried over it, as dead_rest is.
 	_steady_after.clear()
 	_fight_beaten.clear()
 	_fight_own.clear()
@@ -9398,6 +9399,7 @@ func spawn(entity: GridEntity, at: Vector2i) -> bool:
 	entity._world_place(_next_id, at)
 	if entity is Player:
 		free_drop(entity as Player)  # What a body sent before it was placed is not walked (688 amended).
+		_free_floor(entity as Player)
 	_next_id += 1
 	if entity is Monster and not (entity as Monster).named_id.is_empty():
 		_named_arrived(entity as Monster)
@@ -10572,6 +10574,34 @@ func free_from(sender: int, entity_path: NodePath, packed: PackedByteArray) -> b
 	return true
 
 
+## 689 amended (14): each connection's last command taken (World.take_free), by its peer id, kept across its body's
+## re-join (a travel, the near-death return, a room rebuilt under it: each places a new body at the same path). Cleared
+## when the peer leaves (free_forget) and on reset (Main._start_level carries it over a rebuilt room). A peer id is the
+## connection's, not a player's id: never logged, saved or sent.
+var free_last: Dictionary[int, int] = {}
+## How far past its connection's last command taken a placed body's count starts (689 amended (14)): every command its
+## client sent before it heard of the move (a handful in flight; the run's 2 to 3) is under it, taken already, not
+## walked on the new body; half FreeNet.Own.COUNT_GAP, so the client's first after the move (its last sent + COUNT_GAP,
+## never under the server's last taken + COUNT_GAP) is always after it.
+const FREE_FLOOR_GAP := 512
+
+
+## [param player], placed (World.spawn): its count starts FREE_FLOOR_GAP past its connection's last taken, mod 65536
+## (689 amended (14)); a connection that has sent none takes any (free_seen -1). free_acked as free_seen, so the state's
+## acked is a real count, never -1's 65535 read as one.
+func _free_floor(player: Player) -> void:
+	var last: int = free_last.get(player.owner_peer, -1)
+	if last < 0:
+		return
+	player.free_seen = (last + FREE_FLOOR_GAP) & 0xFFFF
+	player.free_acked = player.free_seen
+
+
+## [param peer] gone (Main._on_peer_disconnected): its count with it (689 amended (14)).
+func free_forget(peer: int) -> void:
+	free_last.erase(peer)
+
+
 ## The most input commands a second a free body takes from its client
 ## (decision 689): about 30 come; the rest are dropped.
 const FREE_COMMANDS_PER_SECOND := 40.0
@@ -10608,6 +10638,7 @@ func take_free(player: Player, commands: Array[Dictionary]) -> void:
 			return
 		player.free_allowance -= 1.0
 		player.free_seen = seq
+		free_last[player.owner_peer] = seq
 		var intent: Vector2 = command["intent"]
 		free_input(player, intent.limit_length(1.0), float(command["ticks"]) / TICK_RATE, seq)
 
@@ -12321,8 +12352,10 @@ func _free_drop_order(player: Player, intent: Vector2) -> void:
 ## [param command] is done with, whether applied or dropped (688 amended):
 ## its seq acknowledged, so the client replays it no more.
 func _free_acked(player: Player, command: Dictionary) -> void:
-	if int(command.get("seq", -1)) >= 0:
-		player.free_acked = maxi(player.free_acked, int(command["seq"]))
+	var seq := int(command.get("seq", -1))
+	# The newer by the count's wrapping order (689 amended (14)): a count gone on past 65535 is newer than one before it.
+	if seq >= 0 and (player.free_acked < 0 or FreeNet.seq_after(seq, player.free_acked)):
+		player.free_acked = seq
 	player.free_used = 0.0
 
 

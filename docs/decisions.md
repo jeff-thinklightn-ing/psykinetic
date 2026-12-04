@@ -41344,6 +41344,45 @@ coordinator's pick, over a click walking to the nearest reachable cell). The pro
 C:/dev/review/physics/link-probes-2026-11-13/.
 Server and client (the routes are both's); protocol unchanged; no new class_name.
 
+689 amended (14) (decision_number.sh's label; the coordinator's TASK 23, 2026-12-04, from playtest's standstill
+probes and physics' fallwalk tour): a free body's command count kept across a re-join. World.spawn's placement
+(_world_place) set the body's count to none (free_seen -1), and a re-joined body has its old one's node path, so the
+old body's last commands still in flight (each send repeats the last few) were taken by the new body after it, and its
+count stood at the old one; the client's new body counted from 1, and World.take_free dropped every new command as
+taken until the count passed it. On the game's own fall (downed 100 ticks with the keys held, the temple keeper's
+near-death return re-joining in the same tick) 2 of 4 tries had the server's acked at 277 and 273 at the return and
+held the body 11.13 s and 10.87 s, drawn running ahead and snapping back; a room rebuilt under a walking body
+(Main._start_level: the R key's and the console's reset, an edited level's reload) 2 of 2, 1.01 s and 1.26 s, drawn
+snapped back 1.4 cells. Now the counts are brought together on both sides. The client's count is its own, not its
+body's: FreeNet.Own's count goes on across its bodies (static, with the connection it was made on), a new body's
+replay starting COUNT_GAP (1024) past the last it made; a new connection (another peer id) counts from 1 as before.
+The server keeps each connection's last command taken (World.free_last, by peer id) across the re-join, and a placed
+body's count starts FREE_FLOOR_GAP (512) past it, mod 65536 (World._free_floor), its free_acked with it, so the state's
+acked is a real count and never none's 65535 read as one. Why 1024 and 512: what the client sent before it heard of
+the move is at most its last made, and the server's last taken is at most that, so the client's new start (its last +
+1024) is always past the floor (the server's last + 512) and no new command is dropped; the old ones in flight (2 to 3
+in these runs) are past the server's last by fewer than 512, so they fall under the floor, taken already, and are not
+walked on the new body, which completes 688 amended's rule (World.free_drop: what a body sent before it was placed is
+not walked) for commands still on the wire. Both are far inside seq_after's half range (32768). A connection that has
+sent none (free_last without it) takes any count, as before; free_last is cleared when its peer leaves
+(World.free_forget, Main._on_peer_disconnected) and on World.reset (Main._start_level carries it over a rebuilt room,
+as dead_rest); a peer id is the connection's, never logged, saved or sent. World._free_acked takes the newer by the
+wrapping order, not the larger number: a count gone past 65535 stood at 65535 there and the replay was never let go
+(a count kept across bodies wraps after about 64 re-joins). Seen and left (the coordinator's row for later): a downed
+body's client sends walk commands all its time down (next 21 to 152 in 5 s down), and the server takes them.
+PROTOCOL_REVISION 60 (release's number): an old client against a new server would count from 1 under the floor and
+stand 17 s or more after each re-join. free_net_test: _test_count_across_a_placement (the old body's last 6 commands
+held back and delivered after an at-once re-join on another cell, then the new body walks west 0.3 s; on 648cf78cf
+the new replay's commands from 1 were dropped, acked stayed 15 against its last 9, it moved 0.00, and the old ones
+walked it 0.792; with this all taken, 1.06 of a cell, the old walked 0.000; the control, delivered before the re-join,
+passes both), _test_count_wraps_in_a_walk (from 65533 through 65535 to 8: on 648cf78cf acked 65535 and 9 unapplied;
+with this acked 8, none), _test_count_wraps_across_a_placement (old count near 65200: floor 187 and new start 702,
+both past 65535, the new taken, the old walked nowhere), _test_count_host_and_new_connection (the host's own body
+placed again walks at once; a forgotten peer and World.reset keep none; a new connection counts from 1). The joined
+look (tests/tour/tours/fallwalk.gd, a local server, no window): 4 falls with the keys held, 3 by click, 3 rooms
+rebuilt (2 with the keys held, 1 by click), each walking 0.49 to 0.51 s after the return with no step back. Server and client;
+protocol changed (60); no new class_name; no levels/ file.
+
 ## 703: removing the player's grid path
 
 Free walk has been the default since 693; a player's body is to walk only

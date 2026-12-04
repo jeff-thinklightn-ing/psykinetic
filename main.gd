@@ -7246,9 +7246,11 @@ func _start_level(from_snapshot := false, whole := true, with_saved := {}) -> vo
 			_companions.erase(id)
 	var rests := World.dead_rest.duplicate(true)  # The draugr's rests (580; 573 amended (3)): every zone's, not this room's to lose.
 	var named := World.named.duplicate(true)  # Decision 716: every named one's, alive or dead.
+	var counts := World.free_last.duplicate()  # 689 amended (14): each connection's command count, its body re-joined here.
 	World.reset()
 	World.dead_rest = rests
 	World.named = named
+	World.free_last = counts
 	for child in entities.get_children():
 		entities.remove_child(child)
 		child.queue_free()
@@ -22957,6 +22959,7 @@ func _on_peer_disconnected(peer: int) -> void:
 	var was := World.enter_named(World.peer_zone.get(peer, World.zone.name))
 	_leave(peer, player, id)
 	World.peer_zone.erase(peer)
+	World.free_forget(peer)  # 689 amended (14).
 	Net.interest.forget(peer)
 	World.enter(was)
 

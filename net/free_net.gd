@@ -115,7 +115,20 @@ static func unpack_state(bytes: PackedByteArray, near: int) -> Dictionary:
 ## through World.free_glide, the code the server moves it by.
 class Own:
 	extends RefCounted
+	## 689 amended (14): how far past this client's last command a new body's replay counts (a re-join: a travel, the
+	## near-death return, a room rebuilt). The server's floor is its last taken + World.FREE_FLOOR_GAP (half this), so
+	## the commands still in flight from the old body (a handful: they are at most this client's last) are under it
+	## and the new ones over it, mod 65536 (seq_after's half range, 32768, far past either).
+	const COUNT_GAP := 1024
+	## This client's last command made, and the connection (Net.local_id) it was made on; -1 none. One own body a
+	## process: a new connection (its own peer id, the server's floor none) counts from 1 again.
+	static var _count_last := -1
+	static var _count_peer := 0
 	var next_seq := 1
+
+	func _init() -> void:
+		if _count_last >= 0 and _count_peer == Net.local_id:
+			next_seq = (_count_last + COUNT_GAP) & 0xFFFF
 	## Closed commands the server has not yet applied whole: {seq, intent, ticks}.
 	var pending: Array[Dictionary] = []
 	## The open command: the way held now and for how long so far.
@@ -230,6 +243,8 @@ class Own:
 	func _close(entity: GridEntity) -> Array[Dictionary]:
 		var ms := mini(roundi(open_seconds * 1000.0), COMMAND_MS_MAX)
 		var command := {"seq": next_seq, "intent": open_intent, "ticks": ms / 1000.0 * World.TICK_RATE}
+		_count_last = next_seq
+		_count_peer = Net.local_id
 		next_seq = (next_seq + 1) & 0xFFFF
 		open_seconds = 0.0
 		pending.append(command)
