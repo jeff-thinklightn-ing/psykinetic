@@ -7964,6 +7964,8 @@ const LW_RUN := 10
 const LW_LEAD := 2
 ## How many cells toward the lens from each cell of a run must be open ground (no building, walkable or water).
 const LW_DEPTH := 6
+## A leg is GOOD with at least this many clear stills in a row (the coordinator's TASK 20 ruling, 12-04).
+const LW_GOOD_ROW := 16
 
 
 ## A cell to walk a leg on: it and its eight neighbours walkable, dry, out of any building and off a link.
@@ -7989,11 +7991,59 @@ func _lw_lens_open(c: Vector2i, back: Vector2, depth := LW_DEPTH) -> bool:
 	return true
 
 
-## Up to [param most] runs side-on to the lens at [param yaw] (way the grid diagonal across the view, [param flip] the other way), the
-## nearest SQUARE first, 4 to 30 cells off it: LW_LEAD + LW_RUN cells each _lw_open and _lw_lens_open. Each {at, way}.
-func _lw_runs(bot: Node, yaw: float, flip: bool, most := 4) -> Array:
+## The eye's ground reach at the nearest zoom, in cells: Client3D._camera_distance at zoom 0.4 under the low camera (CAMERA_DISTANCE
+## 40 m x LOW_DISTANCE_SHARE 0.5 x 0.4 = 8 m) at LOW_PITCH_NEAR 12 degrees, 7.8 m across the ground, a cell a metre; LW_EYE_MARGIN more.
+const LW_EYE := 8
+const LW_EYE_MARGIN := 2
+## The cells past a run's end the camera's box turn looks ahead (BOX_TRIGGER_AHEAD 1.5 s at the jog's 3.3 m/s, TASK 20's 12-04 run).
+const LW_AHEAD := 5
+## A run is clear when every cell walked (and LW_AHEAD past it) is at least LW_RUN_CLEAR cells from any building's cell, and every
+## cell between it and the eye (LW_EYE + LW_EYE_MARGIN toward the lens, two cells either side) at least LW_EYE_CLEAR.
+const LW_RUN_CLEAR := 3
+const LW_EYE_CLEAR := 2
+const LW_FIELD := 8
+
+
+## Every building's cell near SQUARE as my client's level lays it (terrain "buildings", "roofs" and "plot_buildings" rects: the boxes
+## Client3D's box turn and pull-in read), as a field of Chebyshev distance to the nearest, up to LW_FIELD. {cell: cells}.
+func _lw_building_field(bot: Node) -> Dictionary:
+	var terrain: Dictionary = bot.main.level.get("terrain", {})
+	var near := Rect2i(SQUARE - Vector2i(45, 45), Vector2i(91, 91))
+	var field := {}
+	var front: Array[Vector2i] = []
+	for b: Variant in (terrain.get("buildings", []) as Array) + (terrain.get("roofs", []) as Array) + (terrain.get("plot_buildings", []) as Array):
+		if not b is Dictionary or not (b as Dictionary).get("rect") is Rect2i:
+			continue
+		var r: Rect2i = (b as Dictionary)["rect"]
+		if not r.intersects(near):
+			continue
+		for x in range(r.position.x, r.end.x):
+			for y in range(r.position.y, r.end.y):
+				var c := Vector2i(x, y)
+				if not field.has(c):
+					field[c] = 0
+					front.append(c)
+	for d in range(1, LW_FIELD + 1):
+		var next: Array[Vector2i] = []
+		for c: Vector2i in front:
+			for dx in [-1, 0, 1]:
+				for dy in [-1, 0, 1]:
+					var n: Vector2i = c + Vector2i(dx, dy)
+					if not field.has(n):
+						field[n] = d
+						next.append(n)
+		front = next
+	return field
+
+
+## The runs side-on to the lens at [param yaw] (way the grid diagonal across the view, [param flip] the other way), 4 to 30 cells
+## from SQUARE, LW_LEAD + LW_RUN cells each _lw_open, ranked by clearance (the least of the run's and the eye side's, from
+## [param field]), the nearest SQUARE first among equals; only clear ones (LW_RUN_CLEAR, LW_EYE_CLEAR), up to [param most].
+## Each {at, way, run_clear, eye_clear}: the clearances in cells, LW_FIELD + 1 for none within the field.
+func _lw_runs(bot: Node, yaw: float, flip: bool, field: Dictionary, most := 3) -> Array:
 	var back := _lw_back(yaw)
-	var w := Vector2(-back.y, back.x) * (-1.0 if flip else 1.0)
+	var side := Vector2(-back.y, back.x)
+	var w := side * (-1.0 if flip else 1.0)
 	var way := Vector2i(roundi(w.x), roundi(w.y))
 	var links := _lk_links(bot)
 	var out: Array = []
@@ -8003,17 +8053,34 @@ func _lw_runs(bot: Node, yaw: float, flip: bool, most := 4) -> Array:
 				if maxi(absi(dx), absi(dy)) != r:
 					continue
 				var at: Vector2i = SQUARE + Vector2i(dx, dy)
+				var run_clear := LW_FIELD + 1
+				var eye_clear := LW_FIELD + 1
 				var ok := true
-				for i in range(0, LW_LEAD + LW_RUN + 1):
+				for i in range(0, LW_LEAD + LW_RUN + LW_AHEAD + 1):
 					var c: Vector2i = at + way * i
-					if not _lw_open(bot, c, links) or not _lw_lens_open(c, back):
+					if i <= LW_LEAD + LW_RUN and not _lw_open(bot, c, links):
+						ok = false
+						break
+					run_clear = mini(run_clear, int(field.get(c, LW_FIELD + 1)))
+					if run_clear < LW_RUN_CLEAR:
+						ok = false
+						break
+					if i > LW_LEAD + LW_RUN:
+						continue
+					for k in range(1, LW_EYE + LW_EYE_MARGIN + 1):
+						for sd: float in [-2.0, -1.0, 0.0, 1.0, 2.0]:
+							var p := Vector2(c) + back * float(k) + side * sd
+							eye_clear = mini(eye_clear, int(field.get(Vector2i(roundi(p.x), roundi(p.y)), LW_FIELD + 1)))
+					if eye_clear < LW_EYE_CLEAR:
 						ok = false
 						break
 				if ok:
-					out.append({"at": at, "way": way})
-					if out.size() >= most:
-						return out
-	return out
+					out.append({"at": at, "way": way, "run_clear": run_clear, "eye_clear": eye_clear, "r": r})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ca := mini(int(a["run_clear"]), int(a["eye_clear"]))
+		var cb := mini(int(b["run_clear"]), int(b["eye_clear"]))
+		return ca > cb or (ca == cb and int(a["r"]) < int(b["r"])))
+	return out.slice(0, most)
 
 
 ## My companion from me in cells: x toward the lens ([param back]), y across the view; Vector2.INF without one.
@@ -8034,21 +8101,34 @@ func _lw_between(h: Vector2) -> bool:
 ## walks side-on across the view (the way the grid diagonal across it, the other way each leg), on open ground with nothing on the grid
 ## toward the lens (_lw_runs), after a lead-in so she falls in behind; each click is on the screen at the nearest zoom (_lp_ahead, off
 ## any drawn body) and clicked again when I am within 2 cells of it. Every still's line carries both clips, her place from me and the
-## lens's faults (_lens_faults; a still with any is VOID). A leg is VOID when its stills show me on one cell, her between the lens and
-## me, or a still with a fault; its verdict line says which.
+## lens's faults (_lens_faults; a still with any is VOID). The run is chosen from the level (_lw_runs: clear of every building's box
+## along it and toward the eye), logged headless too, and a leg with no clear run, or no clear lens at any start, is not walked. A leg is
+## GOOD with LW_GOOD_ROW clear stills in a row, its voided stills listed; stills after the game's own box turn or pull-in are named.
 func _lookwalk(bot: Node) -> void:
 	var tag := "VERIFY lookwalk"
 	await bot.admin("hour 12")
 	var view: Node = bot.main.get("_client3d")
 	var shots: Array = []
 	var verdicts: Array = []
+	var field := _lw_building_field(bot)
+	bot.log_line("%s: the building field round %s: %d cells within %d of a building (the level's buildings, roofs and plots)" % [tag, SQUARE, field.size(), LW_FIELD])
+	# The 12-04 run's starts for legs 2 and 3, walked against hut H3 (209, 196) and house H1 (214, 194): their cells from a building here.
+	bot.log_line("%s: the field at the 12-04 starts: %s" % [tag, ", ".join([Vector2i(210, 200), Vector2i(213, 200), Vector2i(214, 198), Vector2i(209, 196)].map(
+		func(c: Vector2i) -> String: return "%s %s" % [c, field.get(c, "%d+" % (LW_FIELD + 1))]))])
 	for leg in 4:
 		var yaw := 90.0 * leg
 		var back := _lw_back(yaw)
-		var runs := _lw_runs(bot, yaw, leg % 2 == 1)
+		var runs := _lw_runs(bot, yaw, leg % 2 == 1, field)
+		# The choice, from the level alone (TASK 20, 12-04: legs 2 and 3 were walked hard against buildings after four starts failed).
+		for k in runs.size():
+			var c: Dictionary = runs[k]
+			bot.log_line("%s leg %d, yaw %d: run choice %d of %d: from %s way %s to %s; the run %d cells from a building (%d past its end), the eye's side %d (%d cells toward the lens, two either side)%s" % [tag, leg + 1, int(yaw),
+				k + 1, runs.size(), c["at"], c["way"], (c["at"] as Vector2i) + (c["way"] as Vector2i) * (LW_LEAD + LW_RUN), c["run_clear"], LW_AHEAD, c["eye_clear"], LW_EYE + LW_EYE_MARGIN,
+				"" if int(c["run_clear"]) <= LW_FIELD and int(c["eye_clear"]) <= LW_FIELD else " (%d or more: none in the field)" % (LW_FIELD + 1)])
 		if runs.is_empty():
-			bot.log_line("%s leg %d, yaw %d: NO run of %d open cells side-on near %s" % [tag, leg + 1, int(yaw), LW_LEAD + LW_RUN, SQUARE])
-			verdicts.append("y%d VOID (no run)" % int(yaw))
+			bot.log_line("%s leg %d, yaw %d: NOT WALKED: no run of %d open cells side-on near %s with the run %d and the eye's side %d cells clear of every building" % [tag,
+				leg + 1, int(yaw), LW_LEAD + LW_RUN, SQUARE, LW_RUN_CLEAR, LW_EYE_CLEAR])
+			verdicts.append("y%d NOT WALKED (no clear run)" % int(yaw))
 			continue
 		var run: Dictionary = {}
 		var start_faults: Array = []
@@ -8068,9 +8148,13 @@ func _lookwalk(bot: Node) -> void:
 			start_faults = _lens_faults(bot, view, bot.companion(), yaw)
 			bot.log_line("%s leg %d, yaw %d: the run from %s way %s, me at %s, her %s from me (toward the lens, across); the lens %s" % [tag, leg + 1, int(yaw), at, way,
 				bot.cell(), _lw_her(bot, back), "clear" if start_faults.is_empty() else "NOT clear: " + "; ".join(start_faults)])
-			run = r
 			if start_faults.is_empty():
+				run = r
 				break
+		if run.is_empty():
+			bot.log_line("%s leg %d, yaw %d: NOT WALKED: the lens not clear at the start of each of the %d clear runs" % [tag, leg + 1, int(yaw), runs.size()])
+			verdicts.append("y%d NOT WALKED (the lens not clear at every start)" % int(yaw))
+			continue
 		var to: Vector2i = (run["at"] as Vector2i) + (run["way"] as Vector2i) * (LW_LEAD + LW_RUN)
 		var from: Vector2i = bot.cell()
 		var pieces: Array = _lens_pieces(bot, view) if view != null and DisplayServer.get_name() != "headless" else []
@@ -8081,6 +8165,9 @@ func _lookwalk(bot: Node) -> void:
 		var between := 0
 		var faulty: Array = []
 		var off := 0
+		var clear_row: Array[bool] = []  # each still: clear (no lens fault, her not between, me on the screen)
+		var boxed: Array = []  # stills taken after the camera's box turn or pull-in in this leg
+		var box_seen := false
 		while n < 28 and bot.now_msec() - t0 < 10000:
 			while bot.now_msec() - t0 < 150 * (n + 1):
 				await bot.frames(1)
@@ -8094,6 +8181,12 @@ func _lookwalk(bot: Node) -> void:
 			var pt: Vector2 = _lw_screen(bot, bot.cell())
 			if view != null and is_nan(pt.x):
 				off += 1
+			# The game's own box turn and pull-in (decision 801 amended (3), 864): the camera's state, not a tour fault; stills after it listed.
+			if view != null and (bool((view.get("_turn_view") as RefCounted).get("box_off")) or bool(view.get("_box_close")) or float(view.get("_box_pull")) < 0.99):
+				box_seen = true
+			if box_seen:
+				boxed.append(n)
+			clear_row.append(faults.is_empty() and not _lw_between(h) and not (view != null and is_nan(pt.x)))
 			cells[bot.cell()] = true
 			var name := "walk_y%03d_%02d" % [int(yaw), n]
 			var path := await _lk_snap(bot, name, "%s -> %s, clicked %s; her %s from me (toward the lens, across)%s%s" % [from, to, clicked, h,
@@ -8103,17 +8196,38 @@ func _lookwalk(bot: Node) -> void:
 				break
 			if clicked.x < 0 or World.distance(bot.cell(), clicked) <= 2:
 				clicked = await _lw_click(bot, to, clicked, tag)
+		# GOOD: at least LW_GOOD_ROW clear stills in a row (the coordinator's 12-04 (c)), the voided ones listed after; VOID under that.
+		var best := 0
+		var best_at := 0
+		var row := 0
+		for k in clear_row.size():
+			row = row + 1 if clear_row[k] else 0
+			if row > best:
+				best = row
+				best_at = k + 2 - row
+		var voided: Array = []
+		for k in clear_row.size():
+			if not clear_row[k]:
+				voided.append(k + 1)
 		var why: Array = []
-		if cells.size() <= 1:
-			why.append("I stood on %s in every still" % bot.cell())
 		if between > 0:
 			why.append("her between the lens and me in %d stills" % between)
 		if not faulty.is_empty():
 			why.append("the lens not clear in stills %s" % [faulty])
 		if off > 0:
 			why.append("me off the screen in %d stills" % off)
-		var word := "GOOD" if why.is_empty() else "VOID (%s)" % "; ".join(why)
-		verdicts.append("y%d %s" % [int(yaw), "GOOD" if why.is_empty() else "VOID"])
+		if not boxed.is_empty():
+			why.append("stills %s after the camera's box turn or pull-in" % [boxed])
+		var good := best >= LW_GOOD_ROW and cells.size() > 1
+		var short: Array = []
+		if cells.size() <= 1:
+			short.append("I stood on %s in every still" % bot.cell())
+		if best < LW_GOOD_ROW:
+			short.append("the most clear stills in a row %d, %d needed" % [best, LW_GOOD_ROW])
+		var word := ("GOOD (%d clear stills in a row, %d to %d; voided %s)" % [best, best_at, best_at + best - 1, voided]) if good 			else "VOID (%s)" % "; ".join(short)
+		if not why.is_empty():
+			word += "; " + "; ".join(why)
+		verdicts.append("y%d %s" % [int(yaw), "GOOD" if good else "VOID"])
 		bot.log_line("%s leg %d, yaw %d verdict: %s; %s -> %s in %.1f s over %d cells, %d stills" % [tag, leg + 1, int(yaw), word, from, bot.cell(), (bot.now_msec() - t0) / 1000.0,
 			cells.size(), n])
 		await bot.seconds(0.8)
