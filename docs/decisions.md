@@ -62689,8 +62689,9 @@ dark of the ground floor's night. "ambient" is the sim's light and stays as it i
 Client3D.inside_noon reads the level's optional "day_ambient" ("ambient"'s units; INSIDE_DAY_AMBIENT 0.70 when unset, so
 the ground floor's noon energy stays main's 0.55 x 0.70 / 0.4 = 0.9625), never below its night; the clock's lerp between
 night and noon stays as it was. The Mughouse's spec (levels/interiors/umbrage_tavern.json) sets upstairs 0.46 and the
-attic 0.44, starting values (the first sweep's 0.44 and 0.29 raised with the day floor lift, below), the last word the
-coordinator's from a look's sweep. Every night as main (0.48125, 0.20625, 0.06875). INSIDE_DAY_LIFT and --look-inside-lift are gone; the knob is
+attic 0.44, the settled values: the coordinator's of 12-04 from sweep b of the second sweep (150 stills on a joined
+client on the Lenovo, at 23b61a2a0, beside main's; the first sweep's 0.44 and 0.29 raised with the day floor lift, below).
+Every night as main (0.48125, 0.20625, 0.06875). INSIDE_DAY_LIFT and --look-inside-lift are gone; the knob is
 --look-inside-day=<level>=<f>[,...] (Client3D.inside_day_knob, set_inside_day; ignored in a template build). A carried
 lantern's dark inside goes by the floor's day share, its noon over twice the base (inside_lantern_share, INSIDE_LANTERN_OUT
 2.0): 0.875, 0.55 and 0.3625, so at noon the ground floor's dark stays main's 0.125, upstairs 0.45 (0.625 before), the
