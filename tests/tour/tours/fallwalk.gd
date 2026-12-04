@@ -79,6 +79,7 @@ func _watch(bot: Node, label: String, way: Vector2) -> void:
 
 
 func _fall(bot: Node, how: String, k: int) -> void:
+	var controls0: String = Net.controls  # Put back as it was after the try.
 	var label := "%s %s %d" % [TAG, how, k]
 	await _v._pl_go(bot, FROM)
 	await bot.settled()
@@ -104,11 +105,12 @@ func _fall(bot: Node, how: String, k: int) -> void:
 	await _watch(bot, label, way)
 	if how == "keys":
 		bot.main.set("test_keys_held", "")
-		Net.controls = "click"
+		Net.controls = controls0
 	await bot.seconds(1.0)
 
 
 func _reset(bot: Node, how: String, k: int) -> void:
+	var controls0: String = Net.controls  # Put back as it was after the try.
 	var label := "%s reset %s %d" % [TAG, how, k]
 	await _v._pl_go(bot, FROM)
 	await bot.settled()
@@ -130,5 +132,5 @@ func _reset(bot: Node, how: String, k: int) -> void:
 		way = (Vector2(to) - Vector2(bot.cell())).normalized()
 	await _watch(bot, label, way)
 	bot.main.set("test_keys_held", "")
-	Net.controls = "click"
+	Net.controls = controls0
 	await bot.seconds(1.0)
