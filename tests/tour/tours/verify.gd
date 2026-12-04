@@ -2894,8 +2894,8 @@ func _look229_b(bot: Node, view: Node, tag: String) -> void:
 			var lean_stands := _lw_stands(bot, e, lean_yaw)
 			bot.log_line("%s B %s side %d (yaw %.1f): %d stands clear by the level: %s" % [tag, who, int(side), lean_yaw, lean_stands.size(), _lw_stands_words(lean_stands)])
 			if lean_stands.is_empty():
-				bot.log_line("%s B %s side %d: NOT SHOT: no stand by %s at %s with the ground toward the lens %d cells clear of every building (hers and mine)" % [tag, who,
-					int(side), who, e.tile, LW_EYE_CLEAR])
+				bot.log_line("%s B %s side %d: NOT SHOT: no stand by %s at %s with no building within %d of the line to the eye (theirs or mine)" % [tag, who,
+					int(side), who, e.tile, LW_STILL_CLEAR])
 				continue
 			# No talk window in a lean still (TASK 20 question 7: v0.1.229's tour walked by bot.walk_to, whose click on her own cell
 			# opened talk, so she turned to me, played Idle_Talking and the yaw, taken from her facing, swung half round).
@@ -3237,6 +3237,7 @@ func _lp_walk(bot: Node, at: Vector2i, near := 0, seconds := 40.0) -> bool:
 	var yaw0: Variant = view.get("yaw") if view != null else null
 	var from_zone: String = bot.zone()
 	var t0: int = bot.now_msec()
+	var links_w := _lk_links(bot)
 	bot.log_line("VERIFY walk %s -> %s (near %d) in %s: a route of %d cells" % [bot.cell(), at, near, from_zone, World.walk_path(bot.cell(), at, bot.me()).size()])
 	var ok: bool = bot.me() != null and World.distance(bot.cell(), at) <= near
 	var leg := Vector2i(-1, -1)
@@ -3256,6 +3257,15 @@ func _lp_walk(bot: Node, at: Vector2i, near := 0, seconds := 40.0) -> bool:
 				leg = next
 				await bot.click(leg)
 				clicks += 1
+				# A press that planned a route over a link, to a cell that is none, is stopped (TASK 20, 12-04: a ring stand's press, its
+				# cell clear, planned 13 cells through a link into the barrow): my own cell clicked, the walk not walked.
+				await bot.frames(2)
+				var planned: Array = (bot.main.get("_free") as Dictionary).get("path", []) if bot.main.get("_free") is Dictionary else []
+				var over: Array = planned.filter(func(c: Variant) -> bool: return links_w.has(c))
+				if not over.is_empty() and not links_w.has(at) and bot.zone() == from_zone:
+					bot.log_line("VERIFY walk: the click at %s planned %d cells over the link %s (to %s): stopped, not walked on" % [leg, planned.size(), over[0], at])
+					await bot.click(bot.cell())
+					break
 		await bot.frames(1)
 		if bot.zone() != from_zone:
 			bot.log_line("VERIFY walk: a link took me to %s at %s" % [bot.zone(), bot.cell()])
@@ -3607,8 +3617,8 @@ func _look_pass(bot: Node) -> void:
 					kind_yaw = y
 					break
 			if kind_stands.is_empty():
-				bot.log_line("VERIFY look still kind_%s NOT SHOT: no stand by %s at %s with the ground toward the lens %d cells clear of every building, at any eighth" % [key,
-					bot.label(e), e.tile, LW_EYE_CLEAR])
+				bot.log_line("VERIFY look still kind_%s NOT SHOT: no stand by %s at %s with no building within %d of the line to the eye, at any eighth" % [key,
+					bot.label(e), e.tile, LW_STILL_CLEAR])
 				continue
 			bot.log_line("VERIFY look kind_%s: yaw %.1f (the drawn %.1f), %d stands clear by the level: %s" % [key, kind_yaw, yaw0, kind_stands.size(), _lw_stands_words(kind_stands)])
 			await _lw_stand_ready(bot, view, e, kind_yaw, kind_stands, "VERIFY look kind_%s" % key)
@@ -7712,7 +7722,16 @@ func _pl_open(kinds: Dictionary, c: Vector2i) -> bool:
 	return true
 
 
-func _pl_go(bot: Node, at: Vector2i) -> void:
+## The console's move to [param at] in the wilds, once my body stands ([param wait_stand]; up to 4 s: no command of mine unapplied and
+## none held). TASK 20, 12-04 (the standstill probe): a move while a walk's last commands were still going left the server's count of
+## my commands at the old walk's, and my client's, counted from 1 again after the move, were dropped as taken (World.take_free) until
+## they passed it: the next walk stood still 0.8 s and Main ended it (lookwalk's legs 2 and 3, pace243's second runs).
+func _pl_go(bot: Node, at: Vector2i, wait_stand := true) -> void:
+	if wait_stand and bot.me() != null:
+		await bot.until(func() -> bool:
+			var own: Variant = bot.me().get("free_view") if bot.me() != null else null
+			return not own is Main.FreeNet.Own or ((own.pending as Array).is_empty() and own.open_intent == Vector2.ZERO), 4.0)
+		await bot.seconds(0.3)
 	await bot.admin("move Tourbot %d %d wilds" % [at.x, at.y])
 	await bot.until(func() -> bool: return bot.cell() == at, 10.0)
 	await bot.seconds(1.0)
@@ -8148,37 +8167,44 @@ func _lw_runs(bot: Node, yaw: float, flip: bool, field: Dictionary, most := 3) -
 	return out.slice(0, most)
 
 
-## The ground toward the lens from [param c] ([param back], LW_EYE + LW_EYE_MARGIN cells, two either side): the least distance in cells
-## to a building's cell in [param field] (_lw_building_field), LW_FIELD + 1 for none within it.
-func _lw_eye_clear(c: Vector2i, back: Vector2, field: Dictionary) -> int:
+## The ground toward the lens from [param c] ([param back], LW_EYE + LW_EYE_MARGIN cells, [param band] either side): the least distance
+## in cells to a building's cell in [param field] (_lw_building_field), LW_FIELD + 1 for none within it.
+func _lw_eye_clear(c: Vector2i, back: Vector2, field: Dictionary, band := 2) -> int:
 	var side := Vector2(-back.y, back.x)
 	var least := LW_FIELD + 1
 	for k in range(1, LW_EYE + LW_EYE_MARGIN + 1):
-		for sd: float in [-2.0, -1.0, 0.0, 1.0, 2.0]:
+		for sdi in range(-band, band + 1):
+			var sd := float(sdi)
 			var p := Vector2(c) + back * float(k) + side * sd
 			least = mini(least, int(field.get(Vector2i(roundi(p.x), roundi(p.y)), LW_FIELD + 1)))
 	return least
 
 
-## Stands for a still of [param who] at [param yaw] by lookwalk's clear-lens rule (the coordinator's TASK 20, 12-04: the named section's
-## B stands and the pass's kind stills were mostly VOID, a stall or a building's box before the lens): the cells one and two off it I
-## may take (_lens_stands: walkable, out of any building, off every link and no link on my route there, no one on them) with the ground
-## toward the lens from it and from [param who] (_lw_eye_clear) at least LW_EYE_CLEAR from any building's cell, and neither of us on the
-## other's line to the lens by the grid; the clearest first, then the nearest me. Each {at, eye_clear}; [] when none.
+## Stands for a still of [param who] at [param yaw] by lookwalk's clear-lens rule on the line itself (the coordinator's TASK 20, 12-04:
+## the named section's B stands and the pass's kind stills were mostly VOID, a stall or a building's box before the lens): the cells one
+## and two off it I may take (_lens_stands: walkable, out of any building, off every link and no link on my route there, no one on them)
+## with no building's cell within LW_STILL_CLEAR of the line from it, or from [param who], to the eye (_lw_eye_clear, LW_STILL_BAND
+## either side), and neither of us on the other's line to the lens by the grid; the clearest first, then the nearest me. Each {at,
+## eye_clear}; [] when none. (Lookwalk's own band and margin, two and two, set for an eye moving along a run, left 9 of the 12 lean
+## stills of the town's folk with no stand at all, headless 12-04.)
+const LW_STILL_BAND := 1
+const LW_STILL_CLEAR := 1
+
+
 func _lw_stands(bot: Node, who: GridEntity, yaw: float) -> Array:
 	var field := _lw_building_field(bot, who.tile, LW_EYE + LW_EYE_MARGIN + LW_FIELD + 4)
 	var back := _lw_back(yaw)
 	var side := Vector2(-back.y, back.x)
-	var hers := _lw_eye_clear(who.tile, back, field)
+	var hers := _lw_eye_clear(who.tile, back, field, LW_STILL_BAND)
 	var out: Array = []
-	if hers < LW_EYE_CLEAR:
+	if hers < LW_STILL_CLEAR:
 		return out
 	for c: Vector2i in _lens_stands(bot, who):
 		var d := Vector2(who.tile - c)
 		if absf(d.dot(side)) < 1.0 and absf(d.dot(back)) > 0.4:
 			continue  # one of us on the other's line to the lens
-		var clear := mini(_lw_eye_clear(c, back, field), hers)
-		if clear >= LW_EYE_CLEAR:
+		var clear := mini(_lw_eye_clear(c, back, field, LW_STILL_BAND), hers)
+		if clear >= LW_STILL_CLEAR:
 			out.append({"at": c, "eye_clear": clear})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["eye_clear"]) > int(b["eye_clear"]) or (int(a["eye_clear"]) == int(b["eye_clear"])
@@ -8431,10 +8457,11 @@ func _lw_screen(bot: Node, c: Vector2i) -> Vector2:
 var _mug_prefix := ""
 
 ## (1) The two spots lookwalk's 12-04 reshoot stood still on: [label, the console's start, the cell clicked, the cell the body made for,
-## the keys pointing there at yaw 0 (Main.wasd_vector: W up the screen, (-1, -1); D with S, (1, 0))].
+## the keys toward the clicked cell from the start and toward the made-for cell from where the click stood, at yaw 0 (Main.wasd_vector:
+## W up the screen, (-1, -1); D, (1, -1); D with S, (1, 0))]. Leg 3 starts where the reshoot's body stood after its move, (227, 220).
 const SS_SPOTS := [
-	["leg 2", Vector2i(228, 188), Vector2i(226, 186), Vector2i(226, 187), "w"],
-	["leg 3", Vector2i(228, 221), Vector2i(230, 219), Vector2i(229, 219), "ds"],
+	["leg 2", Vector2i(228, 188), Vector2i(226, 186), Vector2i(226, 187), "w", "w"],
+	["leg 3", Vector2i(227, 220), Vector2i(230, 219), Vector2i(229, 219), "d", "ds"],
 ]
 
 
@@ -8450,16 +8477,33 @@ func _standstill(bot: Node) -> void:
 	await bot.admin("hour 12")
 	await bot.settled()
 	var her: GridEntity = bot.companion()
-	bot.log_line("%s: my companion %s; the server's extra args \"%s\"" % [tag, bot.label(her) if her != null else "NONE", OS.get_environment("TOUR_SERVER_ARGS")])
+	bot.log_line("%s: my companion %s; the server's extra args \"%s\"; the wilds in the user:// levels overlay %s, its files' key %s" % [tag, bot.label(her) if her != null else "NONE",
+		OS.get_environment("TOUR_SERVER_ARGS"), Level.overlaid("wilds"), Level.files_key("wilds")])
 	await _pl_go(bot, Vector2i(189, 205))
 	var links := _lk_links(bot)
-	bot.log_line("%s: (3a) from %s, the 12-04 ring's stand (191, 204): a link itself %s; the first link on my route there %s (%d link cells known)" % [tag, bot.cell(),
-		links.has(Vector2i(191, 204)), _lk_route_link(bot, Vector2i(191, 204), links), links.size()])
+	bot.log_line("%s: (3a) from %s, the 12-04 ring's stand (191, 204): a link itself %s; the first link on my route there %s; the link cells within 20: %s (%d known)" % [tag, bot.cell(),
+		links.has(Vector2i(191, 204)), _lk_route_link(bot, Vector2i(191, 204), links), links.filter(func(c: Vector2i) -> bool: return World.distance(c, bot.cell()) <= 20), links.size()])
+	# Each try twice from the start: the second with her trailing from the first's end (pace243's second runs stood still so, 12-04).
 	for spot: Array in SS_SPOTS:
-		var stood: Vector2 = await _ss_try(bot, tag, spot, "click", true)
-		if stood != Vector2.INF:
-			await _ss_try(bot, tag, spot, "keys from where the click stood", false)
-		await _ss_try(bot, tag, spot, "keys from the start", true)
+		for how: String in ["click", "click after a move mid-walk", "keys from the start", "keys after a move mid-walk"]:
+			var stood: Vector2 = await _ss_try(bot, tag, spot, how, true)
+			if stood != Vector2.INF and how.begins_with("click"):
+				await _ss_try(bot, tag, spot, "keys from where the click stood", false)
+	# Through a link as a player goes (can a player meet it?): walked in at the Mughouse's door from 8 cells off, then at once a click
+	# across its common room, watched as each try is.
+	var door := _lp_link(bot, "umbrage_tavern")
+	for k in 2:
+		await _pl_go(bot, door + Vector2i(8, 0))
+		await bot.settled()
+		bot.log_line("%s link %d: from %s to the Mughouse's door %s by a click" % [tag, k + 1, bot.cell(), door])
+		await bot.click(door)
+		await bot.until(func() -> bool: return bot.zone() == "umbrage_tavern", 8.0)
+		var t_in: int = bot.now_msec()
+		await bot.until(func() -> bool: return bot.me() != null and bot.me().get("free_view") is Main.FreeNet.Own, 4.0)
+		bot.log_line("%s link %d: in %s at %s, my replay there after %.1f s" % [tag, k + 1, bot.zone(), bot.cell(), (bot.now_msec() - t_in) / 1000.0])
+		if bot.zone() == "umbrage_tavern" and bot.me() != null:
+			var inside: Array = ["link %d" % (k + 1), bot.cell(), LK_IN_MUG + Vector2i(3, 0), LK_IN_MUG + Vector2i(2, 0), "", ""]
+			await _ss_try(bot, tag, inside, "click at once after the door", false)
 	bot.log_line("%s: the server's [free] lines: %s" % [tag, bot.server_lines("[free]").slice(-12)])
 	bot.log_line("%s verdict (joined, one client, no window): server script errors %d" % [tag, bot.server_lines("SCRIPT ERROR").size()])
 
@@ -8472,51 +8516,108 @@ func _ss_try(bot: Node, tag: String, spot: Array, how: String, from_start: bool)
 		await _pl_go(bot, spot[1])
 		await bot.settled()
 		await bot.seconds(1.0)
+		if how.contains("mid-walk"):
+			# The reshoot's legs 2 and 3: the console's move came while the leg before was still walking.
+			await bot.click(spot[2])
+			await bot.seconds(0.4)
+			var own0: Variant = bot.me().get("free_view")
+			bot.log_line("%s: walking (%s, %d commands unapplied): the console's move back to %s now" % [label, own0.shown(bot.me()) if own0 != null else "-",
+				(own0.pending as Array).size() if own0 != null else -1, spot[1]])
+			await _pl_go(bot, spot[1], false)
+			await bot.settled()
+			await bot.seconds(1.0)
 	var me: GridEntity = bot.me()
 	var own: Variant = me.get("free_view")
 	if not own is Main.FreeNet.Own:
 		bot.log_line("%s: no free view of my own (%s): not tried" % [label, own])
 		return Vector2.INF
 	var target := Vector2(spot[3])
-	bot.log_line("%s: start %s (drawn %s), making for %s toward %s; her %s; %s" % [label, bot.cell(), own.shown(me), spot[3], spot[2], _ss_her(bot), _ss_round(bot, spot[3])])
 	var keys := how.begins_with("keys")
+	var held: String = spot[4] if from_start else spot[5]
+	var way: Vector2 = Main.wasd_vector(Main.key_vector(held), 0.0).normalized()
+	bot.log_line("%s: start %s (drawn %s), making for %s toward %s%s; her %s; %s" % [label, bot.cell(), own.shown(me), spot[3], spot[2],
+		", the keys \"%s\" (%s)" % [held, way] if keys else "", _ss_her(bot), _ss_round(bot, spot[3])])
 	var controls0: String = Net.controls
 	if keys:
 		Net.controls = "wasd"
-		bot.main.set("test_keys_held", spot[4])
+		bot.main.set("test_keys_held", held)
 	else:
 		await bot.click(spot[2])
 	var t0: int = bot.now_msec()
-	var best := INF
+	var p0: Vector2 = own.shown(me)
+	var best := -INF
+	var near := INF
 	var best_at := t0
 	var stood := Vector2.INF
 	var samples: Array = []
+	var last_ms := t0
+	var gap_most := 0
 	while bot.now_msec() - t0 < 4000:
 		await bot.seconds(0.1)
+		gap_most = maxi(gap_most, bot.now_msec() - last_ms)
+		last_ms = bot.now_msec()
 		if not is_instance_valid(me):
 			break
 		var p: Vector2 = own.shown(me)
 		var gap := p.distance_to(target)
-		if gap < best - 0.05:
-			best = gap
+		near = minf(near, gap)
+		# Headway: along the keys' way when held, else toward the cell made for (as Main._free_no_headway reads a click route).
+		var ahead := (p - p0).dot(way) if keys else -gap
+		if ahead > best + 0.05:
+			best = ahead
 			best_at = bot.now_msec()
 		if samples.size() < 40:
 			samples.append("%.1f %s err %.2f" % [(bot.now_msec() - t0) / 1000.0, p, (own.error as Vector2).length()])
-		if gap < 0.3 or bot.cell() == spot[2]:
+		if (not keys and (gap < 0.3 or bot.cell() == spot[2])) or (keys and (p - p0).length() > 3.0):
 			break
 		if stood == Vector2.INF and bot.now_msec() - best_at >= 400:
 			stood = p
-			var intent: Vector2 = Main.wasd_vector(Main.key_vector(spot[4]), 0.0).normalized() if keys else (target - p).normalized()
-			var hits := _ss_colliders(bot, p, intent)
-			bot.log_line("%s: NO HEADWAY 0.4 s at %s (cell held %s, the server's correction %s), going %s; her %s; the free body is pushed out of: %s" % [label, p,
-				World.free_cell(me, p), own.error, intent, _ss_her(bot), "; ".join(hits) if not hits.is_empty() else "NOTHING (the collision at that point pushes nothing)"])
+			await _ss_name(bot, label, p, way if keys else (target - p).normalized())
 	if keys:
 		bot.main.set("test_keys_held", "")
 		Net.controls = controls0
 	await bot.seconds(0.5)
-	bot.log_line("%s: end %s (drawn %s) after %.1f s, within %.2f of %s at best; %s; samples %s" % [label, bot.cell(), own.shown(me) if is_instance_valid(me) else "-",
-		(bot.now_msec() - t0) / 1000.0, best, spot[3], "STOOD at %s" % stood if stood != Vector2.INF else "no stand-still", samples])
+	bot.log_line("%s: end %s (drawn %s) after %.1f s, within %.2f of %s at best; the longest frame gap %d ms; %s; samples %s" % [label, bot.cell(),
+		own.shown(me) if is_instance_valid(me) else "-", (bot.now_msec() - t0) / 1000.0, near, spot[3], gap_most, "STOOD at %s" % stood if stood != Vector2.INF else "no stand-still", samples])
 	return stood
+
+
+## A stand-still's lines at my drawn point [param p] going [param intent]: the cell held, the server's correction (Own.error), her cell,
+## what the free body's collision pushes it out of (_ss_colliders), and the bodies within 2, my client's and the server's.
+func _ss_name(bot: Node, label: String, p: Vector2, intent: Vector2) -> void:
+	var me: GridEntity = bot.me()
+	var own: Variant = me.get("free_view")
+	var hits := _ss_colliders(bot, p, intent)
+	var her: GridEntity = bot.companion()
+	var c := Vector2i(roundi(p.x), roundi(p.y))
+	bot.log_line("%s: NO HEADWAY 0.4 s at %s (cell held %s, my tile %s, the server's correction %s), going %s; her %s%s; the free body is pushed out of: %s" % [label, p,
+		World.free_cell(me, p), me.tile, own.error if own != null else "-", intent, _ss_her(bot),
+		(", her intent %s" % (her.call("intent_name") if her.has_method("intent_name") else "-")) if her != null and is_instance_valid(her) else "",
+		"; ".join(hits) if not hits.is_empty() else "NOTHING (the collision at that point pushes nothing)"])
+	if own != null:
+		var pend: Array = own.pending
+		bot.log_line("%s: my replay there (FreeNet.Own): %d commands the server has not applied (seq %s to %s, next %d), the server's last state %s, held by the server until tick %.1f (now %d)%s, %d corrections" % [label,
+			pend.size(), pend[0].get("seq") if not pend.is_empty() else "-", pend[-1].get("seq") if not pend.is_empty() else "-", own.next_seq, own.server, own.hold_until, World.tick,
+			" (HELD)" if float(own.hold_until) > float(World.tick) else "", own.corrections])
+	bot.log_line("%s: bodies within 2 there, my client's: %s; the server's (the console's bodies and companions): %s" % [label, bot.seen().filter(func(e: GridEntity) -> bool:
+		return is_instance_valid(e) and World.distance(e.tile, c) <= 2).map(func(e: GridEntity) -> String: return "%s %s" % [bot.label(e), e.tile]), await _ss_server_near(bot, c)])
+
+
+## The bodies the server has within 3 of [param c] in the wilds (the console's "bodies wilds <kind>" for animals, residents and monsters,
+## and "companions"), for a stand-still's line: what the server holds that my client may not.
+func _ss_server_near(bot: Node, c: Vector2i) -> Array:
+	var out: Array = []
+	for kind: String in ["animal", "resident", "monster"]:
+		for l: String in str(await bot.admin("bodies wilds %s" % kind)).split("\n"):
+			var at := l.get_slice(" at ", 1)
+			if at.contains(","):
+				var cell := Vector2i(at.get_slice(",", 0).to_int(), at.get_slice(",", 1).to_int())
+				if World.distance(cell, c) <= 3:
+					out.append("%s %s" % [kind, l.strip_edges()])
+	for l: String in str(await bot.admin("companions")).split("\n"):
+		if l.contains(" in wilds at "):
+			out.append(l.get_slice(" hp ", 0).strip_edges())
+	return out
 
 
 ## My companion's cell and distance from me, or "none".
@@ -8639,10 +8740,21 @@ func _pc_run(bot: Node, label: String) -> void:
 	var t0: int = bot.now_msec()
 	await bot.click(PC_TO)
 	var at: Array = [[bot.cell(), World.tick, 0]]
+	var own: Variant = me.get("free_view")
+	var best := INF
+	var best_at: int = bot.now_msec()
+	var named := false
 	while bot.now_msec() - t0 < 8000 and bot.cell() != PC_TO:
 		await bot.frames(1)
 		if bot.cell() != at[-1][0]:
 			at.append([bot.cell(), World.tick, bot.now_msec() - t0])
+		var p: Vector2 = own.shown(me) if own != null else Vector2(bot.cell())
+		if p.x < best - 0.05:
+			best = p.x
+			best_at = bot.now_msec()
+		elif not named and bot.now_msec() - best_at >= 400:
+			named = true
+			await _ss_name(bot, label, p, Vector2(-1, 0))
 	var two: Array = []
 	var seven: Array = []
 	for a: Array in at:
