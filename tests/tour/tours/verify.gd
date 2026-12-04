@@ -213,6 +213,8 @@ func run(bot: Node) -> void:
 			await _standstill(bot)
 		"standstill2":
 			await _standstill2(bot)
+		"standstill3":
+			await _standstill3(bot)
 		"pace243":
 			await _pace243(bot)
 		"look243":
@@ -7725,15 +7727,24 @@ func _pl_open(kinds: Dictionary, c: Vector2i) -> bool:
 	return true
 
 
-## The console's move to [param at] in the wilds, once my body stands ([param wait_stand]; up to 4 s: no command of mine unapplied and
-## none held). TASK 20, 12-04 (the standstill probe): a move while a walk's last commands were still going left the server's count of
+## The console's move to [param at] in the wilds, once my body stands ([param wait_stand]; up to PL_STAND_MOST s: no command of mine
+## unapplied and none held; a wait over a second, or one that ran out, logged with my replay). At 4 s it ran out on the Lenovo after
+## look243's walk legs (the console's quick, a leg ended by its time 5 cells of 11 on), and the move came mid-walk (12-04). TASK 20, 12-04 (the standstill probe): a move while a walk's last commands were still going left the server's count of
 ## my commands at the old walk's, and my client's, counted from 1 again after the move, were dropped as taken (World.take_free) until
 ## they passed it: the next walk stood still 0.8 s and Main ended it (lookwalk's legs 2 and 3, pace243's second runs).
+const PL_STAND_MOST := 20.0
+
+
 func _pl_go(bot: Node, at: Vector2i, wait_stand := true) -> void:
 	if wait_stand and bot.me() != null:
-		await bot.until(func() -> bool:
+		var t0: int = bot.now_msec()
+		var stood: bool = await bot.until(func() -> bool:
 			var own: Variant = bot.me().get("free_view") if bot.me() != null else null
-			return not own is Main.FreeNet.Own or ((own.pending as Array).is_empty() and own.open_intent == Vector2.ZERO), 4.0)
+			return not own is Main.FreeNet.Own or ((own.pending as Array).is_empty() and own.open_intent == Vector2.ZERO), PL_STAND_MOST)
+		if not stood or bot.now_msec() - t0 > 1000:
+			var own1: Variant = bot.me().get("free_view") if bot.me() != null else null
+			bot.log_line("VERIFY move: %s %.1f s before the console's move to %s, at %s%s" % ["my body stood after" if stood else "MY BODY STILL WALKING after",
+				(bot.now_msec() - t0) / 1000.0, at, bot.cell(), (", %d commands unapplied, the way held %s" % [(own1.pending as Array).size(), own1.open_intent]) if own1 is Main.FreeNet.Own else ""])
 		await bot.seconds(0.3)
 	await bot.admin("move Tourbot %d %d wilds" % [at.x, at.y])
 	await bot.until(func() -> bool: return bot.cell() == at, 10.0)
@@ -8587,6 +8598,66 @@ func _standstill2(bot: Node) -> void:
 	bot.log_line("%s verdict (joined, one client, no window): server script errors %d" % [tag, bot.server_lines("SCRIPT ERROR").size()])
 
 
+## Look243's jogs on the Lenovo (12-04): each stood on one cell after a walk leg made under the console's quick. The ways a player could
+## leave the counts apart that way, each then watched as _standstill's tries are (_ss_try: a stand-still's lines name the replay's
+## unapplied commands and the server's acked): (e1) the console's move while a slowed walk is still going (the Lenovo's, the guard's
+## 4 s run out); (e2) the same with the guard waiting for my body to stand; (e3) a slow ending mid-walk, no move; (e4) a speed buff
+## ending mid-walk, no move; (e5) a move whose cell is off the level's floor ("nearest walkable"), standing; (e6) a move onto my
+## companion's cell, standing. The buffs' ends first, on a fresh join (e3 after e1's stall read the counts apart, 12-04). Run with TOUR_SERVER_ARGS="--test-hp --run-marker=tour-verify" (the console's quick is test-only).
+func _standstill3(bot: Node) -> void:
+	var tag := "VERIFY standstill3"
+	await bot.admin("hour 12")
+	await bot.settled()
+	for e: Array in [["e3", -0.75, 2], ["e4", 0.6, 1]]:
+		await _pl_go(bot, SS2_RUN_FROM)
+		await bot.settled()
+		await bot.seconds(1.0)
+		bot.log_line("%s (%s): %s" % [tag, e[0], str(await bot.admin("quick Tourbot %.2f %d" % [e[1], e[2]])).strip_edges()])
+		await bot.until(func() -> bool: return (bot.me().get("buffs") as Dictionary).has("speed"), 3.0)
+		await _ss_try(bot, tag, _ss3_spot(bot, "(%s) the buff ending mid-walk" % e[0], Vector2i(-1, 1), 8), "click", false)
+		bot.log_line("%s (%s): my buffs at the end %s" % [tag, e[0], bot.me().get("buffs")])
+	for e: String in ["e2", "e1"]:
+		await _pl_go(bot, SS2_RUN_FROM)
+		await bot.settled()
+		await bot.seconds(1.0)
+		bot.log_line("%s (%s): %s" % [tag, e, str(await bot.admin("quick Tourbot -0.75 60")).strip_edges()])
+		await bot.until(func() -> bool: return (bot.me().get("buffs") as Dictionary).has("speed"), 3.0)
+		# The slowed walk itself watched (4 s, 10 cells asked: still walking at its end).
+		await _ss_try(bot, tag, _ss3_spot(bot, "(%s) the slowed walk" % e, Vector2i(-1, 1), 10), "click", false)
+		bot.log_line("%s (%s): walking slowed at %s, my buffs %s: the console's move to (230, 205) %s" % [tag, e, bot.cell(), bot.me().get("buffs"),
+			"now" if e == "e1" else "once my body stands"])
+		await _pl_go(bot, Vector2i(230, 205), e == "e2")
+		await bot.settled()
+		await bot.seconds(1.0)
+		bot.log_line("%s (%s): at %s, my buffs %s" % [tag, e, bot.cell(), bot.me().get("buffs")])
+		await _ss_try(bot, tag, _ss3_spot(bot, "(%s) after the move" % e, Vector2i(-1, 1), 3), "click", false)
+	await _pl_go(bot, SS2_RUN_FROM)
+	await bot.settled()
+	bot.log_line("%s (e5): standing at %s; the console's move to (230, 205), off the level's floor: %s" % [tag, bot.cell(), World.is_walkable(Vector2i(230, 205))])
+	await _pl_go(bot, Vector2i(230, 205))
+	await bot.settled()
+	await bot.seconds(1.0)
+	await _ss_try(bot, tag, _ss3_spot(bot, "(e5) after a move off the floor", Vector2i(-1, 1), 3), "click", false)
+	var her: GridEntity = bot.companion()
+	if her != null:
+		var hers: Vector2i = her.tile
+		bot.log_line("%s (e6): standing at %s; the console's move onto her cell %s" % [tag, bot.cell(), hers])
+		await _pl_go(bot, hers)
+		await bot.settled()
+		await bot.seconds(1.0)
+		bot.log_line("%s (e6): at %s, her at %s" % [tag, bot.cell(), bot.companion().tile if bot.companion() != null else "-"])
+		await _ss_try(bot, tag, _ss3_spot(bot, "(e6) after a move onto her cell", Vector2i(-1, 1), 3), "click", false)
+	bot.log_line("%s verdict (joined, one client, no window): server script errors %d" % [tag, bot.server_lines("SCRIPT ERROR").size()])
+
+
+## _ss2_spot's, [param n] cells on (clicked), n - 1 made for.
+func _ss3_spot(bot: Node, label: String, way: Vector2i, n: int) -> Array:
+	var sp := _ss2_spot(bot, label, way)
+	sp[2] = bot.cell() + way * n
+	sp[3] = bot.cell() + way * (n - 1)
+	return sp
+
+
 ## A _ss_try spot from where I stand, [param way] on: [label, here, 3 on (clicked), 2 on (made for), the keys for [param way] at yaw 0
 ## twice] ("w" (-1, -1), "a" (-1, 1), "ds" (1, 0)).
 func _ss2_spot(bot: Node, label: String, way: Vector2i) -> Array:
@@ -8654,7 +8725,8 @@ func _ss_try(bot: Node, tag: String, spot: Array, how: String, from_start: bool)
 			best_at = bot.now_msec()
 		if samples.size() < 40:
 			samples.append("%.1f %s err %.2f" % [(bot.now_msec() - t0) / 1000.0, p, (own.error as Vector2).length()])
-		if (not keys and (gap < 0.3 or bot.cell() == spot[2])) or (keys and (p - p0).length() > 3.0):
+		# Arrived by my tile, not my drawn body alone (standstill3's e1, 12-04: the body drawn there while the server held my tile back).
+		if (not keys and (bot.cell() == spot[2] or (gap < 0.3 and World.distance(bot.cell(), spot[3]) <= 1))) or (keys and (p - p0).length() > 3.0):
 			break
 		if stood == Vector2.INF and bot.now_msec() - best_at >= 400:
 			stood = p
