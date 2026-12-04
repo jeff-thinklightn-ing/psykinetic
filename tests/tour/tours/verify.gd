@@ -208,6 +208,12 @@ func run(bot: Node) -> void:
 			await _lookbind(bot)
 		"lookwalk":
 			await _lookwalk(bot)
+		"standstill":
+			await _standstill(bot)
+		"pace243":
+			await _pace243(bot)
+		"look243":
+			await _look243(bot)
 		"lookcrouch":
 			await _lookcrouch(bot)
 		"duelAcC", "duelAcW", "duelArC", "duelArW", "duelFcC", "duelFcW", "duelFrC", "duelFrW":
@@ -2746,66 +2752,19 @@ func _lk_plumb(pup: Node3D) -> String:
 	return "hips %+.2f fwd %+.2f side, head %+.2f fwd %+.2f side, head %.2f m up (+z of the puppet as forward)" % [hp.dot(fwd), hp.dot(right), hd.dot(fwd), hd.dot(right), hd.y]
 
 
-func _look229(bot: Node) -> void:
+func _look229(bot: Node, mug_only := false) -> void:
 	var tag := "VERIFY look229"
 	await bot.admin("hour 12")
 	await bot.settled()
 	await _town_in(bot)
 	var view: Node = bot.main.get("_client3d")
-	# (B) the square at noon first, its folk in.
-	bot.log_line("%s B console: %s" % [tag, await bot.admin("move Tourbot %d %d wilds" % [SQUARE.x, SQUARE.y])])
-	await bot.until(func() -> bool: return bot.cell() == SQUARE, 15.0)
-	await bot.settled()
-	var tired: Dictionary = {}
-	for round_i in 3:
-		var seen_rows: Array = []
-		for e: GridEntity in bot.seen():
-			if not e is Resident or World.distance(e.tile, bot.cell()) > 30:
-				continue
-			var pup := _fl_puppet(view, e) if view != null else null
-			var rig: Variant = pup.get_meta("rig") if pup != null and pup.has_meta("rig") else null
-			var base := str((rig as AnimRig).base_clip()) if rig is AnimRig else "-"
-			seen_rows.append("%s %s %s" % [e.get("person"), e.tile, base])
-			if base == "Idle_Tired" and not tired.has(str(e.get("person"))):
-				tired[str(e.get("person"))] = e.tile
-			elif base.to_lower().contains("tired") and not tired.has(str(e.get("person"))):
-				tired[str(e.get("person"))] = e.tile
-		bot.log_line("%s B (joined) the square at noon, round %d, hour %s: %s" % [tag, round_i + 1, await bot.admin("hour"), seen_rows])
-		await bot.seconds(5.0)
-	bot.log_line("%s B (joined) standing tired (Idle_Tired) on the square at noon: %s" % [tag, tired if not tired.is_empty() else "NOBODY"])
-	# The coordinator 11-17: the lean is a look, not a clip: each of the square's folk close, low, zoom 0.4, from both sides, Agnes first,
-	# with heels, hips and head read off the skeleton (metres ahead of the heels along their facing).
-	var folk: Array = []
-	for e: GridEntity in bot.seen():
-		if e is Resident and World.distance(e.tile, SQUARE) <= 30:
-			folk.append(str(e.get("person")))
-	folk.sort_custom(func(a: String, b: String) -> bool: return a == "Agnes" and b != "Agnes")
-	for who: String in folk:
-		var e := _find_person(bot, who)
-		if e == null:
-			continue
-		await _lp_walk(bot, e.tile, 2, 20.0)
-		var pup2 := _fl_puppet(view, e) if view != null else null
-		var rig2: Variant = pup2.get_meta("rig") if pup2 != null and pup2.has_meta("rig") else null
-		var face_deg: float = rad_to_deg(atan2(float(e.facing.x), float(e.facing.y))) if e.get("facing") is Vector2i else 0.0
-		for side: float in [90.0, 270.0]:
-			if not is_instance_valid(e):
-				e = _find_person(bot, who)
-				if e == null:
-					bot.log_line("%s B: %s gone from my client before side %d" % [tag, who, int(side)])
-					break
-				pup2 = _fl_puppet(view, e) if view != null else null
-				rig2 = pup2.get_meta("rig") if pup2 != null and pup2.has_meta("rig") else null
-			await _lk_cam(bot, fposmod(face_deg + side, 360.0), true)
-			# No talk window in a lean still (TASK 20 question 7: v0.1.229's tour walked by bot.walk_to, whose click on her own cell
-			# opened talk, so she turned to me, played Idle_Talking and the yaw, taken from her facing, swung half round).
-			var lean_panels := _panels(bot)
-			await _close_panels(bot)
-			var lean_faults := _lens_faults(bot, view, e, fposmod(face_deg + side, 360.0)) if view != null else []
-			bot.log_line("%s B (joined) %s at %s facing %s (me %s), base clip %s, activity %s, hp %s; side %d (yaw %.1f); panels open before %s; plumb %s; %s; tick %d, %s; %s" % [tag, who, e.tile,
-				e.get("facing"), bot.cell(), (rig2 as AnimRig).base_clip() if rig2 is AnimRig else "-", e.get("activity"), e.get("hp"), int(side), fposmod(face_deg + side, 360.0), lean_panels,
-				_lk_plumb(pup2), _sg_cam(bot), World.tick, _lw_clips(bot, view), "the lens clear" if lean_faults.is_empty() else "VOID: " + "; ".join(lean_faults)])
-			await bot.still("look229_lean_%s_%d" % [who.to_lower(), int(side)])
+	if mug_only:
+		bot.log_line("%s: the Mughouse's floors alone (look243: v0.1.243 changed their light, 946 amended (3)); stills %s_mug_*" % [tag, _mug_prefix])
+		bot.log_line("%s console: %s" % [tag, await bot.admin("move Tourbot %d %d wilds" % [SQUARE.x, SQUARE.y])])
+		await bot.until(func() -> bool: return bot.cell() == SQUARE, 15.0)
+		await bot.settled()
+	else:
+		await _look229_b(bot, view, tag)
 	# (A) the Mughouse's three floors (the coordinator's TASK 20, 11-28): at noon, and at 21, an hour the game's clock calls night
 	# (DayNight.HOURS: "night" from 19.5 to 22; v0.1.229 shot 19, "dusk"). Each floor with the game's own view and the overhead
 	# (W, pressed as a player presses it), at four yaws, me standing in its room and she beside me. Noon: in by the door from the
@@ -2880,6 +2839,77 @@ func _look229(bot: Node) -> void:
 				bot.me().get("emit_light"), her.tile if her != null else "NOT HERE", World.distance(her.tile, bot.cell()) if her != null else -1, her.get("emit_light") if her != null else "-", Level.room_at(bot.main.level, bot.cell())])
 			await _lp_floor_stills(bot, view, tag, fname, hour)
 	bot.log_line(tag + " verdict (joined, one client): server script errors %d" % bot.server_lines("SCRIPT ERROR").size())
+
+
+## look229's (B): the square at noon, its folk counted, then each one's lean from both sides at stands by lookwalk's clear-lens rule.
+func _look229_b(bot: Node, view: Node, tag: String) -> void:
+	# (B) the square at noon first, its folk in.
+	bot.log_line("%s B console: %s" % [tag, await bot.admin("move Tourbot %d %d wilds" % [SQUARE.x, SQUARE.y])])
+	await bot.until(func() -> bool: return bot.cell() == SQUARE, 15.0)
+	await bot.settled()
+	var tired: Dictionary = {}
+	for round_i in 3:
+		var seen_rows: Array = []
+		for e: GridEntity in bot.seen():
+			if not e is Resident or World.distance(e.tile, bot.cell()) > 30:
+				continue
+			var pup := _fl_puppet(view, e) if view != null else null
+			var rig: Variant = pup.get_meta("rig") if pup != null and pup.has_meta("rig") else null
+			var base := str((rig as AnimRig).base_clip()) if rig is AnimRig else "-"
+			seen_rows.append("%s %s %s" % [e.get("person"), e.tile, base])
+			if base == "Idle_Tired" and not tired.has(str(e.get("person"))):
+				tired[str(e.get("person"))] = e.tile
+			elif base.to_lower().contains("tired") and not tired.has(str(e.get("person"))):
+				tired[str(e.get("person"))] = e.tile
+		bot.log_line("%s B (joined) the square at noon, round %d, hour %s: %s" % [tag, round_i + 1, await bot.admin("hour"), seen_rows])
+		await bot.seconds(5.0)
+	bot.log_line("%s B (joined) standing tired (Idle_Tired) on the square at noon: %s" % [tag, tired if not tired.is_empty() else "NOBODY"])
+	# The coordinator 11-17: the lean is a look, not a clip: each of the square's folk close, low, zoom 0.4, from both sides, Agnes first,
+	# with heels, hips and head read off the skeleton (metres ahead of the heels along their facing).
+	var folk: Array = []
+	for e: GridEntity in bot.seen():
+		if e is Resident and World.distance(e.tile, SQUARE) <= 30:
+			folk.append(str(e.get("person")))
+	folk.sort_custom(func(a: String, b: String) -> bool: return a == "Agnes" and b != "Agnes")
+	for who: String in folk:
+		var e := _find_person(bot, who)
+		if e == null:
+			continue
+		await _lp_walk(bot, e.tile, 2, 20.0)
+		var pup2 := _fl_puppet(view, e) if view != null else null
+		var rig2: Variant = pup2.get_meta("rig") if pup2 != null and pup2.has_meta("rig") else null
+		var face_deg: float = rad_to_deg(atan2(float(e.facing.x), float(e.facing.y))) if e.get("facing") is Vector2i else 0.0
+		for side: float in [90.0, 270.0]:
+			if not is_instance_valid(e):
+				e = _find_person(bot, who)
+				if e == null:
+					bot.log_line("%s B: %s gone from my client before side %d" % [tag, who, int(side)])
+					break
+				pup2 = _fl_puppet(view, e) if view != null else null
+				rig2 = pup2.get_meta("rig") if pup2 != null and pup2.has_meta("rig") else null
+			var lean_yaw := fposmod(face_deg + side, 360.0)
+			await _lk_cam(bot, lean_yaw, true)
+			# The stand by lookwalk's clear-lens rule (TASK 20, 12-04: 9 of 12 VOID, a stall or a building's box before the lens): from the
+			# level first, then read in the window; none clear by the level, the still is not taken, in one line.
+			var lean_stands := _lw_stands(bot, e, lean_yaw)
+			bot.log_line("%s B %s side %d (yaw %.1f): %d stands clear by the level: %s" % [tag, who, int(side), lean_yaw, lean_stands.size(), _lw_stands_words(lean_stands)])
+			if lean_stands.is_empty():
+				bot.log_line("%s B %s side %d: NOT SHOT: no stand by %s at %s with the ground toward the lens %d cells clear of every building (hers and mine)" % [tag, who,
+					int(side), who, e.tile, LW_EYE_CLEAR])
+				continue
+			# No talk window in a lean still (TASK 20 question 7: v0.1.229's tour walked by bot.walk_to, whose click on her own cell
+			# opened talk, so she turned to me, played Idle_Talking and the yaw, taken from her facing, swung half round).
+			var lean_panels := _panels(bot)
+			var lean_faults: Array = await _lw_stand_ready(bot, view, e, lean_yaw, lean_stands, "%s B %s side %d" % [tag, who, int(side)])
+			if not is_instance_valid(e):
+				bot.log_line("%s B: %s gone from my client at side %d" % [tag, who, int(side)])
+				break
+			lean_panels.append_array(_panels(bot))
+			await _close_panels(bot)
+			bot.log_line("%s B (joined) %s at %s facing %s (me %s), base clip %s, activity %s, hp %s; side %d (yaw %.1f); panels open before %s; plumb %s; %s; tick %d, %s; %s" % [tag, who, e.tile,
+				e.get("facing"), bot.cell(), (rig2 as AnimRig).base_clip() if rig2 is AnimRig else "-", e.get("activity"), e.get("hp"), int(side), fposmod(face_deg + side, 360.0), lean_panels,
+				_lk_plumb(pup2), _sg_cam(bot), World.tick, _lw_clips(bot, view), "the lens clear" if lean_faults.is_empty() else "VOID: " + "; ".join(lean_faults)])
+			await bot.still("look229_lean_%s_%d" % [who.to_lower(), int(side)])
 
 
 # --- look-242 (the coordinator's TASK 20, 11-28): every move in a shot section as a player makes it, the fall-in -----------------
@@ -3039,15 +3069,25 @@ func _lw_clips(bot: Node, view: Node) -> String:
 
 ## The cells beside [param who] (one and two off) I may stand on for its stills: walkable, out of any building, off a link, no one
 ## on them, the nearest me first.
+## The stands _lens_stands refused last for a link on my route there, each "<stand> (the link <cell>)", for the ring's line.
+var _ls_refused: Array = []
+
+
 func _lens_stands(bot: Node, who: GridEntity) -> Array:
 	var links := _lk_links(bot)
 	var taken: Array = bot.seen().filter(func(e: GridEntity) -> bool: return e != bot.me() and is_instance_valid(e)).map(func(e: GridEntity) -> Vector2i: return e.tile)
 	var out: Array = []
+	_ls_refused = []
 	for r in [1, 2]:
 		for dx in range(-r, r + 1):
 			for dy in range(-r, r + 1):
 				var c: Vector2i = who.tile + Vector2i(dx, dy)
 				if maxi(absi(dx), absi(dy)) != r or not World.is_walkable(c) or links.has(c) or taken.has(c) or not Companion.building_at(c).is_empty():
+					continue
+				# Never a stand whose route crosses a link (TASK 20, 12-04: (191, 204)'s route by Hazel went through one into the barrow).
+				var crossed := _lk_route_link(bot, c, links)
+				if crossed.x >= 0:
+					_ls_refused.append("%s (the link %s)" % [c, crossed])
 					continue
 				out.append(c)
 	out.sort_custom(func(x: Vector2i, y: Vector2i) -> bool: return World.distance(x, bot.cell()) < World.distance(y, bot.cell()))
@@ -3058,17 +3098,23 @@ func _lens_stands(bot: Node, who: GridEntity) -> Array:
 ## up to [param tries] other cells beside it (_lens_stands) walked to as a player walks (_lp_walk) and the yaw set again, each try
 ## logged; the faults of the stand kept ([] clear). The still's line marks any left VOID.
 func _lens_ready(bot: Node, view: Node, who: GridEntity, yaw: float, tag: String, tries := 4, settle := 0.5) -> Array:
-	_lp_yaw(view, yaw)
+	var zone0: String = bot.zone()
+	if view != null:
+		_lp_yaw(view, yaw)
 	await bot.seconds(settle)
 	await _close_panels(bot)
+	if not is_instance_valid(who):
+		return ["%s gone" % tag]
 	var faults := _lens_faults(bot, view, who, yaw)
-	if faults.is_empty() or not is_instance_valid(who):
+	if faults.is_empty():
 		return faults
 	var stands := _lens_stands(bot, who)
 	for k in mini(tries, stands.size()):
 		var c: Vector2i = stands[k]
 		bot.log_line("%s: the lens at yaw %d from %s not clear (%s): try %d, the stand %s" % [tag, int(yaw), bot.cell(), "; ".join(faults), k + 1, c])
 		await _lp_walk(bot, c, 0, 6.0)
+		if bot.zone() != zone0:
+			return ["a link took me to %s at %s" % [bot.zone(), bot.cell()]]
 		_lp_yaw(view, yaw)
 		await bot.seconds(maxf(settle, 0.6))
 		await _close_panels(bot)
@@ -3272,6 +3318,8 @@ func _lp_floor_stills(bot: Node, view: Node, tag: String, fname: String, hour: i
 			await _lk_cam(bot, yaw, true)
 			var y := "here" if is_nan(yaw) else str(int(yaw))
 			var nm := ("look229_mug_h%d_%s" % [hour, y]) if fname == "ground" and hour == 12 and not over else ("look242_mug_%s_h%d_%s_%s" % [fname, hour, "over" if over else "view", y])
+			if _mug_prefix != "":
+				nm = "%s_mug_%s_h%d_%s_%s" % [_mug_prefix, fname, hour, "over" if over else "view", y]
 			# look-242b, TASK 20 (e): Rhea's arm raised in the four "here" stills: her clip and upper layer beside the tick, at the still.
 			bot.log_line("%s A (joined) %s: %s, pitch %s, overhead %s; tick %d, %s" % [tag, nm, _sg_cam(bot), view.get("pitch") if view != null else "-", view.get("overhead") if view != null else "-",
 				World.tick, _lw_clips(bot, view)])
@@ -3545,8 +3593,27 @@ func _look_pass(bot: Node) -> void:
 			await bot.until(func() -> bool: return is_instance_valid(e) and World.distance(e.tile, bot.cell()) <= 3, 6.0)
 			await _close_panels(bot)
 			await bot.seconds(0.8)
+			if not is_instance_valid(e):
+				continue
+			# The stand and yaw by lookwalk's clear-lens rule (TASK 20, 12-04: 16 of 29 VOID, a stall or a building's box before the
+			# lens): the drawn yaw first, then each other eighth from it, the first with a stand clear by the level; none, not taken.
+			var yaw0: float = float(view.get("yaw")) if view != null else 0.0
+			var kind_yaw := NAN
+			var kind_stands: Array = []
+			for j in 8:
+				var y := fposmod(yaw0 + 45.0 * j, 360.0)
+				kind_stands = _lw_stands(bot, e, y)
+				if not kind_stands.is_empty():
+					kind_yaw = y
+					break
+			if kind_stands.is_empty():
+				bot.log_line("VERIFY look still kind_%s NOT SHOT: no stand by %s at %s with the ground toward the lens %d cells clear of every building, at any eighth" % [key,
+					bot.label(e), e.tile, LW_EYE_CLEAR])
+				continue
+			bot.log_line("VERIFY look kind_%s: yaw %.1f (the drawn %.1f), %d stands clear by the level: %s" % [key, kind_yaw, yaw0, kind_stands.size(), _lw_stands_words(kind_stands)])
+			await _lw_stand_ready(bot, view, e, kind_yaw, kind_stands, "VERIFY look kind_%s" % key)
 			if is_instance_valid(e):
-				await _look_snap(bot, view, "kind_%s" % key, e)
+				await _look_snap(bot, view, "kind_%s" % key, e, kind_yaw)
 				shots.append(key)
 	bot.log_line("VERIFY look verdict: %d stills: player standing, 8 walking, 8 following, %d kinds %s; judged by eye after" % [_look_n, shots.size(), shots])
 
@@ -8004,11 +8071,12 @@ const LW_EYE_CLEAR := 2
 const LW_FIELD := 8
 
 
-## Every building's cell near SQUARE as my client's level lays it (terrain "buildings", "roofs" and "plot_buildings" rects: the boxes
-## Client3D's box turn and pull-in read), as a field of Chebyshev distance to the nearest, up to LW_FIELD. {cell: cells}.
-func _lw_building_field(bot: Node) -> Dictionary:
+## Every building's cell within [param reach] of [param centre] (SQUARE by default) as my client's level lays it (terrain "buildings",
+## "roofs" and "plot_buildings" rects: the boxes Client3D's box turn and pull-in read; a market stall is one), as a field of Chebyshev
+## distance to the nearest, up to LW_FIELD. {cell: cells}.
+func _lw_building_field(bot: Node, centre := SQUARE, reach := 45) -> Dictionary:
 	var terrain: Dictionary = bot.main.level.get("terrain", {})
-	var near := Rect2i(SQUARE - Vector2i(45, 45), Vector2i(91, 91))
+	var near := Rect2i(centre - Vector2i(reach, reach), Vector2i(reach * 2 + 1, reach * 2 + 1))
 	var field := {}
 	var front: Array[Vector2i] = []
 	for b: Variant in (terrain.get("buildings", []) as Array) + (terrain.get("roofs", []) as Array) + (terrain.get("plot_buildings", []) as Array):
@@ -8067,10 +8135,7 @@ func _lw_runs(bot: Node, yaw: float, flip: bool, field: Dictionary, most := 3) -
 						break
 					if i > LW_LEAD + LW_RUN:
 						continue
-					for k in range(1, LW_EYE + LW_EYE_MARGIN + 1):
-						for sd: float in [-2.0, -1.0, 0.0, 1.0, 2.0]:
-							var p := Vector2(c) + back * float(k) + side * sd
-							eye_clear = mini(eye_clear, int(field.get(Vector2i(roundi(p.x), roundi(p.y)), LW_FIELD + 1)))
+					eye_clear = mini(eye_clear, _lw_eye_clear(c, back, field))
 					if eye_clear < LW_EYE_CLEAR:
 						ok = false
 						break
@@ -8081,6 +8146,81 @@ func _lw_runs(bot: Node, yaw: float, flip: bool, field: Dictionary, most := 3) -
 		var cb := mini(int(b["run_clear"]), int(b["eye_clear"]))
 		return ca > cb or (ca == cb and int(a["r"]) < int(b["r"])))
 	return out.slice(0, most)
+
+
+## The ground toward the lens from [param c] ([param back], LW_EYE + LW_EYE_MARGIN cells, two either side): the least distance in cells
+## to a building's cell in [param field] (_lw_building_field), LW_FIELD + 1 for none within it.
+func _lw_eye_clear(c: Vector2i, back: Vector2, field: Dictionary) -> int:
+	var side := Vector2(-back.y, back.x)
+	var least := LW_FIELD + 1
+	for k in range(1, LW_EYE + LW_EYE_MARGIN + 1):
+		for sd: float in [-2.0, -1.0, 0.0, 1.0, 2.0]:
+			var p := Vector2(c) + back * float(k) + side * sd
+			least = mini(least, int(field.get(Vector2i(roundi(p.x), roundi(p.y)), LW_FIELD + 1)))
+	return least
+
+
+## Stands for a still of [param who] at [param yaw] by lookwalk's clear-lens rule (the coordinator's TASK 20, 12-04: the named section's
+## B stands and the pass's kind stills were mostly VOID, a stall or a building's box before the lens): the cells one and two off it I
+## may take (_lens_stands: walkable, out of any building, off every link and no link on my route there, no one on them) with the ground
+## toward the lens from it and from [param who] (_lw_eye_clear) at least LW_EYE_CLEAR from any building's cell, and neither of us on the
+## other's line to the lens by the grid; the clearest first, then the nearest me. Each {at, eye_clear}; [] when none.
+func _lw_stands(bot: Node, who: GridEntity, yaw: float) -> Array:
+	var field := _lw_building_field(bot, who.tile, LW_EYE + LW_EYE_MARGIN + LW_FIELD + 4)
+	var back := _lw_back(yaw)
+	var side := Vector2(-back.y, back.x)
+	var hers := _lw_eye_clear(who.tile, back, field)
+	var out: Array = []
+	if hers < LW_EYE_CLEAR:
+		return out
+	for c: Vector2i in _lens_stands(bot, who):
+		var d := Vector2(who.tile - c)
+		if absf(d.dot(side)) < 1.0 and absf(d.dot(back)) > 0.4:
+			continue  # one of us on the other's line to the lens
+		var clear := mini(_lw_eye_clear(c, back, field), hers)
+		if clear >= LW_EYE_CLEAR:
+			out.append({"at": c, "eye_clear": clear})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["eye_clear"]) > int(b["eye_clear"]) or (int(a["eye_clear"]) == int(b["eye_clear"])
+			and World.distance(a["at"], bot.cell()) < World.distance(b["at"], bot.cell())))
+	return out
+
+
+## The stands' words for a line: up to three "<cell> (eye side N)", N "9+" for no building within the field.
+func _lw_stands_words(stands: Array) -> String:
+	return ", ".join(stands.slice(0, 3).map(func(s: Dictionary) -> String: return "%s (eye side %s)" % [s["at"],
+		str(s["eye_clear"]) if int(s["eye_clear"]) <= LW_FIELD else "%d+" % (LW_FIELD + 1)]))
+
+
+## A still of [param who] at [param yaw] made ready on [param stands] (_lw_stands): each of up to [param tries] walked to as a player walks
+## (_lp_walk), the yaw set, panels closed and the lens read in the window (_lens_faults: what the level does not hold, a body, a tree or a
+## prop), each try logged under [param tag]; the faults of the last kept ([] clear). Headless: the first stand, [] (no window to read).
+func _lw_stand_ready(bot: Node, view: Node, who: GridEntity, yaw: float, stands: Array, tag: String, tries := 3) -> Array:
+	var zone0: String = bot.zone()
+	var faults: Array = ["no stand"]
+	var n := mini(tries, stands.size())
+	for k in n:
+		var c: Vector2i = stands[k]["at"]
+		if bot.cell() != c:
+			await _lp_walk(bot, c, 0, 8.0)
+		if bot.zone() != zone0:
+			return ["a link took me to %s at %s" % [bot.zone(), bot.cell()]]
+		if not is_instance_valid(who):
+			return ["%s gone from my client" % tag]
+		if view != null:
+			_lp_yaw(view, yaw)
+		await bot.seconds(0.6)
+		await _close_panels(bot)
+		if not is_instance_valid(who):
+			return ["%s gone from my client" % tag]
+		faults = _lens_faults(bot, view, who, yaw)
+		if bot.cell() != c:
+			faults.append("not on the stand %s (at %s)" % [c, bot.cell()])
+		bot.log_line("%s: stand %d of %d %s (eye side %s), it at %s, me at %s: %s" % [tag, k + 1, n, c, stands[k]["eye_clear"], who.tile, bot.cell(),
+			"the lens clear" if faults.is_empty() else "; ".join(faults)])
+		if faults.is_empty():
+			break
+	return faults
 
 
 ## My companion from me in cells: x toward the lens ([param back]), y across the view; Vector2.INF without one.
@@ -8117,122 +8257,152 @@ func _lookwalk(bot: Node) -> void:
 		func(c: Vector2i) -> String: return "%s %s" % [c, field.get(c, "%d+" % (LW_FIELD + 1))]))])
 	for leg in 4:
 		var yaw := 90.0 * leg
-		var back := _lw_back(yaw)
-		var runs := _lw_runs(bot, yaw, leg % 2 == 1, field)
-		# The choice, from the level alone (TASK 20, 12-04: legs 2 and 3 were walked hard against buildings after four starts failed).
-		for k in runs.size():
-			var c: Dictionary = runs[k]
-			bot.log_line("%s leg %d, yaw %d: run choice %d of %d: from %s way %s to %s; the run %d cells from a building (%d past its end), the eye's side %d (%d cells toward the lens, two either side)%s" % [tag, leg + 1, int(yaw),
-				k + 1, runs.size(), c["at"], c["way"], (c["at"] as Vector2i) + (c["way"] as Vector2i) * (LW_LEAD + LW_RUN), c["run_clear"], LW_AHEAD, c["eye_clear"], LW_EYE + LW_EYE_MARGIN,
-				"" if int(c["run_clear"]) <= LW_FIELD and int(c["eye_clear"]) <= LW_FIELD else " (%d or more: none in the field)" % (LW_FIELD + 1)])
-		if runs.is_empty():
-			bot.log_line("%s leg %d, yaw %d: NOT WALKED: no run of %d open cells side-on near %s with the run %d and the eye's side %d cells clear of every building" % [tag,
-				leg + 1, int(yaw), LW_LEAD + LW_RUN, SQUARE, LW_RUN_CLEAR, LW_EYE_CLEAR])
-			verdicts.append("y%d NOT WALKED (no clear run)" % int(yaw))
-			continue
-		var run: Dictionary = {}
-		var start_faults: Array = []
-		for r: Dictionary in runs:
-			var at: Vector2i = r["at"]
-			var way: Vector2i = r["way"]
-			await _pl_go(bot, at)
-			await bot.settled()
-			await _lk_cam(bot, yaw, true)
-			await _lp_walk(bot, at + way * LW_LEAD, 0, 8.0)
-			if view != null:
-				_lp_yaw(view, yaw)
-			await bot.until(func() -> bool:
-				var h := _lw_her(bot, back)
-				return h == Vector2.INF or (World.distance(bot.companion().tile, bot.cell()) <= 3 and not _lw_between(h)), 6.0)
-			await bot.seconds(0.4)
-			start_faults = _lens_faults(bot, view, bot.companion(), yaw)
-			bot.log_line("%s leg %d, yaw %d: the run from %s way %s, me at %s, her %s from me (toward the lens, across); the lens %s" % [tag, leg + 1, int(yaw), at, way,
-				bot.cell(), _lw_her(bot, back), "clear" if start_faults.is_empty() else "NOT clear: " + "; ".join(start_faults)])
-			if start_faults.is_empty():
-				run = r
-				break
-		if run.is_empty():
-			bot.log_line("%s leg %d, yaw %d: NOT WALKED: the lens not clear at the start of each of the %d clear runs" % [tag, leg + 1, int(yaw), runs.size()])
-			verdicts.append("y%d NOT WALKED (the lens not clear at every start)" % int(yaw))
-			continue
-		var to: Vector2i = (run["at"] as Vector2i) + (run["way"] as Vector2i) * (LW_LEAD + LW_RUN)
-		var from: Vector2i = bot.cell()
-		var pieces: Array = _lens_pieces(bot, view) if view != null and DisplayServer.get_name() != "headless" else []
-		var clicked := await _lw_click(bot, to, Vector2i(-1, -1), tag)
-		var t0: int = bot.now_msec()
-		var n := 0
-		var cells := {}
-		var between := 0
-		var faulty: Array = []
-		var off := 0
-		var clear_row: Array[bool] = []  # each still: clear (no lens fault, her not between, me on the screen)
-		var boxed: Array = []  # stills taken after the camera's box turn or pull-in in this leg
-		var box_seen := false
-		while n < 28 and bot.now_msec() - t0 < 10000:
-			while bot.now_msec() - t0 < 150 * (n + 1):
-				await bot.frames(1)
-			n += 1
-			var h := _lw_her(bot, back)
-			var faults := _lens_faults(bot, view, bot.companion(), yaw, pieces)
-			if _lw_between(h) or faults.any(func(x: String) -> bool: return x.contains("the body of")):
-				between += 1
-			if not faults.is_empty():
-				faulty.append(n)
-			var pt: Vector2 = _lw_screen(bot, bot.cell())
-			if view != null and is_nan(pt.x):
-				off += 1
-			# The game's own box turn and pull-in (decision 801 amended (3), 864): the camera's state, not a tour fault; stills after it listed.
-			if view != null and (bool((view.get("_turn_view") as RefCounted).get("box_off")) or bool(view.get("_box_close")) or float(view.get("_box_pull")) < 0.99):
-				box_seen = true
-			if box_seen:
-				boxed.append(n)
-			clear_row.append(faults.is_empty() and not _lw_between(h) and not (view != null and is_nan(pt.x)))
-			cells[bot.cell()] = true
-			var name := "walk_y%03d_%02d" % [int(yaw), n]
-			var path := await _lk_snap(bot, name, "%s -> %s, clicked %s; her %s from me (toward the lens, across)%s%s" % [from, to, clicked, h,
-				"" if not is_nan(pt.x) else "; me OFF the screen", "" if faults.is_empty() else "; VOID: " + "; ".join(faults)])
-			shots.append(path)
-			if bot.cell() == to:
-				break
-			if clicked.x < 0 or World.distance(bot.cell(), clicked) <= 2:
-				clicked = await _lw_click(bot, to, clicked, tag)
-		# GOOD: at least LW_GOOD_ROW clear stills in a row (the coordinator's 12-04 (c)), the voided ones listed after; VOID under that.
-		var best := 0
-		var best_at := 0
-		var row := 0
-		for k in clear_row.size():
-			row = row + 1 if clear_row[k] else 0
-			if row > best:
-				best = row
-				best_at = k + 2 - row
-		var voided: Array = []
-		for k in clear_row.size():
-			if not clear_row[k]:
-				voided.append(k + 1)
-		var why: Array = []
-		if between > 0:
-			why.append("her between the lens and me in %d stills" % between)
-		if not faulty.is_empty():
-			why.append("the lens not clear in stills %s" % [faulty])
-		if off > 0:
-			why.append("me off the screen in %d stills" % off)
-		if not boxed.is_empty():
-			why.append("stills %s after the camera's box turn or pull-in" % [boxed])
-		var good := best >= LW_GOOD_ROW and cells.size() > 1
-		var short: Array = []
-		if cells.size() <= 1:
-			short.append("I stood on %s in every still" % bot.cell())
-		if best < LW_GOOD_ROW:
-			short.append("the most clear stills in a row %d, %d needed" % [best, LW_GOOD_ROW])
-		var word := ("GOOD (%d clear stills in a row, %d to %d; voided %s)" % [best, best_at, best_at + best - 1, voided]) if good 			else "VOID (%s)" % "; ".join(short)
-		if not why.is_empty():
-			word += "; " + "; ".join(why)
-		verdicts.append("y%d %s" % [int(yaw), "GOOD" if good else "VOID"])
-		bot.log_line("%s leg %d, yaw %d verdict: %s; %s -> %s in %.1f s over %d cells, %d stills" % [tag, leg + 1, int(yaw), word, from, bot.cell(), (bot.now_msec() - t0) / 1000.0,
-			cells.size(), n])
-		await bot.seconds(0.8)
+		var got: Dictionary = await _lw_leg(bot, view, tag, "leg %d, yaw %d" % [leg + 1, int(yaw)], yaw, leg % 2 == 1, field)
+		verdicts.append("y%d %s" % [int(yaw), got["verdict"]])
+		shots.append_array(got["shots"])
 	bot.log_line("%s verdict (joined): server script errors %d; legs %s; %d stills" % [tag, bot.server_lines("SCRIPT ERROR").size(), verdicts,
 		shots.filter(func(x: String) -> bool: return x != "").size()])
+
+
+## One leg of a walk seen side-on (_lookwalk's, look-242b; look243's woman): a run chosen from the level at [param yaw] (_lw_runs on
+## [param field], the way flipped by [param flip]), each choice logged under [param tag] [param label]; at each start, after a lead-in so
+## she falls in behind, the lens read (_lens_faults) and the first clear start taken; none clear, or no run, the leg NOT WALKED in one
+## line. Then [param stand] stills standing, and a still each 150 ms (up to 28) while I walk the run, clicked ahead on the screen
+## (_lw_click), named [param prefix]_y<yaw>_NN (stand: _s<N>). [param zoom] (NAN: the nearest) is set after the camera; [param quick]
+## (NAN: none) the console's quick (test-only, beside --test-hp) set before the click, after the start's console move (a move drops
+## buffs), so Main.QUICK_LEAST walks. A leg is GOOD with LW_GOOD_ROW clear stills in a row, its voided stills listed; stills after the
+## game's own box turn or pull-in are named. {verdict: "GOOD" | "VOID" | "NOT WALKED (...)", shots}.
+func _lw_leg(bot: Node, view: Node, tag: String, label: String, yaw: float, flip: bool, field: Dictionary, zoom := NAN, prefix := "walk", quick := NAN,
+		stand := 0) -> Dictionary:
+	var shots: Array = []
+	var back := _lw_back(yaw)
+	var runs := _lw_runs(bot, yaw, flip, field)
+	# The choice, from the level alone (TASK 20, 12-04: legs 2 and 3 were walked hard against buildings after four starts failed).
+	for k in runs.size():
+		var c: Dictionary = runs[k]
+		bot.log_line("%s %s: run choice %d of %d: from %s way %s to %s; the run %d cells from a building (%d past its end), the eye's side %d (%d cells toward the lens, two either side)%s" % [tag, label,
+			k + 1, runs.size(), c["at"], c["way"], (c["at"] as Vector2i) + (c["way"] as Vector2i) * (LW_LEAD + LW_RUN), c["run_clear"], LW_AHEAD, c["eye_clear"], LW_EYE + LW_EYE_MARGIN,
+			"" if int(c["run_clear"]) <= LW_FIELD and int(c["eye_clear"]) <= LW_FIELD else " (%d or more: none in the field)" % (LW_FIELD + 1)])
+	if runs.is_empty():
+		bot.log_line("%s %s: NOT WALKED: no run of %d open cells side-on near %s with the run %d and the eye's side %d cells clear of every building" % [tag,
+			label, LW_LEAD + LW_RUN, SQUARE, LW_RUN_CLEAR, LW_EYE_CLEAR])
+		return {"verdict": "NOT WALKED (no clear run)", "shots": shots}
+	var set_zoom := func() -> void:
+		if view != null and not is_nan(zoom):
+			view.set("_zoom_to", zoom)
+			view.set("zoom", zoom)
+	var run: Dictionary = {}
+	var start_faults: Array = []
+	for r: Dictionary in runs:
+		var at: Vector2i = r["at"]
+		var way: Vector2i = r["way"]
+		await _pl_go(bot, at)
+		await bot.settled()
+		await _lk_cam(bot, yaw, true)
+		set_zoom.call()
+		await _lp_walk(bot, at + way * LW_LEAD, 0, 8.0)
+		if view != null:
+			_lp_yaw(view, yaw)
+		set_zoom.call()
+		await bot.until(func() -> bool:
+			var h := _lw_her(bot, back)
+			return h == Vector2.INF or (World.distance(bot.companion().tile, bot.cell()) <= 3 and not _lw_between(h)), 6.0)
+		await bot.seconds(0.4)
+		start_faults = _lens_faults(bot, view, bot.companion(), yaw)
+		bot.log_line("%s %s: the run from %s way %s, me at %s, her %s from me (toward the lens, across); the lens %s" % [tag, label, at, way,
+			bot.cell(), _lw_her(bot, back), "clear" if start_faults.is_empty() else "NOT clear: " + "; ".join(start_faults)])
+		if start_faults.is_empty():
+			run = r
+			break
+	if run.is_empty():
+		bot.log_line("%s %s: NOT WALKED: the lens not clear at the start of each of the %d clear runs" % [tag, label, runs.size()])
+		return {"verdict": "NOT WALKED (the lens not clear at every start)", "shots": shots}
+	for k in stand:
+		var sf := _lens_faults(bot, view, bot.me(), yaw)
+		shots.append(await _lk_snap(bot, "%s_y%03d_s%d" % [prefix, int(yaw), k + 1], "standing at %s, zoom %s; %s" % [bot.cell(), view.get("zoom") if view != null else "-",
+			"the lens clear" if sf.is_empty() else "VOID: " + "; ".join(sf)]))
+		await bot.seconds(0.5)
+	if not is_nan(quick):
+		bot.log_line("%s %s: the console's quick (test-only, Main.QUICK_LEAST walks): %s" % [tag, label, str(await bot.admin("quick Tourbot %.2f 60" % quick)).strip_edges()])
+		await bot.until(func() -> bool: return (bot.me().get("buffs") as Dictionary).has("speed"), 3.0)
+		bot.log_line("%s %s: my buffs %s" % [tag, label, bot.me().get("buffs")])
+	var to: Vector2i = (run["at"] as Vector2i) + (run["way"] as Vector2i) * (LW_LEAD + LW_RUN)
+	var from: Vector2i = bot.cell()
+	var pieces: Array = _lens_pieces(bot, view) if view != null and DisplayServer.get_name() != "headless" else []
+	var clicked := await _lw_click(bot, to, Vector2i(-1, -1), tag)
+	var t0: int = bot.now_msec()
+	var n := 0
+	var cells := {}
+	var between := 0
+	var faulty: Array = []
+	var off := 0
+	var clear_row: Array[bool] = []  # each still: clear (no lens fault, her not between, me on the screen)
+	var boxed: Array = []  # stills taken after the camera's box turn or pull-in in this leg
+	var box_seen := false
+	var most_ms := 10000 if is_nan(quick) else 16000
+	while n < 28 and bot.now_msec() - t0 < most_ms:
+		while bot.now_msec() - t0 < (150 if is_nan(quick) else 500) * (n + 1):
+			await bot.frames(1)
+		n += 1
+		var h := _lw_her(bot, back)
+		var faults := _lens_faults(bot, view, bot.companion(), yaw, pieces)
+		if _lw_between(h) or faults.any(func(x: String) -> bool: return x.contains("the body of")):
+			between += 1
+		if not faults.is_empty():
+			faulty.append(n)
+		var pt: Vector2 = _lw_screen(bot, bot.cell())
+		if view != null and is_nan(pt.x):
+			off += 1
+		# The game's own box turn and pull-in (decision 801 amended (3), 864): the camera's state, not a tour fault; stills after it listed.
+		if view != null and (bool((view.get("_turn_view") as RefCounted).get("box_off")) or bool(view.get("_box_close")) or float(view.get("_box_pull")) < 0.99):
+			box_seen = true
+		if box_seen:
+			boxed.append(n)
+		clear_row.append(faults.is_empty() and not _lw_between(h) and not (view != null and is_nan(pt.x)))
+		cells[bot.cell()] = true
+		var name := "%s_y%03d_%02d" % [prefix, int(yaw), n]
+		var path := await _lk_snap(bot, name, "%s -> %s, clicked %s; her %s from me (toward the lens, across)%s%s" % [from, to, clicked, h,
+			"" if not is_nan(pt.x) else "; me OFF the screen", "" if faults.is_empty() else "; VOID: " + "; ".join(faults)])
+		shots.append(path)
+		if bot.cell() == to:
+			break
+		if clicked.x < 0 or World.distance(bot.cell(), clicked) <= 2:
+			clicked = await _lw_click(bot, to, clicked, tag)
+	# GOOD: at least LW_GOOD_ROW clear stills in a row (the coordinator's 12-04 (c)), the voided ones listed after; VOID under that.
+	var best := 0
+	var best_at := 0
+	var row := 0
+	for k in clear_row.size():
+		row = row + 1 if clear_row[k] else 0
+		if row > best:
+			best = row
+			best_at = k + 2 - row
+	var voided: Array = []
+	for k in clear_row.size():
+		if not clear_row[k]:
+			voided.append(k + 1)
+	var why: Array = []
+	if between > 0:
+		why.append("her between the lens and me in %d stills" % between)
+	if not faulty.is_empty():
+		why.append("the lens not clear in stills %s" % [faulty])
+	if off > 0:
+		why.append("me off the screen in %d stills" % off)
+	if not boxed.is_empty():
+		why.append("stills %s after the camera's box turn or pull-in" % [boxed])
+	var good := best >= LW_GOOD_ROW and cells.size() > 1
+	var short: Array = []
+	if cells.size() <= 1:
+		short.append("I stood on %s in every still" % bot.cell())
+	if best < LW_GOOD_ROW:
+		short.append("the most clear stills in a row %d, %d needed" % [best, LW_GOOD_ROW])
+	var word := ("GOOD (%d clear stills in a row, %d to %d; voided %s)" % [best, best_at, best_at + best - 1, voided]) if good else "VOID (%s)" % "; ".join(short)
+	if not why.is_empty():
+		word += "; " + "; ".join(why)
+	bot.log_line("%s %s verdict: %s; %s -> %s in %.1f s over %d cells, %d stills" % [tag, label, word, from, bot.cell(), (bot.now_msec() - t0) / 1000.0,
+		cells.size(), n])
+	await bot.seconds(0.8)
+	return {"verdict": "GOOD" if good else "VOID", "shots": shots}
 
 
 ## One click of a walk leg: _lp_ahead's cell (on the screen, off any body) if it is not [param last], logged with its tick and point.
@@ -8253,6 +8423,307 @@ func _lw_click(bot: Node, to: Vector2i, last: Vector2i, tag: String) -> Vector2i
 ## 104 calls on a null view here).
 func _lw_screen(bot: Node, c: Vector2i) -> Vector2:
 	return bot.screen_point(c) if bot.main.get("_client3d") != null else Vector2(NAN, NAN)
+
+
+# --- TASK 20, 12-04 (the coordinator's (1), (2) and (4)): the stand-still probe, the jog's pace, v0.1.243's look -----------------------
+
+## The Mughouse's still names' prefix while look243 runs look229's floors ("": look229's and look242's own names).
+var _mug_prefix := ""
+
+## (1) The two spots lookwalk's 12-04 reshoot stood still on: [label, the console's start, the cell clicked, the cell the body made for,
+## the keys pointing there at yaw 0 (Main.wasd_vector: W up the screen, (-1, -1); D with S, (1, 0))].
+const SS_SPOTS := [
+	["leg 2", Vector2i(228, 188), Vector2i(226, 186), Vector2i(226, 187), "w"],
+	["leg 3", Vector2i(228, 221), Vector2i(230, 219), Vector2i(229, 219), "ds"],
+]
+
+
+## (1) The stand-still on open ground (lookwalk's 12-04 reshoot, legs 2 and 3: "[free] no headway" where the planner said walkable, not
+## held, no step shut), probed on a local server with no window. At each spot: the click as the leg clicked it; from where that stood,
+## the keys held toward the cell it made for; from the start again, the keys alone. Each try reads my body's drawn point
+## (FreeNet.Own.shown) and the server's correction (Own.error) every 0.1 s, and where it makes no headway for 0.4 s names what the free
+## body's collision pushes it out of (_ss_colliders) and why. Run once with the companion and once without (TOUR_SERVER_ARGS
+## "--no-companions"). Headless reads no key: the keys are held through Main.test_keys_held, as controls_test holds them, under
+## Net.controls "wasd" (the player's own setting), set and put back. Also (3a)'s check: Hazel's y090 stand from the 12-04 ring.
+func _standstill(bot: Node) -> void:
+	var tag := "VERIFY standstill"
+	await bot.admin("hour 12")
+	await bot.settled()
+	var her: GridEntity = bot.companion()
+	bot.log_line("%s: my companion %s; the server's extra args \"%s\"" % [tag, bot.label(her) if her != null else "NONE", OS.get_environment("TOUR_SERVER_ARGS")])
+	await _pl_go(bot, Vector2i(189, 205))
+	var links := _lk_links(bot)
+	bot.log_line("%s: (3a) from %s, the 12-04 ring's stand (191, 204): a link itself %s; the first link on my route there %s (%d link cells known)" % [tag, bot.cell(),
+		links.has(Vector2i(191, 204)), _lk_route_link(bot, Vector2i(191, 204), links), links.size()])
+	for spot: Array in SS_SPOTS:
+		var stood: Vector2 = await _ss_try(bot, tag, spot, "click", true)
+		if stood != Vector2.INF:
+			await _ss_try(bot, tag, spot, "keys from where the click stood", false)
+		await _ss_try(bot, tag, spot, "keys from the start", true)
+	bot.log_line("%s: the server's [free] lines: %s" % [tag, bot.server_lines("[free]").slice(-12)])
+	bot.log_line("%s verdict (joined, one client, no window): server script errors %d" % [tag, bot.server_lines("SCRIPT ERROR").size()])
+
+
+## One try of _standstill's at [param spot] by [param how] ("click", or keys), from the console's start when [param from_start]:
+## the point it stood without headway 0.4 s, or Vector2.INF if it never did.
+func _ss_try(bot: Node, tag: String, spot: Array, how: String, from_start: bool) -> Vector2:
+	var label := "%s %s, %s" % [tag, spot[0], how]
+	if from_start:
+		await _pl_go(bot, spot[1])
+		await bot.settled()
+		await bot.seconds(1.0)
+	var me: GridEntity = bot.me()
+	var own: Variant = me.get("free_view")
+	if not own is Main.FreeNet.Own:
+		bot.log_line("%s: no free view of my own (%s): not tried" % [label, own])
+		return Vector2.INF
+	var target := Vector2(spot[3])
+	bot.log_line("%s: start %s (drawn %s), making for %s toward %s; her %s; %s" % [label, bot.cell(), own.shown(me), spot[3], spot[2], _ss_her(bot), _ss_round(bot, spot[3])])
+	var keys := how.begins_with("keys")
+	var controls0: String = Net.controls
+	if keys:
+		Net.controls = "wasd"
+		bot.main.set("test_keys_held", spot[4])
+	else:
+		await bot.click(spot[2])
+	var t0: int = bot.now_msec()
+	var best := INF
+	var best_at := t0
+	var stood := Vector2.INF
+	var samples: Array = []
+	while bot.now_msec() - t0 < 4000:
+		await bot.seconds(0.1)
+		if not is_instance_valid(me):
+			break
+		var p: Vector2 = own.shown(me)
+		var gap := p.distance_to(target)
+		if gap < best - 0.05:
+			best = gap
+			best_at = bot.now_msec()
+		if samples.size() < 40:
+			samples.append("%.1f %s err %.2f" % [(bot.now_msec() - t0) / 1000.0, p, (own.error as Vector2).length()])
+		if gap < 0.3 or bot.cell() == spot[2]:
+			break
+		if stood == Vector2.INF and bot.now_msec() - best_at >= 400:
+			stood = p
+			var intent: Vector2 = Main.wasd_vector(Main.key_vector(spot[4]), 0.0).normalized() if keys else (target - p).normalized()
+			var hits := _ss_colliders(bot, p, intent)
+			bot.log_line("%s: NO HEADWAY 0.4 s at %s (cell held %s, the server's correction %s), going %s; her %s; the free body is pushed out of: %s" % [label, p,
+				World.free_cell(me, p), own.error, intent, _ss_her(bot), "; ".join(hits) if not hits.is_empty() else "NOTHING (the collision at that point pushes nothing)"])
+	if keys:
+		bot.main.set("test_keys_held", "")
+		Net.controls = controls0
+	await bot.seconds(0.5)
+	bot.log_line("%s: end %s (drawn %s) after %.1f s, within %.2f of %s at best; %s; samples %s" % [label, bot.cell(), own.shown(me) if is_instance_valid(me) else "-",
+		(bot.now_msec() - t0) / 1000.0, best, spot[3], "STOOD at %s" % stood if stood != Vector2.INF else "no stand-still", samples])
+	return stood
+
+
+## My companion's cell and distance from me, or "none".
+func _ss_her(bot: Node) -> String:
+	var her: GridEntity = bot.companion()
+	return "%s, %d from me" % [her.tile, World.distance(her.tile, bot.cell())] if her != null and is_instance_valid(her) else "none"
+
+
+## The cells round [param c] a free body meets: those not walkable, and the height steps out of [param c], for a try's first line.
+func _ss_round(bot: Node, c: Vector2i) -> String:
+	var shut: Array = []
+	var steps: Array = []
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			var n: Vector2i = c + Vector2i(dx, dy)
+			if not World.is_walkable(n):
+				shut.append("%s (%s)" % [n, _ss_cell(bot, n)])
+			elif n != c and World.height_step(c, Vector2i(dx, dy)) != 0:
+				steps.append("%s %d" % [n, World.height_step(c, Vector2i(dx, dy))])
+	return "round %s: not walkable %s; height steps from it %s" % [c, shut if not shut.is_empty() else "none", steps if not steps.is_empty() else "none"]
+
+
+## What cell [param c] is to a free body: water, solid, in a building, its height, and what the level lays on it (_rs_place_look).
+func _ss_cell(bot: Node, c: Vector2i) -> String:
+	var bits: Array = []
+	if World.is_water(c):
+		bits.append("water")
+	if World._solid.has(c):
+		bits.append("solid")
+	var b := Companion.building_at(c)
+	if not b.is_empty():
+		bits.append("in %s %s" % [b.get("slot", "?"), b.get("rect", "")])
+	bits.append("height %d, %.2f m" % [World.height_at(c), World.elevation_at(c)])
+	bits.append(_rs_place_look(bot, c, 0))
+	return ", ".join(bits)
+
+
+## What my free body at [param p] going [param intent] is pushed out of, as World._free_resolve asks it (effects off: no door opened,
+## nothing shifted): each edge it reaches that a step from its side could not cross (_free_off_edge), with why (_ss_why); each cell
+## another holds that it may not pass (_free_off_cell), the holder by name; with the push each gives.
+func _ss_colliders(bot: Node, p: Vector2, intent: Vector2) -> Array:
+	var me: GridEntity = bot.me()
+	var c := Vector2i(roundi(p.x), roundi(p.y))
+	var out: Array = []
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			var cell: Vector2i = c + Vector2i(dx, dy)
+			for dir: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+				var o: Vector2 = World._free_off_edge(me, p, cell, dir, intent, false)
+				if o != p:
+					var offset: float = (p.x if dir.x == 1 else p.y) - (float(cell.x if dir.x == 1 else cell.y) + 0.5)
+					var side: Vector2i = cell if offset < 0.0 else cell + dir
+					var way: Vector2i = dir if offset < 0.0 else -dir
+					out.append("the edge from %s to %s (%s), pushing %s" % [side, side + way, _ss_why(bot, side, way), o - p])
+			var q: Vector2 = World._free_off_cell(me, p, cell, intent, false, true)
+			if q != p:
+				var other: Variant = World._occupancy.get(cell)
+				out.append("%s holding %s, pushing %s" % [bot.label(other) if other is GridEntity else str(other), cell, q - p])
+	return out
+
+
+## Why the step from [param side] the way [param way] is shut to a free body (World._terrain_blocks_step's parts).
+func _ss_why(bot: Node, side: Vector2i, way: Vector2i) -> String:
+	var to := side + way
+	var bits: Array = []
+	if not World.is_walkable(to):
+		bits.append("%s not walkable: %s" % [to, _ss_cell(bot, to)])
+	var hs: int = World.height_step(side, way)
+	if hs != 0:
+		bits.append("a height step %d (%.2f m to %.2f m)" % [hs, World.elevation_at(side), World.elevation_at(to)])
+	var ek: int = World.edge_kind(side, way)
+	if ek != Terrain.Edge.OPEN:
+		bits.append("the edge a %s" % str(Terrain.Edge.keys()[ek]).to_lower())
+	return "; ".join(bits) if not bits.is_empty() else "shut, no part named"
+
+
+## (2) The jog's pace by the clock, no window: each body and weapon (axecarry's rows), twice, a click from PC_FROM to PC_TO as axecarry
+## runs it, each cell's tick read on my client (World.tick, 10 a second) and its time; the steady pace from the 2nd cell to the 7th as
+## axecarry reads it, by ticks and by the clock; beside it the code's own pace on that line (World.TICK_RATE / World.step_ticks for my
+## body each cell: its move_ticks, load, winded, buffs and the ground), and what I carry where (load_arms, load_body, mass).
+const PC_FROM := Vector2i(205, 211)
+const PC_TO := Vector2i(196, 211)
+const PC_ROWS := [
+	["man", &"male", "seed=11 build=middling hair=cropped hair_colour=brown beard=none", ["battle_axe", "giant_axe"]],
+	["woman", &"female", "seed=11 build=middling hair=bound hair_colour=brown", ["battle_axe", "giant_axe", "pick"]],
+]
+
+
+func _pace243(bot: Node) -> void:
+	var tag := "VERIFY pace243"
+	await bot.admin("hour 12")
+	await bot.settled()
+	for row: Array in PC_ROWS:
+		if not await _lk_join(bot, row[1], row[2], "%s %s" % [tag, row[0]]):
+			continue
+		for w: String in row[3]:
+			for tries in 3:
+				if str(bot.me().get("slots")[Items.RIGHT_HAND]) == "":
+					break
+				World.command(bot.me(), "drop", {})
+				await bot.seconds(0.6)
+			bot.log_line("%s %s %s: give %s" % [tag, row[0], w, str(await bot.admin("give Tourbot %s" % w)).strip_edges()])
+			await bot.until(func() -> bool: return str(bot.me().get("slots")[Items.RIGHT_HAND]) == w, 4.0)
+			for k in 2:
+				await _pc_run(bot, "%s %s %s run %d" % [tag, row[0], w, k + 1])
+	bot.log_line("%s verdict (joined, one client, no window): server script errors %d" % [tag, bot.server_lines("SCRIPT ERROR").size()])
+
+
+func _pc_run(bot: Node, label: String) -> void:
+	await _pl_go(bot, PC_FROM)
+	await bot.settled()
+	await bot.seconds(1.0)
+	var me: GridEntity = bot.me()
+	var code: Array = []
+	for x in range(PC_FROM.x, PC_TO.x, -1):
+		code.append(snappedf(World.TICK_RATE / World.step_ticks(me, Vector2i(-1, 0), Vector2i(x, PC_FROM.y)), 0.01))
+	bot.log_line("%s: body %s, hands %s / %s, armour '%s'; load arms %s kg, body %s kg, mass %s (base %s); walk_load %.3f, winded %s, buffs %s; the code's pace each cell west from %s: %s tiles/s" % [label,
+		me.get("body"), me.get("slots")[Items.RIGHT_HAND], me.get("slots")[Items.LEFT_HAND], me.get("slots")[Items.ARMOUR], me.load_arms, me.load_body, me.mass, me.base_mass,
+		World.walk_load(me), me.winded, me.get("buffs"), PC_FROM, code])
+	var t0: int = bot.now_msec()
+	await bot.click(PC_TO)
+	var at: Array = [[bot.cell(), World.tick, 0]]
+	while bot.now_msec() - t0 < 8000 and bot.cell() != PC_TO:
+		await bot.frames(1)
+		if bot.cell() != at[-1][0]:
+			at.append([bot.cell(), World.tick, bot.now_msec() - t0])
+	var two: Array = []
+	var seven: Array = []
+	for a: Array in at:
+		var on := absi((a[0] as Vector2i).x - PC_FROM.x)
+		if on == 2 and two.is_empty():
+			two = a
+		if on == 7 and seven.is_empty():
+			seven = a
+	var by_ticks := 5.0 / ((int(seven[1]) - int(two[1])) / float(World.TICK_RATE)) if not two.is_empty() and not seven.is_empty() and int(seven[1]) > int(two[1]) else 0.0
+	var by_clock := 5.0 / ((int(seven[2]) - int(two[2])) / 1000.0) if not two.is_empty() and not seven.is_empty() and int(seven[2]) > int(two[2]) else 0.0
+	bot.log_line("%s: the steady pace (the 2nd cell to the 7th) %.2f tiles/s by ticks, %.2f by the clock; %d cells, at %s in %.1f s; cells [cell, tick, ms] %s" % [label, by_ticks, by_clock,
+		at.size() - 1, bot.cell(), (bot.now_msec() - t0) / 1000.0, at])
+
+
+## Joined again as [param body] with [param look] (axecarry's _join: the settings pointed at the run's own folder, Net.reconnect);
+## false, logged, when it did not come back as that body.
+func _lk_join(bot: Node, body: StringName, look: String, tag: String) -> bool:
+	Net.set("_settings_override", (bot.own_dir() as String).path_join("settings_tour.cfg"))
+	Net.player_body = body
+	Net.player_look = Net.tidy_look(look)
+	var authed: int = bot.server_lines("authenticated as Tourbot").size()
+	Net.reconnect()
+	await bot.until(func() -> bool: return bot.server_lines("authenticated as Tourbot").size() > authed, 20.0)
+	await bot.seconds(2.0)
+	var ok: bool = await bot.until(func() -> bool: return bot.me() != null and bot.me().get("body") == body, 30.0)
+	await bot.settled()
+	bot.log_line("%s: joined again as %s (look '%s'): %s" % [tag, body, Net.player_look, "yes" if ok else "NO, body %s" % (bot.me().get("body") if bot.me() != null else "nobody")])
+	return ok
+
+
+## (4) v0.1.243's look, only what changed (the coordinator's TASK 20, 12-04): (a) the Mughouse's three floors at noon and 21:00 from the
+## named section's mug stands (look229's A alone, stills look243_mug_*; 946 amended (3)); (b) the woman player in her tunic (419 amended
+## (13): its hem flares) standing, walking and jogging at the low camera's zoom 0.4 and 1.0, then with a jerkin on (leather armour, the
+## flare off under it); each a leg of lookwalk's (_lw_leg: a run clear of every building from the level, the lens read each still),
+## stills look243_woman_<tunic|jerkin>_z<04|10>_<walk|jog>_*, two standing at the start of each walk. The walk is the console's
+## quick at Main.QUICK_LEAST (test-only: TOUR_SERVER_ARGS "--test-hp"). Another player's woman seen from a second joined client is not
+## shot: tour.sh joins one client.
+const LK_WOMAN_LOOK := "seed=11 build=middling hair=bound hair_colour=brown"
+
+
+func _look243(bot: Node) -> void:
+	var tag := "VERIFY look243"
+	bot.log_line("%s: another player's woman seen from a second joined client: NOT SHOT (tour.sh joins one client)" % tag)
+	_mug_prefix = "look243"
+	await _look229(bot, true)
+	_mug_prefix = ""
+	await _pl_go(bot, SQUARE)
+	if not await _lk_join(bot, &"female", LK_WOMAN_LOOK, tag):
+		return
+	await bot.admin("hour 12")
+	await bot.settled()
+	var view: Node = bot.main.get("_client3d")
+	var field := _lw_building_field(bot)
+	var verdicts: Array = []
+	for outfit: String in ["tunic", "jerkin"]:
+		if outfit == "jerkin":
+			await _lk_wear(bot, "leather_armour", tag)
+		bot.log_line("%s %s: body %s, armour '%s', look '%s'" % [tag, outfit, bot.me().get("body"), bot.me().get("slots")[Items.ARMOUR], Net.player_look])
+		for zoom: float in [0.4, 1.0]:
+			for gait: String in ["walk", "jog"]:
+				var nm := "look243_woman_%s_z%02d_%s" % [outfit, int(round(zoom * 10.0)), gait]
+				var got: Dictionary = await _lw_leg(bot, view, tag, "%s zoom %.1f %s" % [outfit, zoom, gait], 0.0, false, field, zoom, nm,
+					Main.QUICK_LEAST if gait == "walk" else NAN, 2 if gait == "walk" else 0)
+				verdicts.append("%s %s" % [nm, got["verdict"]])
+	bot.log_line("%s verdict (joined, one client): server script errors %d; legs %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), verdicts])
+
+
+## [param id] worn: the console's give (test-only setup, logged), which puts armour on when the slot is empty; else worn from the pack by
+## the equip command, logged (axecarry's _wear's fallback).
+func _lk_wear(bot: Node, id: String, tag: String) -> void:
+	bot.log_line("%s: give %s: %s" % [tag, id, str(await bot.admin("give Tourbot %s" % id)).strip_edges()])
+	if not await bot.until(func() -> bool: return str(bot.me().get("slots")[Items.ARMOUR]) == id, 3.0):
+		var slots: Array = bot.me().get("slots")
+		for s: int in World.pack_slots(bot.me()):
+			if s < slots.size() and str(slots[s]) == id:
+				bot.log_line("%s: %s in the pack slot %d: worn by the equip command (not a press)" % [tag, id, s])
+				World.command(bot.me(), "equip", {"slot": s})
+				break
+		await bot.until(func() -> bool: return str(bot.me().get("slots")[Items.ARMOUR]) == id, 3.0)
+	bot.log_line("%s: armour now '%s'" % [tag, bot.me().get("slots")[Items.ARMOUR]])
+	await bot.seconds(1.0)
 
 
 var _lk_tele: Array = []
@@ -9306,7 +9777,9 @@ func _rescue613(bot: Node) -> void:
 
 # --- lookkinds / lookfoe (the coordinator 11-13: the look rule, the v0.1.215 baseline) -----------------------------------------
 
-## This zone's link cells (raw level.json "links"): a step never ends on one (narrate4, 11-13: (222,48) took me to the wilds).
+## This zone's link cells: the level file's raw "links", and my client's level's (main.level's links and its terrain's links_at: its
+## buildings' doors and stairs among them, Level._building_links); a step never ends on one (narrate4, 11-13: (222,48) took me to the
+## wilds), nor does a stand's route cross one (TASK 20, 12-04: the kinds ring's y090 stand by Hazel took me into the barrow).
 func _lk_links(bot: Node) -> Array:
 	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://levels/%s/level.json" % bot.zone()))
 	var out: Array = []
@@ -9314,29 +9787,70 @@ func _lk_links(bot: Node) -> Array:
 		for l: Variant in raw["links"]:
 			if l is Dictionary and l.get("at") is Array:
 				out.append(Vector2i(int(l["at"][0]), int(l["at"][1])))
+	var lv: Dictionary = bot.main.level if bot.main.get("level") is Dictionary else {}
+	for l: Variant in lv.get("links", []):
+		if l is Dictionary and (l as Dictionary).get("tile") is Vector2i and not out.has((l as Dictionary)["tile"]):
+			out.append((l as Dictionary)["tile"])
+	for c: Variant in (lv.get("terrain", {}) as Dictionary).get("links_at", []):
+		if c is Vector2i and not out.has(c):
+			out.append(c)
 	return out
+
+
+## The first link cell on my planned route to [param c] (World.walk_path), (-1, -1) when none; [param links] from _lk_links.
+func _lk_route_link(bot: Node, c: Vector2i, links: Array) -> Vector2i:
+	for r: Variant in World.walk_path(bot.cell(), c, bot.me()):
+		if links.has(r):
+			return r
+	return Vector2i(-1, -1)
 
 
 ## A free walkable cell beside [param at], the nearest to me; NONE if there is none.
 func _lk_beside(bot: Node, at: Vector2i) -> Vector2i:
 	var best := Vector2i(-1, -1)
+	var links := _lk_links(bot)
 	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
 		var c := at + d
-		if not World.is_walkable(c) or c in _lk_links(bot) or not Companion.building_at(c).is_empty() or bot.seen().any(func(e: GridEntity) -> bool: return e.tile == c and e != bot.me()):
+		if not World.is_walkable(c) or c in links or not Companion.building_at(c).is_empty() or bot.seen().any(func(e: GridEntity) -> bool: return e.tile == c and e != bot.me()):
+			continue
+		if _lk_route_link(bot, c, links).x >= 0:
 			continue
 		if best.x < 0 or World.distance(c, bot.cell()) < World.distance(best, bot.cell()):
 			best = c
 	return best
 
 
+## Why a ring of [param who] can't go on (TASK 20, 12-04: a link took me into the barrow mid-ring and the next yaw passed a freed body to
+## _lens_ready): "" while I am still in [param zone0] and it is still in my client. Untyped, so a freed body is asked, never passed.
+func _lk_ring_lost(bot: Node, zone0: String, who: Variant) -> String:
+	if bot.zone() != zone0:
+		return "a link took me to %s at %s" % [bot.zone(), bot.cell()]
+	if not is_instance_valid(who):
+		return "it is gone from my client"
+	return ""
+
+
 func _lk_ring(bot: Node, view: Node, base: String, who: GridEntity) -> Array:
 	var out: Array = []
+	var zone0: String = bot.zone()
 	bot.log_line("VERIFY look ring %s: %s at %s facing %s; me at %s" % [base, bot.label(who) if is_instance_valid(who) else "-", who.tile if is_instance_valid(who) else "-",
 		who.get("facing") if is_instance_valid(who) else "-", bot.cell()])
+	if is_instance_valid(who):
+		var open := _lens_stands(bot, who)
+		bot.log_line("VERIFY look ring %s: %d stands beside it I may take (off every link, no link on my route there: %d link cells known)%s" % [base, open.size(),
+			_lk_links(bot).size(), "; refused for a link: " + ", ".join(_ls_refused) if not _ls_refused.is_empty() else ""])
 	for k in 8:
 		var yaw := 45.0 * k
+		var lost := _lk_ring_lost(bot, zone0, who)
+		if lost != "":
+			bot.log_line("VERIFY look ring %s VOID from y%03d: %s; %d of 8 stills taken (%s), none after" % [base, int(yaw), lost, out.size(), out])
+			return out
 		# The lens made clear first (TASK 20: walls, backs, stalls, a lamp post, the companion's hood): another cell beside it when not.
 		var faults: Array = await _lens_ready(bot, view, who, yaw, "VERIFY look ring %s_y%03d" % [base, int(yaw)])
+		lost = _lk_ring_lost(bot, zone0, who)
+		if lost != "":
+			bot.log_line("VERIFY look ring %s VOID from y%03d: %s; %d of 8 stills taken (%s), none after" % [base, int(yaw), lost, out.size(), out])
+			return out
 		_lp_yaw(view, yaw)
 		await bot.seconds(0.35)
 		var open := _panels(bot)
@@ -9419,12 +9933,19 @@ func _lookkinds(bot: Node, people: bool) -> void:
 	if people:
 		var done: Dictionary = {}
 		var t0: int = bot.now_msec()
-		var pet: GridEntity = bot.companion()
+		var pet: Variant = bot.companion()
+		var zone0: String = bot.zone()
 		for round in 3:
-			var kinds: Array = bot.seen().filter(func(e: GridEntity) -> bool: return e is Resident and e != pet and e.spawned and World.distance(e.tile, bot.cell()) <= 70 and not done.has(_look_key(e)))
+			if bot.zone() != zone0:
+				break
+			var kinds: Array = bot.seen().filter(func(e: GridEntity) -> bool: return e is Resident and not is_same(e, pet) and e.spawned and World.distance(e.tile, bot.cell()) <= 70 and not done.has(_look_key(e)))
 			kinds.sort_custom(func(x: GridEntity, y: GridEntity) -> bool: return World.distance(x.tile, bot.cell()) < World.distance(y.tile, bot.cell()))
 			for v: Variant in kinds:
 				if bot.now_msec() - t0 > 540000:
+					break
+				if bot.zone() != zone0:
+					# A link took me out of the town (TASK 20, 12-04): the kinds not ringed are said, none rung from another zone.
+					bot.log_line(tag + " stops: I am in %s at %s, not %s; the kinds not ringed: %d" % [bot.zone(), bot.cell(), zone0, kinds.size() - kinds.find(v)])
 					break
 				if not is_instance_valid(v):
 					continue  # Asked before the cast: a freed body in a typed loop crashes it (_look_pass's, TASK 20).
@@ -9433,9 +9954,11 @@ func _lookkinds(bot: Node, people: bool) -> void:
 					continue
 				var key := _look_key(e)
 				done[key] = true
-				if await _lk_stand_by(bot, e):
+				if await _lk_stand_by(bot, e) and is_instance_valid(e) and bot.zone() == zone0:
 					await _lk_ring(bot, view, "kind_%s" % key, e)
 					rings.append(key)
+				elif bot.zone() != zone0:
+					continue
 				else:
 					bot.log_line(tag + " couldn't stand beside %s (at %s, me at %s)" % [key, e.tile if is_instance_valid(e) else "-", bot.cell()])
 	bot.expect(not rings.is_empty(), "%s: at least one ring of 8 stills" % tag)
