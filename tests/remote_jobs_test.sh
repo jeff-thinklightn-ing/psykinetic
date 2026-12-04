@@ -182,8 +182,8 @@ check $([ $code = 7 ] && printf '%s' "$out" | grep -q "over its cap"; echo $?) "
 echo "== the ledger =="
 mkdir -p "$home/land/.busy"; echo "physics 2b928b9f7" >"$home/land/.busy/holder"
 out="$(saturn busy "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
-check $([ $code = 7 ] && printf '%s' "$out" | grep -q "a landing holds saturn's slot (physics 2b928b9f7)" \
-	&& printf '%s' "$out" | grep -q "queue waited out"; echo $?) "a landing's slot: waits, then run here ($code)"
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "it yields to a landing, which holds saturn's slot (physics 2b928b9f7)" \
+	&& printf '%s' "$out" | grep -q "queue waited out"; echo $?) "a landing's slot: the job yields and says so, then run here ($code)"
 rm -rf "$home/land/.busy"
 sleep 600 & alive=$!; bg="$bg $alive"
 L="$home/jobs/.ledger"
@@ -240,6 +240,54 @@ check $([ "$during" = 1 ] && [ "$after" = 0 ] && [ -e "$L/0000000000000000001-ot
 	"its ticket given back within the watcher's ten seconds (held $during, then $after), the other's kept"
 wait "$lost" 2>/dev/null
 rm -f "$home/sleep" "$L/"*
+
+echo "== what an earlier job left: only its own session's, from its start, in its checkout =="
+# /proc/<pid>/stat's session and start, as the saturn script reads them (Cygwin's has both).
+sid_start() { s="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1; s="${s##*) }"; set -- $s; printf '%s %s' "$4" "${20}"; }
+out="$(saturn left "$headtree" "floor=0;mem=64" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ] && [ -d "$home/jobs/j-left" ] && [ ! -e "$home/jobs/.pids/left" ]; echo $?) "a job that ends: its pid file gone with it ($code)"
+WL="$home/jobs/j-left"
+( cd "$WL" && exec sleep 600 ) & person=$!; bg="$bg $person"
+sleep 1.5
+sleep 600 & marker=$!; bg="$bg $marker"
+read -r msid mstart <<<"$(sid_start "$marker")"
+read -r _ mlead <<<"$(sid_start "$msid")"
+sleep 1.5
+( cd "$WL" && exec sleep 600 ) & leftover=$!; bg="$bg $leftover"
+( cd "$tmp" && exec sleep 600 ) & outside=$!; bg="$bg $outside"
+sleep 0.5
+mkdir -p "$home/jobs/.pids"
+echo "$msid ${mlead:-0} $mstart" >"$home/jobs/.pids/left"
+out="$(saturn left "$headtree" "floor=0;mem=64" tests/a_test.tscn 2>/dev/null)"; code=$?
+gone() { ! kill -0 "$1" 2>/dev/null; }
+check $([ $code = 0 ] && gone "$leftover" && ! gone "$person" && ! gone "$outside" && ! gone "$marker" \
+	&& printf '%s' "$out" | grep -q "stopping what left's earlier job (session $msid) left in .*: $leftover\$"; echo $?) \
+	"the earlier job's own process in its checkout stopped; one older than the job and one outside the checkout kept ($code: $(printf '%s' "$out" | grep stopping))"
+( cd "$WL" && exec sleep 600 ) & late=$!; bg="$bg $late"
+sleep 0.5
+echo "424242 1 $mstart" >"$home/jobs/.pids/left"
+out="$(saturn left "$headtree" "floor=0;mem=64" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ] && ! gone "$late" && ! gone "$person" && ! printf '%s' "$out" | grep -q stopping; echo $?) "a session not its own: nothing stopped ($code)"
+if [ -e "/proc/$msid" ]; then
+	echo "$msid $(( ${mlead:-0} + 1 )) $mstart" >"$home/jobs/.pids/left"
+	out="$(saturn left "$headtree" "floor=0;mem=64" tests/a_test.tscn 2>/dev/null)"; code=$?
+	check $([ $code = 0 ] && ! gone "$late" && printf '%s' "$out" | grep -q "is a new one since left's earlier job: nothing stopped"; echo $?) \
+		"its session's number given to a new leader since: nothing stopped ($code)"
+fi
+kill "$late" 2>/dev/null; wait "$late" 2>/dev/null
+( cd "$WL" && exec sleep 600 ) & left2=$!; bg="$bg $left2"
+sleep 0.5
+read -r _ mlead <<<"$(sid_start "$msid")"
+echo "$msid ${mlead:-0} $mstart" >"$home/jobs/.pids/left"
+job_tar left
+out="$(HOME="$home" bash "$tmp/saturn.sh" scene left 0123456789012345678901234567890123456789 "$headtree" 600 "floor=0;mem=64" left.tar tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 1 ] && printf '%s' "$out" | grep -q "saturn does not have" && [ -s "$home/jobs/.pids/left" ] && ! gone "$left2"; echo $?) \
+	"a job that ends early (a sha saturn lacks): the earlier job's pid file left in place, its leftover untouched ($code)"
+out="$(saturn left "$headtree" "floor=0;mem=64" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ] && gone "$left2" && ! gone "$person" && [ ! -e "$home/jobs/.pids/left" ] \
+	&& printf '%s' "$out" | grep -q "stopping what left's earlier job (session $msid) left in .*: $left2\$"; echo $?) \
+	"the next good job still stops that leftover, and its own file goes at its end ($code)"
+kill "$person" "$late" "$outside" "$marker" 2>/dev/null
 
 echo "== saturn does not answer =="
 out="$(cd "$pc" && PSYKINETIC_REMOTE_HERE="$tmp/nowhere" timeout 60 bash tools/remote_jobs.sh scene -- tests/a_test.tscn 2>&1)"; code=$?

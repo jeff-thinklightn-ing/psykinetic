@@ -139,9 +139,15 @@ IN="$J/.in/$job"
 find "$J/.in" -maxdepth 1 -name '*.tar' -mmin +120 -delete 2>/dev/null
 here() { rm -f "$IN"; echo "here: $1"; exit 7; }
 
+# A process's session and start (clock ticks after boot), from /proc/<pid>/stat: the fields
+# after its name's ")", the 4th and the 20th (stat's 6th and 22nd). Linux's and Cygwin's alike.
+sid_start() { s="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1; s="${s##*) }"; set -- $s; [ "$#" -ge 20 ] && printf '%s %s' "$4" "${20}"; }
 # This shell leads its own session (sshd starts it so): what it started is stopped by
 # session, never by name (878 amended (2)).
 sid="$(ps -o sid= -p $$ 2>/dev/null | tr -d ' ')"
+# The same session and this shell's start as /proc reads them, for the job's pid file.
+job_sid=""; job_start=""
+read -r job_sid job_start <<<"$(sid_start $$)"
 end_session() { [ -n "$sid" ] && pkill -TERM -s "$sid" 2>/dev/null; }
 ticket="$LEDGER/$(date +%s%N)-$tree-$$"
 give_back() { [ -e "$ticket" ] && rm -f "$ticket" && echo "remote: $tree's job left the ledger ($1)" >&2; rm -f "$IN"; }
@@ -159,18 +165,37 @@ watch_connection() {
 }
 trap 'trap - TERM HUP INT; give_back "stopped"; end_session' HUP TERM INT
 trap 'stop_watcher; rm -f "$ticket"' EXIT
-running_in() {
+# What a job started, and only that (the coordinator's row (b) on G1's switch-on): each job
+# writes ~/jobs/.pids/<tree> before it starts anything, "<session> <its session leader's start>
+# <its own start>", and removes it when it ends. A file still there at the next job of the tree
+# is a job that died without its end (a KILL, saturn's restart): stopped then are the processes
+# in that session, started at or after that job, and standing in its checkout; never by name or
+# pattern, never a process of another session (a person's shell in ~/jobs/j-<tree> is its own
+# ssh session's) nor one older than the job. A session whose number has since been given to a
+# new leader (its start not the one written) is left whole.
+PIDS="$J/.pids"
+stop_leftovers() {
+	file="$PIDS/$tree"
+	[ -f "$file" ] || return 0
+	osid=""; olead=""; ostart=""
+	read -r osid olead ostart <"$file" 2>/dev/null
+	rm -f "$file"
+	case "$osid$olead$ostart" in ''|*[!0-9]*) echo "remote: $tree's earlier pid file unreadable: nothing stopped"; return 0 ;; esac
+	if [ -e "/proc/$osid" ]; then
+		read -r _ lead <<<"$(sid_start "$osid")"
+		[ "$lead" = "$olead" ] || { echo "remote: session $osid is a new one since $tree's earlier job: nothing stopped"; return 0; }
+	fi
+	left=""
 	for p in /proc/[0-9]*; do
 		pid="${p#/proc/}"
 		[ "$pid" = "$$" ] && continue
+		read -r psid pstart <<<"$(sid_start "$pid")"
+		[ "$psid" = "$osid" ] && [ -n "$pstart" ] && [ "$pstart" -ge "$ostart" ] || continue
 		c="$(readlink "$p/cwd" 2>/dev/null)" || continue
-		case "$c" in "$1"|"$1"/*) printf ' %s' "$pid" ;; esac
+		case "$c" in "$W"|"$W"/*) left="$left $pid" ;; esac
 	done
-}
-stop_leftovers() {
-	left="$(running_in "$1")"
 	[ -n "$left" ] || return 0
-	echo "remote: stopping what an earlier job left in $1:$left"
+	echo "remote: stopping what $tree's earlier job (session $osid) left in $W:$left"
 	kill -TERM $left 2>/dev/null; sleep 3; kill -KILL $left 2>/dev/null
 	return 0
 }
@@ -220,7 +245,7 @@ admit() {
 	done
 	why=""
 	if [ -d "$HOME/land/.busy" ]; then
-		why="a landing holds saturn's slot ($(cat "$HOME/land/.busy/holder" 2>/dev/null))"
+		why="it yields to a landing, which holds saturn's slot ($(cat "$HOME/land/.busy/holder" 2>/dev/null))"
 	elif [ "$LEDGER/$first" != "$ticket" ]; then
 		rest="${first#*-}"
 		why="behind ${rest%-*}'s job"
@@ -250,7 +275,12 @@ echo "wait $estimate 0" >"$ticket"
 watch_connection
 waited=0; said_why=""
 while ! why="$(admit)"; do
-	[ "$why" != "$said_why" ] && echo "remote: $tree's job waits: $why" && said_why="$why"
+	# Said when the reason changes, and again every five minutes it stands (never a silent wait).
+	if [ "$why" != "$said_why" ]; then
+		echo "remote: $tree's job waits: $why"; said_why="$why"
+	elif [ "$waited" -gt 0 ] && [ $(( waited % 300 )) -eq 0 ]; then
+		echo "remote: $tree's job still waits ($(( waited / 60 )) min of $(( wait_most / 60 ))): $why"
+	fi
 	[ "$waited" -ge "$wait_most" ] && here "saturn's queue waited out ($(( waited / 60 )) min; last: $why)"
 	sleep 5; waited=$(( waited + 5 ))
 done
@@ -261,13 +291,22 @@ t0=$(date +%s)
 # HEAD's commits (a ref a tree, as refs/land/<tree> is a landing's), then HEAD checked out.
 [ -f "$IN" ] || { echo "remote: the job's tar is gone"; exit 1; }
 work="$(mktemp -d "$J/.job.XXXXXX")" || exit 1
-trap 'stop_watcher; rm -f "$ticket"; rm -rf "$work"' EXIT
+# Its pid file is removed at its end only once it has written its own (the coordinator's mend):
+# a job that ends before that (its tar, its bundle, a sha saturn lacks) leaves an earlier dead
+# job's file for the next job to act on.
+pids_mine=""
+trap 'stop_watcher; rm -f "$ticket"; [ -n "$pids_mine" ] && rm -f "$PIDS/$tree"; rm -rf "$work"' EXIT
 tar -xf "$IN" -C "$work" && rm -f "$IN" || { echo "remote: the job's tar did not unpack"; exit 1; }
 if [ -f "$work/head.bundle" ]; then
 	git -C "$REPO" fetch -q --force "$work/head.bundle" "HEAD:refs/jobs/$tree" || { echo "remote: the bundle did not fetch"; exit 1; }
 fi
 git -C "$REPO" cat-file -e "$sha^{commit}" 2>/dev/null || { echo "remote: saturn does not have $sha"; exit 1; }
-stop_leftovers "$W"
+mkdir -p "$PIDS"
+stop_leftovers
+if [ -n "$job_sid" ] && [ -n "$job_start" ]; then
+	read -r _ lead_start <<<"$(sid_start "$job_sid")"
+	echo "$job_sid ${lead_start:-0} $job_start" >"$PIDS/$tree" && pids_mine=1
+fi
 if [ -e "$W/.git" ]; then
 	git -C "$W" checkout -q --force --detach "$sha" && git -C "$W" clean -fdq || { echo "remote: could not check out $sha in $W"; exit 1; }
 else

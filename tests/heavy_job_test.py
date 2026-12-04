@@ -37,7 +37,8 @@ os.environ.pop("LAND_LOCAL", None)
 gate.PROBE_COMMAND = [sys.executable, "-c", "print('suite')"]
 # Nor for a scene (978): no tree is named, and its probe stubbed as "saturn does not answer".
 gate.JOBS_PROBE = [sys.executable, "-c", "import sys; sys.exit(8)"]
-os.environ.pop("HEAVY_JOB_TEST_SATURN_TREES", None)
+# The real line names every tree since the switch-on: the test's own figure names none.
+os.environ["HEAVY_JOB_TEST_SATURN_TREES"] = ""
 # Nor clear this checkout's stray files (394 amended (35)): on for its own checks only.
 gate.STRAY_CHECK = False
 
@@ -3204,10 +3205,12 @@ for verb in ("run", "take", "attach"):
     with contextlib.redirect_stderr(said):
         code = gate.main(args)
     check(code == 2 and "never by name" in said.getvalue(), "%s scene_remote by name: refused (%d)" % (verb, code))
-check(gate.SATURN_JOBS_TREES == (), "G1 lands off: no tree's scenes go to saturn until the trees' own take (the one line, empty)")
+check(gate.SATURN_JOBS_TREES == ("*",), "switched on for every tree (Jeff's pick 2 = A; the one line)")
+check(gate.HERE_SCENES == ("tests/sound_kit_test.tscn",), "sound_kit_test needs this PC's sound takes: always here")
 scene_cmd = gate.RUN_SH + ["tests/a_test.tscn"]
-os.environ.pop("HEAVY_JOB_TEST_SATURN_TREES", None)
-check(gate.scene_on_saturn("perf-a", scene_cmd) is None, "no tree named: here")
+os.environ["HEAVY_JOB_TEST_SATURN_TREES"] = ""
+why = []
+check(gate.scene_on_saturn("perf-a", scene_cmd, why) is None and why == ["the tree is not named for saturn"], "no tree named: here, said (%s)" % why)
 os.environ["HEAVY_JOB_TEST_SATURN_TREES"] = "perf-a,perf-b"
 check(gate.scene_on_saturn("perf-a", scene_cmd) == ["tests/a_test.tscn"], "a tree named: its scenes")
 check(gate.scene_on_saturn("perf-c", scene_cmd) is None, "another tree: here")
@@ -3219,12 +3222,17 @@ for bad, what in ((gate.RUN_SH + ["--serial"], "--serial alone"), (gate.RUN_SH, 
     check(gate.scene_on_saturn("perf-a", bad) is None, "%s: here" % what)
 for name in ("LAND_LOCAL", "PSYKINETIC_LOCAL"):
     os.environ[name] = "1"
-    check(gate.scene_on_saturn("perf-a", scene_cmd) is None, "%s set: here" % name)
+    why = []
+    check(gate.scene_on_saturn("perf-a", scene_cmd, why) is None and why == ["%s is set" % name], "%s set: here, said (%s)" % (name, why))
     os.environ.pop(name)
+why = []
+check(gate.scene_on_saturn("perf-a", gate.RUN_SH + ["tests/a_test.tscn", "tests/sound_kit_test.tscn"], why) is None
+    and why == ["tests/sound_kit_test.tscn needs this PC"], "a run naming sound_kit_test: here, said (%s)" % why)
 os.environ["HEAVY_JOB_TEST_SATURN_TREES"] = "*"
 check(gate.scene_on_saturn("anyone", scene_cmd) == ["tests/a_test.tscn"], "\"*\": every tree")
 os.environ["HEAVY_JOBS_DIR"] = gate.REAL_STATE_DIR
-check(not gate.saturn_jobs_allowed("anyone"), "a test's trees ignored with the real state folder")
+os.environ["HEAVY_JOB_TEST_SATURN_TREES"] = "nobody"
+check(gate.saturn_jobs_allowed("anyone") == ("*" in gate.SATURN_JOBS_TREES), "a test's trees ignored with the real state folder: the real line read")
 os.environ["HEAVY_JOBS_DIR"] = STATE
 os.environ["HEAVY_JOB_TEST_SATURN_TREES"] = "perf-a"
 
@@ -3304,12 +3312,21 @@ with open(remote_exit, "w") as handle:
     handle.write("0")
 os.remove(said_local)
 os.remove(said_remote)
-with contextlib.redirect_stderr(io.StringIO()):
+said = io.StringIO()
+with contextlib.redirect_stderr(said):
     got = gate.run("perf-a", "scene", gate.RUN_SH + ["tests/a_test.tscn"])
-check(got == 0 and asks() == before and os.path.exists(said_local) and not os.path.exists(said_remote),
-    "within the kept no: here at once, saturn not asked")
+check(got == 0 and asks() == before and os.path.exists(said_local) and not os.path.exists(said_remote)
+    and "perf-a scene here (saturn does not answer)" in said.getvalue(),
+    "within the kept no: here at once, saturn not asked, the line saying so")
+gate.JOBS_PROBE = jobs_probe(8)
+got, remote, local, said = scene_run("perf-a", 0)
+check(got == 0 and remote is None and local == [["tests/a_test.tscn", "tests/b_test.tscn"], "scene"]
+    and "perf-a scene here (saturn does not answer)" in said,
+    "saturn not answering: the local gated scene, its line naming the path (%s)" % said.strip())
+gate.JOBS_PROBE = jobs_probe(0)
 got, remote, local, said = scene_run("perf-c", 0)
-check(got == 0 and remote is None and local is not None and "saturn" not in said, "a tree not named: here, unsaid")
+check(got == 0 and remote is None and local is not None and "perf-c scene here (the tree is not named for saturn)" in said,
+    "a tree not named: here, said")
 check(gate.take("perf-a", "scene", os.getpid()) == 0, "perf-a takes its own scene (take/release form)")
 before = asks()
 got, remote, local, said = scene_run("perf-a", 0)

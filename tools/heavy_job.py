@@ -2319,9 +2319,12 @@ def saturn_answers():
 ## landed stand as Jeff's OK for every session is his pick 2 on
 ## C:/dev/review/decisions/saturn-looks.md; his answer is this one line: () none, ("*",) every
 ## tree, or the trees he names). His answer, 11-25 11:37: A, every tree once the tools have landed.
-## G1 lands off (the coordinator's call, TASK 17): the trees are named in a take of their own, once
-## Jeff has told perf himself in perf's session.
-SATURN_JOBS_TREES = ()
+## G1 landed off (b8b1dcd66); switched on for every tree in a take of its own (TASK 17, the
+## coordinator's call of 12-03, after Jeff's own "saturn ok" in perf's session).
+SATURN_JOBS_TREES = ("*",)
+## Scenes that need what only this PC has: run here whatever the line says (saturn has no
+## sound takes; sound_kit_test reads them, the cut runs it here after the sound sync).
+HERE_SCENES = ("tests/sound_kit_test.tscn",)
 ## `tools/remote_jobs.sh available` (978): exit 0 when saturn answers, bounded at 8 s there and
 ## JOBS_PROBE_SECONDS here; its "no" kept JOBS_NO_SECONDS, its "yes" JOBS_YES_SECONDS
 ## (the coordinator's correction 4), in saturn_jobs.json.
@@ -2364,18 +2367,32 @@ def saturn_jobs_allowed(tree):
     return "*" in trees or tree in trees
 
 
-def scene_on_saturn(tree, command):
+def scene_on_saturn(tree, command, why=None):
     """The scenes of [command] when it is a scene run saturn may take (978): `bash tests/run.sh`
-    with scenes named (tests/x_test.tscn or --serial, at least one scene), the tree allowed,
-    neither LAND_LOCAL nor PSYKINETIC_LOCAL set. None: run it here, unsaid."""
-    if os.environ.get("LAND_LOCAL") or os.environ.get("PSYKINETIC_LOCAL") or not saturn_jobs_allowed(tree):
-        return None
+    with scenes named (tests/x_test.tscn or --serial, at least one scene, none of HERE_SCENES),
+    the tree allowed, neither LAND_LOCAL nor PSYKINETIC_LOCAL set. None: run it here; [why], a
+    list, gets the reason when the command is a scene run (the gate's line says which path ran)."""
     if command[:len(RUN_SH)] != RUN_SH:
         return None
     scenes = command[len(RUN_SH):]
     if not all(each == "--serial" or SCENE_ARG.match(each) for each in scenes):
         return None
     if not any(each != "--serial" for each in scenes):
+        return None
+    said = None
+    for name in ("LAND_LOCAL", "PSYKINETIC_LOCAL"):
+        if os.environ.get(name):
+            said = "%s is set" % name
+            break
+    if said is None and not saturn_jobs_allowed(tree):
+        said = "the tree is not named for saturn"
+    if said is None:
+        here = [each for each in scenes if each in HERE_SCENES]
+        if here:
+            said = "%s needs this PC" % ", ".join(here)
+    if said is not None:
+        if why is not None:
+            why.append(said)
         return None
     return scenes
 
@@ -2860,12 +2877,22 @@ def run(tree, kind, command, expect_minutes=None, no_queue=False):
         print("heavy_job: %s starts several Godots: run it as net, not %s (394 amended (24))" % (many, kind), file=sys.stderr)
         log("refused", tree, kind, "%s is a net run" % many)
         return 2
-    scenes = scene_on_saturn(tree, command) if kind == "scene" and not no_queue else None
+    not_sent = []
+    scenes = scene_on_saturn(tree, command, not_sent) if kind == "scene" and not no_queue else None
     if scenes is not None and _take_to_adopt(tree, kind):
         # 978 (the coordinator's correction 3): a tree holding its own scene take runs in it, here.
         log("here", tree, kind, "it runs in this tree's own take of scene")
+        not_sent.append("it runs in this tree's own take of scene")
         scenes = None
-    if scenes is not None and saturn_jobs_answer():
+    if scenes is not None and not saturn_jobs_answer():
+        # The switch-on (TASK 17, the coordinator's (6)): saturn not answering, the scene runs here
+        # through the gate as before, and its line says so.
+        log("here", tree, kind, "saturn does not answer")
+        not_sent.append("saturn does not answer")
+        scenes = None
+    if not_sent:
+        print("heavy_job: %s scene here (%s)" % (tree, "; ".join(not_sent)), file=sys.stderr)
+    if scenes is not None:
         # 978: on saturn, as scene_remote; its own lines say what ran where.
         print("heavy_job: %s scene on saturn (scene_remote, 978)" % tree, file=sys.stderr)
         limit = int((expect_minutes or kinds()["scene"]["max_expect"]) * 60)
