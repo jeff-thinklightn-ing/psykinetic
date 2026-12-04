@@ -106,7 +106,7 @@ func _to_floor(bot: Node, ftag: String, level: String, fallback: Vector2i) -> bo
 	bot.log_line("%s to the %s floor (%s) by its stairs %s, from %s in %s" % [TAG, ftag, level, stair, bot.cell(), bot.zone()])
 	var by_stairs := false
 	if stair.x >= 0:
-		await bot.walk_to(stair, 0, 40.0)
+		await _walk(bot, stair, 40.0)
 		by_stairs = await bot.until(func() -> bool: return bot.zone() == level, 8.0)
 	if not by_stairs:
 		bot.log_line("%s NOT on the %s floor by its stairs (me %s in %s); fallback console: %s" % [TAG, ftag, bot.cell(), bot.zone(), await bot.admin("move Tourbot %d %d %s" % [fallback.x, fallback.y, level])])
@@ -118,7 +118,7 @@ func _to_floor(bot: Node, ftag: String, level: String, fallback: Vector2i) -> bo
 
 ## To [param at] on foot (clicks); the console's move within the floor if the walk fails, logged.
 func _to_stand(bot: Node, level: String, stand: String, at: Vector2i) -> void:
-	var walked: bool = await bot.walk_to(at, 0, 30.0)
+	var walked: bool = await _walk(bot, at, 30.0)
 	if bot.zone() != level:
 		bot.log_line("%s a link took me to %s on the way to %s: back by the console: %s" % [TAG, bot.zone(), stand, await bot.admin("move Tourbot %d %d %s" % [at.x, at.y, level])])
 		await bot.until(func() -> bool: return bot.zone() == level, 15.0)
@@ -242,6 +242,50 @@ func _shut_panels(bot: Node) -> String:
 
 
 ## The low camera's nearest zoom (Client3D.LOW_ZOOM_MIN, 0.4).
+## On foot to [param at] (or through a link off this floor), most [param seconds]: true if there. Every walk is on the
+## low camera at the playing zoom (1.0), and clicked a leg at a time: the farthest cell of the route (at most
+## bot.CLICK_LEG along) whose ground point is on the screen (bot.screen_point not NaN), handed to bot.walk_to, whose
+## own click then has a point to press (the sweep's first laptop run, 11-29: every walk from the stills' zoom 0.4
+## clicked a cell off the screen and was refused, so the floors were reached by the console). No leg on the screen,
+## or three legs that leave me where I stood: false, and the caller's console fallback runs (a FAIL). Headless has no
+## view and no screen point: bot.walk_to has the whole walk, as before.
+func _walk(bot: Node, at: Vector2i, seconds: float) -> bool:
+	var view: Node = bot.main.get("_client3d")
+	if view == null or DisplayServer.get_name() == "headless":
+		return await bot.walk_to(at, 0, seconds)
+	await _zoom(bot, PLAY_ZOOM)
+	var from_zone: String = bot.zone()
+	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	var stuck := 0
+	while Time.get_ticks_msec() < until:
+		if bot.zone() != from_zone:
+			return true
+		if bot.cell() == at:
+			return true
+		var route: Array = World.walk_path(bot.cell(), at, bot.me())
+		var leg := Vector2i(-1, -1)
+		for i: int in range(mini(route.size(), _click_leg(bot)) - 1, -1, -1):
+			if not is_nan((bot.screen_point(route[i]) as Vector2).x):
+				leg = route[i]
+				break
+		bot.log_line("%s walk leg toward %s from %s: %s (route %d cells)" % [TAG, at, bot.cell(), leg if leg.x >= 0 else "no cell of the route on the screen", route.size()])
+		if leg.x < 0:
+			return false
+		var was: Vector2i = bot.cell()
+		await bot.walk_to(leg, 0, minf(20.0, float(until - Time.get_ticks_msec()) / 1000.0))
+		if bot.cell() == was and bot.zone() == from_zone:
+			stuck += 1
+			if stuck >= 3:
+				return false
+		else:
+			stuck = 0
+	return bot.zone() != from_zone or bot.cell() == at
+
+
+## bot.gd's CLICK_LEG, read from its script (24 if it has none).
+func _click_leg(bot: Node) -> int:
+	return int((bot.get_script() as Script).get_script_constant_map().get("CLICK_LEG", 24))
+
 func _low_nearest(view: Node) -> float:
 	var consts: Dictionary = (view.get_script() as Script).get_script_constant_map() if view != null and view.get_script() != null else {}
 	return float(consts.get("LOW_ZOOM_MIN", 0.4))
