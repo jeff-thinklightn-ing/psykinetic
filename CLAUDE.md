@@ -81,6 +81,23 @@ had run out for nine hours that day; this replaces 2026-11-11's "no tree is idle
   in one call, read a part of a file rather than the whole, and never poll; a wait is one
   background waiter that returns once.
 
+## This PC's memory (Jeff, 2026-12-03)
+
+"found memory issue on this PC can you proceed without using this PC for RAM intensive work?"
+Until Jeff lifts it (what counts as RAM intensive is the coordinator's reading, his to change):
+
+- Nothing heavy runs on this PC: no local suite (the gate's `suite` and `suite_lean` kinds, 7 to
+  28 GB by its own record), no net_test alone (`net`, about 9 GB), no bench, no soak, no model,
+  no mesh or image generation.
+- A landing goes only as `suite_remote` (its Godot tests on saturn). If `bash
+  tools/remote_tests.sh kind` prints `suite`, do not take the gate: tell the coordinator in one
+  line and wait. No tree sets `LAND_LOCAL=1`. A cut's suite runs on saturn the same way, with
+  sound_kit_test run once here as a solo scene after the sound sync (saturn has no sound takes);
+  release's cut script does that.
+- Still run here, through the gate as always and one at a time a tree: an import, a load_check,
+  an export, one solo scene (each under 2 GB by the gate's record). A job of any other kind
+  whose own run takes more than about 2 GB is asked of the coordinator with its figure first.
+
 ## Looks (Jeff, 2026-11-11)
 
 "what made me call this out is animation reporting nothing to do", on the morning he reported
