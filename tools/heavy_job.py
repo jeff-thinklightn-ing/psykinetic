@@ -226,7 +226,7 @@ TAKE_STALE_SECONDS = 30 * 60
 ## any change to how a waiter judges itself or the rows ahead of it (394
 ## amended (41): 36 changed that without raising it, and its waiters and older
 ## ones judged each other wrong).
-GATE_REVISION = 50  # 978: scene_remote (older code would count a running one as a local job).
+GATE_REVISION = 51  # TASK 29: suite_saturn, a landing kind older code would not know waits on the land lock.
 ## This checkout, written into every entry (which folder to rebase).
 CHECKOUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 ## A landing's take this old with no beat and no run adopting it: its land
@@ -288,7 +288,14 @@ KINDS = {
     # running one counts), its estimate still owed against the margin.
     "suite_remote": {"ram_gb": 3.0, "gpu_gb": 0.0, "gpu": False, "max_running": 1, "excludes": ["bench"], "max_minutes": 60,
         "fixed_limit": True, "remote": True, "uncounted": True},
-    "bench": {"ram_gb": 3.0, "gpu_gb": 0.0, "gpu": False, "max_running": 1, "excludes": ["suite", "suite_remote", "soak", "scene", "load_check"],
+    # TASK 29: a landing whose Godot parts all run on saturn (server_boot_test and the
+    # protocol line too; land_template3 takes it through `LAND_TEMPLATE=3 remote_tests.sh
+    # kind`): here git, ssh, the checks and the tool tests alone. Its first estimate is
+    # the tool tests' own, measured as the landing runs them (0.5 GB at once, 12-08);
+    # the gate's record of its runs takes over from there. Otherwise as suite_remote.
+    "suite_saturn": {"ram_gb": 0.5, "gpu_gb": 0.0, "gpu": False, "max_running": 1, "excludes": ["bench"], "max_minutes": 60,
+        "fixed_limit": True, "remote": True, "uncounted": True, "commit_gb": 0.5},
+    "bench": {"ram_gb": 3.0, "gpu_gb": 0.0, "gpu": False, "max_running": 1, "excludes": ["suite", "suite_remote", "suite_saturn", "soak", "scene", "load_check"],
         "max_minutes": 90},  # load_check: 394 amended (46).
     # Not counted under MAX_RUNNING, one at a time (394 amended (22)): six
     # imports waited on the count beside a suite and two scenes, 2026-11-04.
@@ -439,7 +446,7 @@ def decide(job, running, head, free_ram_gb, free_gpu_gb, free_commit_gb=None):
 # alone runs land.sh); at most LOCK_WAIT_MOST wait at once, and only the oldest
 # waiting one owes its estimate (as_owed): it takes the lock next among them.
 # A take stops waiting when land.sh adopts it (_adopt_take).
-LOCK_WAIT_KINDS = ("suite_remote",)
+LOCK_WAIT_KINDS = ("suite_remote", "suite_saturn")
 LOCK_WAIT_MOST = 3
 # 394 amended (41): a queued entry says its waiter knows 36's rule ("lock_rule":
 # LOCK_RULE). One without it was queued by older code, which counts land-lock
@@ -834,7 +841,7 @@ LAND_LOCK_DEFAULT = "/c/dev/land.lock"
 ## land_lock.sh's PSYKINETIC_LOCK_STALE: a lock or mark unbeaten this long is passed.
 LAND_LOCK_STALE_SECONDS = 1500
 ## The kinds a landing's take queues as (a lean suite keeps its kind, its estimate apart).
-FROZEN_PASSED_KINDS = ("suite", "suite_remote")
+FROZEN_PASSED_KINDS = ("suite", "suite_remote", "suite_saturn")
 
 
 def _host_path(path):
@@ -3238,8 +3245,7 @@ def release(tree, kind):
         for entry in _entries("running"):
             if entry["tree"] == tree and kind in (entry["kind"], entry.get("asked")) and not entry.get("watched"):
                 # A swapped take (394 amended (33)) released by the kind it asked for.
-                owner = main_frozen() if FROZEN_PASSED_KINDS[0] in (entry["kind"], entry.get("asked")) or \
-                    FROZEN_PASSED_KINDS[1] in (entry["kind"], entry.get("asked")) else ""
+                owner = main_frozen() if any(each in FROZEN_PASSED_KINDS for each in (entry["kind"], entry.get("asked"))) else ""
                 kept = bool(owner) and owner != tree and not lock_taken_since(tree, float(entry.get("started", 0.0)))
                 if kept:
                     # 394 amended (61): given back to a freeze before it reached the lock; its place kept.

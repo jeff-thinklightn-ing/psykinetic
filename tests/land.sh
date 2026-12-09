@@ -45,7 +45,7 @@ if [ "${1:-}" != "--checks" ] && [ -f "$land_lock_dir/checkout" ] 		&& [ "$(cat 
 		else
 			held=""
 			for name in "$tree" "$lock_tree"; do
-				for each in suite_remote suite; do
+				for each in suite_saturn suite_remote suite; do
 					python tools/heavy_job.py holds "$name" "$each" >/dev/null 2>&1 && held="$held${held:+, }$name $each"
 				done
 			done
@@ -131,7 +131,11 @@ if [ -z "${HEAVY_JOB_INSIDE:-}" ]; then
 	# answered (394 amended (33)) holds both, and runs on saturn. A held
 	# suite has this PC's room and runs here as before.
 	kind=suite
-	if [ -z "${LAND_LOCAL:-}" ] && python tools/heavy_job.py holds "$tree" suite_remote >/dev/null 2>&1; then
+	# TASK 29: a held suite_saturn (land_template3's take) runs every Godot part on saturn.
+	if [ -z "${LAND_LOCAL:-}" ] && python tools/heavy_job.py holds "$tree" suite_saturn >/dev/null 2>&1; then
+		kind=suite_saturn
+		echo "landing tests: this landing holds a suite_saturn take: every Godot part on saturn"
+	elif [ -z "${LAND_LOCAL:-}" ] && python tools/heavy_job.py holds "$tree" suite_remote >/dev/null 2>&1; then
 		kind=suite_remote
 		echo "landing tests: this landing holds a suite_remote take: the Godot parts on saturn"
 	elif python tools/heavy_job.py holds "$tree" suite >/dev/null 2>&1; then
@@ -220,8 +224,16 @@ started=$(date +%s)
 # so a remote fail, or saturn lost since, fails the landing: there is no
 # local second try.
 remote=""
-[ "${HEAVY_JOB_KIND:-}" = "suite_remote" ] && remote=1
-if [ -n "$remote" ]; then
+# TASK 29: under suite_saturn the fonts' check, the protocol line and server_boot_test
+# run on saturn too, in the same checkout there; only git, ssh and the tool tests stay here.
+remote_boot=""
+case "${HEAVY_JOB_KIND:-}" in
+suite_remote) remote=1 ;;
+suite_saturn) remote=1; remote_boot=1 ;;
+esac
+if [ -n "$remote_boot" ]; then
+	echo "landing tests: the suite, state_test, net_test, server_boot_test and the protocol line on saturn (tools/remote_tests.sh); the tool tests here"
+elif [ -n "$remote" ]; then
 	echo "landing tests: the suite, state_test and net_test on saturn (tools/remote_tests.sh); server_boot_test and the tool tests here"
 elif [ -n "$lean" ]; then
 	echo "landing tests: the suite ($suite_jobs at once, lean) with state_test and server_boot_test beside it, then net_test"
@@ -328,12 +340,14 @@ tool_part port_hash_test bash tests/port_hash_test.sh
 # Each font's .fontdata before any Godot part: a first import that segfaulted on the fonts left
 # them unmade and server_boot_test's export failed on it (perf-sha, 11-13). One more import if
 # one is missing, under this run's take; still missing, the part fails naming it.
-tool_part font_import bash tools/fonts_imported.sh .
-grep -h "^re-imported: " "$LOGS/font_import.log"
+if [ -z "$remote_boot" ]; then
+	tool_part font_import bash tools/fonts_imported.sh .
+	grep -h "^re-imported: " "$LOGS/font_import.log"
+fi
 # Started a little apart, as the suite starts its scenes (decision 530: Godots
 # launched in the same instant died at launch).
 if [ -n "$remote" ]; then
-	part server_boot_test bash tests/server_boot_test.sh &
+	[ -n "$remote_boot" ] || { part server_boot_test bash tests/server_boot_test.sh & }
 	part remote_prepare bash tools/remote_tests.sh prepare
 	prepared=""
 	read -r prepared _ <"$LOGS/remote_prepare.status"
@@ -349,10 +363,15 @@ if [ -n "$remote" ]; then
 		fi
 	fi
 	if [ "$prepared" = "0" ]; then
+		# First, before any other part (the coordinator's mend): the fonts' check, which can
+		# start an import of its own, then the protocol line the land script quotes.
+		[ -n "$remote_boot" ] && part protocol bash tools/remote_tests.sh part protocol
 		part state_test bash tools/remote_tests.sh part state_test &
 		sleep 0.3
 		part suite bash tools/remote_tests.sh part suite
 		part net_test bash tools/remote_tests.sh part net_test &
+		# After the suite, beside net_test (the suite's scenes left alone; saturn's 28 GB).
+		[ -n "$remote_boot" ] && { sleep 0.3; part server_boot_test bash tools/remote_tests.sh part server_boot & }
 	fi
 elif [ -n "$lean" ]; then
 	# Lean (394 amended (19)): state_test and server_boot_test, a Godot or two
@@ -401,6 +420,15 @@ LAND_TAIL_SECONDS=180
 tail_guard=$!
 for p in $parts; do wait "$p"; done
 [ -n "$remote" ] && bash tools/remote_tests.sh finish
+if [ -n "$remote_boot" ]; then
+	# The protocol line, for the land script to quote (it is no longer measured here).
+	grep -h "^PROTOCOL " "$LOGS/protocol.log" 2>/dev/null | head -1
+	# server_boot_test's join line kept here as before (450 amended (4)), saturn's run named.
+	grep -h "^PASS  a client joined it" "$LOGS/server_boot_test.log" 2>/dev/null | head -1 | while IFS= read -r joined_line; do
+		mkdir -p build/logs
+		echo "$(date '+%Y-%m-%d %H:%M:%S') $LAND_HEAD $joined_line (on saturn)" >>build/logs/server_boot_joins.log
+	done
+fi
 # 278 amended (9): a scene over 220 s in this suite is named, a warning and not a failure; the
 # tree adding its next row splits it, as view_test and view_land_test were.
 awk '($1 == "PASS" || $1 == "FAIL") && $3 ~ /^[0-9]+s/ { s = $3 + 0; if (s > 220) print "slow scene: " $2 " " s " s, over 220 s; split it at its next row (278 amended (9))" }' "$LOGS/suite.log" 2>/dev/null
@@ -449,7 +477,7 @@ echo
 # A tool part retried on the temp folder is named in the line a tree copies (278 amended (8)).
 retried="$(land_retried)"
 if [ "$code" -eq 0 ]; then
-	line="LANDING TESTS: PASS (suite, net_test, state_test${remote:+ on saturn}, server_boot_test, heavy_job_test, decision_number_test, changelog_check_test, changelog_resolve_test, voice_inventory_test$retried; $(( $(date +%s) - started ))s)"
+	line="LANDING TESTS: PASS (suite, net_test, state_test${remote:+ on saturn}, server_boot_test${remote_boot:+ on saturn}, heavy_job_test, decision_number_test, changelog_check_test, changelog_resolve_test, voice_inventory_test$retried; $(( $(date +%s) - started ))s)"
 else
 	line="LANDING TESTS: FAIL ($failed$retried; $(( $(date +%s) - started ))s)"
 fi

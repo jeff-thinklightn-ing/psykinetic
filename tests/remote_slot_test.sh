@@ -80,6 +80,9 @@ check $([ $code = 1 ] && [ "$holder" = "physics 2b928b9f7" ] && refused; echo $?
 held_by "physics 2b928b9f7" 300; lock_by; take_by physics
 ask
 check $([ $code = 1 ] && [ "$holder" = "physics 2b928b9f7" ] && refused; echo $?) "no lock, its suite_remote take running: refused at once ($code)"
+held_by "physics 2b928b9f7" 300; lock_by; take_by physics suite_saturn
+ask
+check $([ $code = 1 ] && [ "$holder" = "physics 2b928b9f7" ] && refused; echo $?) "no lock, its suite_saturn take running (TASK 29): refused at once, as suite_remote's ($code)"
 
 echo "== no sign of life: a scene's take, or a take still waiting on the lock (878 amended (2)) =="
 held_by "physics 2b928b9f7" 300; lock_by; take_by physics scene
@@ -160,6 +163,17 @@ prep
 check $([ $code = 0 ] && [ "$holder" = "slottest $minisha" ] && tail -1 "$home2/land/.slot_clears.log" 2>/dev/null | grep -q "this tree's earlier take; this take holds the land lock"; echo $?) \
 	"mine=1 arrives through the line: this tree's earlier sha taken over ($code: $(tail -1 "$home2/land/.slot_clears.log" 2>/dev/null))"
 lock_by; take_by
+
+echo "== the kind a landing takes (TASK 29) =="
+kind_of() { (cd "$mini" && PSYKINETIC_REMOTE_HERE="$home2" timeout 60 bash tools/remote_tests.sh kind 2>&1); }
+# `available` wants saturn's clone to have main (this stand-in's was cloned from a master).
+git -C "$home2/psykinetic" branch -q -f main HEAD
+out="$(kind_of)"
+check $([ "$out" = suite_remote ]; echo $?) "a land script before template 3: suite_remote, as before ($out)"
+out="$(LAND_TEMPLATE=3 kind_of)"
+check $([ "$out" = suite_saturn ]; echo $?) "land_template3 (LAND_TEMPLATE=3): suite_saturn ($out)"
+out="$(LAND_TEMPLATE=3 LAND_LOCAL=1 kind_of)"
+check $([ "$out" = suite ]; echo $?) "LAND_LOCAL=1 keeps it here whatever the template ($out)"
 
 echo "== the connection lost: the slot given back, only its own (878 amended (2)) =="
 bash tools/remote_tests.sh script >"$tmp/saturn.sh"

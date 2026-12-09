@@ -3341,6 +3341,16 @@ os.environ.pop("HEAVY_JOB_TEST_SATURN_TREES", None)
 for name in os.listdir(gate._path("running")):
     gate._retried(os.remove, gate._path("running", name))
 
+print("== a landing wholly on saturn: suite_saturn (TASK 29, 878 amended (5)) ==")
+saturn_row = gate.KINDS["suite_saturn"]
+check(saturn_row["ram_gb"] == 0.5 and saturn_row["commit_gb"] == 0.5 and saturn_row.get("uncounted") and saturn_row.get("remote")
+    and saturn_row.get("fixed_limit") and saturn_row["max_minutes"] == 60 and saturn_row["excludes"] == ["bench"] and saturn_row["max_running"] == 1,
+    "its row: 0.5 GB (the tool tests' own, measured), uncounted, remote, a fixed 60-minute limit, never beside a bench")
+check(gate.landing_kind("suite_saturn") and gate.waits_on_lock({"kind": "suite_saturn"}) and "suite_saturn" in gate.FROZEN_PASSED_KINDS,
+    "a landing's kind: land_lock.sh beats it, it waits on the land lock held, a freeze passes it as suite_remote")
+check("suite_saturn" in gate.KINDS["bench"]["excludes"], "a bench never beside it")
+check(gate.GATE_REVISION >= 51, "the revision raised with it (older code would not know it waits on the land lock)")
+
 shutil.rmtree(STATE, ignore_errors=True)
 print("\nRESULT: %s" % ("PASS" if failed == 0 else "FAIL (%d failed)" % failed))
 sys.exit(1 if failed else 0)

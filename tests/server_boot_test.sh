@@ -15,7 +15,18 @@
 #   tests/server_boot_test.sh   exit 0 = it boots clean
 # Godot is taken from $GODOT_PATH, or `godot` on PATH; the templates from
 # Godot's export_templates folder for its version.
+# On Linux (saturn, a landing_remote landing's server_boot part; TASK 29) the
+# pack boots on linux_release.x86_64, the box's own platform, from
+# ~/.local/share/godot/export_templates/<version>/ (XDG_DATA_HOME's): the same
+# lines and checks, its user:// a temp folder through XDG_DATA_HOME, its
+# listeners read with ss. On Windows, as before, the Windows release template.
 set -u
+case "$(uname -s)" in
+	MINGW*|MSYS*|CYGWIN*) windows=1 ;;
+	*) windows="" ;;
+esac
+# A path as Godot takes it: Windows' own form there, as it is elsewhere.
+native() { if [ -n "$windows" ]; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 
 GODOT="${GODOT_PATH:-godot}"
 case "$GODOT" in
@@ -52,11 +63,16 @@ fail() {
 }
 
 version="$("$GODOT" --version | cut -d. -f1-4)"
-templates="${APPDATA:-}/Godot/export_templates/$version"
-[ -f "$templates/windows_release_x86_64.exe" ] || fail "no Windows release template for $version in $templates (the editor's Export > Manage Export Templates)"
+if [ -n "$windows" ]; then
+	templates="${APPDATA:-}/Godot/export_templates/$version"
+	[ -f "$templates/windows_release_x86_64.exe" ] || fail "no Windows release template for $version in $templates (the editor's Export > Manage Export Templates)"
+else
+	templates="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/$version"
+	[ -f "$templates/linux_release.x86_64" ] || fail "no Linux release template for $version in $templates"
+fi
 
 started=$(date +%s)
-"$GODOT" --log-file "$(godot_log server_boot_export)" --headless --path . --export-pack "Linux Server" "$(cygpath -w "$DIR/server.pck")" </dev/null >"$DIR/export.log" 2>&1 \
+"$GODOT" --log-file "$(godot_log server_boot_export)" --headless --path . --export-pack "Linux Server" "$(native "$DIR/server.pck")" </dev/null >"$DIR/export.log" 2>&1 \
 	|| fail "the Linux Server pack did not export"
 [ -s "$DIR/server.pck" ] || fail "the export made no pack"
 echo "PASS  the Linux Server pack exported ($(( $(date +%s) - started )) s, $(du -k "$DIR/server.pck" | cut -f1) KB)"
@@ -64,9 +80,18 @@ echo "PASS  the Linux Server pack exported ($(( $(date +%s) - started )) s, $(du
 # The template finds server.pck beside server.exe; release templates refuse
 # --main-pack. The console wrapper runs server.exe and passes its output.
 cp "$DIR/server.pck" "$BIN/server.pck" || fail "could not copy the pack to $BIN (a server from an earlier run still running?)"
-cp "$templates/windows_release_x86_64.exe" "$BIN/server.exe" || fail "could not copy the template to $BIN"
-cp "$templates/windows_release_x86_64_console.exe" "$BIN/server.console.exe" || fail "could not copy the console template to $BIN"
+if [ -n "$windows" ]; then
+	cp "$templates/windows_release_x86_64.exe" "$BIN/server.exe" || fail "could not copy the template to $BIN"
+	cp "$templates/windows_release_x86_64_console.exe" "$BIN/server.console.exe" || fail "could not copy the console template to $BIN"
+	SERVER="$BIN/server.console.exe"
+else
+	# On Linux the template finds server.pck beside server.x86_64 the same way.
+	cp "$templates/linux_release.x86_64" "$BIN/server.x86_64" && chmod +x "$BIN/server.x86_64" || fail "could not copy the template to $BIN"
+	SERVER="$BIN/server.x86_64"
+fi
 mkdir -p "$DIR/appdata"
+# user:// on a fresh folder: APPDATA on Windows, XDG_DATA_HOME elsewhere (each ignores the other).
+USERDIR="$(native "$DIR/appdata")"
 started=$(date +%s)
 # Waits on lines, not times: beside the suite a client took over 6 s to join
 # (perf's first landing of this). The server's own exit bounds the run.
@@ -77,8 +102,8 @@ started=$(date +%s)
 # boot. The server stops when the client is done (--test-exit-on), bounded
 # by --test-exit-after.
 STOP="$DIR/stop"
-APPDATA="$(cygpath -w "$DIR/appdata")" timeout 180 "$BIN/server.console.exe" --headless --server --bind=127.0.0.1 "--port=$PORT" "--admin-port=$ADMIN" \
-	"--status-port=$STATUS" "--state=$(cygpath -w "$DIR/world.json")" --token=boottest "--test-exit-on=$(cygpath -w "$STOP")" --test-exit-after=150 --test-temple-day \
+APPDATA="$USERDIR" XDG_DATA_HOME="$USERDIR" timeout 180 "$SERVER" --headless --server --bind=127.0.0.1 "--port=$PORT" "--admin-port=$ADMIN" \
+	"--status-port=$STATUS" "--state=$(native "$DIR/world.json")" --token=boottest "--test-exit-on=$(native "$STOP")" --test-exit-after=150 --test-temple-day \
 	</dev/null >"$DIR/server.log" 2>&1 &
 server=$!
 for _ in $(seq 1 480); do
@@ -87,7 +112,11 @@ for _ in $(seq 1 480); do
 	sleep 0.25
 done
 # Where it listens, while it runs: 127.0.0.1, not every address.
-netstat -an -p UDP 2>/dev/null | grep -E "[:.]($PORT|$STATUS)[[:space:]]" >"$DIR/bound.txt"
+if [ -n "$windows" ]; then
+	netstat -an -p UDP 2>/dev/null | grep -E "[:.]($PORT|$STATUS)[[:space:]]" >"$DIR/bound.txt"
+else
+	ss -uan 2>/dev/null | grep -E "[:.]($PORT|$STATUS)[[:space:]]" >"$DIR/bound.txt"
+fi
 # The client stops once the server has it joined, not on a clock (450 amended (3)): its
 # --test-exit-after timer starts only at its Main's ready (main.gd), so the old 60 s cap held
 # its whole start and 25 s more, and beside the suite's launch burst a start past 35 s was
@@ -100,8 +129,8 @@ netstat -an -p UDP 2>/dev/null | grep -E "[:.]($PORT|$STATUS)[[:space:]]" >"$DIR
 CSTOP="$DIR/client_stop"
 CAP=120
 client_started=$(date +%s)
-APPDATA="$(cygpath -w "$DIR/appdata")" timeout $CAP "$GODOT" --log-file "$(godot_log server_boot_client)" --headless --path . --client --address=127.0.0.1 "--port=$PORT" --token=boottest \
-	--name=BootTest --player-id=b0070000-0000-4000-8000-000000000001 "--test-exit-on=$(cygpath -w "$CSTOP")" --test-exit-after=90 </dev/null >"$DIR/client.log" 2>&1 &
+APPDATA="$USERDIR" XDG_DATA_HOME="$USERDIR" timeout $CAP "$GODOT" --log-file "$(godot_log server_boot_client)" --headless --path . --client --address=127.0.0.1 "--port=$PORT" --token=boottest \
+	--name=BootTest --player-id=b0070000-0000-4000-8000-000000000001 "--test-exit-on=$(native "$CSTOP")" --test-exit-after=90 </dev/null >"$DIR/client.log" 2>&1 &
 client=$!
 first=""   # Seconds from the client's start to its first script line ("[level] ...").
 joined=""  # ... to the server's "joined as" line, when its stop file is made.
@@ -145,13 +174,15 @@ quit="quit on its stop at $client_s s"
 # --status-port taken from the command line (431 amended: it was left out of
 # the options Net reads, and the box never answered a status query).
 grep -q "answering status on UDP $STATUS" "$DIR/server.log" || fail "the server did not answer status on UDP $STATUS (--status-port)"
-grep -q "127.0.0.1:$STATUS" "$DIR/bound.txt" || fail "the server's status port UDP $STATUS was not bound on 127.0.0.1"
+# 127.0.0.1 alone, or (Linux: a dual-stack socket, ss) its IPv4-mapped form [::ffff:127.0.0.1].
+on_loopback() { grep -qE "(^|[[:space:]])(127\.0\.0\.1|\[::ffff:127\.0\.0\.1\]):$1[[:space:]]" "$DIR/bound.txt"; }
+on_loopback "$STATUS" || fail "the server's status port UDP $STATUS was not bound on 127.0.0.1"
 joined_line="PASS  a client joined it (its first script line at ${first:-?} s, joined at $joined s, $quit)"
 echo "$joined_line"
 # Kept past the trap and the landing's own logs (450 amended (4)): the client's margin read on
 # a loaded pass (a landing or a cut's local suite), one line a run, its date, time and tested sha.
 echo "$(date '+%Y-%m-%d %H:%M:%S') $(git rev-parse HEAD 2>/dev/null || echo no-sha) $joined_line" >>build/logs/server_boot_joins.log
-grep -q "127.0.0.1:$PORT" "$DIR/bound.txt" || fail "the server's UDP $PORT was not seen on 127.0.0.1 ($(tr -s ' ' <"$DIR/bound.txt" | head -2))"
+on_loopback "$PORT" || fail "the server's UDP $PORT was not seen on 127.0.0.1 ($(tr -s ' ' <"$DIR/bound.txt" | head -2))"
 grep -q "0.0.0.0:\($PORT\|$STATUS\)\|\*:\($PORT\|$STATUS\)\|\[::\]:\($PORT\|$STATUS\)" "$DIR/bound.txt" && fail "the server listens on every address on UDP $PORT or $STATUS, not 127.0.0.1 alone"
 echo "PASS  it listened on 127.0.0.1 alone"
 # A test-only flag on the box's command line (no --run-marker) is refused,

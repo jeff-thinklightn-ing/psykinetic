@@ -8,14 +8,19 @@
 # credentials). The result counts only for the commit it names.
 #   tools/remote_tests.sh available          exit 0: saturn answers and is set up
 #   tools/remote_tests.sh kind               the gate kind for this landing: suite_remote
-#                                            when saturn answers (and LAND_LOCAL is unset), else suite
+#                                            when saturn answers (and LAND_LOCAL is unset), else suite;
+#                                            suite_saturn in place of suite_remote to a caller that
+#                                            sets LAND_TEMPLATE=3 (TASK 29: every Godot part there)
 #   tools/remote_tests.sh prepare            send HEAD, check it out, import it
-#   tools/remote_tests.sh part <name>        suite | state_test | net_test, on HEAD
+#   tools/remote_tests.sh part <name>        suite | state_test | net_test | server_boot | protocol,
+#                                            on HEAD (protocol, first: the fonts' check, then the
+#                                            PROTOCOL line of --print-protocol; server_boot:
+#                                            tests/server_boot_test.sh on Linux; TASK 29)
 #   tools/remote_tests.sh finish             give saturn's slot back
 #   tools/remote_tests.sh slot               take saturn's slot only (tests/remote_slot_test.sh's)
 #   tools/remote_tests.sh seed               prepare's durations step only (the same test's)
 #   tools/remote_tests.sh script             print what runs on saturn (the same test's)
-#   tools/remote_tests.sh run                prepare, the three parts, finish
+#   tools/remote_tests.sh run                prepare, the five parts, finish
 # One landing's tests at a time there (a slot, ~/land/.busy, stale after 40
 # minutes; waited for 10). A slot whose landing is gone on this PC is taken
 # over at once (878 amended (1)): prepare tells saturn which trees are live
@@ -26,8 +31,8 @@
 # neither live nor this tree's own earlier take is taken over only when
 # nothing runs under ~/land/<holder> and the slot has gone 2 minutes
 # untouched, each one logged in saturn's ~/land/.slot_clears.log. The timeouts there (slot 10 min, two imports 5
-# each, the suite 20 with state_test's 15 beside it, net_test 10) sum under
-# the gate's 60 for suite_remote. A part prints the remote log and ends with
+# each, the fonts' check 5 and the protocol line 2 first, the suite 20 with state_test's 15
+# beside it, net_test 10 with server_boot's 5 beside it) sum under the gate's 60. A part prints the remote log and ends with
 #   REMOTE <name>: PASS|FAIL sha=<sha> <seconds>s
 # and exits 0 only on PASS for this checkout's HEAD. A lost connection is a
 # fail, never a pass and never a quiet local rerun.
@@ -262,7 +267,7 @@ part)
 	touch "$BUSY"
 	export GODOT_PATH="$G" HEAVY_JOB_INSIDE=1 PSYKINETIC_TEST_JOBS="$jobs"
 	case "$part" in
-	suite|state_test|net_test) ;;
+	suite|state_test|net_test|server_boot|protocol) ;;
 	*) echo "remote: no part '$part'"; exit 1 ;;
 	esac
 	watch_connection  # (878 amended (2): it gives the slot back too.)
@@ -271,6 +276,19 @@ part)
 	suite) timeout 1200 bash tests/run.sh </dev/null 2>&1 ;;
 	state_test) timeout 900 bash tests/state_test.sh </dev/null 2>&1 ;;
 	net_test) timeout 600 bash tests/net_test.sh </dev/null 2>&1 ;;
+	# TASK 29: the exported server on the box's own platform (linux_release.x86_64 from
+	# ~/.local/share/godot/export_templates): the boot alone, its fonts made by the protocol part.
+	server_boot) timeout 300 bash tests/server_boot_test.sh </dev/null 2>&1 ;;
+	# First, before any other part (the coordinator's mend): the fonts' check, which can start an
+	# import of its own (land.sh's font_import, never beside a running part), then the line.
+	protocol)
+		if timeout 300 bash tools/fonts_imported.sh . </dev/null 2>&1; then
+			said="$(timeout 120 "$G" --headless --audio-driver Dummy --path . -- --print-protocol </dev/null 2>/dev/null)"
+			printf '%s\n' "$said" | grep '^PROTOCOL '
+			printf '%s\n' "$said" | grep -q '^PROTOCOL '
+		else
+			echo "remote: the fonts' check failed"; false
+		fi ;;
 	esac
 	code=$?
 	stop_watcher
@@ -309,7 +327,7 @@ import sys
 sys.path.insert(0, 'tools')
 import heavy_job as gate
 with gate.StateLock():
-    print(','.join(sorted({each['tree'] for each in gate._entries('running') if each.get('kind') == 'suite_remote' and not each.get('lock_wait')})))
+    print(','.join(sorted({each['tree'] for each in gate._entries('running') if each.get('kind') in ('suite_remote', 'suite_saturn') and not each.get('lock_wait')})))
 " 2>/dev/null)" || return 1
 	case "$owner,$gate" in *[!A-Za-z0-9_.,-]*) return 1 ;; esac
 	echo "live=$owner,$gate;mine=$mine"
@@ -335,7 +353,9 @@ available)
 kind)
 	# Uncommitted work is tried here, as before: saturn tests commits.
 	if [ -z "${LAND_LOCAL:-}" ] && [ -z "$(uncommitted)" ] && remote available "$tree" "$sha" "$JOBS" >/dev/null 2>&1; then
-		echo suite_remote
+		# TASK 29: suite_saturn only to land_template3 (LAND_TEMPLATE=3), which runs no import
+		# of its own; an older land script keeps suite_remote and runs as before.
+		if [ "${LAND_TEMPLATE:-}" = 3 ]; then echo suite_saturn; else echo suite_remote; fi
 	else
 		echo suite
 	fi
@@ -408,15 +428,17 @@ run)
 	bash "$0" prepare || { bash "$0" finish; echo "REMOTE TESTS: FAIL sha=$sha (prepare)"; exit 1; }
 	started=$(date +%s)
 	failed=""
+	bash "$0" part protocol || failed="$failed protocol"
 	bash "$0" part state_test >"${TMPDIR:-/tmp}/remote-$tree-state.log" 2>&1 &
 	state_pid=$!
 	bash "$0" part suite || failed="$failed suite"
 	wait "$state_pid" || failed="$failed state_test"
 	tail -3 "${TMPDIR:-/tmp}/remote-$tree-state.log"
 	bash "$0" part net_test || failed="$failed net_test"
+	bash "$0" part server_boot || failed="$failed server_boot"
 	bash "$0" finish
 	if [ -z "$failed" ]; then
-		echo "REMOTE TESTS: PASS sha=$sha (suite, state_test, net_test; $(( $(date +%s) - started ))s)"
+		echo "REMOTE TESTS: PASS sha=$sha (protocol, suite, state_test, net_test, server_boot; $(( $(date +%s) - started ))s)"
 	else
 		echo "REMOTE TESTS: FAIL sha=$sha ($failed; $(( $(date +%s) - started ))s)"
 		exit 1
