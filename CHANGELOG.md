@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Your companion holds back their suggestion of where to go only while someone is talking with you or you have a talk or trade open; by the square's fire, with townsfolk sitting near, they speak up as they would anywhere (616 amended (5)).
 - Towns: when a town's carpenter is away a couple of days with a repair or a build waiting, someone of the same trade comes to stand in at the bench and does the work; once the carpenter is back they finish the job in hand and move on, and if the carpenter never comes back they stay as the town's own (522 amended (4)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).

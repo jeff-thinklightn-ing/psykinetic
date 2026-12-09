@@ -363,6 +363,14 @@ const HAUL_LEG_SECONDS := 180
 ## them, taken by a yes, a name or an amount said back; one per player, not
 ## saved (a restart forgets it as it forgets a conversation).
 var _standing: Dictionary = {}
+## Who each player is engaged with (TASK 33, for _keeper_busy): player id -> {body (instance id), at
+## (World.steps), window (asked by one of ENGAGES' commands)}, the last one a line passed between, a hail of
+## theirs, or a window asked of.
+## In memory only, never saved, never printed.
+var _engaged: Dictionary = {}
+## The commands that open a window on someone (TASK 33): the args that name the one it is opened on.
+const ENGAGES := {"greet": ["resident"], "offers": ["entity"], "barter": ["shop", "resident"], "trade": ["shop", "resident"],
+	"counter": ["counter"]}
 var _resident_out: Dictionary[int, Dictionary] = {}
 ## Server only: claims asks waiting (decision 378), each {body, worker,
 ## person, from, line, at}, one per resident; those out, by serial; when
@@ -10976,12 +10984,15 @@ func _fish_lead_place(pet: Companion) -> Dictionary:
 	return to
 
 
-## Whether [param pet]'s player is busy with someone else (616 amended (3),
-## for her rest ask's silent sit): an offer a resident spoke to them stands
-## (_standing, within Companion.REST_BUSY_S), or they are within
-## Companion.REST_BUSY_NEAR of a resident, a counter or a shop chest. The
-## server has no record of an open window (npc, 11-11: the panels are the
-## client's), so this is the nearest it knows.
+## Whether [param pet]'s player is busy with someone else (616 amended (3), for her rest ask's silent sit;
+## her first steps' lull reads it too, 945): an offer a resident spoke to them stands (_standing, within
+## Companion.REST_BUSY_S), or they are engaged with someone (_engaged): a line passed between them and a
+## townsperson or a talking monster, a hail of theirs, or a talk, store, barter or counter window asked of them
+## (ENGAGES), within REST_BUSY_S; a window asked, also while they stay within Companion.REST_BUSY_NEAR of that
+## one since (the server keeps no record of an open window, the panels being the client's: standing at it is
+## the nearest it knows). Somebody near who has passed no word with them holds nothing, and a word or a hail
+## holds REST_BUSY_S however long they stand there (TASK 33: a sitter at the square's fire held a newcomer's
+## first offer for as long as he sat).
 func _keeper_busy(pet: Companion) -> bool:
 	var player := pet.keeper as Player
 	if player == null or not is_instance_valid(player):
@@ -10989,10 +11000,28 @@ func _keeper_busy(pet: Companion) -> bool:
 	var standing: Dictionary = _standing.get(player.player_id, {})
 	if not standing.is_empty() and World.steps - int(standing.get("at", 0)) <= Companion.REST_BUSY_S * World.TICK_RATE:
 		return true
-	for entity: GridEntity in World.get_entities():
-		if entity.zone == player.zone and World.distance(entity.tile, player.tile) <= Companion.REST_BUSY_NEAR 				and (entity is Resident or entity is Chest and ((entity as Chest).shop or not World.counter_kind(entity).is_empty())):
-			return true
+	var with: Dictionary = _engaged.get(player.player_id, {})
+	if with.is_empty():
+		return false
+	if World.steps - int(with["at"]) <= Companion.REST_BUSY_S * World.TICK_RATE:
+		return true
+	var body := instance_from_id(int(with["body"])) as GridEntity
+	if bool(with["window"]) and body != null and body.zone == player.zone and World.distance(body.tile, player.tile) <= Companion.REST_BUSY_NEAR:
+		return true
+	_engaged.erase(player.player_id)  # Walked off from them: over.
 	return false
+
+
+## [param player_id] engaged with [param body] now (TASK 33, _keeper_busy): a
+## [param window] asked of them, else a word or a hail passed. A word with the one
+## whose window they asked keeps that window open (a greet's own answer, a line in
+## the talk window); a word with someone else ends it.
+func _engage(player_id: String, body: Object, window := false) -> void:
+	if player_id.is_empty() or body == null or not is_instance_valid(body):
+		return
+	var was: Dictionary = _engaged.get(player_id, {})
+	var open := window or bool(was.get("window", false)) and int(was.get("body", 0)) == body.get_instance_id()
+	_engaged[player_id] = {"body": body.get_instance_id(), "at": World.steps, "window": open}
 
 
 ## A companion as a server log line names her (279 amended (3), the
@@ -17673,6 +17702,7 @@ func _resident_voices() -> void:
 			_mind_answered_in(World.tick - int(out.get("sent", out.get("at", World.tick))))  # A slow mind hails nobody (decision 554).
 			if not str(out.get("player", "")).is_empty():
 				_hail_at[str(out["player"])] = Time.get_ticks_msec()  # An answer to them is a talk: no hail within the minute.
+				_engage(str(out["player"]), instance_from_id(int(out.get("body", 0))))  # A line to them (TASK 33).
 			_resident_answered(out, result.get("answer", {}), str(result.get("error", "")))
 	for each: Dictionary in _resident_asks.duplicate():
 		if World.tick - int(each["at"]) > RESIDENT_ASK_TICKS:
@@ -19241,6 +19271,10 @@ func _on_command(entity: GridEntity, command_name: String, args: Dictionary) -> 
 		_throne_stand(entity.owner_peer)  # 896: any order before the send stands her up.
 	if entity is Player and (entity as Player).crouched and command_name in CROUCH_ENDS:
 		(entity as Player).crouched = false  # A blow, a shove, a guard or a draw stands it up (784 amended (2)).
+	if entity is Player and ENGAGES.has(command_name):
+		for key: String in ENGAGES[command_name]:
+			if args.has(key):
+				_engage((entity as Player).player_id, get_node_or_null(NodePath(str(args[key]))), true)  # A window asked of them (TASK 33).
 	if command_name == "view_ready" and entity is Player:
 		_view_ready(entity as Player, str(args.get("zone", "")))
 	elif command_name == "near" and entity is Player:
@@ -20590,6 +20624,8 @@ func _player_said(player: Player, text: String, phrase := 0, to_path := "") -> v
 		talker = null
 	if talker != null:
 		to = _display_name(talker)
+	if resident != null or talker != null:
+		_engage(player.player_id, resident if resident != null else talker)  # A line to them (TASK 33).
 	if aimed and meant == null:
 		var unheard := get_node_or_null(NodePath(to_path))
 		to = _display_name(unheard) if unheard is GridEntity else ""  # Said to them; unheard, nobody answers.
@@ -24579,6 +24615,7 @@ func _hail_now(body: Resident, player: Player, rules: Dictionary, now_msec: int,
 		ask["fixed"] = str(cue["say"])  # 931: said as it stands when the mind gives none.
 	_resident_asks.append({"body": body.get_instance_id(), "ask": ask, "at": World.tick, "player": player.player_id, "peer": player.owner_peer})
 	_hail_at[player.player_id] = now_msec
+	_engage(player.player_id, body)  # A hail of theirs (TASK 33).
 	print("[%s] %s to %s: %s" % ["greet" if clicked else "hail", body.person, _display_name(player), cue.get("kind", "")])
 	_stop_work_for(body, player)
 	return true
@@ -25402,6 +25439,8 @@ func _ore_hint(body: Resident, player: Player) -> void:
 ## none), and the player's offers (536) unless [param offers] is false (a
 ## hand-in's thanks, 804's npc's side: said in passing, no panel).
 func _resident_says(body: Resident, line: String, aside: String, player: Player, offers := true) -> void:
+	if player != null:
+		_engage(player.player_id, body)  # A line to them (TASK 33).
 	if _resident_quiet(body, player):
 		_held_tongue("say")  # Held near a fight; the panel still comes (675, npc's side).
 		if offers:

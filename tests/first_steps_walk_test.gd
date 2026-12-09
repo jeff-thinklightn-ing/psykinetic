@@ -388,6 +388,9 @@ func _test_rod_asked() -> void:
 	_check(not "pond" in firsts.call(true) and not "rod" in firsts.call(true), "unasked, no rod: neither the pond nor the stall (%s)" % [firsts.call(true)])
 	_check(not "pond" in firsts.call(false) and "rod" in firsts.call(false), "asked, no rod, by day: the stall in the pond's place (%s)" % [firsts.call(false)])
 	_lull(_companion(), _player())
+	for body: GridEntity in World.townsfolk().duplicate():
+		if _main._resident_hears(body as Resident, _player()) and World.distance(body.tile, _player().tile) <= _main.RESIDENT_EARSHOT:
+			World.despawn(body)  # The setup's steadying: a townsperson walking by takes a bare line (decision 336).
 	_said.clear()
 	_says("Where to?")
 	var answer := str(_said[-1]) if not _said.is_empty() else ""

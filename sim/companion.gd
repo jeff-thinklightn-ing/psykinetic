@@ -234,8 +234,10 @@ const REST_ASK_NEAR := 3
 const REST_ASK_STILL_S := 6
 const REST_ASK: Array[String] = ["That took it out of me. Can we rest a moment?", "I'm hurt. Sit a while with me?",
 	"I've had a beating. Could we stop a bit?"]
-## Main._keeper_busy's reach: an offer a resident spoke to her player this
-## recently (in World.steps), or one of them this near.
+## Main._keeper_busy's reach: an offer a resident spoke to her player, or a
+## word, hail or window passed between them and someone, this recently (in
+## World.steps); or, since a window asked of someone, never further than this
+## from that one.
 const REST_BUSY_S := 30
 const REST_BUSY_NEAR := 2
 ## Left to it (780 amended (32), the coordinator's ruling on enemy-ai's pond
