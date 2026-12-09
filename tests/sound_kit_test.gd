@@ -779,6 +779,22 @@ func _test_biters() -> void:
 		_check(longest > 0.0 and longest <= red - 0.05, "each snarl heard ends by %.2f s, inside his %.1f s red" % [longest, red])
 
 
+## 952 amended (2): each pick take's strike, its loudest 125 ms window's RMS in
+## dBFS (C:/dev/review/sound/task31/strike.py, 12-08); sfx.digger_pick.5 (-18.7)
+## re-cut as .6. The fist's hit by the same measure (its one take). The read at
+## each den's track start, the road cell its worn track leaves (the ears tour's
+## dens leg on maps' re-placed dens, noon, clear, 12-10, at the slot's +4): its
+## strikes' median heard there, less that +4 (so at a gain of 0), and the
+## forest's day bed heard there (gain + the take's mean).
+const DIG_STRIKES_DB := {"sfx.digger_pick.ogg": -27.0, "sfx.digger_pick.2.ogg": -27.0, "sfx.digger_pick.3.ogg": -27.9,
+	"sfx.digger_pick.4.ogg": -25.3, "sfx.digger_pick.6.ogg": -26.7}
+const DIG_STRIKE_SPREAD_DB := 3.0
+const DIG_GAIN_DB := -6.0
+const FIST_STRIKE_DB := -5.8
+const FIST_GAIN_DB := -2.0
+const DENS_TRACKS_DB := {"den 1 (156, 204)": [-45.1, -57.6], "den 2 (132, 201)": [-38.8, -50.7]}
+
+
 ## 952: the digger's pick, one slot heard as far as Monster.DIG_REACH (the one number a
 ## companion's ear reads too), each take a single strike done before the next can come;
 ## and the digger heard as the kobold it is drawn as (SoundKit.heard_kind,
@@ -819,6 +835,31 @@ func _test_digger() -> void:
 			longest = maxf(longest, (load(path) as AudioStream).get_length() / slowest)
 		_check(SoundKit.tell_cry("digger", "stab") == "sfx.goblin_stab_tell" and longest > 0.0 and longest <= red - 0.05,
 				"the told stab cries, each take heard ending by %.2f s, inside its %.1f s red" % [longest, red])
+	# 952 amended (2): the pick set by its strike (each take's loudest 125 ms, the
+	# coordinator's measure for a one-shot), its hot take re-cut level with the rest.
+	var listed: Array[String] = []
+	for take: Dictionary in SoundKit.takes(SoundKit.DIG):
+		listed.append(str(take.get("file", "")))
+	listed.sort()
+	var measured: Array[String] = []
+	measured.assign(DIG_STRIKES_DB.keys())
+	measured.sort()
+	var strikes: Array[float] = []
+	strikes.assign(DIG_STRIKES_DB.values())
+	strikes.sort()
+	_check(listed == measured and SoundKit.volume_db(SoundKit.DIG) == DIG_GAIN_DB and SoundKit.volume_db("sfx.hit_fist_flesh") == FIST_GAIN_DB
+			and SoundKit.takes("sfx.hit_fist_flesh").size() == 1,
+			"the pick's takes and gain, and the fist's, as measured (%s at %.1f): a change measures them again" % [", ".join(listed), DIG_GAIN_DB])
+	_check(strikes[-1] - strikes[0] <= DIG_STRIKE_SPREAD_DB,
+			"the pick's takes level by their strikes, %.1f to %.1f (within %.0f dB)" % [strikes[0], strikes[-1], DIG_STRIKE_SPREAD_DB])
+	var close := DIG_GAIN_DB + strikes[-1]
+	_check(close < FIST_GAIN_DB + FIST_STRIKE_DB,
+			"at 1 cell its loudest strike %.1f, under a fist's hit %.1f" % [close, FIST_GAIN_DB + FIST_STRIKE_DB])
+	for stand: String in DENS_TRACKS_DB:
+		var at_track: float = DIG_GAIN_DB + float(DENS_TRACKS_DB[stand][0])
+		var bed: float = DENS_TRACKS_DB[stand][1]
+		_check(absf(at_track - (bed + 6.0)) <= 1.0,
+				"at %s's track start by day in clear weather its strike %.1f, about 6 dB over the forest's day bed %.1f" % [stand, at_track, bed])
 
 
 func _test_idle_people() -> void:

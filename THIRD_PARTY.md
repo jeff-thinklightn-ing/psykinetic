@@ -209,7 +209,7 @@ Takes credited to their makers:
 - `sfx.digger_pick` (sfx.digger_pick.2.ogg): cut from [freesound 558414: Pick axe striking rocks #1.m4a (from 6.54 s for 0.6 s)](https://freesound.org/people/guyburns/sounds/558414/) by guyburns, CC0 1.0
 - `sfx.digger_pick` (sfx.digger_pick.3.ogg): cut from [freesound 558412: Pick axe striking rocks #2.m4a (from 6.77 s for 0.6 s)](https://freesound.org/people/guyburns/sounds/558412/) by guyburns, CC0 1.0
 - `sfx.digger_pick` (sfx.digger_pick.4.ogg): cut from [freesound 558412: Pick axe striking rocks #2.m4a (from 16.65 s for 0.6 s)](https://freesound.org/people/guyburns/sounds/558412/) by guyburns, CC0 1.0
-- `sfx.digger_pick` (sfx.digger_pick.5.ogg): cut from [freesound 593895: dig1.mp3](https://freesound.org/people/igroglaz/sounds/593895/) by igroglaz, CC0 1.0
+- `sfx.digger_pick` (sfx.digger_pick.6.ogg): cut from [freesound 593895: dig1.mp3](https://freesound.org/people/igroglaz/sounds/593895/) by igroglaz, CC0 1.0
 - `sfx.door_wood_bar` (sfx.door_wood_bar.ogg): cut from [freesound 459641: slide_big_4.wav](https://freesound.org/people/blaukreuz/sounds/459641/) by blaukreuz, CC0 1.0
 - `sfx.door_wood_break` (sfx.door_wood_break.ogg): cut from [freesound 160213: Kicking/Forcing/Breaking Wooden Door](https://freesound.org/people/qubodup/sounds/160213/) by qubodup, CC0 1.0
 - `sfx.door_wood_break` (sfx.door_wood_break.2.ogg): cut from [freesound 723974: Wooden Door breaks](https://freesound.org/people/Saladsounds/sounds/723974/) by Saladsounds, CC0 1.0
