@@ -16181,28 +16181,70 @@ func _pedlar711(bot: Node) -> void:
 
 
 # --- mugdoor (TASK 24, 12-08: Jeff's report "mughouse, 1 entry is buggy, often you end up in the shell", your_reports.md row) -----
-## The Mughouse's door in and out, as a player goes, MD_EACH times each way by a click and by W: in by a click on the door's cell
-## (_lp_walk: bot.click, a parsed press, at the door's point on the screen) from a start a few cells off, in by W held toward the door
-## from the cell before it (keys "wasd" at the camera's yaw, pointing most along the way to the door), out by W held toward the
-## common room's way out from the cell before it, out by a click on that cell. In and out alternate (in click, out W, in W, out
-## click, ...), so no console move after the first. After each: the zone and the cell I stand on, whether that cell is inside a
-## building's footprint in the wilds (the empty shell: Companion.building_at) and the seconds it took; a still at the low camera.
+## The Mughouse's door in and out, as a player goes, on EACH of its link cells: main's levels/wilds/level.json gives the Mughouse
+## (buildings/27, I1) two link cells into umbrage_tavern (level_links [3, 8] and [4, 8]) and umbrage_tavern two back to the wilds
+## ([5, 14] and [6, 14]); the cells are read from my client's level (main.level's links), never typed here (the coordinator's mend,
+## 12-09: Jeff's "1 entry" may be one of the two). For each link cell each way: MD_EACH tries by a click on it (bot.click, a parsed
+## press, at its point on the screen; in from a start a few cells off, MD_STARTS, out from where I stand inside), MD_EACH by W held
+## onto it from the cell before it (straight, keys "wasd" at the camera's yaw pointing most along the step), and one by W held
+## diagonally across the pair (from the cell before the OTHER link cell onto this one, as a player drifts). In and out alternate;
+## a try begun in the wrong zone (after a failed one) is set up by the console, named. After each: the zone and the cell I stand on,
+## the last cell my client drew me on before the zone changed ("left by"), whether I stand inside a building's footprint in the
+## wilds (the empty shell: Companion.building_at) and the seconds; a still at the low camera, named for its cell.
 ## A try is IN or OUT when the zone changed and I stand outside any building's footprint in the wilds (out) or in umbrage_tavern
-## (in); SHELL when I stand in the Mughouse's footprint in the wilds; STAYED when the zone did not change in MD_MOST s.
-## "VERIFY mugdoor verdict: in by click n/N, in by W n/N, out by W n/N, out by click n/N; shell m".
-const MD_EACH := 5
+## (in); SHELL in the Mughouse's footprint in the wilds; STAYED when the zone did not change in MD_MOST s; ELSEWHERE in another zone.
+## "VERIFY mugdoor verdict": per link cell its tries and IN/OUT, SHELL, STAYED and ELSEWHERE, and by click, W and W across; the
+## tour fails on any SHELL; the coordinator judges on the per-cell counts.
+const MD_EACH := 3
 const MD_MOST := 6.0
 const MD_STARTS: Array = [Vector2i(183, 207), Vector2i(182, 211), Vector2i(184, 209), Vector2i(181, 205), Vector2i(185, 212)]
 
 
-## The walkable cell beside [param door] nearest [param from] (the way in or out's own cell left out), or (-1, -1).
-func _md_before(door: Vector2i, from: Vector2i, me: Variant) -> Vector2i:
+## Every link cell in my client's level to [param zone], in order.
+func _md_links(bot: Node, zone: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for l: Variant in bot.main.level.get("links", []):
+		if l is Dictionary and str((l as Dictionary).get("to_map", "")) == zone:
+			var c: Vector2i = (l as Dictionary).get("tile", Vector2i(-1, -1))
+			if c.x >= 0 and not c in out:
+				out.append(c)
+	out.sort()
+	return out
+
+
+## The cell before link cell [param c]: its side neighbour across the pair's line (not along it), walkable and not a link cell; in
+## the wilds the side away from the building's middle (the Mughouse's footprint takes in its doorstep, so "outside any footprint"
+## found none: 12-09's first mended run walked from 3 cells off); (-1, -1) if none.
+func _md_before(c: Vector2i, cells: Array[Vector2i], wilds: bool) -> Vector2i:
+	var axis := Vector2i(1, 0)
+	for o: Vector2i in cells:
+		if o != c:
+			axis = Vector2i(signi(o.x - c.x), signi(o.y - c.y))
+	var normal := Vector2i(axis.y, axis.x)
+	var rect := Rect2i()
+	if wilds:
+		for q: Vector2i in [c, c + normal, c - normal]:
+			var bld: Dictionary = Companion.building_at(q)
+			if bld.get("rect") is Rect2i:
+				rect = bld["rect"]
+				break
 	var best := Vector2i(-1, -1)
-	for d: Vector2i in World.DIRECTIONS:
-		var c := door + d
-		if World.is_walkable(c) and (World.get_entity_at(c) == null or is_same(World.get_entity_at(c), me)) and (best.x < 0 or World.distance(c, from) < World.distance(best, from)):
-			best = c
+	for n: Vector2i in [normal, -normal]:
+		var b := c + n
+		if not World.is_walkable(b) or b in cells:
+			continue
+		if best.x < 0 or (rect.has_area() and Vector2(b).distance_to(Vector2(rect.get_center())) > Vector2(best).distance_to(Vector2(rect.get_center()))):
+			best = b
 	return best
+
+
+## My cell each frame while I am in [param zone0], into [param seen]["last"], until [param seen]["done"]: run without await beside
+## the try (a click's walk awaits its own arrival, so a check after it never sees the cells between).
+func _md_track(bot: Node, zone0: String, seen: Dictionary) -> void:
+	while not bool(seen.get("done", false)):
+		if bot.zone() == zone0 and bot.me() != null:
+			seen["last"] = bot.cell()
+		await bot.frames(1)
 
 
 ## Where I stand after a try, in words, and its kind: IN, OUT, SHELL or STAYED.
@@ -16226,46 +16268,100 @@ func _mugdoor(bot: Node) -> void:
 	if view != null:
 		view.set("_zoom_to", 1.0)
 		view.set("zoom", 1.0)
-	var counts := {"in click": 0, "in W": 0, "out W": 0, "out click": 0}
-	var shell := 0
+	var ins := _md_links(bot, "umbrage_tavern")
+	bot.log_line("%s the Mughouse's link cells into umbrage_tavern in my client's level: %s" % [tag, ins])
+	var plan_in: Array = []
+	for c: Vector2i in ins:
+		for k in MD_EACH:
+			plan_in.append_array([{"in": true, "how": "click", "cell": c}, {"in": true, "how": "W", "cell": c}])
+		plan_in.append({"in": true, "how": "W across", "cell": c})
+	var plan_out: Array = []  # Made once I first stand inside, from that level's links.
+	var tally := {}  # "<zone> <cell>" -> {tries, good, SHELL, STAYED, ELSEWHERE, click, W, W across (good/tries)}
 	var tries: Array = []
 	var controls0: String = Net.controls
-	var order: Array = []
-	for k in MD_EACH:
-		order.append_array(["in click", "out W", "in W", "out click"] if k % 2 == 0 else ["in W", "out click", "in click", "out W"])
 	var n := 0
-	for how: String in order:
-		n += 1
-		var going_in := how.begins_with("in")
-		var zone0: String = bot.zone()
-		if going_in != (zone0 == "wilds"):
-			bot.log_line("%s %d %s: SKIPPED, I am in %s at %s" % [tag, n, how, zone0, bot.cell()])
-			tries.append("%d %s SKIPPED" % [n, how])
+	var i_in := 0
+	var i_out := 0
+	var safety := 0
+	while (i_in < plan_in.size() or plan_out.is_empty() or i_out < plan_out.size()) and safety < 80:
+		safety += 1
+		var going_in: bool = bot.zone() == "wilds"
+		if going_in and i_in >= plan_in.size():
+			bot.log_line("%s set up by the console (an out try owed): %s" % [tag, await bot.admin("move Tourbot 5 13 umbrage_tavern")])
+			await bot.settled()
+			await bot.seconds(1.0)
 			continue
-		var door := _lp_link(bot, "umbrage_tavern" if going_in else "wilds")
-		if door.x < 0:
-			bot.log_line("%s %d %s: no link in my client's level to %s" % [tag, n, how, "umbrage_tavern" if going_in else "wilds"])
-			tries.append("%d %s NO LINK" % [n, how])
+		if not going_in and plan_out.is_empty():
+			var outs := _md_links(bot, "wilds")
+			bot.log_line("%s umbrage_tavern's link cells back to the wilds in my client's level: %s" % [tag, outs])
+			for c: Vector2i in outs:
+				for k in MD_EACH:
+					plan_out.append_array([{"in": false, "how": "W", "cell": c}, {"in": false, "how": "click", "cell": c}])
+				plan_out.append({"in": false, "how": "W across", "cell": c})
+			if plan_out.is_empty():
+				bot.log_line("%s NO link back to the wilds in my client's level" % tag)
+				break
+		if not going_in and i_out >= plan_out.size():
+			bot.log_line("%s set up by the console (an in try owed): %s" % [tag, await bot.admin("move Tourbot %d %d wilds" % [MD_STARTS[0].x, MD_STARTS[0].y])])
+			await bot.settled()
+			await bot.seconds(1.0)
 			continue
-		var start := door
-		if how == "in click":
-			start = MD_STARTS[int((n - 1) / 4.0) % MD_STARTS.size()]
-			await _lp_walk(bot, start, 0, 20.0)
+		var t: Dictionary = plan_in[i_in] if going_in else plan_out[i_out]
+		if going_in:
+			i_in += 1
 		else:
-			start = _md_before(door, bot.cell(), bot.me())
+			i_out += 1
+		n += 1
+		var cells: Array[Vector2i] = ins if going_in else _md_links(bot, "wilds")
+		var cell: Vector2i = t["cell"]
+		var how: String = t["how"]
+		var zone0: String = bot.zone()
+		var other := cell
+		for o: Vector2i in cells:
+			if o != cell:
+				other = o
+		var start := Vector2i(-1, -1)
+		if how == "click":
+			if going_in:
+				start = MD_STARTS[(n / 2) % MD_STARTS.size()]
+				await _lp_walk(bot, start, 0, 20.0)
+		else:
+			start = _md_before(cell if how == "W" else other, cells, going_in)
 			if start.x >= 0 and bot.cell() != start:
 				await _lp_walk(bot, start, 0, 20.0)
+			if start.x >= 0 and bot.cell() != start:
+				# The click did not bring me there. 12-09's runs: a click on the Mughouse's doorstep ((179, 208), (179, 209)) left me
+				# on (181, 208), and the console's move there lands on (181, 208) too ("nearest walkable"), though my client draws me
+				# over (179, 208) walking in. So the cell before is the first along the door's normal, outward, that the console puts me
+				# on exactly; each named in the log.
+				var on: Variant = World.get_entity_at(start)
+				var step := start - (cell if how == "W" else other)
+				var first := start
+				for k in 4:
+					var cand: Vector2i = first + step * k
+					var said: String = str(await bot.admin("move Tourbot %d %d %s" % [cand.x, cand.y, zone0])).strip_edges()
+					await bot.until(func() -> bool: return bot.cell() == cand, 3.0)
+					bot.log_line("%s %d: the click to the cell before %s left me on %s (on it: %s); console to %s: %s; I stand on %s" % [tag, n,
+						first, bot.cell(), bot.label(on) if on != null else "nobody", cand, said, bot.cell()])
+					if bot.cell() == cand:
+						start = cand
+						break
 		await bot.seconds(0.5)
 		var from: Vector2i = bot.cell()
+		if how != "click" and from != start:
+			bot.log_line("%s %d: NOT at the cell before (%s), I stand on %s" % [tag, n + 0, start, from])
 		var t0: int = bot.now_msec()
 		var keys := ""
-		if how.ends_with("click"):
-			await _lp_walk(bot, door, 0, MD_MOST)
+		var seen := {"last": from, "done": false}
+		_md_track(bot, zone0, seen)
+		if how == "click":
+			await _lp_walk(bot, cell, 0, MD_MOST)
 		else:
-			keys = _ch_keys_away(view, Vector2(door - bot.cell()))
+			keys = _ch_keys_away(view, Vector2(cell - bot.cell()))
 			Net.controls = "wasd"
 			bot.main.set("test_keys_held", keys)
 		await bot.until(func() -> bool: return bot.zone() != zone0, MD_MOST)
+		seen["done"] = true
 		var took: float = (bot.now_msec() - t0) / 1000.0
 		bot.main.set("test_keys_held", "")
 		Net.controls = controls0
@@ -16273,21 +16369,37 @@ func _mugdoor(bot: Node) -> void:
 		await bot.seconds(0.8)
 		var after := _md_after(bot, zone0, "umbrage_tavern" if going_in else "wilds")
 		var good: bool = after[0] == ("IN" if going_in else "OUT")
-		counts[how] = int(counts[how]) + (1 if good else 0)
-		shell += 1 if after[0] == "SHELL" else 0
-		bot.log_line("%s %d %s: from %s (the way %s%s): %s after %.1f s, %s" % [tag, n, how, from, door, (", keys \"%s\"" % keys) if keys != "" else "",
-			after[0], took, after[1]])
-		await _lk_snap(bot, "mugdoor_%02d_%s" % [n, how.replace(" ", "_")], "%s %d %s: %s, %s" % [tag, n, how, after[0], after[1]])
-		tries.append("%d %s %s" % [n, how, after[0]])
+		var key := "%s %s" % [zone0, cell]
+		var row: Dictionary = tally.get(key, {"tries": 0, "good": 0, "SHELL": 0, "STAYED": 0, "ELSEWHERE": 0, "click": [0, 0], "W": [0, 0], "W across": [0, 0]})
+		row["tries"] = int(row["tries"]) + 1
+		row["good"] = int(row["good"]) + (1 if good else 0)
+		if after[0] in ["SHELL", "STAYED", "ELSEWHERE"]:
+			row[after[0]] = int(row[after[0]]) + 1
+		row[how] = [int(row[how][0]) + (1 if good else 0), int(row[how][1]) + 1]
+		tally[key] = row
+		bot.log_line("%s %d %s %s onto %s %s: from %s%s; left by %s: %s after %.1f s, %s" % [tag, n, "in" if going_in else "out", how, zone0, cell, from,
+			(", keys \"%s\"" % keys) if keys != "" else "", seen["last"], after[0], took, after[1]])
+		await _lk_snap(bot, "mugdoor_%02d_%s_%s_%d_%d" % [n, "in" if going_in else "out", how.replace(" ", "_"), cell.x, cell.y],
+			"%s %d %s %s onto %s: left by %s, %s, %s" % [tag, n, "in" if going_in else "out", how, cell, seen["last"], after[0], after[1]])
+		tries.append("%d %s %s %s %s" % [n, "in" if going_in else "out", how, cell, after[0]])
 		if after[0] == "SHELL" or after[0] == "STAYED" or after[0] == "ELSEWHERE":
 			# Back to a known start by the console, named, so the next try is a player's again.
 			var back := "move Tourbot %d %d wilds" % [MD_STARTS[0].x, MD_STARTS[0].y] if going_in or after[0] == "SHELL" else "move Tourbot 5 13 umbrage_tavern"
 			bot.log_line("%s %d: back by the console: %s" % [tag, n, await bot.admin(back)])
 			await bot.settled()
 			await bot.seconds(1.0)
-	bot.log_line("%s verdict (joined, one client): server script errors %d; in by click %d/%d, in by W %d/%d, out by W %d/%d, out by click %d/%d; shell %d; %s" % [tag,
-		bot.server_lines("SCRIPT ERROR").size(), counts["in click"], MD_EACH, counts["in W"], MD_EACH, counts["out W"], MD_EACH, counts["out click"], MD_EACH, shell, tries])
-	bot.expect(shell == 0, tag + ": never in the Mughouse's empty shell (%d of %d tries)" % [shell, order.size()])
+	var shell := 0
+	var per: Array = []
+	for key: String in tally:
+		var r: Dictionary = tally[key]
+		shell += int(r["SHELL"])
+		per.append("%s: %d tries, %s %d, SHELL %d, STAYED %d, ELSEWHERE %d (click %d/%d, W %d/%d, W across %d/%d)" % [key, r["tries"],
+			"IN" if key.begins_with("wilds") else "OUT", r["good"], r["SHELL"], r["STAYED"], r["ELSEWHERE"], r["click"][0], r["click"][1], r["W"][0], r["W"][1],
+			r["W across"][0], r["W across"][1]])
+	bot.log_line("%s verdict (joined, one client): server script errors %d; per link cell: %s; tries %s" % [tag, bot.server_lines("SCRIPT ERROR").size(),
+		"; ".join(per), tries])
+	bot.expect(ins.size() == 2, tag + ": the Mughouse has two link cells into umbrage_tavern in my client's level (%s)" % [ins])
+	bot.expect(shell == 0, tag + ": never in the Mughouse's empty shell (%d of %d tries)" % [shell, n])
 
 
 # --- crypt666 (TASK 24, 12-08: the coordinator's ask for 666 amended (2)'s held bullet), joined, TWO clients ------------------------
