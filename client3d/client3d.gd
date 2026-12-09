@@ -4030,6 +4030,7 @@ func _process(delta: float) -> void:
 	# Timed between _process calls, not by delta (the engine may smooth it).
 	_count_frame((now - _steady_usec) / 1000.0 if _steady_usec > 0 else INF, _pipeline_compiles() if not _lift.is_empty() else 0)
 	_steady_usec = now
+	GoldHeap.tick()  # Gold's glints' clock, every drawn frame (TASK 35), before any early return.
 	if building_room:
 		return  # Half a room (decision 660): nothing to ease, fade or grow yet.
 	_end_warm_ups()

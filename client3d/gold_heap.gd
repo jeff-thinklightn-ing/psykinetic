@@ -95,13 +95,19 @@ static func build(gold: int, cell: Vector2i, glint_on := GLINT) -> Node3D:
 	return root
 
 
-## The player's place (Client3D._follow, each frame): the glints beyond
-## GLINT_REACH cells of it are not drawn. With it the glints' clock (clock()),
-## so the flash a frame draws is the one flash_place says. Two parameters on
-## the shared look.
+## The player's place (Client3D._follow): the glints beyond GLINT_REACH
+## cells of it are not drawn. Kept as last set while _follow returns early
+## (no local player or puppet yet, a zone change). One parameter on the shared look.
 static func focus(at: Vector3) -> void:
 	if _glint_look != null:
 		_glint_look.set_shader_parameter(&"focus", at)
+
+
+## The glints' clock moved on (Client3D._process's first lines, every drawn
+## frame, before anything there can return early), so the flash a frame draws
+## is the one flash_place says and no glint ever stands still mid-flash.
+static func tick() -> void:
+	if _glint_look != null:
 		_glint_look.set_shader_parameter(&"clock", clock())
 
 

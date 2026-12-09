@@ -24166,6 +24166,18 @@ func _test_gold_heap() -> void:
 			and absf(float(look.get_shader_parameter(&"clock")) - heap_script.clock()) < 1.0 if look else false,
 			"its flash on the script's clock: at clock 10 s the glint at %s is %.2f s into its %.1f s cycle; bright %.0f%% at %.3f s, dark after %.2f s"
 			% [at, place, heap_script.GLINT_EVERY, heap_script.flash_bright(heap_script.GLINT_PEAK) * 100.0, heap_script.GLINT_PEAK, heap_script.GLINT_FLASH])
+	# The clock moves every drawn frame, even where _follow returns early (a
+	# room half built, no local player or puppet yet); the focus keeps its last place.
+	var kept_focus: Vector3 = look.get_shader_parameter(&"focus") if look else Vector3.ZERO
+	if look:
+		look.set_shader_parameter(&"clock", -1.0)
+	_rig.building_room = true
+	_rig._process(0.0)
+	var mid_build: float = look.get_shader_parameter(&"clock") if look else -1.0
+	_rig.building_room = false
+	var focus_after: Vector3 = look.get_shader_parameter(&"focus") if look else Vector3.ONE
+	_check(look != null and absf(mid_build - heap_script.clock()) < 1.0 and focus_after == kept_focus,
+			"its clock moved on a frame _process returns early (a room half built): %.2f s; the focus kept at %s" % [mid_build, kept_focus])
 	var plain := heap_script.build(1, at, false)
 	_check(plain != null and plain.get_node_or_null("Glint") == null and plain.get_node_or_null("Coins") != null
 			and (plain.get_node("Coins") as MultiMeshInstance3D).multimesh.instance_count == heap_script.STEP_COINS[0],

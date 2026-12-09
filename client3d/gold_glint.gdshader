@@ -1,7 +1,7 @@
 // Gold's glint on the ground (client3d/gold_heap.gd; TASK 35): a star facing
 // the camera, sized in the world, depth-tested, added to what is behind it.
 // It flashes `flash` seconds every `every` at its own `phase` on `clock` (the
-// script's, GoldHeap.focus, so a still's place in the flash is read from the
+// script's, GoldHeap.tick each drawn frame, so a still's place in the flash is read from the
 // log: GoldHeap.flash_place), is dark between flashes, and is not drawn beyond
 // `reach` metres (cells) of `focus`, the player's place. Its colour is the art
 // kit's palette's gold.
