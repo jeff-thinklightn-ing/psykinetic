@@ -127,6 +127,7 @@ Standard library only (ctypes for Windows), so any Python can run it by path.
 """
 import ctypes
 import datetime
+import glob
 import json
 import os
 import re
@@ -161,12 +162,12 @@ UNCOUNTED_MOST = 1
 ## (KeyError in lean_row), never meets one in the ordinary case. 394 amended (49), the
 ## coordinator's ruling: imports too (1.41 GB, 24 s median; 108 on 11-13 waited 58 hours in all),
 ## one at a time (UNCOUNTED_MOST), first come among their own kind, never beside a local suite.
-PAST_QUEUE_KINDS = ("load_check", "godot_import")
+PAST_QUEUE_KINDS = ("load_check", "godot_import", "load_check_remote", "import_remote")
 ## The gate revision from which each such kind starts past the queue. A row of its kind queued by
 ## older code waits first-come, so it never starts past the queue: away from the head it holds
 ## none of its kind that may (dungeon's load_check, 11-14 04:05, waited out its 15 minutes behind
 ## buildings', queued by revision 42, which 43 judged "would start now").
-PAST_QUEUE_SINCE = {"load_check": 43, "godot_import": 44}
+PAST_QUEUE_SINCE = {"load_check": 43, "godot_import": 44, "load_check_remote": 52, "import_remote": 52}
 ## The running entries this process started past the queue (394 amended (49): run() logs a
 ## long one by name).
 JUMPED = set()
@@ -226,7 +227,7 @@ TAKE_STALE_SECONDS = 30 * 60
 ## any change to how a waiter judges itself or the rows ahead of it (394
 ## amended (41): 36 changed that without raising it, and its waiters and older
 ## ones judged each other wrong).
-GATE_REVISION = 51  # TASK 29: suite_saturn, a landing kind older code would not know waits on the land lock.
+GATE_REVISION = 52  # 978 amended (3): load_check_remote and import_remote start past the queue from 52.
 ## This checkout, written into every entry (which folder to rebase).
 CHECKOUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 ## A landing's take this old with no beat and no run adopting it: its land
@@ -337,6 +338,16 @@ KINDS = {
     # (20 min, a scene's max_expect) inside it. Saturn keeps its own ledger.
     "scene_remote": {"ram_gb": 0.3, "gpu_gb": 0.0, "gpu": False, "max_running": 2, "max_minutes": 40,
         "fixed_limit": True, "remote": True, "uncounted": True, "remote_of": "scene"},
+    # A load check and an import on saturn (978 amended (3), TASK 29 L2): asked as
+    # "load_check" and "godot_import" and run as these (run(), load_check_on_saturn,
+    # import_on_saturn) when the tree may and saturn answers. Here a snapshot, a send and an ssh
+    # waiting (and an import's files written back, term (4)), so scene_remote's light row; past the
+    # queue as their local kinds are, one at a time each. Limit: saturn's queue (15 min at most),
+    # then REMOTE_TOOL_LIMIT_S (its first import twice, the check) inside it.
+    "load_check_remote": {"ram_gb": 0.3, "gpu_gb": 0.0, "gpu": False, "max_running": 1, "max_minutes": 40,
+        "fixed_limit": True, "remote": True, "uncounted": True, "remote_of": "load_check"},
+    "import_remote": {"ram_gb": 0.3, "gpu_gb": 0.0, "gpu": False, "max_running": 1, "max_minutes": 40,
+        "fixed_limit": True, "remote": True, "uncounted": True, "remote_of": "godot_import"},
 }
 ## A many-Godot test, by its command (394 amended (24)): a run of one under
 ## another kind is refused, named, before it queues.
@@ -2347,6 +2358,26 @@ JOBS_NO_ANSWER_CODE = 8
 SCENE_ARG = re.compile(r"^tests/[A-Za-z0-9_]+\.tscn$")
 ## A scene run's command, its scenes after it (tests/run.sh, 278 amended (6)).
 RUN_SH = ["bash", "tests/run.sh"]
+## 978 amended (3): a load check's and an import's runs there, their arguments appended, and their
+## limit on saturn once admitted (an import twice at 300 s on a first use, the check's 240 s).
+REMOTE_LOAD_CHECK = ["bash", "tools/remote_jobs.sh", "load_check"]
+REMOTE_IMPORT = ["bash", "tools/remote_jobs.sh", "import"]
+REMOTE_TOOL_LIMIT_S = 900
+## tools/load_check.sh's command: Godot running this script on the scripts after "--".
+LOAD_CHECK_GD = "res://tools/load_check.gd"
+SCRIPT_ARG = re.compile(r"^res://[A-Za-z0-9_./-]+\.gd$")
+## An import saturn may take: Godot with these flags alone, "--import" and "--path ." among them.
+IMPORT_FLAGS = ("--headless", "--audio-driver", "Dummy", "--path", ".", "--import")
+## The coordinator's guard on 978 amended (3): an import on saturn leaves this checkout's .godot as
+## it was, and tools/remote_jobs.sh then writes this mark in it. The mark stands while it is newer
+## than every .godot/editor/filesystem_cache* here: Godot rewrites one at the end of every import's
+## scan, gated or not (the cut's, a land script's, the editor's), and no plain run does (12-08 on
+## saturn: two imports rewrote it, three load checks and a scene left it), so any import here voids
+## it with no code to clear it.
+SATURN_IMPORT_MARK = os.path.join(".godot", "imported_on_saturn")
+FILESYSTEM_CACHES = os.path.join(".godot", "editor", "filesystem_cache*")
+## Kinds whose run here starts no Godot on this checkout's .godot (an import makes its own).
+NO_LOCAL_GODOT_KINDS = ("godot_import", "trellis_mesh", "comfy_batch")
 
 
 def _test_env(name):
@@ -2374,6 +2405,131 @@ def saturn_jobs_allowed(tree):
     return "*" in trees or tree in trees
 
 
+def _saturn_refusal(tree):
+    """Why [tree]'s job stays here whatever it is (978): LAND_LOCAL or PSYKINETIC_LOCAL set, or
+    the tree not named for saturn; None when saturn may take it."""
+    for name in ("LAND_LOCAL", "PSYKINETIC_LOCAL"):
+        if os.environ.get(name):
+            return "%s is set" % name
+    if not saturn_jobs_allowed(tree):
+        return "the tree is not named for saturn"
+    return None
+
+
+def _godot_args(command):
+    """[command]'s arguments to Godot: past a leading timeout and its seconds, and Godot's path."""
+    rest = list(command)
+    if rest and os.path.basename(rest[0]).lower() in ("timeout", "timeout.exe"):
+        if len(rest) < 3 or not re.match(r"^[0-9]+[smh]?$", rest[1]):
+            return None
+        rest = rest[2:]
+    return rest[1:] if rest else None
+
+
+def load_check_on_saturn(tree, command, why=None):
+    """The scripts of [command] when it is tools/load_check.sh's Godot run and saturn may take it
+    (978 amended (3)): `--script res://tools/load_check.gd -- res://x.gd...`, every script a
+    res:// path in the checkout. None: run it here; [why], a list, gets the reason when it is
+    such a run (as scene_on_saturn's)."""
+    args = _godot_args(command)
+    if not args or LOAD_CHECK_GD not in args:
+        return None
+    at = args.index(LOAD_CHECK_GD)
+    if at < 1 or args[at - 1] != "--script" or args[at + 1:at + 2] != ["--"]:
+        return None
+    scripts = args[at + 2:]
+    if not scripts or not all(SCRIPT_ARG.match(each) and ".." not in each for each in scripts):
+        return None
+    said = _saturn_refusal(tree)
+    if said is not None:
+        if why is not None:
+            why.append(said)
+        return None
+    return scripts
+
+
+def import_on_saturn(tree, command, why=None):
+    """Whether [command] is an import of this checkout saturn may take (978 amended (3)): Godot
+    with IMPORT_FLAGS alone, "--import" and "--path ." among them (a leading timeout allowed);
+    False: run it here, [why] as load_check_on_saturn's."""
+    args = _godot_args(command)
+    if not args or "--import" not in args or any(each not in IMPORT_FLAGS for each in args):
+        return False
+    if "--path" not in args or args[args.index("--path") + 1:args.index("--path") + 2] != ["."]:
+        return False
+    said = _saturn_refusal(tree)
+    if said is not None:
+        if why is not None:
+            why.append(said)
+        return False
+    return True
+
+
+def saturn_import_mark(folder=None):
+    """The mark's text (978 amended (3), the coordinator's guard) while this checkout's last import
+    ran on saturn: the mark newer than every FILESYSTEM_CACHES file; None otherwise. [folder]: the
+    checkout, the command's own (the working folder), or a test's (HEAVY_JOB_TEST_CHECKOUT)."""
+    folder = folder or _test_env("HEAVY_JOB_TEST_CHECKOUT") or os.getcwd()
+    mark = os.path.join(folder, SATURN_IMPORT_MARK)
+    try:
+        marked = os.path.getmtime(mark)
+        with open(mark) as handle:
+            said = handle.read().strip()
+    except OSError:
+        return None
+    for each in glob.glob(os.path.join(folder, FILESYSTEM_CACHES)):
+        try:
+            if os.path.getmtime(each) >= marked:
+                return None
+        except OSError:
+            pass
+    return said or "marked"
+
+
+def import_here_first(tree, kind, no_queue=False):
+    """0 when [kind]'s run here may go on (978 amended (3), the coordinator's guard): it starts no
+    Godot here, or this checkout's last import was its own. Else the import runs here first, through
+    the gate as godot_import kept here (PSYKINETIC_LOCAL), its line saying why, and the mark goes;
+    its exit, or 2, when it fails or cannot run (no GODOT_PATH; under the land lock, where nothing
+    waits on the gate, the run goes on with the line alone)."""
+    if kind in NO_LOCAL_GODOT_KINDS or kinds().get(kind, {}).get("remote"):
+        return 0
+    said = saturn_import_mark()
+    if said is None:
+        return 0
+    words = "this checkout was last imported on saturn (%s), so its .godot is stale here" % said
+    hand = "PSYKINETIC_LOCAL=1 sh tools/heavy_job.sh run %s godot_import -- \"$GODOT_PATH\" --headless --path . --import" % tree
+    if no_queue:
+        print("heavy_job: %s %s: %s; it runs on it (the land lock is held: nothing waits on the gate); import here after: %s"
+            % (tree, kind, words, hand), file=sys.stderr)
+        log("stale", tree, kind, "imported on saturn; run under the lock")
+        return 0
+    godot = os.environ.get("GODOT_PATH")
+    if not godot:
+        print("heavy_job: %s %s: %s, and GODOT_PATH is unset: not run; import here first: %s" % (tree, kind, words, hand), file=sys.stderr)
+        log("refused", tree, kind, "imported on saturn, no GODOT_PATH")
+        return 2
+    print("heavy_job: %s %s: %s: importing here first (godot_import, here)" % (tree, kind, words), file=sys.stderr)
+    log("stale", tree, kind, "imported on saturn: an import here first")
+    saved = os.environ.get("PSYKINETIC_LOCAL")
+    os.environ["PSYKINETIC_LOCAL"] = "1"
+    try:
+        code = run(tree, "godot_import", [godot, "--headless", "--audio-driver", "Dummy", "--path", ".", "--import"])
+    finally:
+        if saved is None:
+            os.environ.pop("PSYKINETIC_LOCAL", None)
+        else:
+            os.environ["PSYKINETIC_LOCAL"] = saved
+    if code != 0:
+        print("heavy_job: %s %s: the import here gave exit %d: not run" % (tree, kind, code), file=sys.stderr)
+        return code
+    try:
+        os.remove(os.path.join(_test_env("HEAVY_JOB_TEST_CHECKOUT") or os.getcwd(), SATURN_IMPORT_MARK))
+    except OSError:
+        pass
+    return 0
+
+
 def scene_on_saturn(tree, command, why=None):
     """The scenes of [command] when it is a scene run saturn may take (978): `bash tests/run.sh`
     with scenes named (tests/x_test.tscn or --serial, at least one scene, none of HERE_SCENES),
@@ -2386,13 +2542,7 @@ def scene_on_saturn(tree, command, why=None):
         return None
     if not any(each != "--serial" for each in scenes):
         return None
-    said = None
-    for name in ("LAND_LOCAL", "PSYKINETIC_LOCAL"):
-        if os.environ.get(name):
-            said = "%s is set" % name
-            break
-    if said is None and not saturn_jobs_allowed(tree):
-        said = "the tree is not named for saturn"
+    said = _saturn_refusal(tree)
     if said is None:
         here = [each for each in scenes if each in HERE_SCENES]
         if here:
@@ -2885,31 +3035,49 @@ def run(tree, kind, command, expect_minutes=None, no_queue=False):
         log("refused", tree, kind, "%s is a net run" % many)
         return 2
     not_sent = []
-    scenes = scene_on_saturn(tree, command, not_sent) if kind == "scene" and not no_queue else None
-    if scenes is not None and _take_to_adopt(tree, kind):
-        # 978 (the coordinator's correction 3): a tree holding its own scene take runs in it, here.
-        log("here", tree, kind, "it runs in this tree's own take of scene")
-        not_sent.append("it runs in this tree's own take of scene")
-        scenes = None
-    if scenes is not None and not saturn_jobs_answer():
-        # The switch-on (TASK 17, the coordinator's (6)): saturn not answering, the scene runs here
+    # (the kind run there, its command, its arguments, its limit there) when saturn may take it:
+    # a scene (978), a load check or an import (978 amended (3)).
+    sent = None
+    if not no_queue and kind == "scene":
+        scenes = scene_on_saturn(tree, command, not_sent)
+        if scenes is not None:
+            sent = ("scene_remote", REMOTE_JOBS, scenes, int((expect_minutes or kinds()["scene"]["max_expect"]) * 60))
+    elif not no_queue and kind == "load_check":
+        scripts = load_check_on_saturn(tree, command, not_sent)
+        if scripts is not None:
+            sent = ("load_check_remote", REMOTE_LOAD_CHECK, scripts, REMOTE_TOOL_LIMIT_S)
+    elif not no_queue and kind == "godot_import":
+        if import_on_saturn(tree, command, not_sent):
+            sent = ("import_remote", REMOTE_IMPORT, [], REMOTE_TOOL_LIMIT_S)
+    if sent is not None and _take_to_adopt(tree, kind):
+        # 978 (the coordinator's correction 3): a tree holding its own take of the kind runs in it, here.
+        log("here", tree, kind, "it runs in this tree's own take of %s" % kind)
+        not_sent.append("it runs in this tree's own take of %s" % kind)
+        sent = None
+    if sent is not None and not saturn_jobs_answer():
+        # The switch-on (TASK 17, the coordinator's (6)): saturn not answering, the job runs here
         # through the gate as before, and its line says so.
         log("here", tree, kind, "saturn does not answer")
         not_sent.append("saturn does not answer")
-        scenes = None
+        sent = None
     if not_sent:
-        print("heavy_job: %s scene here (%s)" % (tree, "; ".join(not_sent)), file=sys.stderr)
-    if scenes is not None:
-        # 978: on saturn, as scene_remote; its own lines say what ran where.
-        print("heavy_job: %s scene on saturn (scene_remote, 978)" % tree, file=sys.stderr)
-        limit = int((expect_minutes or kinds()["scene"]["max_expect"]) * 60)
-        code = run(tree, "scene_remote", REMOTE_JOBS + ["--tree", tree, "--limit", str(limit), "--"] + scenes)
+        print("heavy_job: %s %s here (%s)" % (tree, kind, "; ".join(not_sent)), file=sys.stderr)
+    if sent is not None:
+        # 978: on saturn, as its remote kind; its own lines say what ran where.
+        remote_kind, remote_command, remote_args, limit = sent
+        print("heavy_job: %s %s on saturn (%s, 978)%s" % (tree, kind, remote_kind,
+            ": this checkout's .godot is not refreshed by it (a Godot run here through the gate imports here first)"
+            if remote_kind == "import_remote" else ""), file=sys.stderr)
+        code = run(tree, remote_kind, remote_command + ["--tree", tree, "--limit", str(limit), "--"] + remote_args)
         if code not in (JOBS_HERE_CODE, JOBS_NO_ANSWER_CODE):
             return code
         if code == JOBS_NO_ANSWER_CODE:
             keep_jobs_answer(False)
         log("here", tree, kind, "saturn's run gave exit %d: run here" % code)
-        print("heavy_job: %s scene here (saturn's run gave exit %d)" % (tree, code), file=sys.stderr)
+        print("heavy_job: %s %s here (saturn's run gave exit %d)" % (tree, kind, code), file=sys.stderr)
+    stale = import_here_first(tree, kind, no_queue)
+    if stale:
+        return stale
     restarts = 0
     while True:
         adopted, estimate = _adopt_take(tree, kind)
@@ -3783,6 +3951,9 @@ def main(args):
         # heavy_job.sh's --caller: the shell that ran it (394 amended (37)).
         at = args.index("--caller") if "--caller" in args else -1
         caller = int(args[at + 1]) if 0 <= at < len(args) - 1 and args[at + 1].isdigit() else None
+        stale = import_here_first(args[1], args[2])
+        if stale:
+            return stale
         return take(args[1], args[2], pid, caller)
     if command == "attach":
         if "--pid" not in args or args.index("--pid") == len(args) - 1 or not args[args.index("--pid") + 1].isdigit():

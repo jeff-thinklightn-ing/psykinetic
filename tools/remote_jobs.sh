@@ -11,6 +11,13 @@
 # of their own, removed after.
 #   tools/remote_jobs.sh available          exit 0: saturn answers and is set up (at most 8 s)
 #   tools/remote_jobs.sh scene [--tree T] [--limit S] -- <tests/x_test.tscn | --serial>...
+#   tools/remote_jobs.sh load_check [--tree T] [--limit S] -- <res://x.gd>...
+#                                           tools/load_check.gd on those scripts there (the gate's
+#                                           load_check_remote, TASK 29): its LOAD lines and verdict
+#   tools/remote_jobs.sh import [--tree T] [--limit S]
+#                                           the import there (the gate's import_remote, TASK 29);
+#                                           the *.import and *.uid files it adds or changes over the
+#                                           snapshot are listed, then written here (import_back)
 #   tools/remote_jobs.sh snapshot <dir>     the snapshot alone, into <dir> (tests/remote_jobs_test.sh's)
 #   tools/remote_jobs.sh script             print what runs on saturn (the same test's)
 # Exit 0: the scenes passed, on this snapshot; 1: a scene failed, or the run or its
@@ -98,7 +105,15 @@ available)
 	git -C "$REPO" cat-file -e "$sha^{commit}" 2>/dev/null && echo has
 	exit 0
 	;;
-scene) ;;
+back)
+	# An import job's files (TASK 29), sent back once and removed: by its job's name alone.
+	job="${4:-}"
+	printf '%s' "$job" | grep -qE '^[A-Za-z0-9_.-]+\.tar$' || exit 2
+	[ -f "$J/.out/$job" ] || exit 1
+	cat "$J/.out/$job" && rm -f "$J/.out/$job"
+	exit
+	;;
+scene|load_check|import) ;;
 *) echo "remote: no verb '$verb'"; exit 2 ;;
 esac
 
@@ -109,15 +124,32 @@ valid "$tree" '^[A-Za-z0-9][A-Za-z0-9_.-]*$' && valid "$sha" '^[0-9a-f]{40}$' &&
 	&& valid "$limit" '^[0-9]+$' && valid "$job" '^[A-Za-z0-9_.-]+\.tar$' \
 	&& valid "$said" '^(-|[a-z]+=[0-9.]+(;[a-z]+=[0-9.]+)*)$' || { echo "remote: a malformed job line"; exit 2; }
 scenes=0; serial=""
-for arg in "$@"; do
-	case "$arg" in
-	--serial) serial=1 ;;
-	net_test.tscn|*/net_test.tscn) echo "remote: $arg: net_test is no scene"; exit 2 ;;
-	*) valid "$arg" '^tests/[A-Za-z0-9_]+\.tscn$' || { echo "remote: $arg: not --serial or tests/x_test.tscn"; exit 2; }
-		scenes=$(( scenes + 1 )) ;;
-	esac
-done
-[ "$scenes" -gt 0 ] || { echo "remote: no scene named"; exit 2; }
+case "$verb" in
+scene)
+	for arg in "$@"; do
+		case "$arg" in
+		--serial) serial=1 ;;
+		net_test.tscn|*/net_test.tscn) echo "remote: $arg: net_test is no scene"; exit 2 ;;
+		*) valid "$arg" '^tests/[A-Za-z0-9_]+\.tscn$' || { echo "remote: $arg: not --serial or tests/x_test.tscn"; exit 2; }
+			scenes=$(( scenes + 1 )) ;;
+		esac
+	done
+	[ "$scenes" -gt 0 ] || { echo "remote: no scene named"; exit 2; }
+	;;
+load_check)
+	# TASK 29: scripts of the checkout alone, by their res:// path, never out of it.
+	for arg in "$@"; do
+		case "$arg" in *..*) echo "remote: $arg: a path out of the checkout"; exit 2 ;; esac
+		valid "$arg" '^res://[A-Za-z0-9_./-]+\.gd$' || { echo "remote: $arg: not res://x.gd"; exit 2; }
+		scenes=$(( scenes + 1 ))
+	done
+	[ "$scenes" -gt 0 ] || { echo "remote: no script named"; exit 2; }
+	;;
+import)
+	[ "$#" -eq 0 ] || { echo "remote: import takes no argument"; exit 2; }
+	scenes=1
+	;;
+esac
 # The test's figures (its saturn is a folder on the PC); a real job sends "-".
 test_mem=""; wait_most=900; jobs_cap_kb=$(( JOBS_CAP_GB * 1048576 ))
 for each in $(printf '%s' "$said" | tr ';' ' '); do
@@ -129,7 +161,8 @@ for each in $(printf '%s' "$said" | tr ';' ' '); do
 	esac
 done
 at_once=$scenes
-[ -n "$serial" ] && at_once=1
+# A load_check or an import is one Godot.
+[ -n "$serial" ] || [ "$verb" != scene ] && at_once=1
 [ "$at_once" -gt 3 ] && at_once=3
 estimate="$(awk -v n="$at_once" -v g="$GODOT_GB" 'BEGIN { printf "%.1f", n * g }')"
 W="$J/j-$tree"
@@ -137,6 +170,7 @@ mkdir -p "$LEDGER" "$J/.in" "$J/.data"
 IN="$J/.in/$job"
 # A job's tar left by a run that never reached it (its connection lost before its turn).
 find "$J/.in" -maxdepth 1 -name '*.tar' -mmin +120 -delete 2>/dev/null
+find "$J/.out" -maxdepth 1 -name '*.tar' -mmin +120 -delete 2>/dev/null
 here() { rm -f "$IN"; echo "here: $1"; exit 7; }
 
 # A process's session and start (clock ticks after boot), from /proc/<pid>/stat: the fields
@@ -336,7 +370,7 @@ fi
 # .import is made here and cleared by the next checkout). Each counts inside the limit.
 key="$( { pg ls-files -s | awk -F '\t' -v a="$ASSETS" '$2 ~ a { print } $2 ~ /\.(gd|tscn|tres)$/ { print $2 }'
 	pg ls-files -z -- '*.gd' | xargs -0 grep -h '^class_name ' 2>/dev/null | sort; } | md5sum | cut -c1-32)"
-rm -rf "$priv"
+[ "$verb" = import ] || rm -rf "$priv"
 mkdir -p .godot build/logs
 passes=0; why=""
 if [ ! -f .godot/global_script_class_cache.cfg ]; then
@@ -345,6 +379,8 @@ elif [ "$(cat .godot/jobs_import_key 2>/dev/null)" != "$key" ]; then
 	passes=1; why="a class_name, script, scene or asset changed"
 elif [ -f "$work/overlay.tar" ] && tar -tf "$work/overlay.tar" | grep -qiE "$ASSETS"; then
 	passes=1; why="the overlay carries an asset"
+elif [ "$verb" = import ]; then
+	passes=1; why="asked"
 fi
 pass=0
 while [ "$pass" -lt "$passes" ]; do
@@ -353,13 +389,63 @@ while [ "$pass" -lt "$passes" ]; do
 	code=$?
 done
 if [ "$passes" -gt 0 ]; then
-	if [ "$code" -ne 0 ] || grep -q "SCRIPT ERROR" "build/logs/jobs_import$passes.log"; then
+	if [ "$code" -ne 0 ] || { [ "$verb" != import ] && grep -q "SCRIPT ERROR" "build/logs/jobs_import$passes.log"; }; then
 		grep -E "SCRIPT ERROR|^ERROR" -A3 "build/logs/jobs_import$passes.log" | head -40
-		echo "REMOTE scene: FAIL tree=$treesha sha=$sha $(( $(date +%s) - t0 ))s (the import, exit $code)"
+		echo "REMOTE $verb: FAIL tree=$treesha sha=$sha $(( $(date +%s) - t0 ))s (the import, exit $code)"
 		exit 1
+	fi
+	if [ "$verb" = import ] && grep -q "SCRIPT ERROR" "build/logs/jobs_import$passes.log"; then
+		echo "remote: the import's script errors, as an import here shows them:"
+		grep -E "SCRIPT ERROR" -A3 "build/logs/jobs_import$passes.log" | head -40
 	fi
 	echo "$key" >.godot/jobs_import_key
 	echo "remote: imported ($why, $passes pass$([ "$passes" -gt 1 ] && echo es), $(( $(date +%s) - t0 ))s)"
+fi
+if [ "$verb" = import ]; then
+	# TASK 29, the coordinator's term (4): what the import added or changed over the snapshot.
+	# Only *.import and *.uid files go back (the PC lists them before it writes any); anything
+	# else it made or changed is named here and never sent.
+	pg add -A . && pg rm -q --cached --ignore-unmatch -- override.cfg >/dev/null
+	mkdir -p "$J/.out"
+	: >"$work/back"; backs=0
+	while IFS= read -r -d '' status && IFS= read -r -d '' path; do
+		case "$status:$path" in
+		[AM]:*.import|[AM]:*.uid) printf '%s\0' "$path" >>"$work/back"; backs=$(( backs + 1 )) ;;
+		*) echo "remote: the import also made $status $path: never sent back" ;;
+		esac
+	done < <(pg diff --cached --name-status -z --no-renames "$treesha")
+	rm -rf "$priv"
+	if [ "$backs" -gt 0 ]; then
+		tar -cf "$J/.out/$job" --null -T "$work/back" || { echo "REMOTE import: FAIL tree=$treesha sha=$sha $(( $(date +%s) - t0 ))s (its files did not pack)"; exit 1; }
+	fi
+	stop_watcher
+	echo "REMOTE import: PASS tree=$treesha sha=$sha $(( $(date +%s) - t0 ))s back=$backs"
+	exit 0
+fi
+if [ "$verb" = load_check ]; then
+	# TASK 29: tools/load_check.gd on the named scripts, as tools/load_check.sh runs it here,
+	# its own user:// and the game's mind at nothing; its lines and verdict to the PC.
+	export XDG_DATA_HOME="$J/.data/$tree" PSYKINETIC_LLM_URL="http://127.0.0.1:9/api/chat"
+	rm -rf "$XDG_DATA_HOME"; mkdir -p "$XDG_DATA_HOME"
+	left=$(( limit - ($(date +%s) - t0) ))
+	[ "$left" -gt 240 ] && left=240
+	if [ "$left" -lt 30 ]; then
+		echo "REMOTE load_check: FAIL tree=$treesha sha=$sha $(( $(date +%s) - t0 ))s (under 30 s of its limit left after the import)"
+		exit 1
+	fi
+	lc="$work/load_check.log"
+	timeout --kill-after=10 "$left" "$G" --headless --audio-driver Dummy --path . --log-file "$lc" \
+		--script res://tools/load_check.gd -- "$@" </dev/null >/dev/null 2>&1
+	code=$?
+	grep -aE "^LOAD |^SCRIPT ERROR|^ERROR: Failed to load script|^   at: " "$lc" 2>/dev/null
+	verdict="$(grep -a "^LOAD_CHECK: " "$lc" 2>/dev/null | tail -1)"
+	[ -n "$verdict" ] && echo "$verdict"
+	stop_watcher
+	case "$code:$verdict" in
+	"0:LOAD_CHECK: PASS"*) echo "REMOTE load_check: PASS tree=$treesha sha=$sha $(( $(date +%s) - t0 ))s"; exit 0 ;;
+	esac
+	echo "REMOTE load_check: FAIL tree=$treesha sha=$sha $(( $(date +%s) - t0 ))s$([ -n "$verdict" ] || echo " (Godot gave no verdict, exit $code)")"
+	exit 1
 fi
 # Its test ports (the coordinator's correction 2): j-<tree> is unlisted, so its own offset
 # would be the md5 one in UNLISTED_COUNT, which two jobs, or a job and a landing under an
@@ -483,6 +569,73 @@ check_scene_args() {
 	done
 	[ "$named" -gt 0 ] || { echo "remote_jobs: no scene named"; return 2; }
 }
+check_load_check_args() {
+	[ "$#" -gt 0 ] || { echo "remote_jobs: load_check -- <res://x.gd>..."; return 2; }
+	for arg in "$@"; do
+		case "$arg" in *..*) echo "remote_jobs: $arg: a path out of the checkout"; return 2 ;; esac
+		printf '%s' "$arg" | grep -qE '^res://[A-Za-z0-9_./-]+\.gd$' || { echo "remote_jobs: $arg: not res://x.gd"; return 2; }
+		[ -f "${arg#res://}" ] || { echo "remote_jobs: no script ${arg#res://}"; return 2; }
+	done
+}
+
+# An import job's files, written here (TASK 29, the coordinator's term (4)). Before anything is
+# written every file is listed, adds or changes, and one whose copy here differs from HEAD's
+# committed copy is named so; none is written that 828's name and contents filter refuses (then
+# nothing is), that is not a *.import or *.uid, or that changed here since the snapshot (kept,
+# named). A file the same as here but for its line ends is left as it is. After it, `git status`
+# shows nothing but what it showed before and the files written, or the job fails saying what.
+import_back() {
+	back="$tmp/back"
+	mkdir -p "$back"
+	remote back "$tree" "$sha" "$job" >"$tmp/back.tar" 2>/dev/null || { echo "remote_jobs: the import's files did not come back"; return 1; }
+	tar -xf "$tmp/back.tar" -C "$back" || { echo "remote_jobs: the import's files did not unpack"; return 1; }
+	(cd "$back" && find . -type f -print0) >"$tmp/back.list"
+	before="$(git status --porcelain -z --untracked-files=all --no-renames | tr '\0' '\n' | cut -c4- | sort)"
+	plan=(); said=(); kept=0; same=0
+	while IFS= read -r -d '' each; do
+		each="${each#./}"
+		case "$each" in
+		*.import|*.uid) ;;
+		*) echo "remote_jobs: $each came back and is no *.import or *.uid: nothing written"; return 1 ;;
+		esac
+		case "/$each/" in */../*) echo "remote_jobs: $each: a path out of the checkout: nothing written"; return 1 ;; esac
+		case "$(basename "$each" | tr 'A-Z' 'a-z')" in
+		.env*|*.env|*.key|*.pem|*.pfx|*.p12|id_*|*token*|*secret*|*credential*|*password*|*freesound*|override.cfg|project.godot|world.json|mind.log|*.jsonl)
+			echo "remote_jobs: $each is refused by name: nothing written"; return 1 ;;
+		esac
+		if grep -aiqE "$TOKEN_RE" -- "$back/$each"; then
+			echo "remote_jobs: $each is refused (it holds what reads as a key or a token): nothing written"; return 1
+		fi
+		# What the snapshot sent at that path (none: it had no file there) against what is here now.
+		was="$(awk -v RS='\0' -F '\t' -v p="$each" '$2 == p { split($1, a, " "); print a[3]; exit }' "$tmp/snaptree")"
+		now=""
+		[ -f "$each" ] && now="$(git hash-object -- "$each")"
+		if [ "$now" != "$was" ]; then
+			said+=("  kept    $each (it changed here since the snapshot: not written)"); kept=$(( kept + 1 )); continue
+		fi
+		if [ -f "$each" ] && tr -d '\r' <"$each" | cmp -s - "$back/$each"; then
+			same=$(( same + 1 )); continue
+		fi
+		note=""
+		if [ -f "$each" ] && git ls-files --error-unmatch -- "$each" >/dev/null 2>&1 && ! git diff --quiet HEAD -- "$each"; then
+			note=" (its copy here differs from HEAD's committed copy)"
+		fi
+		said+=("  $([ -f "$each" ] && echo "changes" || echo "adds   ") $each$note")
+		plan+=("$each")
+	done <"$tmp/back.list"
+	echo "remote_jobs: the import writes ${#plan[@]} file(s) here$([ "$same" -gt 0 ] && echo ", $same the same but for line ends left as they are")$([ "$kept" -gt 0 ] && echo ", $kept kept")$([ ${#said[@]} -gt 0 ] && echo :)"
+	[ ${#said[@]} -gt 0 ] && printf '%s\n' "${said[@]}"
+	for each in "${plan[@]}"; do
+		mkdir -p "$(dirname "$each")" && cp "$back/$each" "$each" || { echo "remote_jobs: $each was not written"; return 1; }
+	done
+	after="$(git status --porcelain -z --untracked-files=all --no-renames | tr '\0' '\n' | cut -c4- | sort)"
+	more="$(comm -13 <(printf '%s\n' "$before" ${plan[@]+"${plan[@]}"} | sort -u) <(printf '%s\n' "$after"))"
+	if [ -n "$more" ]; then
+		echo "remote_jobs: git status shows more than the import's files:"; printf '%s\n' "$more" | sed 's/^/  /'
+		return 1
+	fi
+	return 0
+}
 
 verb="${1:-}"
 [ "$#" -gt 0 ] && shift
@@ -512,12 +665,18 @@ snapshot)
 script)
 	remote_script
 	;;
-scene)
-	check_scene_args "$@" || exit 2
+scene|load_check|import)
+	case "$verb" in
+	scene) check_scene_args "$@" || exit 2; what="scenes" ;;
+	load_check) check_load_check_args "$@" || exit 2; what="load check" ;;
+	import) [ "$#" -eq 0 ] || { echo "remote_jobs: import takes no argument"; exit 2; }; what="import" ;;
+	esac
 	tmp="$(mktemp -d -t psykinetic-jobs.XXXXXX)" || exit 1
 	trap 'rm -rf "$tmp"' EXIT
 	snapshot "$tmp/snap" || { code=$?; [ "$code" = "$HERE_CODE" ] || echo "here: the snapshot failed (exit $code)"; exit "$HERE_CODE"; }
 	treesha="$(cat "$tmp/snap/tree")"
+	# An import's files are written only where the checkout still holds what was sent (import_back).
+	[ "$verb" = import ] && { g ls-tree -r -z "$treesha" >"$tmp/snaptree" || exit 1; }
 	there="$(remote available "$tree" "$sha" 2>/dev/null)" || { echo "here: saturn does not answer (in ${ANSWER_SECONDS} s)"; exit "$NO_ANSWER_CODE"; }
 	mkdir -p "$tmp/send"
 	[ -f "$tmp/snap/overlay.tar" ] && mv "$tmp/snap/overlay.tar" "$tmp/send/"
@@ -535,23 +694,36 @@ scene)
 	rm -rf "$tmp/snap"
 	tar -cf "$tmp/job.tar" -C "$tmp/send" . || exit 1
 	job="$tree-$(date +%s)-$$.tar"
-	echo "remote_jobs: $tree's scenes on saturn: HEAD ${sha:0:12}$([ -f "$tmp/send/head.bundle" ] && echo " (bundled)") with $count file(s) over it, tree ${treesha:0:12}, $(( ($(stat -c %s "$tmp/job.tar") + 1023) / 1024 )) KB sent"
+	echo "remote_jobs: $tree's $what on saturn: HEAD ${sha:0:12}$([ -f "$tmp/send/head.bundle" ] && echo " (bundled)") with $count file(s) over it, tree ${treesha:0:12}, $(( ($(stat -c %s "$tmp/job.tar") + 1023) / 1024 )) KB sent"
+	[ "$verb" = import ] && echo "remote_jobs: an import on saturn does not refresh this checkout's .godot (its class cache and imported files): a Godot run here through the gate imports here first"
 	send "$tmp/job.tar" "$job" || { echo "here: the job did not reach saturn"; exit "$HERE_CODE"; }
 	out="$tmp/out"
 	# Saturn's stderr is only its ten-second line to this connection.
-	remote scene "$tree" "$sha" "$treesha" "$limit" "$(test_said)" "$job" "$@" 2>/dev/null | tee "$out"
+	remote "$verb" "$tree" "$sha" "$treesha" "$limit" "$(test_said)" "$job" "$@" 2>/dev/null | tee "$out"
 	code="${PIPESTATUS[0]}"
 	[ "$code" = "$HERE_CODE" ] && exit "$HERE_CODE"
-	last="$(grep -E '^REMOTE scene: ' "$out" | tail -1)"
+	last="$(grep -E "^REMOTE $verb: " "$out" | tail -1)"
 	# Only this snapshot's own PASS line passes: a cut connection, or a line for another tree, never does.
 	case "$last" in
-		"REMOTE scene: PASS tree=$treesha sha=$sha "*) [ "$code" -eq 0 ] && exit 0 ;;
+		"REMOTE $verb: PASS tree=$treesha sha=$sha "*)
+			if [ "$code" -eq 0 ]; then
+				[ "$verb" = import ] || exit 0
+				case "$last" in *" back=0") ;; *)
+					import_back || { echo "REMOTE import: FAIL tree=$treesha sha=$sha (its files here: the lines above)"; exit 1; } ;;
+				esac
+				# The coordinator's guard: this checkout's .godot was not refreshed; the gate imports
+				# here first before a Godot run here, while the mark is newer than every
+				# .godot/editor/filesystem_cache* (any import here voids it).
+				mkdir -p .godot && echo "$treesha $sha $(date +%Y-%m-%dT%H:%M:%S)" >.godot/imported_on_saturn
+				echo "remote_jobs: marked .godot/imported_on_saturn: this checkout's .godot is stale here until an import here"
+				exit 0
+			fi ;;
 	esac
-	[ -n "$last" ] || echo "REMOTE scene: FAIL tree=$treesha sha=$sha (no result line: the connection or the run was cut, exit $code)"
+	[ -n "$last" ] || echo "REMOTE $verb: FAIL tree=$treesha sha=$sha (no result line: the connection or the run was cut, exit $code)"
 	exit 1
 	;;
 *)
-	sed -n '2,24p' "$0"
+	sed -n '2,33p' "$0"
 	exit 2
 	;;
 esac

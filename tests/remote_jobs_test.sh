@@ -43,6 +43,25 @@ case " $* " in
 *" --import "*)
 	echo "import $(pwd)" >>"$HOME/imports.log"
 	mkdir -p .godot && touch .godot/global_script_class_cache.cfg
+	if [ -f "$HOME/import_makes" ]; then
+		while IFS= read -r f; do mkdir -p "$(dirname "$f")"; printf 'made on saturn\n' >"$f"; done <"$HOME/import_makes"
+	fi
+	sleep "$(cat "$HOME/import_sleep" 2>/dev/null || echo 0)"
+	[ -f "$HOME/import_fail" ] && exit 1
+	exit 0 ;;
+*" --script res://tools/load_check.gd "*)
+	log=""; prev=""
+	for a in "$@"; do [ "$prev" = "--log-file" ] && log="$a"; prev="$a"; done
+	echo "load_check $*" >>"$HOME/loads.log"
+	{
+		for a in "$@"; do
+			case "$a" in res://tools/load_check.gd) ;; res://*.gd) echo "LOAD $a $([ -f "${a#res://}" ] && echo ok || echo missing)" ;; esac
+		done
+		case " $* " in
+		*bad*) echo "SCRIPT ERROR: Parse Error: stand-in"; echo "LOAD_CHECK: FAIL (1 failed)" ;;
+		*) echo "LOAD_CHECK: PASS" ;;
+		esac
+	} >"$log"
 	exit 0 ;;
 esac
 scene=""; prev=""
@@ -297,6 +316,72 @@ check $([ $code = 0 ] && gone "$left2" && ! gone "$person" && [ ! -e "$home/jobs
 	&& printf '%s' "$out" | grep -q "stopping what left's earlier job (session $msid) left in .*: $left2\$"; echo $?) \
 	"the next good job still stops that leftover, and its own file goes at its end ($code)"
 kill "$person" "$late" "$outside" "$marker" 2>/dev/null
+
+echo "== a load check on saturn (TASK 29) =="
+(cd "$pc" && git checkout -q -- . && git clean -fdq)
+printf 'extends Node\n' >"$pc/scripts/beta.gd"
+out="$(cd "$pc" && timeout 300 bash tools/remote_jobs.sh load_check -- res://scripts/alpha.gd res://scripts/beta.gd 2>&1)"; code=$?
+check $([ $code = 0 ] && printf '%s' "$out" | grep -q "^LOAD res://scripts/alpha.gd ok" && printf '%s' "$out" | grep -q "^LOAD res://scripts/beta.gd ok" \
+	&& printf '%s' "$out" | grep -q "^LOAD_CHECK: PASS" && printf '%s' "$out" | grep -q "^REMOTE load_check: PASS"; echo $?) \
+	"its scripts loaded there, the snapshot's new one with them; its LOAD lines and verdict here ($code)"
+printf 'extends Node\nfunc x(\n' >"$pc/scripts/bad.gd"
+out="$(cd "$pc" && timeout 300 bash tools/remote_jobs.sh load_check -- res://scripts/bad.gd 2>&1)"; code=$?
+check $([ $code = 1 ] && printf '%s' "$out" | grep -q "^SCRIPT ERROR" && printf '%s' "$out" | grep -q "^LOAD_CHECK: FAIL" \
+	&& printf '%s' "$out" | grep -q "^REMOTE load_check: FAIL"; echo $?) "a script that fails: its lines and FAIL, exit 1, never run here ($code)"
+rm -f "$pc/scripts/bad.gd"
+for bad in "res://../x.gd" "tests/a_test.tscn" "res://scripts/none.gd" ""; do
+	out="$(cd "$pc" && timeout 60 bash tools/remote_jobs.sh load_check -- $bad 2>&1)"; code=$?
+	check $([ $code = 2 ]; echo $?) "load_check '$bad': a usage fault, exit 2 ($code)"
+done
+
+echo "== an import on saturn, its files written here (TASK 29, term (4)) =="
+(cd "$pc" && mkdir -p art && printf 'PNG' >art/pic.png && printf 'committed\n' >art/pic.png.import && git add -A && git commit -qm art)
+printf 'edited here\n' >"$pc/art/pic.png.import"
+printf 'PNG2' >"$pc/art/new.png"
+printf 'art/pic.png.import\nart/new.png.import\nscripts/alpha.gd.uid\nscripts/other.txt\n' >"$home/import_makes"
+n0="$(imports)"
+out="$(cd "$pc" && timeout 300 bash tools/remote_jobs.sh import 2>&1)"; code=$?
+status="$(cd "$pc" && git status --porcelain --untracked-files=all | sort | tr '\n' ';')"
+check $([ $code = 0 ] && [ "$(imports)" -gt "$n0" ] && printf '%s' "$out" | grep -q "^REMOTE import: PASS .* back=3$"; echo $?) \
+	"imported there (asked, though nothing in its key changed), three files back ($code)"
+check $(printf '%s' "$out" | grep -q "the import also made A scripts/other.txt: never sent back" && [ ! -e "$pc/scripts/other.txt" ]; echo $?) \
+	"a file not *.import nor *.uid: named there, never written here"
+check $(printf '%s' "$out" | grep -q "the import writes 3 file(s) here:" && printf '%s' "$out" | grep -qE "^  adds +art/new.png.import$" \
+	&& printf '%s' "$out" | grep -qE "^  adds +scripts/alpha.gd.uid$" \
+	&& printf '%s' "$out" | grep -qE "^  changes art/pic.png.import \(its copy here differs from HEAD's committed copy\)$"; echo $?) \
+	"listed before writing: two adds, and a change named for its copy differing from HEAD's"
+check $([ "$(cat "$pc/art/new.png.import")" = "made on saturn" ] && [ "$(cat "$pc/art/pic.png.import")" = "made on saturn" ] \
+	&& [ "$(cat "$pc/scripts/alpha.gd.uid")" = "made on saturn" ]; echo $?) "the three written as saturn's import made them"
+check $([ "$status" = " M art/pic.png.import;?? art/new.png;?? art/new.png.import;?? scripts/alpha.gd.uid;" ]; echo $?) \
+	"git status: what it showed before and the files written, nothing else ($status)"
+check $([ -z "$(ls "$home/jobs/.out" 2>/dev/null)" ]; echo $?) "its files' tar gone from saturn once fetched"
+check $(printf '%s' "$out" | grep -q "an import on saturn does not refresh this checkout's .godot" \
+	&& grep -qE "^[0-9a-f]{40} [0-9a-f]{40} " "$pc/.godot/imported_on_saturn"; echo $?) "it says the .godot here is not refreshed, and marks it (the guard)"
+printf 'art/pic.png.import\n' >"$home/import_makes"; echo 8 >"$home/import_sleep"
+printf 'edited again\n' >"$pc/art/pic.png.import"
+( cd "$pc" && timeout 300 bash tools/remote_jobs.sh import >"$tmp/import_kept.out" 2>&1; echo $? >"$tmp/import_kept.code" ) &
+importer=$!
+sleep 5
+printf 'edited during the run\n' >"$pc/art/pic.png.import"
+wait "$importer"; out="$(cat "$tmp/import_kept.out")"; code="$(cat "$tmp/import_kept.code")"
+check $([ "$code" = 0 ] && printf '%s' "$out" | grep -qE "^  kept +art/pic.png.import \(it changed here since the snapshot: not written\)$" \
+	&& [ "$(cat "$pc/art/pic.png.import")" = "edited during the run" ]; echo $?) "a file changed here during the run: kept, named, not written ($code)"
+rm -f "$home/import_sleep"
+printf 'art/secret.png.import\n' >"$home/import_makes"
+out="$(cd "$pc" && timeout 300 bash tools/remote_jobs.sh import 2>&1)"; code=$?
+check $([ $code = 1 ] && printf '%s' "$out" | grep -q "art/secret.png.import is refused by name: nothing written" && [ ! -e "$pc/art/secret.png.import" ] \
+	&& printf '%s' "$out" | grep -q "^REMOTE import: FAIL"; echo $?) "a file the filter refuses: nothing written, exit 1 ($code)"
+rm -f "$home/import_makes"
+out="$(cd "$pc" && timeout 300 bash tools/remote_jobs.sh import 2>&1)"; code=$?
+check $([ $code = 0 ] && printf '%s' "$out" | grep -q "^REMOTE import: PASS .* back=0$" && ! printf '%s' "$out" | grep -q "writes"; echo $?) \
+	"nothing changed by the import: nothing fetched or written ($code)"
+touch "$home/import_fail"
+out="$(cd "$pc" && timeout 300 bash tools/remote_jobs.sh import 2>&1)"; code=$?
+check $([ $code = 1 ] && printf '%s' "$out" | grep -q "^REMOTE import: FAIL .*(the import, exit 1)"; echo $?) "an import that fails there: FAIL, exit 1 ($code)"
+rm -f "$home/import_fail"
+out="$(cd "$pc" && timeout 60 bash tools/remote_jobs.sh import -- x 2>&1)"; code=$?
+check $([ $code = 2 ]; echo $?) "import with an argument: a usage fault ($code)"
+(cd "$pc" && git checkout -q -- . && git clean -fdq)
 
 echo "== saturn does not answer =="
 out="$(cd "$pc" && PSYKINETIC_REMOTE_HERE="$tmp/nowhere" timeout 60 bash tools/remote_jobs.sh scene -- tests/a_test.tscn 2>&1)"; code=$?

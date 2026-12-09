@@ -88,6 +88,39 @@ out="$(FAKE_SILENT=1 bash tools/load_check.sh sim/kept.gd 2>&1)"; code=$?
 check $([ $code = 2 ] && printf '%s\n' "$out" | tail -1 | grep -q '^LOAD_CHECK: FAIL (Godot gave no verdict'; echo $?) \
 	"no verdict from Godot: FAIL, exit 2, never a pass"
 
+# 978 amended (3): on saturn when it answers (a stand-in tools/remote_jobs.sh here: "available"
+# answers, "load_check" prints saturn's lines; FAKE_REMOTE_FAIL fails a script there,
+# FAKE_REMOTE_HERE gives exit 7, run it here).
+cat >tools/remote_jobs.sh <<'EOF'
+#!/usr/bin/env bash
+verb="$1"; shift
+[ "$verb" = available ] && exit 0
+[ "$verb" = load_check ] || exit 2
+[ -n "${FAKE_REMOTE_HERE:-}" ] && { echo "here: saturn's queue waited out"; exit 7; }
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done; shift
+echo "remote: imported (first use, 2 passes, 40s)"
+for p in "$@"; do
+	if [ -n "${FAKE_REMOTE_FAIL:-}" ]; then echo "SCRIPT ERROR: Parse Error: on saturn"; echo "LOAD FAIL $p"; else echo "LOAD ok $p"; fi
+done
+if [ -n "${FAKE_REMOTE_FAIL:-}" ]; then echo "LOAD_CHECK: FAIL (1 of $#)"; echo "REMOTE load_check: FAIL tree=x sha=y 50s"; exit 1; fi
+echo "LOAD_CHECK: PASS (0 of $#)"; echo "REMOTE load_check: PASS tree=x sha=y 50s"
+EOF
+rm -f .godot/global_script_class_cache.cfg "$work/gate/saturn_jobs.json" "$work/seen.txt"
+out="$(bash tools/load_check.sh sim/kept.gd 2>&1)"; code=$?
+check $([ $code = 0 ] && printf '%s\n' "$out" | head -1 | grep -q '^heavy_job: load_check_test load_check on saturn (load_check_remote, 978)' \
+	&& printf '%s\n' "$out" | grep -q '^LOAD ok res://sim/kept.gd' && printf '%s\n' "$out" | tail -1 | grep -q '^LOAD_CHECK: PASS' \
+	&& [ ! -e "$work/seen.txt" ]; echo $?) "saturn answering: checked there, its path line first, its lines and verdict here, no Godot here, no class cache needed"
+out="$(FAKE_REMOTE_FAIL=1 bash tools/load_check.sh sim/kept.gd 2>&1)"; code=$?
+check $([ $code = 1 ] && printf '%s\n' "$out" | grep -q '^SCRIPT ERROR: Parse Error: on saturn' && printf '%s\n' "$out" | tail -1 | grep -q '^LOAD_CHECK: FAIL' \
+	&& [ ! -e "$work/seen.txt" ]; echo $?) "a script failing there: FAIL, exit 1, its lines, never rerun here"
+out="$(PSYKINETIC_LOCAL=1 bash tools/load_check.sh sim/kept.gd 2>&1)"; code=$?
+check $([ $code = 2 ] && printf '%s\n' "$out" | grep -q "not imported"; echo $?) "PSYKINETIC_LOCAL with no class cache: refused, exit 2"
+printf '[cache]\n' >.godot/global_script_class_cache.cfg
+out="$(FAKE_REMOTE_HERE=1 bash tools/load_check.sh sim/kept.gd 2>&1)"; code=$?
+check $([ $code = 0 ] && printf '%s\n' "$out" | head -1 | grep -q "^heavy_job: load_check_test load_check here (saturn's run gave exit 7)" \
+	&& [ "$(tr -d '\r' <"$work/seen.txt")" = "res://sim/kept.gd" ]; echo $?) "saturn's exit 7: checked here, the line saying so"
+rm -f tools/remote_jobs.sh
+
 git reset -q --hard origin/main
 rm -f sim/new.gd notes.txt
 out="$(bash tools/load_check.sh 2>&1)"; code=$?

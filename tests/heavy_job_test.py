@@ -2255,7 +2255,7 @@ scene48 = dict(gate.KINDS["scene"], kind="scene", ram_gb=1.5, commit_gb=1.0)
 busy48 = [dict(running(1, 1), kind="suite"), dict(running(1, 1), kind="scene"), dict(running(1, 1), kind="scene")]
 export48 = dict(gate.KINDS["godot_export"], kind="godot_export")
 owing48 = [dict(running(0.6, 0.0), kind="godot_export")]  # Owed 0.6 GB, to give back.
-check(gate.PAST_QUEUE_KINDS == ("load_check", "godot_import"), "load_check and godot_import start past the queue (49)")
+check(gate.PAST_QUEUE_KINDS[:2] == ("load_check", "godot_import"), "load_check and godot_import start past the queue (49; their saturn kinds after them, 978 amended (3))")
 check(not gate.passes_held(load48, [export48, export48], busy48, 40.0, 40.0)[0]
     and gate.jumps(load48, [export48, export48], busy48, 40.0, 40.0)[0],
     "two exports ahead held by the count (three running) held it before; now it goes past them")
@@ -3336,6 +3336,145 @@ gate.release("perf-a", "scene")
 with open(gate._path("heavy_jobs.log")) as handle:
     jobs_log = handle.read()
 check("	here	perf-a	scene	" in jobs_log and "	perf-a	scene_remote	" in jobs_log, "the gate's log names the scene_remote runs and the falls back here")
+
+print("== a load check and an import on saturn (978 amended (3), TASK 29 L2) ==")
+for name in ("load_check_remote", "import_remote"):
+    row = gate.KINDS[name]
+    check(row.get("remote") and row.get("uncounted") and row.get("fixed_limit") and row["max_running"] == 1
+        and name in gate.PAST_QUEUE_KINDS and gate.PAST_QUEUE_SINCE.get(name) == 52,
+        "%s: a light remote row, one at a time, past the queue from gate 52" % name)
+check(gate.KINDS["load_check_remote"]["remote_of"] == "load_check" and gate.KINDS["import_remote"]["remote_of"] == "godot_import",
+    "each asked as its local kind, never by name")
+check(gate.GATE_REVISION >= 52, "GATE_REVISION 52 or later")
+lc_cmd = ["/usr/bin/timeout", "240", "godot", "--headless", "--audio-driver", "Dummy", "--path", ".", "--log-file", "C:/t/godot.log",
+    "--script", "res://tools/load_check.gd", "--", "res://scripts/a.gd", "res://net/b.gd"]
+check(gate.load_check_on_saturn("perf-a", lc_cmd) == ["res://scripts/a.gd", "res://net/b.gd"], "load_check.sh's run: its scripts")
+for bad, what in ((lc_cmd[:-2] + ["res://../a.gd"], "a path out of the checkout"), (lc_cmd[:12] + ["res://scripts/a.gd"], "no -- before the scripts"),
+        (lc_cmd[:13], "no script"), (lc_cmd[:-2] + ["res://scripts/a.tscn"], "not a .gd"), (lc_cmd[2:3] + ["--headless"], "not load_check.gd"),
+        (["/usr/bin/timeout", "--kill-after=5", "240"] + lc_cmd[2:], "a timeout of options")):
+    check(gate.load_check_on_saturn("perf-a", bad) is None, "load_check: %s: here" % what)
+check(gate.import_on_saturn("perf-a", ["godot", "--headless", "--path", ".", "--import"]), "CLAUDE.md's import: saturn's")
+check(gate.import_on_saturn("perf-a", ["/usr/bin/timeout", "900", "godot", "--headless", "--audio-driver", "Dummy", "--path", ".", "--import"]),
+    "the land script's import: saturn's")
+for bad, what in ((["godot", "--headless", "--path", ".", "--import", "--quit"], "a flag of its own"),
+        (["godot", "--headless", "--path", "C:/x", "--import"], "another folder"), (["godot", "--headless", "--path", "."], "no --import"),
+        (["godot", "--headless", "--import", "."], "no --path ."), (["godot"], "Godot alone")):
+    check(not gate.import_on_saturn("perf-a", bad), "import: %s: here" % what)
+for name in ("LAND_LOCAL", "PSYKINETIC_LOCAL"):
+    os.environ[name] = "1"
+    why, why2 = [], []
+    check(gate.load_check_on_saturn("perf-a", lc_cmd, why) is None and why == ["%s is set" % name]
+        and not gate.import_on_saturn("perf-a", ["godot", "--path", ".", "--import"], why2) and why2 == ["%s is set" % name],
+        "%s set: both here, said" % name)
+    os.environ.pop(name)
+why = []
+check(gate.load_check_on_saturn("perf-c", lc_cmd, why) is None and why == ["the tree is not named for saturn"], "a tree not named: here, said")
+
+saved_tools = (gate.REMOTE_LOAD_CHECK, gate.REMOTE_IMPORT, gate.IMPORT_FLAGS)
+gate.REMOTE_LOAD_CHECK = gate.REMOTE_JOBS
+gate.REMOTE_IMPORT = gate.REMOTE_JOBS
+stub = os.path.join(STATE, "stub_godot.py")
+with open(stub, "w") as handle:
+    handle.write("import json, os, sys\njson.dump([sys.argv[1:], os.environ.get(%r)], open(%r, 'w'))\n" % (gate.KIND_ENV, said_local))
+gate.IMPORT_FLAGS = saved_tools[2] + (stub,)
+
+
+def tool_run(tree, kind, command, code):
+    for each in (said_remote, said_local, gate._path("saturn_jobs.json")):
+        if os.path.exists(each):
+            os.remove(each)
+    with open(remote_exit, "w") as handle:
+        handle.write(str(code))
+    said = io.StringIO()
+    with contextlib.redirect_stderr(said):
+        got = gate.run(tree, kind, command)
+    remote = json.load(open(said_remote)) if os.path.exists(said_remote) else None
+    local = json.load(open(said_local)) if os.path.exists(said_local) else None
+    return got, remote, local, said.getvalue()
+
+
+lc_stub = [sys.executable, stub, "--script", "res://tools/load_check.gd", "--", "res://scripts/a.gd"]
+got, remote, local, said = tool_run("perf-a", "load_check", lc_stub, 0)
+check(got == 0 and remote == [["--tree", "perf-a", "--limit", "900", "--", "res://scripts/a.gd"], "load_check_remote"] and local is None
+    and "perf-a load_check on saturn (load_check_remote, 978)" in said,
+    "a load check on saturn: its scripts, 900 s there, as load_check_remote; none here (%s %s)" % (got, remote))
+got, remote, local, said = tool_run("perf-a", "load_check", lc_stub, 1)
+check(got == 1 and local is None, "its fail is the check's: never rerun here (%s)" % got)
+got, remote, local, said = tool_run("perf-a", "load_check", lc_stub, 7)
+check(got == 0 and local is not None and local[1] == "load_check" and "perf-a load_check here (saturn's run gave exit 7)" in said,
+    "exit 7: the load check here, as load_check (%s)" % (local,))
+imp_stub = [sys.executable, stub, "--headless", "--path", ".", "--import"]
+got, remote, local, said = tool_run("perf-a", "godot_import", imp_stub, 0)
+check(got == 0 and remote == [["--tree", "perf-a", "--limit", "900", "--"], "import_remote"] and local is None
+    and "perf-a godot_import on saturn (import_remote, 978)" in said,
+    "an import on saturn, as import_remote; none here (%s %s)" % (got, remote))
+got, remote, local, said = tool_run("perf-a", "godot_import", imp_stub, 1)
+check(got == 1 and local is None, "an import that fails there (or its files refused here): its fail, never rerun here (%s)" % got)
+got, remote, local, said = tool_run("perf-a", "godot_import", imp_stub, 8)
+check(got == 0 and local is not None and local[1] == "godot_import" and (gate._read(gate._path("saturn_jobs.json")) or {}).get("answer") == "no",
+    "exit 8: the import here, saturn's no kept (%s)" % (local,))
+got, remote, local, said = tool_run("perf-c", "godot_import", imp_stub, 0)
+check(got == 0 and remote is None and local is not None and "perf-c godot_import here (the tree is not named for saturn)" in said,
+    "a tree not named: its import here, said")
+
+print("== the guard: an import on saturn leaves this checkout's .godot stale (978 amended (3)) ==")
+checkout = os.path.join(STATE, "checkout")
+os.makedirs(os.path.join(checkout, ".godot", "editor"), exist_ok=True)
+os.environ["HEAVY_JOB_TEST_CHECKOUT"] = checkout
+mark = os.path.join(checkout, gate.SATURN_IMPORT_MARK)
+cache = os.path.join(checkout, ".godot", "editor", "filesystem_cache10")
+check(gate.saturn_import_mark() is None, "no mark: none")
+with open(mark, "w") as handle:
+    handle.write("treeabc shadef 2026-12-08T22:30:00\n")
+check(gate.saturn_import_mark() == "treeabc shadef 2026-12-08T22:30:00", "a mark and no filesystem cache: it stands")
+with open(cache, "w") as handle:
+    handle.write("x")
+os.utime(mark, (time.time() - 60, time.time() - 60))
+check(gate.saturn_import_mark() is None, "an import here since (the filesystem cache newer): void, with nothing cleared")
+os.utime(cache, (time.time() - 120, time.time() - 120))
+check(gate.saturn_import_mark() is not None, "the cache older than the mark: it stands")
+for kind in ("godot_import", "scene_remote", "load_check_remote", "import_remote", "suite_remote", "trellis_mesh"):
+    check(gate.import_here_first("perf-a", kind) == 0 and os.path.exists(mark), "%s: nothing here reads .godot, not held" % kind)
+saved_godot = os.environ.pop("GODOT_PATH", None)
+said = io.StringIO()
+with contextlib.redirect_stderr(said):
+    got = gate.import_here_first("perf-a", "scene")
+check(got == 2 and "last imported on saturn (treeabc" in said.getvalue() and "import here first: PSYKINETIC_LOCAL=1 sh tools/heavy_job.sh run perf-a godot_import" in said.getvalue(),
+    "no GODOT_PATH: not run, the hand import named (%s)" % got)
+said = io.StringIO()
+with contextlib.redirect_stderr(said):
+    got = gate.import_here_first("perf-a", "scene", no_queue=True)
+check(got == 0 and "the land lock is held" in said.getvalue() and os.path.exists(mark), "under the land lock: it runs on it, said, nothing queued")
+os.environ["GODOT_PATH"] = sys.executable  # "python --headless ...": an import that fails.
+said = io.StringIO()
+with contextlib.redirect_stderr(said):
+    got = gate.import_here_first("perf-a", "scene")
+check(got != 0 and "the import here gave exit" in said.getvalue() and os.path.exists(mark), "an import here that fails: not run, the mark kept (%s)" % got)
+truth = shutil.which("true") or (os.path.exists("C:/Program Files/Git/usr/bin/true.exe") and "C:/Program Files/Git/usr/bin/true.exe")
+if truth:
+    os.environ["GODOT_PATH"] = truth
+    os.environ["PSYKINETIC_LOCAL"] = "outer"
+    said = io.StringIO()
+    with contextlib.redirect_stderr(said):
+        got = gate.run("perf-c", "scene", [sys.executable, "-c", "pass"])
+    with open(gate._path("heavy_jobs.log")) as handle:
+        jobs_log = handle.read()
+    check(got == 0 and "importing here first (godot_import, here)" in said.getvalue() and "\tperf-c\tgodot_import\t" in jobs_log
+        and not os.path.exists(mark) and os.environ.get("PSYKINETIC_LOCAL") == "outer",
+        "a scene here on a marked checkout: the import here first through the gate, the mark gone, then the scene (%s)" % got)
+    os.environ.pop("PSYKINETIC_LOCAL")
+    said = io.StringIO()
+    with contextlib.redirect_stderr(said):
+        got = gate.run("perf-c", "scene", [sys.executable, "-c", "pass"])
+    check(got == 0 and "importing here first" not in said.getvalue(), "unmarked: the scene alone")
+else:
+    check(1, "no true.exe to stand in for Godot")
+if saved_godot is None:
+    os.environ.pop("GODOT_PATH", None)
+else:
+    os.environ["GODOT_PATH"] = saved_godot
+os.environ.pop("HEAVY_JOB_TEST_CHECKOUT")
+(gate.REMOTE_LOAD_CHECK, gate.REMOTE_IMPORT, gate.IMPORT_FLAGS) = saved_tools
 (gate.JOBS_PROBE, gate.JOBS_PROBE_SECONDS, gate.REMOTE_JOBS, gate.RUN_SH, gate._memory) = saved_jobs
 os.environ.pop("HEAVY_JOB_TEST_SATURN_TREES", None)
 for name in os.listdir(gate._path("running")):

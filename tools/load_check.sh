@@ -21,9 +21,12 @@
 # companions, enemy-ai, 11-12), a script failing through its super class's; all three fail
 # here, named. Run it after an import whenever a pull brought a new class_name (the class
 # cache is per checkout). tests/land.sh --checks names it.
+# Since 978 amended (3) the gate runs it on saturn when it may (load_check_remote), on a
+# snapshot of this checkout that saturn imports itself: its first line names the path ("load_check
+# on saturn" or "load_check here (why)"), and this checkout's own import is needed only here.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 2
-case "${1:-}" in -h|--help) sed -n '2,23p' "$0"; exit 0 ;; esac
+case "${1:-}" in -h|--help) sed -n '2,26p' "$0"; exit 0 ;; esac
 tree="${PSYKINETIC_TREE:-$(basename "$PWD")}"
 if [ $# -gt 0 ]; then
 	files="$(printf '%s\n' "$@")"
@@ -42,7 +45,10 @@ done
 if [ ${#args[@]} -eq 0 ]; then
 	echo "LOAD_CHECK: PASS (no changed scripts)"; exit 0
 fi
-if [ ! -f .godot/global_script_class_cache.cfg ]; then
+# Saturn imports its own checkout (978 amended (3)): this one's class cache is needed only when
+# the check cannot go there.
+if [ ! -f .godot/global_script_class_cache.cfg ] && { [ -n "${LAND_LOCAL:-}${PSYKINETIC_LOCAL:-}" ] \
+		|| ! bash tools/remote_jobs.sh available >/dev/null 2>&1; }; then
 	echo "load_check: this checkout is not imported (.godot has no class cache): import it first"; exit 2
 fi
 GODOT="${GODOT_PATH:-godot}"
@@ -54,10 +60,15 @@ log="$data/godot.log"
 winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 APPDATA="$(winpath "$data")" XDG_DATA_HOME="$data" sh tools/heavy_job.sh run "$tree" load_check -- \
 	"$TIMEOUT" 240 "$GODOT" --headless --audio-driver Dummy --path . --log-file "$(winpath "$log")" \
-	--script res://tools/load_check.gd -- "${args[@]}" </dev/null >/dev/null 2>&1
+	--script res://tools/load_check.gd -- "${args[@]}" </dev/null >"$data/gate.out" 2>&1
 status=$?
-grep -aE "^LOAD |^SCRIPT ERROR|^ERROR: Failed to load script|^   at: " "$log" 2>/dev/null | tr -d '\r'
-verdict="$(grep -a "^LOAD_CHECK: " "$log" 2>/dev/null | tr -d '\r' | tail -1)"
+# The gate's line naming where it ran; on saturn its lines come back on the gate's output.
+went="$(grep -aE "^heavy_job: .* load_check (on saturn|here)" "$data/gate.out" | tr -d '\r' | tail -1)"
+[ -n "$went" ] && echo "$went"
+said="$log"
+case "$went" in *" on saturn "*) said="$data/gate.out"; grep -aE "^here: |^remote: |^REMOTE load_check: " "$said" | tr -d '\r' ;; esac
+grep -aE "^LOAD |^SCRIPT ERROR|^ERROR: Failed to load script|^   at: " "$said" 2>/dev/null | tr -d '\r'
+verdict="$(grep -a "^LOAD_CHECK: " "$said" 2>/dev/null | tr -d '\r' | tail -1)"
 rm -rf "$data"
 if [ -z "$verdict" ]; then
 	echo "LOAD_CHECK: FAIL (Godot gave no verdict, exit $status: $([ $status = 124 ] && echo "timed out after 240 s" || echo "see the lines above"))"
