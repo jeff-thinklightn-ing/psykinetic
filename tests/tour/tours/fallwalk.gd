@@ -12,6 +12,11 @@ extends RefCounted
 ## return and the drawn body never steps back against its way over 0.1 of a cell; "FALLWALK <try>: WALKED" or "STOOD".
 ## Before 689 amended (14) 2 of 4 key falls stood 10.9 to 11.1 s (drawn running ahead and snapping back) and both rebuilds
 ## 1.0 to 1.3 s. Nothing of a player's id in a line.
+## TASK 24 (12-08, the Lenovo's fallwalk244): a clicked try's setup click went to CLICK_TO, 10 cells off and off the laptop's screen, so
+## it was never pressed: the body stood, the blow on a standing body new from the console's move felled nothing, and the tour waited its
+## 240 s out. Now the setup click is the farthest cell toward CLICK_TO that is on the screen (verify's _lp_pick, as its walks), a try
+## is struck only while I walk (the server's tile off FROM), and one not walking, or not felled within 20 s, is VOID: named, never
+## counted as walked.
 ## Windowed (a laptop's remote_shot.sh --tour fallwalk, TASK 24, 12-08): a clip round each return, a frame of the window each
 ## 66 ms at half its size, from 1 s before the re-join (kept rolling while she is down) through the watch and 1 s after it, in
 ## clip_fallwalk/<try>/NNN.png with times.txt: each frame's time on the run's log clock (the report's seconds), the tick, the
@@ -23,6 +28,7 @@ const CLICK_TO := Vector2i(218, 217)
 var _v: Object
 var _tries := 0
 var _walked := 0
+var _void: Array = []
 var _frames: Array = []  # [Image, its times.txt line]
 var _grab_at := -100000
 const GRAB_MS := 66
@@ -40,9 +46,10 @@ func run(bot: Node) -> void:
 	for k in 2:
 		await _reset(bot, "keys", k + 1)
 	await _reset(bot, "click", 1)
-	bot.log_line("%s verdict: %d of %d tries walked within 0.6 s with no step back; server script errors %d" % [TAG, _walked, _tries,
-		bot.server_lines("SCRIPT ERROR").size()])
+	bot.log_line("%s verdict: %d of %d tries walked within 0.6 s with no step back; void %d %s; server script errors %d" % [TAG, _walked, _tries,
+		_void.size(), _void, bot.server_lines("SCRIPT ERROR").size()])
 	bot.expect(_walked == _tries, "every try walked at once after its re-join")
+	bot.expect(_void.is_empty(), "every try walking when struck or rebuilt (void: %s)" % [_void])
 
 
 func _count(bot: Node) -> String:
@@ -97,13 +104,22 @@ func _fall(bot: Node, how: String, k: int) -> void:
 		Net.controls = "wasd"
 		bot.main.set("test_keys_held", "w")
 	else:
-		await bot.click(CLICK_TO)
+		await _setup_click(bot, label)
 	await bot.seconds(0.8)
 	var me0: Variant = bot.me()
+	if not await _walking(bot, label, how):
+		Net.controls = controls0
+		return
 	bot.log_line("%s: walking at %s, %s: struck to 0 now" % [label, bot.cell(), _count(bot)])
 	var t0: int = bot.now_msec()
 	await bot.admin("hp Tourbot 0")
 	_frames.clear()
+	if not await bot.until(func() -> bool: return bot.me() == null or not is_same(bot.me(), me0) or int(bot.me().get("hp")) <= 0, 20.0):
+		_void.append("%s: not felled in 20 s (hp %s)" % [label, bot.me().get("hp")])
+		bot.log_line("%s: VOID: not felled within 20 s of the blow (hp %s, at %s)" % [label, bot.me().get("hp"), bot.cell()])
+		bot.main.set("test_keys_held", "")
+		Net.controls = controls0
+		return
 	while bot.now_msec() - t0 < 240000 and not (bot.me() != null and not is_same(bot.me(), me0) and bot.me().get("free_view") is Main.FreeNet.Own):
 		await _grab_for(bot, 0)
 		if _frames.size() > BEFORE_FRAMES:
@@ -134,9 +150,12 @@ func _reset(bot: Node, how: String, k: int) -> void:
 		Net.controls = "wasd"
 		bot.main.set("test_keys_held", "w")
 	else:
-		await bot.click(CLICK_TO)
+		await _setup_click(bot, label)
 	await bot.seconds(0.8)
 	var me0: Variant = bot.me()
+	if not await _walking(bot, label, how):
+		Net.controls = controls0
+		return
 	bot.log_line("%s: walking at %s, %s: the room rebuilt now (%s)" % [label, bot.cell(), _count(bot), str(await bot.admin("zone reset wilds")).left(60)])
 	_frames.clear()
 	var t1: int = bot.now_msec()
@@ -224,3 +243,24 @@ func _save_clip(bot: Node, label: String) -> void:
 		times.close()
 	bot.log_line("%s: clip %d of %d frames saved in %s" % [label, saved, n, folder])
 	_frames.clear()
+
+
+
+## The setup's click toward CLICK_TO: the farthest cell of my route there on the screen (verify's _lp_pick: zoom out, then the yaw
+## turned, each logged), pressed as a player presses it (bot.click); logged.
+func _setup_click(bot: Node, label: String) -> void:
+	# Headless there is no screen: the click goes to CLICK_TO itself, as before.
+	var c: Vector2i = CLICK_TO if DisplayServer.get_name() == "headless" else await _v._lp_pick(bot, CLICK_TO)
+	bot.log_line("%s: the setup click toward %s on %s (on the screen: %s)" % [label, CLICK_TO, c, c.x >= 0])
+	if c.x >= 0:
+		await bot.click(c)
+
+
+## Whether I am walking (the server's tile off FROM) before the blow or rebuild; else the try is VOID, named, keys let go.
+func _walking(bot: Node, label: String, how: String) -> bool:
+	if await bot.until(func() -> bool: return bot.cell() != FROM, 1.0):
+		return true
+	_void.append("%s: not walking" % label)
+	bot.log_line("%s: VOID: not walking (still on %s after the %s, %s): no blow, no rebuild" % [label, FROM, "keys" if how == "keys" else "click", _count(bot)])
+	bot.main.set("test_keys_held", "")
+	return false
