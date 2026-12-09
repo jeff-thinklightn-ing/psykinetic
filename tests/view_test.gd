@@ -24139,15 +24139,15 @@ func _test_gold_heap() -> void:
 	_check(five != null and coins_of.call(five).multimesh.instance_count == heap_script.STEP_COINS[1] and gold_of.call(by) != null
 			and (gold_of.call(by) as Node3D).get_instance_id() == kept_id,
 			"4 more on the 1: drawn as 5 (%d coins), the 30's heap not rebuilt" % [coins_of.call(five).multimesh.instance_count if five else -1])
-	# The glint: in the world, over the tallest tuft, within reach of the player, off by its switch.
+	# The glint: in the world, on the heap's top coin, within reach of the player, off by its switch.
 	var glint := five.get_node_or_null("Glint") as MeshInstance3D if five else null
-	var tuft_top := ArtKit.size("scatter.tuft").y * float(Client3D.SCATTER_SIZES["tuft"].y) if ArtKit.has("scatter.tuft") else 0.33
+	var heap_top := heap_script.extent(1, at).end.y if five else -1.0
 	var look := glint.material_override as ShaderMaterial if glint else null
-	_check(glint != null and (glint.mesh as QuadMesh).size == Vector2.ONE * heap_script.GLINT_SIZE and is_equal_approx(glint.position.y, heap_script.GLINT_HEIGHT)
-			and heap_script.GLINT_HEIGHT > tuft_top and look != null and is_equal_approx(float(look.get_shader_parameter(&"reach")), heap_script.GLINT_REACH)
+	_check(glint != null and (glint.mesh as QuadMesh).size == Vector2.ONE * heap_script.GLINT_SIZE and is_equal_approx(glint.position.y, heap_top + heap_script.GLINT_ABOVE)
+			and heap_script.GLINT_ABOVE <= 0.05 and look != null and is_equal_approx(float(look.get_shader_parameter(&"reach")), heap_script.GLINT_REACH)
 			and heap_script.GLINT_REACH == 16.0,
-			"a glint %.2f m wide in the world (shrinking with distance), %.2f m up over the tallest tuft's %.2f, drawn within %.0f cells of the player"
-			% [heap_script.GLINT_SIZE, heap_script.GLINT_HEIGHT, tuft_top, heap_script.GLINT_REACH])
+			"a glint %.2f m wide in the world (shrinking with distance), its middle %.2f m up, %.2f over the 5's top coin, drawn within %.0f cells of the player"
+			% [heap_script.GLINT_SIZE, glint.position.y if glint else -1.0, heap_script.GLINT_ABOVE, heap_script.GLINT_REACH])
 	var code := look.shader.code if look else ""
 	_check(code.contains("blend_add") and not code.contains("depth_test_disabled") and not code.contains("no_depth_test") and code.contains("unshaded")
 			and code.contains("reach * reach") and code.contains("focus"),

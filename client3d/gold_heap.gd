@@ -11,8 +11,9 @@ extends RefCounted
 ## short stack for 1 to 4, a wider heap for 5 to 24, the widest and tallest
 ## for 25 and more. A pile's amount changing redraws that pile's heap alone.
 ##
-## The glint: a star in the world over the heap, GLINT_SIZE wide (so it
-## shrinks with distance), GLINT_HEIGHT up (over the tallest tuft), flashing
+## The glint: a star in the world on the heap, GLINT_SIZE wide (so it
+## shrinks with distance), its middle GLINT_ABOVE over the heap's top coin
+## (each step's own height), so the flash sits on the coins; flashing
 ## GLINT_FLASH seconds every GLINT_EVERY at a phase of its cell's, depth-tested
 ## (never through a wall, a roof or a body), drawn only within GLINT_REACH
 ## cells of the player (focus). GLINT false turns it off; the heap is unchanged.
@@ -42,7 +43,9 @@ const COIN_GLOW := 0.3
 ## the player it is drawn (cells).
 const GLINT := true
 const GLINT_SIZE := 0.36
-const GLINT_HEIGHT := 0.4
+## How far over the heap's top the glint's middle is (m): on the coins, not
+## hung over them (the coordinator's read of the stills, TASK 35).
+const GLINT_ABOVE := 0.03
 const GLINT_EVERY := 2.5
 const GLINT_FLASH := 0.25
 ## When in its flash a glint is brightest (s): the shader's rise.
@@ -89,7 +92,7 @@ static func build(gold: int, cell: Vector2i, glint_on := GLINT) -> Node3D:
 		glint.mesh = glint_mesh()
 		glint.material_override = glint_look()
 		glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		glint.position = Vector3(0.0, GLINT_HEIGHT, 0.0)
+		glint.position = Vector3(0.0, extent(step, cell).end.y + GLINT_ABOVE, 0.0)
 		glint.set_instance_shader_parameter(&"phase", glint_phase(cell))
 		root.add_child(glint)
 	return root

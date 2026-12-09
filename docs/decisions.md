@@ -27441,7 +27441,9 @@ Now (Client3D, client3d/gold_heap.gd, client3d/gold_glint.gdshader, all client s
   every pile; the palette material with its own colours as a little light (COIN_GLOW 0.3), so the
   heap is gold at night, no light cast. A pile's amount changing redraws that pile alone, as before.
 - A glint over it (GoldHeap.GLINT, one constant turns it off, the heap unchanged): a star facing the
-  camera, 0.36 m wide in the world (it shrinks with distance), 0.4 m up (over the tallest tuft),
+  camera, 0.36 m wide in the world (it shrinks with distance), its middle 0.03 m over the heap's
+  top coin (GLINT_ABOVE: 0.12, 0.17 and 0.24 m up by step), so the flash sits on the coins (the
+  coordinator's read of the stills: at 0.4 m up it hung over the pile as a marker),
   depth-tested and added to what is behind it, flashing 0.25 s every 2.5 s at a phase of its cell's,
   dark between flashes, and dark beyond 16 cells of the player (its shader's reach from the player's
   place, set by Client3D._follow each frame on the one shared look). On gold only.
