@@ -36,9 +36,9 @@ const COIN_SIDES := 8
 ## (ffd27a) for the faces and of its dark gold (a37d40) for the rims.
 const GOLD_UV := Vector2(0.0625, 0.861)
 const RIM_UV := Vector2(0.848, 0.753)
-## The coins' gold (LOCAL, not yet a palette row: the coordinator calls
-## art-kit for it before the landing): a deep yellow-orange, unlike the ring's
-## pale tan and dry grass. The palette's gold faces are tinted to it, its rims
+## The coins' gold, a local colour (art-kit may give the palette a row for it
+## later; nothing waits on that): a deep yellow-orange, unlike the ring's pale
+## tan and dry grass. The palette's gold faces are tinted to it, its rims
 ## to a deeper one by the same tint.
 const COIN_GOLD := Color("e8a317")
 ## The coins' own light: their colour times this, so the heap shows gold at
@@ -49,9 +49,14 @@ const COIN_GLOW := 0.3
 ## night that ground is near black, and at 1.0 a 1 to 4 mound is so few pixels
 ## that its gaps read as a dark heap. So a gold dome lies under the coins, in
 ## their look, its foot CORE_REACH of the coins' spread across and its top
-## CORE_UNDER under the top coin's middle: a gap shows gold.
+## CORE_UNDER under the top coin's middle: a gap shows gold. Its colour the
+## palette's swatch between the faces' gold and the rims' dark gold (c79a55,
+## tinted as the coins are to b5770d), deeper than the faces, so the coins'
+## edges stand against it at the nearest zoom (a core of the faces' own gold
+## drew a smooth dome there: the coordinator's read of take 7).
 const CORE_REACH := 0.9
 const CORE_UNDER := 0.02
+const CORE_UV := Vector2(0.6289, 0.6701)
 
 ## The glint (the coordinator's limits, TASK 35): on, its size in the world
 ## (m), its height, how often and how long it flashes (s), and how far from
@@ -217,13 +222,13 @@ static func core_scale(step: int) -> Vector3:
 
 
 ## The core's dome, 1 across its foot's half width and 1 high (y = 1 - r^2),
-## its face upward, on GOLD_UV; scaled by core_scale.
+## its face upward, on CORE_UV; scaled by core_scale.
 static func core_mesh() -> ArrayMesh:
 	if _core != null:
 		return _core
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tool.set_uv(GOLD_UV)
+	tool.set_uv(CORE_UV)
 	const RINGS := 4
 	const SIDES := 12
 	var at := func(k: int, i: int) -> Vector3:
@@ -235,7 +240,7 @@ static func core_mesh() -> ArrayMesh:
 			var quad: Array[Vector3] = [at.call(k, i), at.call(k + 1, i), at.call(k + 1, i + 1), at.call(k, i + 1)]
 			for v: Vector3 in [quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]]:
 				tool.set_normal(Vector3(2.0 * v.x, 1.0, 2.0 * v.z).normalized())
-				tool.set_uv(GOLD_UV)
+				tool.set_uv(CORE_UV)
 				tool.add_vertex(v)
 	_core = tool.commit()
 	return _core

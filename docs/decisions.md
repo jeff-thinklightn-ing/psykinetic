@@ -27436,8 +27436,8 @@ Now (Client3D, client3d/gold_heap.gd, client3d/gold_glint.gdshader, all client s
 - The gold is a heap of coins drawn by the client, a flat eight-sided coin 8 cm across and 1.4 cm
   thick in a deep gold (GoldHeap.COIN_GOLD e8a317, a yellow-orange unlike the ring's pale tan and
   dry grass: the art kit's palette with its gold swatch, ffd27a, tinted to it, and its dark gold
-  rims, a37d40, by the same tint to 946007; a local colour until art-kit gives the palette its
-  row), sized by the amount in three steps (GoldHeap.STEP_FROM), each a low mound wider than it is
+  rims, a37d40, by the same tint to 946007; a local colour, which art-kit may later give a
+  palette row), sized by the amount in three steps (GoldHeap.STEP_FROM), each a low mound wider than it is
   tall, filling most of the pile's 0.64 m ring, its coins lying over one another on the mound's
   face, no column: 1 to 4 twenty-six coins, about 0.35 m across and 0.10 m high; 5 to 24 sixty,
   0.49 m and 0.16 m; 25 and more ninety-two, 0.59 m and 0.22 m (the coordinator's read of the near
@@ -27446,7 +27446,10 @@ Now (Client3D, client3d/gold_heap.gd, client3d/gold_glint.gdshader, all client s
   under the top coin's middle): the coins lie in one layer on the mound's face, and at midnight at
   1.0 the near-black ground showing between them made a 1 to 4 mound a dark shape (a probe on the
   Lenovo: unchanged with the moon's shadows off or the camera's near plane four times out; dark
-  strokes still there with the coins unshaded, ground-dark; thinner at zoom 0.7 and 0.55). One
+  strokes still there with the coins unshaded, ground-dark; thinner at zoom 0.7 and 0.55). The core
+  is a deeper gold than the faces (the palette's c79a55, tinted as the coins to b5770d,
+  GoldHeap.CORE_UV), so at the nearest zoom the coins' edges stand against it: a core of the faces'
+  own gold drew a smooth dome there. One
   MultiMesh a pile (one draw) and the core (one), the coin mesh, the core's and their look shared by
   every pile; its own colour as a little light (COIN_GLOW 0.3), so
   the heap is gold at night, no light cast. A pile's amount changing redraws that pile alone, as before.
