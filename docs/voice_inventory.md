@@ -47,7 +47,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3165)
+## Lines in the code (3170)
 
 ### companions (Pip, Wren, Nix) (721)
 
@@ -1419,7 +1419,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (653)
+### other (sim) (658)
 
 | | Line | Where |
 |---|---|---|
@@ -1781,7 +1781,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | behind (short %s) | `sim/towns.gd` repairs_words() |
 |  | waits its wood (short %s) | `sim/towns.gd` repairs_words() |
 |  | waits its materials (short %s) | `sim/towns.gd` repairs_words() |
-|  | waits a %s (the %s busy) | `sim/towns.gd` repairs_words() |
+|  | waits a %s (the %s %s) | `sim/towns.gd` repairs_words() |
 |  | being mended %d%% | `sim/towns.gd` hut_day_words() |
 |  | no keeper, one comes today | `sim/towns.gd` hut_day_words() |
 |  | no keeper, one comes in %d day%s | `sim/towns.gd` hut_day_words() |
@@ -1817,6 +1817,11 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | the %s stands at its %s stage | `sim/towns.gd` _built() |
 |  | %s the %s waits for a %s | `sim/towns.gd` _seat() |
 |  | %s the %s works at %s | `sim/towns.gd` _seat() |
+|  | %s stays on as the town's %s | `sim/towns.gd` _stand_in() |
+|  | a stand-in's pay left to the town | `sim/towns.gd` _stand_in() |
+|  | %s, who stood in for the town's %s, moves on | `sim/towns.gd` _stand_in() |
+|  | %s the %s works at %s | `sim/towns.gd` _stand_in() |
+|  | %s comes to stand in for the town's %s | `sim/towns.gd` _stand_in() |
 |  | [towns] %s bench %s: holder %s, job %d %s, unseated of the trade %d | `sim/towns.gd` _bench_line() |
 |  | the %s is to be repaired | `sim/towns.gd` _repair() |
 |  | at %s's %s for %s, %s by %s | `sim/towns.gd` _on_work_done() |
