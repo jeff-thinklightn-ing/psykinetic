@@ -3304,7 +3304,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1141)
+## Lines in the data (1142)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3687,7 +3687,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | a bed at the inn | `folk.needs.bed.what` |
 |  | work on their tools | `folk.needs.tools.what` |
 
-### levels/items.json (57)
+### levels/items.json (58)
 
 | | Line | Key |
 |---|---|---|
@@ -3713,6 +3713,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | A holy knight's bones, wrapped in linen. Lay them on the knight's altar in the crypt's First Hall. | `items[37].about` |
 |  | half a cut coin | `items[38].name` |
 |  | the coin's other half | `items[39].name` |
+|  | quick; the same from any side | `items[46].verb.says` |
 |  | staggers whoever it hits and shoves them back a step; its blunt blows wear their arrows | `items[52].verb.says` |
 |  | parries a light blow from ahead when ready to strike | `items[53].verb.says` |
 |  | raised (right button), takes blows from ahead and throws the attacker back, and the whole of a weapon's blow marked in red or wound up; lowered, still partly guards your left side; the left button bashes with it | `items[54].verb.says` |
