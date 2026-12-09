@@ -3230,6 +3230,23 @@ const BODY_SAMPLE := 0.25
 const BODY_SLACK := 0.02
 ## How often a chase sends its attack order again while out of reach (697).
 const FREE_CHASE_RESEND_MS := 1000
+## 697 amended (1): a chase two cells off or nearer, or armed in reach with no blow of hers seen,
+## sends its order again this long after the last, inside the server's give-up
+## (Player.FREE_CHASE_TICKS, 4 s), so the order never lapses; never sooner, so a blow drawn late
+## cannot meet a second order and strike twice.
+const FREE_CHASE_KEEP_TICKS := 3 * World.TICK_RATE
+## 697 amended (1): a chase whose route was given up (a body in the way, _free_blocked) plans
+## again from where it stands this often while out of reach.
+const FREE_CHASE_REPLAN_TICKS := World.TICK_RATE
+## 697 amended (1): in reach, no order is sent for this long after a told cell on her or a hold of
+## her body ends (the coordinator's term, at least 5): the server lets her blow go the tick after the
+## hold, and its swing or wind-up must reach here before a resend leaves. 5 ticks (0.5 s) cover that
+## tick and a round trip of up to 0.4 s between her client and the server.
+const FREE_CHASE_GRACE_TICKS := 5
+## 697 amended (1): a step of the chase's own this many degrees inside World.WIND_UP_KEEP_ANGLE off the way to its
+## foe is taken as one the server drops its order on: her shown place runs ahead of the server's, and the angles
+## measured apart (controls_test _test_free_chase_bent: 25 here for a step the server dropped, 27 for one it kept).
+const FREE_CHASE_DROP_MARGIN := 10.0
 ## A chase stops this share of its weapon's span off its foe (699 amended).
 const CHASE_SPAN_SHARE := 0.85
 ## How far ahead, in cells, a chase looks for a told cell it would step into
@@ -3270,6 +3287,7 @@ func _free_drive(delta: float) -> bool:
 			_free_route(player, waiting["tile"])
 			_free["held"] = false  # No button held through it: never a steer.
 	var intent := _wind_up_held(player, _free_intent(player, own))
+	_free_chase_step(player, own.shown(player), intent)
 	_record_walk(player)
 	if intent != Vector2.ZERO:
 		player.aim = Vector2.ZERO
@@ -3311,6 +3329,21 @@ func _wind_up_held(player: Player, intent: Vector2) -> Vector2:
 ## The local player's own wind-up begun ([param ticks] > 0, towards
 ## [param direction]) or given up (0), for _wind_up_held.
 func _on_own_winding(direction: Vector2i, ticks: int) -> void:
+	if _free.get("chase") != null and not _free.get("chase_shove", false):
+		# 697 amended (1) (the coordinator's mend (A)): a wind-up begun does not end a strike's chase,
+		# its swing does (_on_own_swung: landed or at the air); while it winds up nothing is sent. Given
+		# up with the chase still on (her own key, click or steer would have ended it: a knock, a stagger,
+		# a push off her cell), the server's order was spent on it: armed again, the blow owed, sent
+		# once she can act (as after a throw).
+		if ticks > 0:
+			_free["chase_winding"] = true
+			_free["chase_wind_until"] = World.tick + ticks + FREE_CHASE_GRACE_TICKS
+		elif _free.get("chase_winding", false):
+			_free["chase_winding"] = false
+			_free["chase_armed"] = true
+			_free["chase_owed"] = true
+			_free["chase_quiet_until"] = World.tick + FREE_CHASE_GRACE_TICKS
+			print("[chase] her wind-up given up, the blow still owed")
 	_own_wind["way"] = Vector2(direction)
 	_own_wind["until"] = Time.get_ticks_msec() + int(ticks * World.TICK_DT * 1000.0) if ticks > 0 else 0
 
@@ -3920,6 +3953,34 @@ func _free_chase_start(player: Player, target: GridEntity, shove := false) -> vo
 	_free["chase_shove"] = shove
 	_free["chase_tile"] = NONE
 	_free["chase_sent"] = Time.get_ticks_msec()
+	_free["chase_sent_tick"] = World.tick
+	_free["chase_armed"] = false
+	_free["chase_planned"] = -FREE_CHASE_REPLAN_TICKS
+	_free["chase_waited"] = false
+	_free["chase_winding"] = false
+	_free["chase_owed"] = false
+	_free["chase_quiet_until"] = 0
+	# 697 amended (1): her blow seen (its swing, landed or at the air) ends it; her wind-up's start and give-up are followed.
+	if not player.swung.is_connected(_on_own_swung):
+		player.swung.connect(_on_own_swung)
+	if not player.winding.is_connected(_on_own_winding):
+		player.winding.connect(_on_own_winding)
+
+
+## 697 amended (1): the local player's blow seen (GridEntity.swung, on every peer): a strike's
+## chase is spent, its one blow struck. A shove's chase ends in reach, as ever.
+func _on_own_swung(_direction: Vector2i) -> void:
+	if _free.get("chase") != null and not _free.get("chase_shove", false):
+		_free_chase_end()
+
+
+## A chase over (697): no foe, no route.
+func _free_chase_end() -> void:
+	_free["chase"] = null
+	_free["chase_armed"] = false
+	_free["chase_winding"] = false
+	_free["chase_owed"] = false
+	_free["path"] = []
 
 
 ## 699 amended (3) (the coordinator's ruling on combat's dagger rows, 11-12:
@@ -4006,19 +4067,27 @@ func told_cells() -> Dictionary:
 	return told
 
 
-## Each frame of a chase (697): in reach of the target (the centres within
-## World.reach_limit, 699) or the target
-## gone, done; its tile moved, the route planned again; the attack order
-## sent again each FREE_CHASE_RESEND_MS while more than two cells off (the
-## server drops one 4 s old: Player.FREE_CHASE_TICKS), never nearer, so a
-## late one cannot land after the strike and swing again.
+## Each frame of a chase (697): the target gone, or she downed or dead,
+## done; its tile moved, the route planned again; the attack order sent
+## again each FREE_CHASE_RESEND_MS while more than two cells off (the
+## server drops one 4 s old: Player.FREE_CHASE_TICKS), nearer only each
+## FREE_CHASE_KEEP_TICKS (697 amended (1)), so a late one cannot land after
+## the strike and swing again.
+## 697 amended (1) (TASK 36, the coordinator's ruling: a charge that landed
+## and threw her left her standing beside the bear, hit, never striking): in
+## reach (the centres within World.reach_limit, 699) a strike's chase stops
+## walking and stays armed till her blow is seen (_on_own_swung; a wind-up
+## given up leaves it owed, _on_own_winding); carried out of reach before it (thrown, the foe stepping off), it
+## waits while her body is held (a push's slide, a stagger, down), then plans
+## from where she stands and sends the order at once. No way nearer then: the
+## foe is past a chase's bounds, done. One click is still one blow. A shove's
+## chase ends in reach, as before.
 func _free_chase(player: Player, at: Vector2) -> void:
 	var foe: Variant = _free.get("chase")
 	if foe == null:
 		return
-	if not is_instance_valid(foe) or not (foe as GridEntity).spawned or (foe as GridEntity).zone != player.zone 			or not World.can_target(player, foe):
-		_free["chase"] = null
-		_free["path"] = []
+	if not is_instance_valid(foe) or not (foe as GridEntity).spawned or (foe as GridEntity).zone != player.zone 			or not World.can_target(player, foe) or player.hp <= 0 or World.is_downed(player):
+		_free_chase_end()
 		return
 	var target := foe as GridEntity
 	var cell := World.free_cell(player, at)
@@ -4030,26 +4099,105 @@ func _free_chase(player: Player, at: Vector2) -> void:
 	# blade's length off, not at the edge chest to chest.
 	var verb := World.blow_verb(player)
 	# Once its blow has stopped the body inside the full span (World.halt,
-	# 688), it stands where it struck: the chase is over there too.
+	# 688), it stands where it struck: a shove's chase is over there too, a
+	# strike's stands armed (697 amended (1): a wind-up halts it as it begins).
 	var halted := player.free_halt_until > World.tick and World._body_reach(at, World.body_centre(target), player, target, verb)
-	if halted or World._body_reach(at, World.body_centre(target), player, target, verb, -(1.0 - CHASE_SPAN_SHARE) * World.span_of(verb)):
-		_free["chase"] = null
-		_free["path"] = []
+	var now := Time.get_ticks_msec()
+	var since_sent := now - int(_free["chase_sent"])
+	var kept := World.tick - int(_free.get("chase_sent_tick", World.tick))
+	var in_reach := World._body_reach(at, World.body_centre(target), player, target, verb, -(1.0 - CHASE_SPAN_SHARE) * World.span_of(verb))
+	if _free["chase_shove"] and (halted or in_reach):
+		_free_chase_end()
 		return
-	if target.tile != _free["chase_tile"]:
+	var own := _free_own(player)
+	var held := (own != null and own.held_by_server(player)) or (Net.is_authority() and World.free_held(player))
+	if _free.get("chase_winding", false) and World.tick > int(_free.get("chase_wind_until", 0)):
+		# Its end never seen (no swing, no give-up: the landing refused): no blow was struck, one is owed.
+		_free["chase_winding"] = false
+		_free["chase_owed"] = true
+	var winding: bool = _free.get("chase_winding", false)
+	# Armed, it stands anywhere in the full span, where the server strikes (World._body_reach without the
+	# share): a resend from the throw's path there could meet her standing order's blow.
+	var full := halted or World._body_reach(at, World.body_centre(target), player, target, verb)
+	if in_reach or (full and _free.get("chase_armed", false)):
+		# 697 amended (1): armed, standing; planned again from here if carried off. Its order is sent
+		# again only where no blow of hers can be under way: never while she winds up, never while a
+		# told cell is on her (942's hold) or her body is held, nor for FREE_CHASE_GRACE_TICKS after
+		# either ends (the server lets the blow go on the tick it ends; its swing or wind-up must have
+		# reached here first). Then at once if her wind-up was given up (owed), else after
+		# FREE_CHASE_KEEP_TICKS: one dropped unseen (the Lenovo's try 5 on v0.1.244).
+		_free["chase_armed"] = true
+		_free["chase_tile"] = NONE
+		_free["path"] = []
+		if winding or held or told_cells().has(World.struck_cell(player)):
+			_free["chase_quiet_until"] = World.tick + 1 + FREE_CHASE_GRACE_TICKS  # Counted from the first tick it is over.
+			return
+		if World.tick >= int(_free.get("chase_quiet_until", 0)) and (_free.get("chase_owed", false) or kept >= FREE_CHASE_KEEP_TICKS):
+			_free_chase_send(player, target)
+		return
+	if _free.get("chase_armed", false):
+		if held or winding:
+			_free["path"] = []
+			_free["chase_waited"] = true
+			_free["chase_quiet_until"] = World.tick + 1 + FREE_CHASE_GRACE_TICKS
+			return  # Thrown, staggered or down: it waits.
+		_free["chase_armed"] = false
+		var waited: bool = _free.get("chase_waited", false) or _free.get("chase_owed", false)
+		_free["chase_waited"] = false
+		var back: Array = []
+		for step: Vector2i in World.walk_path(cell, target.tile, player, World.PATH_FIRE_EXTRA, World.CLICK_SEARCH_TILES, true):
+			back.append(step)
+		if back.is_empty():
+			print("[chase] carried off %d cells, no way back: given up" % apart)
+			_free_chase_end()
+			return
+		print("[chase] carried off %d cells, goes on" % apart)
+		_free["path"] = back
 		_free["chase_tile"] = target.tile
+		_free["chase_planned"] = World.tick
+		if waited:
+			# Held till now (thrown, staggered): any blow of hers was drawn before she could act again, so
+			# the order goes at once. The foe merely stepping off waits on the timers below: a blow under
+			# way as it stepped may yet be seen.
+			_free_chase_send(player, target)
+			since_sent = 0
+			kept = 0
+	if target.tile != _free["chase_tile"] or ((_free["path"] as Array).is_empty() and World.tick - int(_free.get("chase_planned", 0)) >= FREE_CHASE_REPLAN_TICKS):
+		# 697 amended (1): a route given up behind a body (_free_blocked's FREE_GIVE_UP_SECONDS) is planned again.
+		_free["chase_tile"] = target.tile
+		_free["chase_planned"] = World.tick
 		var route: Array = []
 		for step: Vector2i in World.walk_path(cell, target.tile, player, World.PATH_FIRE_EXTRA, World.CLICK_SEARCH_TILES, true):
 			route.append(step)  # With no way to it, to the cell that comes nearest (935 amended: a click with no route).
 		_free["path"] = route
-	var now := Time.get_ticks_msec()
-	if not _free["chase_shove"] and apart > 2 and now - int(_free["chase_sent"]) >= FREE_CHASE_RESEND_MS:
+	if not _free["chase_shove"] and not winding and (since_sent >= FREE_CHASE_RESEND_MS if apart > 2 else kept >= FREE_CHASE_KEEP_TICKS):
 		_free_chase_send(player, target)
+
+
+## 697 amended (1) (TASK 36, playtest's chase699 on the first take: armed in reach for seconds, no blow): the
+## server drops an ordered blow on a walk more than World.WIND_UP_KEEP_ANGLE off the way to its target
+## (World._free_drop_order: Jeff's lost clicks, a move away is hers), and a chase's own route bends that far round a
+## body in its way, or to the cell beside a large foe that has stepped aside. Such a step of the chase's own,
+## judged here by the same rule with FREE_CHASE_DROP_MARGIN to spare: the blow is owed, sent once in reach after
+## the grace from that step, so a blow the server kept after all is seen first.
+func _free_chase_step(player: Player, at: Vector2, intent: Vector2) -> void:
+	var foe: Variant = _free.get("chase")
+	if foe == null or _free.get("chase_shove", false) or not is_instance_valid(foe) or intent.length() < World.WIND_UP_LEAVE_INTENT:
+		return
+	var way := World.body_centre(foe as GridEntity) - at
+	if way.length() <= 0.001 or intent.normalized().dot(way.normalized()) > cos(deg_to_rad(World.WIND_UP_KEEP_ANGLE - FREE_CHASE_DROP_MARGIN)):
+		return
+	if not _free.get("chase_owed", false):
+		print("[chase] her step %.0f degrees off the way to it: its order dropped on the server, the blow owed" % rad_to_deg(intent.angle_to(way)))
+	_free["chase_owed"] = true
+	_free["chase_quiet_until"] = maxi(int(_free.get("chase_quiet_until", 0)), World.tick + 1 + FREE_CHASE_GRACE_TICKS)
 
 
 ## The chase's attack order, sent (697) and its time kept.
 func _free_chase_send(player: Player, target: GridEntity) -> void:
 	_free["chase_sent"] = Time.get_ticks_msec()
+	_free["chase_sent_tick"] = World.tick
+	_free["chase_owed"] = false
 	if Net.is_authority():
 		World.order_attack(player, target)
 	else:

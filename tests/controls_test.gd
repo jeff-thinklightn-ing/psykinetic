@@ -68,6 +68,9 @@ func _ready() -> void:
 	_test_free_no_headway()
 	_test_free_beside_again()
 	_test_press_after_long_frame()  # Last: its walk steps World (a later row's respawn falls on a step count).
+	_test_free_chase_thrown()  # After it: its throws step World some 250 ticks (an earlier row's downed companion is brought back in them).
+	_test_free_chase_wind_up()  # Last too, for the same reason.
+	_test_free_chase_bent()  # Last too.
 
 	print("")
 	print("RESULT: %s (%d failed)" % ["PASS" if _failures == 0 else "FAIL", _failures])
@@ -2400,6 +2403,400 @@ func _test_free_chase_hold() -> void:
 	_stop_walk()
 	World.despawn(imp)
 	player.free_view = null
+
+
+## 697 amended (1) (TASK 36): a strike's chase stays armed in reach till her blow is seen. Thrown out
+## of reach before it (a charge that lands: the playtest tour's great bear), it waits while she is
+## held, then goes back and strikes, once; her own click, the foe gone or her downing ends it. Its
+## order is sent again two cells off or nearer before the server's give-up, and a route given up
+## behind a body is planned again.
+func _test_free_chase_thrown() -> void:
+	print("\n== 697 amended (1): thrown before her blow, the chase waits, goes back and strikes once ==")
+	var player := _player()
+	var tally := {"hits": 0}
+	var on_damaged := func(_entity: GridEntity, _amount: int, source: GridEntity, cause: StringName) -> void:
+		if source == player and cause == &"attack":
+			tally["hits"] += 1
+	World.entity_damaged.connect(on_damaged)
+	# Thrown before her blow is ready (the tour's case): the charge lands as it comes into her reach.
+	var imp := _chase_thrown_setup("ThrownImp")
+	player.next_attack_tick = World.tick + 12
+	World.rush(imp, Vector2(-1, 0), 6, {"blow": {"impulse": 140.0}})
+	var landed := -1
+	var landed_on := Main.NONE
+	var dropped := -1
+	var oldest := 0
+	var struck_at := -1
+	for frame in 600:
+		_free_frames(player, 1)
+		if frame % 6 == 5:
+			World.step()
+		if landed < 0 and player.tile.x <= 2:
+			landed = World.tick
+			landed_on = player.tile
+		if tally["hits"] == 0 and _main._free["chase"] == null and dropped < 0:
+			dropped = World.tick
+		if player.action_order == GridEntity.Order.ATTACK:
+			oldest = maxi(oldest, World.tick - player.action_tick)
+		if tally["hits"] > 0 and struck_at < 0:
+			struck_at = World.tick
+		if struck_at >= 0 and World.tick > struck_at + 20:
+			break
+	_check(landed >= 0 and dropped < 0 and struck_at >= 0 and struck_at - landed <= 4 * World.TICK_RATE,
+			"thrown to %s at tick %d, the chase on through it (dropped %d), back and struck at tick %d (%.1f s after)" % [
+			landed_on, landed, dropped, struck_at, (struck_at - landed) / float(World.TICK_RATE)])
+	_check(oldest <= Player.FREE_CHASE_TICKS and tally["hits"] == 1 and _main._free["chase"] == null and player.action_order == GridEntity.Order.NONE,
+			"its order never older than the server's give-up (%d of %d ticks); one blow (%d), the chase over after it" % [oldest, Player.FREE_CHASE_TICKS, tally["hits"]])
+	_chase_thrown_clear(imp)
+	# Thrown, then her own click elsewhere: given up, no blow.
+	tally["hits"] = 0
+	imp = _chase_thrown_setup("ClickedAwayImp")
+	player.next_attack_tick = World.tick + 12
+	World.rush(imp, Vector2(-1, 0), 6, {"blow": {"impulse": 140.0}})
+	while World.tick < 200000 and player.tile.x > 2:
+		_free_frames(player, 6)
+	_main._move_click(player, player.tile + Vector2i(0, 1))
+	_free_frames(player, 300)
+	_check(_main._free["chase"] == null and tally["hits"] == 0, "thrown, then a click of hers elsewhere: the chase given up, no blow (%d)" % tally["hits"])
+	_chase_thrown_clear(imp)
+	# Her blow first, then thrown: the chase over at her blow, nothing after the throw.
+	tally["hits"] = 0
+	imp = _chase_thrown_setup("StruckFirstImp")
+	World.rush(imp, Vector2(-1, 0), 6, {"blow": {"impulse": 140.0}})
+	_free_frames(player, 360)
+	_check(tally["hits"] == 1 and _main._free["chase"] == null and player.tile.x <= 2,
+			"her blow first, then thrown to %s: one blow (%d), no chase after it" % [player.tile, tally["hits"]])
+	_chase_thrown_clear(imp)
+	# Thrown, the foe gone while she is held: over.
+	tally["hits"] = 0
+	imp = _chase_thrown_setup("GoneImp")
+	player.next_attack_tick = World.tick + 12
+	World.rush(imp, Vector2(-1, 0), 6, {"blow": {"impulse": 140.0}})
+	while World.tick < 200000 and player.tile.x > 2:
+		_free_frames(player, 6)
+	World.despawn(imp)
+	_free_frames(player, 2)
+	_check(_main._free["chase"] == null, "thrown, the foe gone while she is held: the chase over")
+	_main._free["chase"] = null
+	player.free_view = null
+	# Armed in reach, her blow not ready: it stands armed, then strikes once; downed while armed: over.
+	tally["hits"] = 0
+	imp = _chase_thrown_setup("ArmedImp", Vector2i(6, 3), 30)
+	var armed_on := false
+	for i in 120:
+		_free_frames(player, 1)
+		if i % 6 == 5:
+			World.step()
+		armed_on = armed_on or (_main._free.get("chase_armed", false) and _main._free["chase"] != null and tally["hits"] == 0)
+	_free_frames(player, 300)
+	_check(armed_on and tally["hits"] == 1 and _main._free["chase"] == null,
+			"in reach before her blow is ready: armed, standing (%s), then one blow (%d), the chase over" % [armed_on, tally["hits"]])
+	_chase_thrown_clear(imp)
+	imp = _chase_thrown_setup("DownedImp", Vector2i(6, 3), 200)
+	for i in 120:
+		_free_frames(player, 1)
+		if i % 6 == 5:
+			World.step()
+	var was_armed: bool = _main._free.get("chase_armed", false) and _main._free["chase"] != null
+	player.downed_until = World.tick + 50
+	_free_frames(player, 2)
+	_check(was_armed and _main._free["chase"] == null, "armed in reach, then downed: the chase over (armed before: %s)" % was_armed)
+	player.downed_until = 0
+	_chase_thrown_clear(imp)
+	# Two cells off and out of reach (a hold at a told line's edge, a body between): its order sent again
+	# before the server's give-up, never sooner than FREE_CHASE_KEEP_TICKS.
+	imp = _chase_thrown_setup("KeptImp", Vector2i(6, 3), 200)
+	var at := Vector2(6.0 - (World.reach_limit(player) + 0.3), 3.0)
+	var apart := World.distance(World.free_cell(player, at), imp.tile)
+	_main._free["chase_armed"] = false
+	_main._free["chase_sent_tick"] = World.tick - 5
+	player.action_tick = World.tick - 5
+	_main._free_chase(player, at)
+	var early := player.action_tick
+	_main._free["chase_sent_tick"] = World.tick - Main.FREE_CHASE_KEEP_TICKS
+	_main._free_chase(player, at)
+	_check(apart <= 2 and early == World.tick - 5 and player.action_tick == World.tick and player.action_order == GridEntity.Order.ATTACK,
+			"%d cells off, out of reach: not sent again at 5 ticks, sent again at %d (inside the server's %d)" % [apart, Main.FREE_CHASE_KEEP_TICKS, Player.FREE_CHASE_TICKS])
+	# A route given up behind a body (_free_blocked empties it, the foe still): planned again.
+	_main._free["path"] = []
+	_main._free["chase_tile"] = imp.tile
+	_main._free["chase_planned"] = World.tick
+	_main._free_chase(player, at)
+	var kept_empty := (_main._free["path"] as Array).is_empty()
+	_main._free["chase_planned"] = World.tick - Main.FREE_CHASE_REPLAN_TICKS
+	_main._free_chase(player, at)
+	_check(kept_empty and not (_main._free["path"] as Array).is_empty(),
+			"a route given up behind a body: planned again after %d ticks, not at once (%s)" % [Main.FREE_CHASE_REPLAN_TICKS, _main._free["path"]])
+	_chase_thrown_clear(imp)
+	World.entity_damaged.disconnect(on_damaged)
+
+
+## 697 amended (1), the coordinator's mends (A) and (B), with a winding weapon (the battle axe, 6
+## ticks): a wind-up begun does not end the chase, her swing does (landed or at the air, both
+## raising GridEntity.swung, relayed to her peer by _net_swung); one given up by a knock, a throw or
+## a stagger leaves the blow owed, struck once she can act. In reach no order is sent while a told
+## cell is on her or her body is held, nor for FREE_CHASE_GRACE_TICKS after.
+func _test_free_chase_wind_up() -> void:
+	print("\n== 697 amended (1): a wind-up given up leaves the blow owed; in reach, no order inside the grace ==")
+	var player := _player()
+	var kept_uid := World.take_item(player, player, Player.RIGHT_HAND) if not str(player.slots[Player.RIGHT_HAND]).is_empty() else 0
+	World.put_item(player, player, Player.RIGHT_HAND, World.items.mint("battle_axe", "built"))
+	var tally := {"hits": 0, "swings": 0, "winds": 0, "sends": []}
+	var on_damaged := func(_entity: GridEntity, _amount: int, source: GridEntity, cause: StringName) -> void:
+		if source == player and cause == &"attack":
+			tally["hits"] += 1
+	var on_swung := func(_direction: Vector2i) -> void:
+		tally["swings"] += 1
+	var on_winding := func(_direction: Vector2i, ticks: int) -> void:
+		if ticks > 0:
+			tally["winds"] += 1
+	World.entity_damaged.connect(on_damaged)
+	player.swung.connect(on_swung)
+	player.winding.connect(on_winding)
+	# In reach: one wind-up, one blow, the chase over at its landing, nothing sent after.
+	var imp := _chase_wind_up_begin(tally, "WoundImp")
+	var swung_at := _chase_watch(player, tally, 300)
+	var after := (tally["sends"] as Array).filter(func(t: int) -> bool: return t > swung_at)
+	_check(tally["winds"] == 1 and tally["swings"] == 1 and tally["hits"] == 1 and _main._free["chase"] == null and after.is_empty(),
+			"in reach with the axe: %d wind-up, %d swing, %d blow, the chase over at it (tick %d), sent after it: %s" % [tally["winds"], tally["swings"], tally["hits"], swung_at, after])
+	_chase_thrown_clear(imp)
+	# Wound up, the foe gone out of reach before it lands: a swing at the air, swung raised, over.
+	imp = _chase_wind_up_begin(tally, "WhiffImp")
+	_chase_watch_till(player, tally, func() -> bool: return tally["winds"] > 0, 120)
+	World._relocate(imp, Vector2i(9, 3))
+	swung_at = _chase_watch(player, tally, 120)
+	after = (tally["sends"] as Array).filter(func(t: int) -> bool: return t > swung_at)
+	_check(tally["winds"] == 1 and tally["swings"] == 1 and tally["hits"] == 0 and _main._free["chase"] == null and after.is_empty(),
+			"wound up, the foe stepped off: whiffed, %d swing raised, %d blow, the chase over, sent after it: %s" % [tally["swings"], tally["hits"], after])
+	_chase_thrown_clear(imp)
+	# Thrown mid wind-up: given up, owed; back in and struck once.
+	imp = _chase_wind_up_begin(tally, "ThrownWindImp")
+	_chase_watch_till(player, tally, func() -> bool: return tally["winds"] > 0, 120)
+	World.rush(imp, Vector2(-1, 0), 6, {"blow": {"impulse": 140.0}})
+	var thrown_to := Main.NONE
+	for i in 100:
+		_chase_watch(player, tally, 6)
+		if thrown_to == Main.NONE and player.tile.x <= 3:
+			thrown_to = player.tile
+		if tally["hits"] > 0:
+			break
+	_chase_watch(player, tally, 60)
+	_check(thrown_to != Main.NONE and tally["hits"] >= 1 and tally["winds"] == 2 and tally["swings"] == 1 and _main._free["chase"] == null,
+			"thrown mid wind-up to %s: given up, back in, wound up again (%d) and struck once (%d blow, %d swing)" % [thrown_to, tally["winds"], tally["hits"], tally["swings"]])
+	_chase_thrown_clear(imp)
+	# Staggered in reach mid wind-up: given up, owed; struck once after the stagger and the grace.
+	imp = _chase_wind_up_begin(tally, "StaggeredImp")
+	_chase_watch_till(player, tally, func() -> bool: return tally["winds"] > 0, 120)
+	var stun_at := World.tick
+	tally["sends"] = []
+	World._stun_for(player, 10)
+	var stun_end := player.stunned_until_tick
+	_chase_watch(player, tally, 360)
+	var early := (tally["sends"] as Array).filter(func(t: int) -> bool: return t >= stun_at and t < stun_end + Main.FREE_CHASE_GRACE_TICKS)
+	_check(tally["swings"] == 1 and tally["hits"] >= 1 and tally["winds"] == 2 and _main._free["chase"] == null and early.is_empty(),
+			"staggered in reach mid wind-up: struck once (%d), wound up again (%d), nothing sent before the stagger's end and the grace (%s, end %d)" % [tally["hits"], tally["winds"], early, stun_end])
+	_chase_thrown_clear(imp)
+	# Armed under a told cell past FREE_CHASE_KEEP_TICKS (her blow held, as 942's hold holds it): nothing
+	# sent under it; the tell ends and her blow goes the same tick; nothing sent inside the grace; one blow.
+	imp = _chase_wind_up_begin(tally, "ToldImp", 400)
+	var tell := 990002
+	_chase_watch_till(player, tally, func() -> bool: return _main._free.get("chase_armed", false), 120)
+	var cell := World.struck_cell(player)
+	_main.telegraphs[tell] = {"id": tell, "source": str(imp.get_path()), "kind": "lunge", "cells": [[cell.x, cell.y]], "lands_tick": World.tick + 9999}
+	tally["sends"] = []
+	_chase_watch(player, tally, (Main.FREE_CHASE_KEEP_TICKS + 10) * 6)
+	var under := (tally["sends"] as Array).duplicate()
+	_main.telegraphs.erase(tell)
+	var ended := World.tick
+	player.next_attack_tick = World.tick
+	_chase_watch(player, tally, 180)
+	var inside := (tally["sends"] as Array).filter(func(t: int) -> bool: return t < ended + Main.FREE_CHASE_GRACE_TICKS)
+	_check(under.is_empty() and inside.is_empty() and tally["swings"] == 1 and tally["hits"] >= 1 and _main._free["chase"] == null,
+			"armed under a told cell %d ticks: sent under it %s, inside the grace %s, %d blow" % [Main.FREE_CHASE_KEEP_TICKS + 10, under, inside, tally["hits"]])
+	_chase_thrown_clear(imp)
+	# Held in reach past FREE_CHASE_KEEP_TICKS (a stagger): nothing sent while held nor inside the grace,
+	# and one blow (the server keeps her order through the stagger and lets it go after: none is needed).
+	# Its keep then passed, a resend after the grace would be the order's second: none while her blow is seen.
+	imp = _chase_wind_up_begin(tally, "HeldImp", 400)
+	_chase_watch_till(player, tally, func() -> bool: return _main._free.get("chase_armed", false), 120)
+	World._stun_for(player, Main.FREE_CHASE_KEEP_TICKS + 10)
+	stun_end = player.stunned_until_tick
+	player.next_attack_tick = World.tick
+	tally["sends"] = []
+	_chase_watch(player, tally, (Main.FREE_CHASE_KEEP_TICKS + 40) * 6)
+	early = (tally["sends"] as Array).filter(func(t: int) -> bool: return t < stun_end + Main.FREE_CHASE_GRACE_TICKS)
+	_check(early.is_empty() and (tally["sends"] as Array).size() <= 1 and tally["swings"] == 1 and tally["hits"] >= 1 and _main._free["chase"] == null,
+			"held in reach %d ticks: sent while held or inside the grace %s, sent in all %s, %d swing, the chase over" % [Main.FREE_CHASE_KEEP_TICKS + 10, early, tally["sends"], tally["swings"]])
+	_chase_thrown_clear(imp)
+	World.entity_damaged.disconnect(on_damaged)
+	player.swung.disconnect(on_swung)
+	player.winding.disconnect(on_winding)
+	World.items.end(World.take_item(player, player, Player.RIGHT_HAND), "gone")
+	if kept_uid != 0:
+		World.put_item(player, player, Player.RIGHT_HAND, kept_uid)
+
+
+func _test_free_chase_bent() -> void:
+	print("
+== 697 amended (1): a chase whose own step the server drops its order on strikes once in reach, after the grace ==")
+	# A still body in her way bends the route more than World.WIND_UP_KEEP_ANGLE off the way to the foe: the
+	# server drops her order on that step (World._free_drop_order), as playtest's chase699 runs did beside the
+	# great bear. Before this the chase stood armed in reach till FREE_CHASE_KEEP_TICKS (main: no blow at all).
+	var player := _player()
+	for blocker: Vector2i in [Vector2i(8, 3), Vector2i(7, 3)]:
+		player = _place_player(Vector2i(4, 3))
+		_main._own_wind["until"] = 0
+		_free_start(player)
+		for cell: Vector2i in [Vector2i(5, 3), Vector2i(6, 3), Vector2i(7, 3), Vector2i(8, 3), Vector2i(9, 3), Vector2i(6, 2), Vector2i(7, 2),
+				Vector2i(8, 2), Vector2i(6, 4), Vector2i(7, 4), Vector2i(8, 4)]:
+			var occupant := World.get_entity_at(cell)
+			if occupant != null and occupant != player:
+				World.despawn(occupant)
+		var imp := _main._spawn({"script": "res://sim/monster.gd", "shape": "capsule", "name": "BentImp", "tile": Vector2i(9, 3),
+			"props": {"mass": 400.0}}) as Monster
+		var block := _main._spawn({"script": "res://sim/monster.gd", "shape": "capsule", "name": "BlockImp", "tile": blocker,
+			"props": {"mass": 400.0}}) as Monster
+		imp.sight_range = 0
+		block.sight_range = 0
+		player.hp = player.max_hp
+		player.stamina = player.max_stamina
+		player.stunned_until_tick = 0
+		player.free_halt_until = 0
+		player.next_attack_tick = 0
+		var swings := [0]
+		var on_swung := func(_d: Vector2i) -> void:
+			swings[0] += 1
+		player.swung.connect(on_swung)
+		_free_frames(player, 2)
+		World.command_attack(player, imp)
+		_main._free_chase_start(player, imp)
+		var gone := -1
+		var owed := false
+		var armed := -1
+		var struck := -1
+		var sent := int(_main._free.get("chase_sent_tick", -1))
+		var sends: Array = []
+		for frame in 600:
+			_free_frames(player, 1)
+			if frame % 6 == 5:
+				World.step()
+			if gone < 0 and swings[0] == 0 and player.action_order == GridEntity.Order.NONE and player.wind_up.is_empty():
+				gone = World.tick
+			owed = owed or _main._free.get("chase_owed", false)
+			if armed < 0 and _main._free.get("chase_armed", false):
+				armed = World.tick
+			if struck < 0 and swings[0] > 0:
+				struck = World.tick
+			if _main._free.get("chase") != null and int(_main._free.get("chase_sent_tick", -1)) != sent:
+				sent = int(_main._free["chase_sent_tick"])
+				sends.append(sent)
+			if struck >= 0 and World.tick > struck + 40:
+				break
+		player.swung.disconnect(on_swung)
+		if blocker == Vector2i(8, 3):
+			# Her step 25 degrees off the way to the foe by her client's measure, over 30 by the server's (her place
+			# there behind): dropped on the server; owed, and sent again in reach after the grace.
+			_check(gone >= 0 and owed and armed >= 0 and struck >= 0 and struck - armed <= Main.FREE_CHASE_GRACE_TICKS + 4 and swings[0] == 1 and _main._free["chase"] == null,
+					"a body at %s in her way: her order dropped on her own step (tick %d), owed %s, armed at %d, struck at %d (%d ticks after), %d swing, the chase over" % [
+					blocker, gone, owed, armed, struck, struck - armed, swings[0]])
+		else:
+			# Her step 27 degrees off by her client's measure, under 30 by the server's: taken as dropped (inside
+			# FREE_CHASE_DROP_MARGIN), but the server kept it and struck; nothing was sent, her blow seen first: one swing.
+			_check(gone < 0 and owed and struck >= 0 and sends.is_empty() and swings[0] == 1 and _main._free["chase"] == null,
+					"a body at %s in her way, her step inside the margin: owed %s, the server kept its order (dropped %d), struck at %d, sent %s, %d swing, the chase over" % [
+					blocker, owed, gone, struck, sends, swings[0]])
+		for each: Monster in [imp, block]:
+			if is_instance_valid(each) and each.spawned:
+				World.despawn(each)
+		_main._free["chase"] = null
+		_main._free["path"] = []
+		player.action_order = GridEntity.Order.NONE
+		player.free_view = null
+		_wait_free(player)
+
+
+## A chase with the axe on a heavy foe at (6, 3), in reach after a step; [param ready_in] ticks
+## before her blow may begin. The tally zeroed.
+func _chase_wind_up_begin(tally: Dictionary, name: String, ready_in := 0) -> Monster:
+	tally["hits"] = 0
+	tally["swings"] = 0
+	tally["winds"] = 0
+	tally["sends"] = []
+	var imp := _chase_thrown_setup(name, Vector2i(6, 3), ready_in)
+	var player := _player()
+	print("%s: me at %s (%s), stamina %d, move %d attack %d halt %d tick %d, order %s" % [name, player.free_pos, player.tile, player.stamina,
+			player.next_move_tick, player.next_attack_tick, player.free_halt_until, World.tick, player.action_order])
+	_main._free["chase_sent_tick"] = World.tick
+	(tally["sends"] as Array).append(World.tick)
+	tally["sent"] = World.tick
+	return imp
+
+
+## [param frames] frames of the chase, World stepped each sixth; each order the chase sends noted
+## (its tick) in [param tally]'s sends. The tick of her first swing seen, or -1.
+func _chase_watch(player: Player, tally: Dictionary, frames: int) -> int:
+	var swung_at := -1
+	var swings: int = tally["swings"]
+	for i in frames:
+		_free_frames(player, 1)
+		if i % 6 == 5:
+			World.step()
+		var sent := int(_main._free.get("chase_sent_tick", -1))
+		if _main._free.get("chase") != null and sent != int(tally.get("sent", -1)):
+			tally["sent"] = sent
+			(tally["sends"] as Array).append(sent)
+		if swung_at < 0 and int(tally["swings"]) > swings:
+			swung_at = World.tick
+	return swung_at
+
+
+func _chase_watch_till(player: Player, tally: Dictionary, done: Callable, frames: int) -> void:
+	for i in frames:
+		if done.call():
+			return
+		_chase_watch(player, tally, 1)
+		if i % 6 == 5:
+			World.step()
+
+
+## A chase on a heavy foe ([param at], 400 kg, still) begun from (4, 3), two frames' walk under way.
+func _chase_thrown_setup(name: String, at := Vector2i(9, 3), ready_in := 0) -> Monster:
+	var player := _place_player(Vector2i(4, 3))
+	# The view's hold on a walk toward her own wind-up's foe (Main._wind_up_held) runs on the wall clock, and the
+	# test outruns it: a wind-up a row ago would hold this row's walk to the foe.
+	_main._own_wind["until"] = 0
+	_free_start(player)
+	for cell: Vector2i in [Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3), Vector2i(5, 3), Vector2i(6, 3), Vector2i(7, 3), Vector2i(8, 3), Vector2i(9, 3)]:
+		var occupant := World.get_entity_at(cell)
+		if occupant != null and occupant != player:
+			World.despawn(occupant)
+	var imp := _main._spawn({"script": "res://sim/monster.gd", "shape": "capsule",
+		"name": name, "tile": at, "props": {"mass": 400.0}}) as Monster
+	imp.sight_range = 0
+	player.hp = player.max_hp
+	player.stamina = player.max_stamina
+	player.stunned_until_tick = 0
+	player.downed_until = 0
+	player.down_until = 0
+	player.free_halt_until = 0
+	player.next_attack_tick = World.tick + ready_in
+	_free_frames(player, 2)
+	World.command_attack(player, imp)
+	_main._free_chase_start(player, imp)
+	_free_frames(player, 12)
+	return imp
+
+
+func _chase_thrown_clear(imp: Monster) -> void:
+	var player := _player()
+	if is_instance_valid(imp) and imp.spawned:
+		World.despawn(imp)
+	_main._free["chase"] = null
+	_main._free["path"] = []
+	player.action_order = GridEntity.Order.NONE
+	player.next_attack_tick = 0
+	player.free_view = null
+	_wait_free(player)
 
 
 ## Guide under free walk (695, ui's side): her route ("guide_route" in the
