@@ -16016,13 +16016,14 @@ func _pedlar711(bot: Node) -> void:
 				from = k
 		walk_out = seen_wait.slice(from)
 		var unseen := {"since": 0}
-		for c: Variant in await _pd_follow(bot, tag + " out", "pedlar711_out", 400.0, func(h: Variant) -> bool:
-				if h != null:
-					unseen["since"] = 0
-					return true
-				if int(unseen["since"]) == 0:
-					unseen["since"] = bot.now_msec()
-				return bot.now_msec() - int(unseen["since"]) < 3000):
+		var followed: Array = await _pd_follow(bot, tag + " out", "pedlar711_out", 400.0, func(h: Variant) -> bool:
+			if h != null:
+				unseen["since"] = 0
+				return true
+			if int(unseen["since"]) == 0:
+				unseen["since"] = bot.now_msec()
+			return bot.now_msec() - int(unseen["since"]) < 3000)
+		for c: Variant in followed:
 			if walk_out.is_empty() or walk_out[-1] != c:
 				walk_out.append(c)
 	var gap_out := _pd_gap(walk_out)
