@@ -12,6 +12,10 @@ extends RefCounted
 ## return and the drawn body never steps back against its way over 0.1 of a cell; "FALLWALK <try>: WALKED" or "STOOD".
 ## Before 689 amended (14) 2 of 4 key falls stood 10.9 to 11.1 s (drawn running ahead and snapping back) and both rebuilds
 ## 1.0 to 1.3 s. Nothing of a player's id in a line.
+## Windowed (a laptop's remote_shot.sh --tour fallwalk, TASK 24, 12-08): a clip round each return, a frame of the window each
+## 66 ms at half its size, from 1 s before the re-join (kept rolling while she is down) through the watch and 1 s after it, in
+## clip_fallwalk/<try>/NNN.png with times.txt: each frame's time on the run's log clock (the report's seconds), the tick, the
+## server's tile, the drawn place and my clip's name. Headless, no frames.
 
 const TAG := "FALLWALK"
 const FROM := Vector2i(228, 207)
@@ -19,6 +23,10 @@ const CLICK_TO := Vector2i(218, 217)
 var _v: Object
 var _tries := 0
 var _walked := 0
+var _frames: Array = []  # [Image, its times.txt line]
+var _grab_at := -100000
+const GRAB_MS := 66
+const BEFORE_FRAMES := 15  # About 1 s before the re-join.
 
 
 func run(bot: Node) -> void:
@@ -70,7 +78,8 @@ func _watch(bot: Node, label: String, way: Vector2) -> void:
 				(own.server as Dictionary).get("acked", "-")])
 		if left_at >= 0.0 and bot.now_msec() - t0 > 1500:
 			break
-		await bot.seconds(0.25)
+		await _grab_for(bot, 250)
+	await _grab_for(bot, 1000)
 	var walked := left_at >= 0.0 and left_at <= 0.6 and back <= 0.1
 	_tries += 1
 	_walked += 1 if walked else 0
@@ -94,7 +103,12 @@ func _fall(bot: Node, how: String, k: int) -> void:
 	bot.log_line("%s: walking at %s, %s: struck to 0 now" % [label, bot.cell(), _count(bot)])
 	var t0: int = bot.now_msec()
 	await bot.admin("hp Tourbot 0")
-	await bot.until(func() -> bool: return bot.me() != null and not is_same(bot.me(), me0) and bot.me().get("free_view") is Main.FreeNet.Own, 240.0)
+	_frames.clear()
+	while bot.now_msec() - t0 < 240000 and not (bot.me() != null and not is_same(bot.me(), me0) and bot.me().get("free_view") is Main.FreeNet.Own):
+		await _grab_for(bot, 0)
+		if _frames.size() > BEFORE_FRAMES:
+			_frames = _frames.slice(_frames.size() - BEFORE_FRAMES)
+	_grab_mark(bot, "the re-join")
 	bot.log_line("%s: back at %s in %s after %.1f s; at once %s; the server: %s" % [label, bot.cell(), bot.zone(), (bot.now_msec() - t0) / 1000.0,
 		_count(bot), bot.server_lines("brought back").slice(-1)])
 	var way := Main.wasd_vector(Main.key_vector("w"), 0.0).normalized()
@@ -103,6 +117,7 @@ func _fall(bot: Node, how: String, k: int) -> void:
 		await bot.click(to)
 		way = (Vector2(to) - Vector2(bot.cell())).normalized()
 	await _watch(bot, label, way)
+	_save_clip(bot, label)
 	if how == "keys":
 		bot.main.set("test_keys_held", "")
 		Net.controls = controls0
@@ -123,7 +138,13 @@ func _reset(bot: Node, how: String, k: int) -> void:
 	await bot.seconds(0.8)
 	var me0: Variant = bot.me()
 	bot.log_line("%s: walking at %s, %s: the room rebuilt now (%s)" % [label, bot.cell(), _count(bot), str(await bot.admin("zone reset wilds")).left(60)])
-	await bot.until(func() -> bool: return bot.me() != null and not is_same(bot.me(), me0) and bot.me().get("free_view") is Main.FreeNet.Own, 30.0)
+	_frames.clear()
+	var t1: int = bot.now_msec()
+	while bot.now_msec() - t1 < 30000 and not (bot.me() != null and not is_same(bot.me(), me0) and bot.me().get("free_view") is Main.FreeNet.Own):
+		await _grab_for(bot, 0)
+		if _frames.size() > BEFORE_FRAMES:
+			_frames = _frames.slice(_frames.size() - BEFORE_FRAMES)
+	_grab_mark(bot, "the re-made body")
 	bot.log_line("%s: re-made at %s, at once %s" % [label, bot.cell(), _count(bot)])
 	var way := Main.wasd_vector(Main.key_vector("w"), 0.0).normalized()
 	if how == "click":
@@ -131,6 +152,75 @@ func _reset(bot: Node, how: String, k: int) -> void:
 		await bot.click(to)
 		way = (Vector2(to) - Vector2(bot.cell())).normalized()
 	await _watch(bot, label, way)
+	_save_clip(bot, label)
 	bot.main.set("test_keys_held", "")
 	Net.controls = controls0
 	await bot.seconds(1.0)
+
+
+## The run's log clock (bot.log_line's seconds), for a frame's time.
+func _log_s(bot: Node) -> float:
+	return (bot.now_msec() - int(bot.get("_started_msec"))) / 1000.0
+
+
+## Frames for [param ms] (0: one frame's wait), one each GRAB_MS, windowed only.
+func _grab_for(bot: Node, ms: int) -> void:
+	var t0: int = bot.now_msec()
+	while true:
+		await bot.frames(1)
+		if DisplayServer.get_name() != "headless" and bot.now_msec() - _grab_at >= GRAB_MS and _frames.size() < 400:
+			_grab_at = bot.now_msec()
+			await RenderingServer.frame_post_draw
+			var img: Image = bot.get_viewport().get_texture().get_image()
+			if img != null and not img.is_empty():
+				img.resize(img.get_width() / 2, img.get_height() / 2, Image.INTERPOLATE_BILINEAR)
+				var me: Variant = bot.me()
+				var own: Variant = me.get("free_view") if me != null else null
+				var drawn: Variant = own.shown(me) if own is Main.FreeNet.Own else "-"
+				_frames.append([img, "%.3f tick %d tile %s drawn %s clip %s" % [_log_s(bot), World.tick, me.tile if me != null else "-", drawn, _clip(bot)]])
+		if bot.now_msec() - t0 >= ms:
+			return
+
+
+## A line in the clip's times.txt where [param what] happened (no frame).
+func _grab_mark(bot: Node, what: String) -> void:
+	_frames.append([null, "--- %.3f tick %d %s" % [_log_s(bot), World.tick, what]])
+
+
+## My body's clip by its name (the puppet's rig), or "-".
+func _clip(bot: Node) -> String:
+	var view: Node = bot.main.get("_client3d")
+	if view == null or bot.me() == null:
+		return "-"
+	var pup: Variant = _v._fl_puppet(view, bot.me())
+	var rig: Variant = (pup as Node3D).get_meta("rig") if pup is Node3D and (pup as Node3D).has_meta("rig") else null
+	return str((rig as AnimRig).base_clip()) if rig is AnimRig else "-"
+
+
+## The try's frames saved (after the watch: saved mid-run they stall it) in clip_fallwalk/<try>/, one line naming them.
+func _save_clip(bot: Node, label: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		_frames.clear()
+		return
+	var folder: String = (bot.own_dir() as String).path_join("clip_fallwalk").path_join(label.trim_prefix(TAG + " ").replace(" ", "_"))
+	DirAccess.make_dir_recursive_absolute(folder)
+	var saved := 0
+	var n := 0
+	var lines: PackedStringArray = []
+	for f: Array in _frames:
+		if f[0] == null:
+			lines.append(f[1])
+			continue
+		if (f[0] as Image).save_png(folder.path_join("%03d.png" % n)) == OK:
+			saved += 1
+		lines.append("%03d %s" % [n, f[1]])
+		n += 1
+	var times := FileAccess.open(folder.path_join("times.txt"), FileAccess.WRITE)
+	if times != null:
+		times.store_string("# frame, seconds on the run's log clock, the tick, the server's tile, my drawn place, my clip; --- lines mark the re-join
+%s
+" % "
+".join(lines))
+		times.close()
+	bot.log_line("%s: clip %d of %d frames saved in %s" % [label, saved, n, folder])
+	_frames.clear()

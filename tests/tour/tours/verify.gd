@@ -219,6 +219,10 @@ func run(bot: Node) -> void:
 			await _pace243(bot)
 		"look243":
 			await _look243(bot)
+		"chase699":
+			await _chase699(bot)
+		"pedlar711":
+			await _pedlar711(bot)
 		"lookcrouch":
 			await _lookcrouch(bot)
 		"duelAcC", "duelAcW", "duelArC", "duelArW", "duelFcC", "duelFcW", "duelFrC", "duelFrW":
@@ -15587,3 +15591,354 @@ func _dig950(bot: Node, mode: String) -> void:
 		all.map(func(h: Dictionary) -> String: return str(h.get("text", ""))), bot.server_lines("dig_heard").size(), bot.server_lines("lapse dig").size(),
 		bot.server_lines("no dig").size(), bot.heard_from(pet_path, t0).map(func(h: Dictionary) -> String: return str(h.get("text", "")))])
 	bot.expect(all.size() == 1 and bot.server_lines("dig_heard").size() == 1, tag + ": one dig line in the hearing, never offered again (%d, %d)" % [all.size(), bot.server_lines("dig_heard").size()])
+
+
+# --- chase699 (TASK 24, 12-08: the coordinator's ask for 699 amended (3)'s held bullet), joined, one client ----------------------
+# TOUR_SERVER_ARGS="--test-hp --test-foe=great_bear,sword,1,held --no-companions" (remote_shot.sh: --server-args the same).
+## The click chase held at a told blow's edge (699 amended (3), (5)): a great bear laid 3 cells east of me on open ground by the
+## console's "foes" (--test-foe ... held), a sword in my hand, my companion kept out (--no-companions) so its blows are told at me.
+## Each try: I click the bear (bot.click, a parsed press) and walk in; when its told blow covers my cell (the cell a blow strikes,
+## World.struck_cell_at) I step out by the keys held away from it (as a player dodges), then click it again at once while the tell
+## is live. Logged at each step: the foe's kind and the told blow's name (Main.telegraphs' "kind"), whether my chase holds
+## (Main._free "chase_held"), my centre and its cell against the red, my facing against the way to the bear; stills at the low
+## camera (zoom 0.4 on odd tries, 1.0 on even) at the hold, when the tell is spent and at my swing (the rig's strike, by its clip's
+## name). A try is GOOD when the chase held outside the red, facing the bear (within 45 degrees), and a swing of mine followed
+## within 3 s of the tell's end; else what was missing. "VERIFY chase699 verdict: n GOOD of m tries".
+const CH_FROM := Vector2i(228, 207)
+const CH_TRIES := 6
+const CH_KEYS: Array = ["w", "a", "s", "d", "wa", "wd", "sa", "sd"]
+
+
+func _ch_bear(bot: Node) -> GridEntity:
+	var near: GridEntity = null
+	for body: GridEntity in bot.seen(""):
+		if body is Monster and String(body.name).begins_with("Foe") and (near == null or World.distance(body.tile, bot.cell()) < World.distance(near.tile, bot.cell())):
+			near = body
+	return near
+
+
+## The live tells (Main.telegraphs): {id: kind}.
+func _ch_tells(bot: Node) -> Dictionary:
+	var out := {}
+	var tells: Dictionary = bot.main.get("telegraphs")
+	for id: Variant in tells:
+		out[id] = str((tells[id] as Dictionary).get("kind", "?"))
+	return out
+
+
+## My centre as the free body draws it (the hold's own "at"), or my tile's.
+func _ch_at(bot: Node) -> Vector2:
+	var me: Variant = bot.me()
+	var own: Variant = me.get("free_view") if me != null else null
+	return own.shown(me) if own is Main.FreeNet.Own else Vector2(bot.cell())
+
+
+## The keys (wasd, at the camera's yaw) whose way points most along [param away].
+func _ch_keys_away(view: Node, away: Vector2) -> String:
+	var yaw: float = float(view.get("yaw")) if view != null else 0.0
+	var best := "s"
+	var best_dot := -INF
+	for k: String in CH_KEYS:
+		var d := Main.wasd_vector(Main.key_vector(k), yaw).normalized().dot(away.normalized())
+		if d > best_dot:
+			best_dot = d
+			best = k
+	return best
+
+
+## My rig's strike clip while it plays ("" when none).
+func _ch_strike(bot: Node, view: Node) -> String:
+	var pup: Variant = _fl_puppet(view, bot.me()) if view != null and bot.me() != null else null
+	var rig: Variant = (pup as Node3D).get_meta("rig") if pup is Node3D and (pup as Node3D).has_meta("rig") else null
+	return (rig as AnimRig).playing() if rig is AnimRig and (rig as AnimRig).striking() else ""
+
+
+func _chase699(bot: Node) -> void:
+	var tag := "VERIFY chase699"
+	bot.log_line("%s console: %s" % [tag, await bot.admin("hour 12")])
+	await _pl_go(bot, CH_FROM)
+	await bot.settled()
+	await bot.seconds(1.0)
+	var view: Node = bot.main.get("_client3d")
+	bot.log_line("%s in hand %s; console: %s" % [tag, World.wielded(bot.me()), str(await bot.admin("foes Tourbot")).strip_edges()])
+	await bot.until(func() -> bool: return _ch_bear(bot) != null, 10.0)
+	var bear := _ch_bear(bot)
+	if bear == null:
+		bot.log_line("%s verdict (joined, one client): server script errors %d; NO test foe (TOUR_SERVER_ARGS needs --test-foe=great_bear,sword,1,held)" % [tag,
+			bot.server_lines("SCRIPT ERROR").size()])
+		bot.expect(false, tag + ": a test foe laid")
+		return
+	bot.log_line("%s the foe %s, kind %s, at %s; me at %s" % [tag, bear.name, bear.get("kind"), bear.tile, bot.cell()])
+	var good := 0
+	var tries := 0
+	var verdicts: Array = []
+	var controls0: String = Net.controls
+	var t_all: int = bot.now_msec()
+	while tries < CH_TRIES and bot.now_msec() - t_all < 240000:
+		bear = _ch_bear(bot)
+		if bear == null or bot.me() == null:
+			bot.log_line("%s the bear or I gone (bear %s, me %s): stopped" % [tag, bear, bot.me()])
+			break
+		if int(bot.me().get("hp")) < 25:
+			bot.log_line("%s console (my hp %s): %s" % [tag, bot.me().get("hp"), str(await bot.admin("hp Tourbot 60")).strip_edges()])
+		var zoom := 0.4 if tries % 2 == 0 else 1.0
+		await _lk_cam(bot, NAN, true)
+		if view != null:
+			view.set("_zoom_to", zoom)
+			view.set("zoom", zoom)
+		# Walk in by a click, until a told blow covers my cell (up to 15 s, clicked again each second).
+		var tell_id: Variant = null
+		var t0: int = bot.now_msec()
+		var last_click := -100000
+		while tell_id == null and bot.now_msec() - t0 < 15000:
+			if bot.now_msec() - last_click > 1000 and _ch_bear(bot) != null:
+				last_click = bot.now_msec()
+				await bot.click(_ch_bear(bot).tile)
+			await bot.frames(1)
+			var mine0 := World.struck_cell_at(_ch_at(bot))
+			var tells_now: Dictionary = bot.main.get("telegraphs")
+			for id: Variant in tells_now:
+				for c: Variant in (tells_now[id] as Dictionary).get("cells", []):
+					if tell_id == null and (c is Vector2i and c == mine0 or c is Array and (c as Array).size() >= 2 and Vector2i(int(c[0]), int(c[1])) == mine0):
+						tell_id = id
+		if tell_id == null or _ch_bear(bot) == null:
+			bot.log_line("%s try %d: no told blow covered my cell in 15 s (tells live %s)" % [tag, tries + 1, _ch_tells(bot)])
+			tries += 1
+			verdicts.append("try %d NO TELL" % tries)
+			continue
+		tries += 1
+		var label := "%s try %d (zoom %.1f)" % [tag, tries, zoom]
+		var move: String = _ch_tells(bot).get(tell_id, "?")
+		var tdata: Dictionary = (bot.main.get("telegraphs") as Dictionary).get(tell_id, {})
+		bot.log_line("%s: the %s's told %s (id %s, lands tick %s, %d cells) covers me at %s (centre %s), tick %d" % [label, bear.get("kind"), move, tell_id,
+			tdata.get("lands_tick", "-"), (tdata.get("cells", []) as Array).size(), World.struck_cell_at(_ch_at(bot)), _ch_at(bot), World.tick])
+		# Out by the keys, away from the bear, until my cell is out of the red (most 0.9 s).
+		var away := _ch_at(bot) - World.body_centre(_ch_bear(bot))
+		var keys := _ch_keys_away(view, away)
+		Net.controls = "wasd"
+		bot.main.set("test_keys_held", keys)
+		var t_key: int = bot.now_msec()
+		await bot.until(func() -> bool: return not (bot.main.call("told_cells") as Dictionary).has(World.struck_cell_at(_ch_at(bot))), 0.9)
+		await bot.seconds(0.1)
+		bot.main.set("test_keys_held", "")
+		Net.controls = controls0
+		var out_red := not (bot.main.call("told_cells") as Dictionary).has(World.struck_cell_at(_ch_at(bot)))
+		bot.log_line("%s: keys \"%s\" held %.2f s: my centre %s, its cell %s %s; the tell %s" % [label, keys, (bot.now_msec() - t_key) / 1000.0, _ch_at(bot),
+			World.struck_cell_at(_ch_at(bot)), "OUT of the red" if out_red else "STILL IN the red", "live" if _ch_tells(bot).has(tell_id) else "spent"])
+		if _ch_bear(bot) != null:
+			await bot.click(_ch_bear(bot).tile)
+		var t_click: int = bot.now_msec()
+		# Watch: the hold, the tell's end, my swing.
+		var held_at := -1.0
+		var held_in_red := false
+		var face_off := -1.0
+		var spent_at := -1.0
+		var swing_at := -1.0
+		var swing_clip := ""
+		var free: Dictionary = bot.main.get("_free")
+		while bot.now_msec() - t_click < 6000:
+			await bot.frames(1)
+			var t := (bot.now_msec() - t_click) / 1000.0
+			free = bot.main.get("_free")
+			var holding := bool(free.get("chase_held", false))
+			if holding and _ch_bear(bot) != null:
+				var mine := World.struck_cell_at(_ch_at(bot))
+				held_in_red = held_in_red or (bot.main.call("told_cells") as Dictionary).has(mine)
+				var to_bear := World.body_centre(_ch_bear(bot)) - _ch_at(bot)
+				var f := Vector2(bot.me().facing)
+				var off := rad_to_deg(absf(f.angle_to(to_bear))) if f != Vector2.ZERO and to_bear != Vector2.ZERO else 180.0
+				face_off = maxf(face_off, off)
+				if held_at < 0.0:
+					held_at = t
+					bot.log_line("%s: the chase HOLDS %.2f s after the click: my centre %s, its cell %s, the red's cells %s; facing %s, %.0f degrees off the bear at %s" % [label, t,
+						_ch_at(bot), mine, "has mine" if held_in_red else "not mine", bot.me().facing, off, _ch_bear(bot).tile])
+					await _lk_snap(bot, "chase699_t%d_hold" % tries, "%s: held at the edge of the %s's told %s, facing %.0f degrees off it" % [label, bear.get("kind"), move, off])
+			if spent_at < 0.0 and not _ch_tells(bot).has(tell_id):
+				spent_at = t
+				bot.log_line("%s: the told %s spent %.2f s after the click (held %s); the chase on %s, held %s" % [label, move, t, held_at >= 0.0, free.get("chase") != null,
+					free.get("chase_held", false)])
+				await _lk_snap(bot, "chase699_t%d_spent" % tries, "%s: the told %s spent" % [label, move])
+			var strike := _ch_strike(bot, view)
+			if spent_at >= 0.0 and swing_at < 0.0 and strike != "":
+				swing_at = t
+				swing_clip = strike
+				bot.log_line("%s: my swing %.2f s after the click (%.2f s after the tell's end), clip %s" % [label, t, t - spent_at, strike])
+				await _lk_snap(bot, "chase699_t%d_swing" % tries, "%s: my swing, clip %s" % [label, strike])
+			if swing_at >= 0.0 or (spent_at >= 0.0 and t - spent_at > 3.0):
+				break
+		var ok := held_at >= 0.0 and not held_in_red and face_off >= 0.0 and face_off <= 45.0 and swing_at >= 0.0 and swing_at - spent_at <= 3.0
+		var why: Array = []
+		if held_at < 0.0:
+			why.append("NO HOLD" + (" (I was still in the red after the keys)" if not out_red else " (the walk ahead never met the red while it was live)" if spent_at >= 0.0 else ""))
+		if held_in_red:
+			why.append("held IN the red")
+		if held_at >= 0.0 and face_off > 45.0:
+			why.append("facing %.0f degrees off the bear in the hold" % face_off)
+		if spent_at < 0.0:
+			why.append("the tell not spent in 6 s")
+		elif swing_at < 0.0:
+			why.append("no swing of mine within 3 s of the tell's end")
+		good += 1 if ok else 0
+		verdicts.append("try %d %s %s%s" % [tries, move, "GOOD" if ok else "NOT GOOD", "" if ok else " (" + "; ".join(why) + ")"])
+		bot.log_line("%s verdict: %s; the %s's told %s; held at %s s, spent at %s s, my swing at %s s (%s)" % [label, "GOOD" if ok else "NOT GOOD: " + "; ".join(why),
+			bear.get("kind"), move, "%.2f" % held_at if held_at >= 0.0 else "-", "%.2f" % spent_at if spent_at >= 0.0 else "-", "%.2f" % swing_at if swing_at >= 0.0 else "-",
+			swing_clip if swing_clip != "" else "-"])
+		await bot.seconds(1.0)
+	bot.main.set("test_keys_held", "")
+	Net.controls = controls0
+	bot.log_line("%s verdict (joined, one client): server script errors %d; %d GOOD of %d tries; %s" % [tag,
+		bot.server_lines("SCRIPT ERROR").size(), good, tries, verdicts])
+	bot.expect(good > 0, tag + ": the chase held at a told blow's edge, facing the foe, and swung after (%d of %d)" % [good, tries])
+
+
+
+# --- pedlar711 (TASK 24, 12-08: the coordinator's ask for 711 amended (3)'s held bullet), joined, one client ---------------------
+# TOUR_SERVER_ARGS="--test-hp --test-visitor=pedlar --day-minutes=3" (remote_shot.sh: --server-args the same); about 20 tour minutes.
+## The pedlar comes into Umbrage by the road from the south-west and goes out the same way (711 amended (3)). --test-visitor=pedlar
+## (711 amended (2)) makes him at boot at the road's way out (PD_WAY, the Held's link), walking in; a stay is 1 to 3 game days
+## counted in steps when he is made, so --day-minutes=3 at boot makes it 3 to 9 minutes (the console's day_minutes later would not
+## shorten it). A client joins after the server's boot, so the walk in is met partway: I find him by the server's list of bodies
+## (the console's "bodies wilds resident", his key a visitor's) and am moved there by the console, and where my client first draws
+## him is logged ("first seen at"). Then each second a still and his tile, me moved by the console beside him whenever he is over
+## PD_KEEP from me (each move logged: the stills follow him, the walk is his), until he stands at his stall (still 10 s). Then I
+## wait by his stall until he leaves it, and do the same each second until he is gone from my client. The walk out is WHOLE when no
+## gap between his logged tiles is over 2 cells and he goes within a cell of the way; else NOT WHOLE, with where it broke. The
+## hour is set to 11 by the console before each walk (the hour moves no stay: World.steps runs on).
+const PD_WAY := Vector2i(130, 244)
+const PD_KEEP := 6
+const PD_STAY_MOST_S := 900.0
+
+
+func _pd_him(bot: Node) -> GridEntity:
+	for e: GridEntity in bot.seen():
+		if e is Resident and bot.label(e).get_slice(" ", 0).trim_suffix(",") in PEDLAR_NAMES:
+			return e
+	return null
+
+
+## The pedlar's cell by the server's list of bodies (a visitor's key), or (-1, -1).
+func _pd_server_at(bot: Node) -> Vector2i:
+	for l: String in str(await bot.admin("bodies wilds resident")).split("\n"):
+		if l.contains("visitor") and l.contains(" at ") and l.begins_with("body "):
+			var at := l.get_slice(" at ", 1)
+			return Vector2i(at.get_slice(",", 0).to_int(), at.get_slice(",", 1).to_int())
+	return Vector2i(-1, -1)
+
+
+## Me moved by the console to a free cell beside [param at] (named: the stills follow him; the walk is his).
+func _pd_keep_up(bot: Node, tag: String, at: Vector2i) -> void:
+	var near := at + Vector2i(2, 2)
+	bot.log_line("%s me moved beside him (%s -> near %s): %s" % [tag, bot.cell(), at, str(await bot.admin("move Tourbot %d %d wilds" % [near.x, near.y])).strip_edges()])
+	await bot.until(func() -> bool: return World.distance(bot.cell(), at) <= PD_KEEP + 2, 4.0)
+
+
+## Each second a still and his tile, while [param go_on] says so, up to [param most] s; his tiles back.
+func _pd_follow(bot: Node, tag: String, name: String, most: float, go_on: Callable) -> Array:
+	var tiles: Array = []
+	var t0: int = bot.now_msec()
+	var n := 0
+	while bot.now_msec() - t0 < most * 1000.0:
+		var him := _pd_him(bot)
+		if not go_on.call(him):
+			break
+		if him != null:
+			tiles.append(him.tile)
+			if World.distance(him.tile, bot.cell()) > PD_KEEP:
+				await _pd_keep_up(bot, tag, him.tile)
+		n += 1
+		await _lk_snap(bot, "%s_%03d" % [name, n], "%s: him %s (%s), %d from me" % [tag, him.tile if him != null else "NOT SEEN",
+			bot.label(him) if him != null else "-", World.distance(him.tile, bot.cell()) if him != null else -1])
+		await bot.seconds(1.0)
+	return tiles
+
+
+## The largest gap between two of [param tiles] in a row, and the index after it.
+func _pd_gap(tiles: Array) -> Array:
+	var most := 0
+	var at := -1
+	for i in range(1, tiles.size()):
+		var d := World.distance(tiles[i - 1], tiles[i])
+		if d > most:
+			most = d
+			at = i
+	return [most, at]
+
+
+func _pedlar711(bot: Node) -> void:
+	var tag := "VERIFY pedlar711"
+	var made: Array = bot.server_lines("--test-visitor: a pedlar comes")
+	bot.log_line("%s the server: %s; console: %s" % [tag, made if not made.is_empty() else "NO pedlar made (TOUR_SERVER_ARGS needs --test-hp --test-visitor=pedlar)",
+		await bot.admin("hour 11")])
+	await bot.settled()
+	var server_at := await _pd_server_at(bot)
+	bot.log_line("%s at the join: the server has him at %s (%d from the way %s); my client %s; me at %s" % [tag, server_at,
+		World.distance(server_at, PD_WAY) if server_at.x >= 0 else -1, PD_WAY, _pd_him(bot).tile if _pd_him(bot) != null else "does not draw him", bot.cell()])
+	if _pd_him(bot) == null and server_at.x >= 0:
+		await _pd_keep_up(bot, tag, server_at)
+		await bot.until(func() -> bool: return _pd_him(bot) != null, 6.0)
+	await _lk_cam(bot, NAN, true)
+	var view: Node = bot.main.get("_client3d")
+	if view != null:
+		view.set("_zoom_to", 1.0)
+		view.set("zoom", 1.0)
+	var first := _pd_him(bot)
+	bot.log_line("%s first seen at %s (%s), %d from the way" % [tag, first.tile if first != null else "-", bot.label(first) if first != null else "NOT SEEN",
+		World.distance(first.tile, PD_WAY) if first != null else -1])
+	var stood := {"at": Vector2i(-1, -1), "since": bot.now_msec()}
+	var walk_in: Array = await _pd_follow(bot, tag + " in", "pedlar711_in", 300.0, func(h: Variant) -> bool:
+		if h == null:
+			return bot.now_msec() - int(stood["since"]) < 10000
+		if (h as GridEntity).tile != stood["at"]:
+			stood["at"] = (h as GridEntity).tile
+			stood["since"] = bot.now_msec()
+		return bot.now_msec() - int(stood["since"]) < 10000)
+	var stall: Vector2i = stood["at"]
+	var gap_in := _pd_gap(walk_in)
+	bot.log_line("%s walk in: %d tiles from %s to %s (where he stood 10 s), the most between two %d cells; %s" % [tag, walk_in.size(),
+		walk_in[0] if not walk_in.is_empty() else "-", stall, gap_in[0], walk_in])
+	# Wait by his stall for him to leave it.
+	var t_wait: int = bot.now_msec()
+	var left := false
+	var said := -1
+	while bot.now_msec() - t_wait < PD_STAY_MOST_S * 1000.0:
+		var h := _pd_him(bot)
+		if h != null and World.distance(h.tile, stall) > 3:
+			left = true
+			break
+		if h == null and World.distance(bot.cell(), stall) > PD_KEEP:
+			await _pd_keep_up(bot, tag, stall)
+		var minute := int((bot.now_msec() - t_wait) / 60000.0)
+		if minute != said:
+			said = minute
+			bot.log_line("%s waiting %d min: him %s" % [tag, minute, h.tile if h != null else "NOT SEEN"])
+		await bot.seconds(1.0)
+	bot.log_line("%s he %s after %.0f s, at %s; console: %s" % [tag, "LEFT his stall" if left else "did NOT leave his stall", (bot.now_msec() - t_wait) / 1000.0,
+		_pd_him(bot).tile if _pd_him(bot) != null else "-", await bot.admin("hour 11")])
+	var walk_out: Array = []
+	if left:
+		var unseen := {"since": 0}
+		walk_out = await _pd_follow(bot, tag + " out", "pedlar711_out", 400.0, func(h: Variant) -> bool:
+			if h != null:
+				unseen["since"] = 0
+				return true
+			if int(unseen["since"]) == 0:
+				unseen["since"] = bot.now_msec()
+			return bot.now_msec() - int(unseen["since"]) < 3000)
+	var gap_out := _pd_gap(walk_out)
+	var last: Variant = walk_out[-1] if not walk_out.is_empty() else null
+	var server_end := await _pd_server_at(bot)
+	var gone_by_way: bool = last != null and World.distance(last, PD_WAY) <= 1 and _pd_him(bot) == null and server_end.x < 0
+	var whole: bool = left and gone_by_way and int(gap_out[0]) <= 2
+	var why: Array = []
+	if not left:
+		why.append("he never left his stall in %.0f s" % PD_STAY_MOST_S)
+	elif not gone_by_way:
+		why.append("last seen at %s, %d from the way; my client %s; the server %s" % [last, World.distance(last, PD_WAY) if last != null else -1,
+			"still draws him" if _pd_him(bot) != null else "does not draw him", "has him at %s" % server_end if server_end.x >= 0 else "has him no more"])
+	if int(gap_out[0]) > 2:
+		why.append("a gap of %d cells before his tile %d (%s)" % [gap_out[0], gap_out[1], walk_out[int(gap_out[1])]])
+	bot.log_line("%s walk out: %d tiles from %s to %s, the most between two %d cells; %s" % [tag, walk_out.size(), walk_out[0] if not walk_out.is_empty() else "-",
+		last, gap_out[0], walk_out])
+	bot.log_line("%s verdict (joined, one client): server script errors %d; walk in %d tiles, first seen at %s; the walk out %s%s" % [tag,
+		bot.server_lines("SCRIPT ERROR").size(), walk_in.size(), first.tile if first != null else "-", "WHOLE" if whole else "NOT WHOLE", "" if whole else " (" + "; ".join(why) + ")"])
+	bot.expect(whole, tag + ": the pedlar walked out from his stall to the way and was gone there")
