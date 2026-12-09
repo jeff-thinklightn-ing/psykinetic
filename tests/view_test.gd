@@ -24158,6 +24158,14 @@ func _test_gold_heap() -> void:
 	var focus: Vector3 = look.get_shader_parameter(&"focus") if look else Vector3.ZERO
 	_check(puppet != null and focus.is_equal_approx(puppet.position),
 			"its reach measured from the player's place, set as the camera follows (%s)" % [look.get_shader_parameter(&"focus") if look else null])
+	# Its flash on the script's clock (focus sets it), so a still's place in the flash is logged, not guessed.
+	var place: float = heap_script.flash_place(at, 10.0)
+	_check(is_equal_approx(place, fposmod(10.0 + heap_script.glint_phase(at), heap_script.GLINT_EVERY))
+			and is_equal_approx(heap_script.flash_bright(heap_script.GLINT_PEAK), 1.0) and heap_script.flash_bright(heap_script.GLINT_FLASH + 0.01) == 0.0
+			and heap_script.flash_bright(0.0) == 0.0 and code.contains("clock + phase") and not code.contains("TIME")
+			and absf(float(look.get_shader_parameter(&"clock")) - heap_script.clock()) < 1.0 if look else false,
+			"its flash on the script's clock: at clock 10 s the glint at %s is %.2f s into its %.1f s cycle; bright %.0f%% at %.3f s, dark after %.2f s"
+			% [at, place, heap_script.GLINT_EVERY, heap_script.flash_bright(heap_script.GLINT_PEAK) * 100.0, heap_script.GLINT_PEAK, heap_script.GLINT_FLASH])
 	var plain := heap_script.build(1, at, false)
 	_check(plain != null and plain.get_node_or_null("Glint") == null and plain.get_node_or_null("Coins") != null
 			and (plain.get_node("Coins") as MultiMeshInstance3D).multimesh.instance_count == heap_script.STEP_COINS[0],

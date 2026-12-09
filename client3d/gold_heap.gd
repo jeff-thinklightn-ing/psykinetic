@@ -45,6 +45,8 @@ const GLINT_SIZE := 0.36
 const GLINT_HEIGHT := 0.4
 const GLINT_EVERY := 2.5
 const GLINT_FLASH := 0.25
+## When in its flash a glint is brightest (s): the shader's rise.
+const GLINT_PEAK := 0.075
 const GLINT_REACH := 16.0
 const GLINT_SHADER := preload("res://client3d/gold_glint.gdshader")
 
@@ -88,16 +90,44 @@ static func build(gold: int, cell: Vector2i, glint_on := GLINT) -> Node3D:
 		glint.material_override = glint_look()
 		glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		glint.position = Vector3(0.0, GLINT_HEIGHT, 0.0)
-		glint.set_instance_shader_parameter(&"phase", _roll(cell, 1) * GLINT_EVERY)
+		glint.set_instance_shader_parameter(&"phase", glint_phase(cell))
 		root.add_child(glint)
 	return root
 
 
 ## The player's place (Client3D._follow, each frame): the glints beyond
-## GLINT_REACH cells of it are not drawn. One parameter on the shared look.
+## GLINT_REACH cells of it are not drawn. With it the glints' clock (clock()),
+## so the flash a frame draws is the one flash_place says. Two parameters on
+## the shared look.
 static func focus(at: Vector3) -> void:
 	if _glint_look != null:
 		_glint_look.set_shader_parameter(&"focus", at)
+		_glint_look.set_shader_parameter(&"clock", clock())
+
+
+## The glints' clock (s): the engine's milliseconds since its start, wrapped
+## at an hour so a float keeps its fine steps.
+static func clock() -> float:
+	return float(Time.get_ticks_msec() % 3600000) / 1000.0
+
+
+## Where [param cell]'s glint is in its flash at [param at] (s; clock()'s
+## by default): the seconds since its last flash began, 0 to GLINT_EVERY. A
+## still's place, logged: within GLINT_FLASH a flash is drawn, brightest at
+## GLINT_PEAK; after it, dark till the next.
+static func flash_place(cell: Vector2i, at := -1.0) -> float:
+	return fposmod((clock() if at < 0.0 else at) + glint_phase(cell), GLINT_EVERY)
+
+
+## How bright [param cell]'s glint is drawn at [param place] (flash_place),
+## 0 to 1: the shader's own pulse.
+static func flash_bright(place: float) -> float:
+	return smoothstep(0.0, GLINT_PEAK, place) * (1.0 - smoothstep(GLINT_PEAK, GLINT_FLASH, place))
+
+
+## [param cell]'s glint's phase (s).
+static func glint_phase(cell: Vector2i) -> float:
+	return _roll(cell, 1) * GLINT_EVERY
 
 
 ## A step's coins on [param cell]: a mound, highest in the middle, each coin
@@ -215,6 +245,8 @@ static func glint_look() -> ShaderMaterial:
 	_glint_look.set_shader_parameter(&"gold_uv", GOLD_UV)
 	_glint_look.set_shader_parameter(&"every", GLINT_EVERY)
 	_glint_look.set_shader_parameter(&"flash", GLINT_FLASH)
+	_glint_look.set_shader_parameter(&"peak", GLINT_PEAK)
+	_glint_look.set_shader_parameter(&"clock", clock())
 	_glint_look.set_shader_parameter(&"reach", GLINT_REACH)
 	_glint_look.set_shader_parameter(&"focus", Vector3(0.0, -10000.0, 0.0))
 	return _glint_look
