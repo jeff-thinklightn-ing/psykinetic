@@ -24085,7 +24085,7 @@ func _test_heard_over() -> void:
 	World.zones.erase("view_heard_wilds")
 
 
-## Gold on the ground seen (TASK 35, 601 amended (6)): a heap of coins sized
+## Gold on the ground seen (TASK 35, 601 amended (2)): a heap of coins sized
 ## by the amount in three steps (1, 5 and 25 unalike), one instanced draw a
 ## pile, a glint over it sized in the world, over the tallest tuft, drawn
 ## within GoldHeap.GLINT_REACH cells of the player only and off with its
