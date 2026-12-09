@@ -223,6 +223,10 @@ func run(bot: Node) -> void:
 			await _chase699(bot)
 		"pedlar711":
 			await _pedlar711(bot)
+		"mugdoor":
+			await _mugdoor(bot)
+		"crypt666":
+			await _crypt666(bot)
 		"lookcrouch":
 			await _lookcrouch(bot)
 		"duelAcC", "duelAcW", "duelArC", "duelArW", "duelFcC", "duelFcW", "duelFrC", "duelFrW":
@@ -3411,6 +3415,10 @@ var _fi_behind: Array = []
 var _fi_pieces: Array = []
 var _fi_off := 0
 var _fi_faulty := 0
+var _fi_trace_me: Array = []  # My drawn path's points on the ground, one each FI_STEP moved (TASK 24: the turn count).
+var _fi_trace_her: Array = []  # Hers.
+const FI_STEP := 0.3
+const FI_TURN := 25.0
 
 
 func _fi_clip(pup: Node3D) -> String:
@@ -3433,6 +3441,9 @@ func _fi_watch(bot: Node, view: Node, t0: int) -> void:
 		var t: int = bot.now_msec() - t0
 		var my_pup := _fl_puppet(view, bot.me()) if view != null else null
 		var her_pup := _fl_puppet(view, her) if view != null and her != null else null
+		_fi_trace(_fi_trace_me, my_pup.global_position if my_pup != null else Vector3(bot.cell().x, 0.0, bot.cell().y))
+		if is_instance_valid(her):
+			_fi_trace(_fi_trace_her, her_pup.global_position if her_pup != null else Vector3(her.tile.x, 0.0, her.tile.y))
 		if t - last_row >= 500:
 			var row := "%s %.1fs tick %d me %s" % [tag, t / 1000.0, World.tick, bot.cell()]
 			var apart := World.distance(her.tile, bot.cell()) if is_instance_valid(her) else -1
@@ -3473,6 +3484,34 @@ func _fi_watch(bot: Node, view: Node, t0: int) -> void:
 				_fi_frames.append(img)
 
 
+## A point of a drawn path kept when it is FI_STEP or more from the last kept.
+func _fi_trace(pts: Array, at: Vector3) -> void:
+	var p := Vector2(at.x, at.z)
+	if pts.is_empty() or (pts[-1] as Vector2).distance_to(p) >= FI_STEP:
+		pts.append(p)
+
+
+## A drawn path's turns (TASK 24, your_reports.md's zig-zag row): [turns over FI_TURN degrees between one FI_STEP and the next,
+## the path's length, the turns' angles in degrees, signed (a zig-zag reads as signs that alternate)].
+func _fi_turns(pts: Array) -> Array:
+	var turns := 0
+	var length := 0.0
+	var angles: Array = []
+	for i in range(1, pts.size()):
+		length += (pts[i] as Vector2).distance_to(pts[i - 1])
+		if i < 2:
+			continue
+		var a := (pts[i - 1] as Vector2) - (pts[i - 2] as Vector2)
+		var b := (pts[i] as Vector2) - (pts[i - 1] as Vector2)
+		if a.length() < 0.01 or b.length() < 0.01:
+			continue
+		var d := rad_to_deg(a.angle_to(b))
+		if absf(d) > FI_TURN:
+			turns += 1
+			angles.append(roundi(d))
+	return [turns, length, angles]
+
+
 ## The fall-in (the coordinator's TASK 20, 11-28): my companion out, the low camera at zoom 1.0 side-on to the course's first straight,
 ## a jog (the plain click's pace: Jog_Short) over a straight of 16 cells, 6 across and 8 on (two turns), each corner clicked as a
 ## player clicks on (bot.click, _lp_walk), from 0.5 s standing to 2.5 s after the stop; her distance behind me every 0.5 s
@@ -3490,6 +3529,14 @@ func _lookfallin(bot: Node) -> void:
 	var course := _lp_course(bot, 16, 6, 8)
 	if not bot.expect(not course.is_empty(), "%s: a course of 16, 6 and 8 cells of open ground near %s" % [tag, SQUARE]):
 		return
+	# TASK 24 (12-08): the course twice, at zoom 1.0 (clip_fallin, as before) and at the nearest, 0.4 (clip_fallin_z04), each with
+	# her turns counted beside mine (_fi_turns).
+	for zoom: float in [1.0, 0.4]:
+		await _fi_leg(bot, view, "%s zoom %.1f" % [tag, zoom], course, zoom, "clip_fallin" if zoom == 1.0 else "clip_fallin_z04")
+
+
+## One run of the fall-in's course at [param zoom], its clip in [param clip_dir].
+func _fi_leg(bot: Node, view: Node, tag: String, course: Array, zoom: float, clip_dir: String) -> void:
 	bot.log_line("%s: the course %s; setup console: %s" % [tag, course, await bot.admin("move Tourbot %d %d wilds" % [(course[0] as Vector2i).x, (course[0] as Vector2i).y])])
 	await bot.until(func() -> bool: return bot.cell() == course[0], 10.0)
 	await bot.settled()
@@ -3500,8 +3547,8 @@ func _lookfallin(bot: Node) -> void:
 		Net.set_camera_low(true, false)
 		bot.main.set("_pick_grid", Vector2(-1000, -1000))
 		_lp_yaw(view, fposmod(-45.0 - rad_to_deg(way.angle()), 360.0))
-		view.set("_zoom_to", 1.0)
-		view.set("zoom", 1.0)
+		view.set("_zoom_to", zoom)
+		view.set("zoom", zoom)
 	await bot.seconds(1.5)
 	bot.log_line("%s: at the start %s, she %s (%s); low %s, zoom %s, yaw %s (side-on to the first straight, %s)" % [tag, bot.cell(), bot.companion().tile if bot.companion() != null else "-",
 		"beside me" if near else "NOT within 2", Net.get("camera_low"), view.get("zoom") if view != null else "-", view.get("yaw") if view != null else "-", way])
@@ -3510,6 +3557,8 @@ func _lookfallin(bot: Node) -> void:
 	_fi_behind.clear()
 	_fi_off = 0
 	_fi_faulty = 0
+	_fi_trace_me.clear()
+	_fi_trace_her.clear()
 	_fi_pieces = _lens_pieces(bot, view) if view != null and DisplayServer.get_name() != "headless" else []
 	_fi_on = true
 	var t0: int = bot.now_msec()
@@ -3525,7 +3574,7 @@ func _lookfallin(bot: Node) -> void:
 	await bot.seconds(2.5)
 	_fi_on = false
 	await bot.frames(3)
-	var folder: String = (bot.own_dir() as String).path_join("clip_fallin")
+	var folder: String = (bot.own_dir() as String).path_join(clip_dir)
 	DirAccess.make_dir_recursive_absolute(folder)
 	var saved := 0
 	for i in _fi_frames.size():
@@ -3543,6 +3592,10 @@ func _lookfallin(bot: Node) -> void:
 	bot.log_line("%s verdict (joined): server script errors %d; the course run %s in %.1f s; she behind me %s m on average, %s m at most (%d rows on the move); rows with her out of frame %d, with the lens not clear %d (%s); %d of %d clip frames saved in %s" % [tag,
 		bot.server_lines("SCRIPT ERROR").size(), "whole" if got else "NOT whole", (t_stop - t_go) / 1000.0, "%.2f" % (sum / _fi_behind.size()) if not _fi_behind.is_empty() else "-",
 		"%.2f" % most if not _fi_behind.is_empty() else "-", _fi_behind.size(), _fi_off, _fi_faulty, "GOOD" if _fi_off + _fi_faulty == 0 else "VOID", saved, _fi_frames.size(), folder])
+	var mine := _fi_turns(_fi_trace_me)
+	var hers := _fi_turns(_fi_trace_her)
+	bot.log_line("%s turns (over %.0f degrees between one %.1f step of the drawn path and the next): hers %d over %.1f (%.2f a unit), mine %d over %.1f (%.2f a unit; the course has 2 corners); her turns %s; mine %s" % [tag,
+		FI_TURN, FI_STEP, hers[0], hers[1], hers[0] / maxf(hers[1], 0.01), mine[0], mine[1], mine[0] / maxf(mine[1], 0.01), hers[2], mine[2]])
 	_fi_frames.clear()
 
 
@@ -8954,14 +9007,25 @@ func _lk_join(bot: Node, body: StringName, look: String, tag: String) -> bool:
 ## (13): its hem flares) standing, walking and jogging at the low camera's zoom 0.4 and 1.0, then with a jerkin on (leather armour, the
 ## flare off under it); each a leg of lookwalk's (_lw_leg: a run clear of every building from the level, the lens read each still),
 ## stills look243_woman_<tunic|jerkin>_z<04|10>_<walk|jog>_*, two standing at the start of each walk. The walk is the console's
-## quick at Main.QUICK_LEAST (test-only: TOUR_SERVER_ARGS "--test-hp"). Another player's woman seen from a second joined client is not
-## shot: tour.sh joins one client.
+## quick at Main.QUICK_LEAST (test-only: TOUR_SERVER_ARGS "--test-hp"). Another player's woman seen from a second joined client (TASK 24,
+## 12-08): under remote_shot.sh --tour-bots 2 first, before the rest (_l3_other): bot 2 joins again as the woman in her tunic and walks
+## clicked runs of L3_RUN cells by the square and back, bot 1 standing by; bot 1's stills of her (_look_snap: her clip and mine by
+## name, the lens read) at zoom 0.4 and 1.0, standing and each 0.3 s of each walk, look243_other_z<04|10>_*. Under tour.sh (one
+## client) it says so and is not shot.
+const L3_RUN := 6
 const LK_WOMAN_LOOK := "seed=11 build=middling hair=bound hair_colour=brown"
 
 
 func _look243(bot: Node) -> void:
 	var tag := "VERIFY look243"
-	bot.log_line("%s: another player's woman seen from a second joined client: NOT SHOT (tour.sh joins one client)" % tag)
+	if bot.has_method("tour_bot") and bool(bot.get("_two_bots")):
+		await _l3_other(bot, tag)
+		if _vb_bot(bot) == 2:
+			# Joined till bot 1's run ends (the runner's game is bot 1's).
+			await bot.wait_mark("l3_done", 1500.0)
+			return
+	else:
+		bot.log_line("%s: another player's woman seen from a second joined client: NOT SHOT (tour.sh joins one client)" % tag)
 	_mug_prefix = "look243"
 	await _look229(bot, true)
 	_mug_prefix = ""
@@ -8983,7 +9047,77 @@ func _look243(bot: Node) -> void:
 				var got: Dictionary = await _lw_leg(bot, view, tag, "%s zoom %.1f %s" % [outfit, zoom, gait], 0.0, false, field, zoom, nm,
 					Main.QUICK_LEAST if gait == "walk" else NAN, 2 if gait == "walk" else 0)
 				verdicts.append("%s %s" % [nm, got["verdict"]])
-	bot.log_line("%s verdict (joined, one client): server script errors %d; legs %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), verdicts])
+	bot.log_line("%s verdict (joined, %s): server script errors %d; legs %s" % [tag, "two clients" if bot.has_method("tour_bot") and bool(bot.get("_two_bots")) else "one client",
+		bot.server_lines("SCRIPT ERROR").size(), verdicts])
+	if bot.has_method("tour_bot") and bool(bot.get("_two_bots")):
+		bot.mark("l3_done")
+
+
+## Another player's woman seen from the second game (TASK 24): bot 2 the woman walking, bot 1 its lens on her (see _look243's head).
+func _l3_other(bot: Node, tag0: String) -> void:
+	var n := _vb_bot(bot)
+	var tag := "%s other bot%d" % [tag0, n]
+	var at := SQUARE + Vector2i(2, 0)
+	if n == 2:
+		bot.mark("l3_joined2")
+		if not await bot.wait_mark("l3_go", 240.0):
+			return
+		if not await _lk_join(bot, &"female", LK_WOMAN_LOOK, tag):
+			bot.mark("l3_ready")
+			return
+		bot.log_line("%s console: %s" % [tag, await bot.admin("move Tourbot2 %d %d wilds" % [at.x, at.y])])
+		await bot.until(func() -> bool: return World.distance(bot.cell(), at) <= 2, 10.0)
+		await bot.settled()
+		bot.mark("l3_ready")
+		for k in 4:
+			if not await bot.wait_mark("l3_walk_%d" % k, 240.0):
+				return
+			var to: Vector2i = bot.cell() + (Vector2i(L3_RUN, 0) if k % 2 == 0 else Vector2i(-L3_RUN, 0))
+			var there: bool = await _lp_walk(bot, to, 0, 15.0)
+			bot.log_line("%s walk %d to %s: %s, at %s" % [tag, k, to, there, bot.cell()])
+			await bot.seconds(1.0)
+			bot.mark("l3_walked_%d" % k)
+		return
+	if not await bot.wait_mark("l3_joined2", 240.0):
+		bot.log_line("%s: NOT SHOT (bot 2 never joined)" % tag)
+		return
+	await bot.admin("hour 12")
+	await _pl_go(bot, at + Vector2i(0, 5))
+	await bot.settled()
+	bot.mark("l3_go")
+	await bot.wait_mark("l3_ready", 120.0)
+	await bot.until(func() -> bool: return bot.seen().any(func(e: GridEntity) -> bool: return e is Player and e != bot.me() and e.spawned), 20.0)
+	var her: GridEntity = null
+	for e: GridEntity in bot.seen():
+		if e is Player and e != bot.me() and e.spawned:
+			her = e
+	if her == null:
+		bot.log_line("%s: NOT SHOT (bot 2's body not drawn here)" % tag)
+		return
+	bot.log_line("%s: bot 2 at %s, body %s, look '%s'; me at %s" % [tag, her.tile, her.get("body"), her.get("look"), bot.cell()])
+	var view: Node = bot.main.get("_client3d")
+	var shots := 0
+	for k in 4:
+		var zoom := 0.4 if k < 2 else 1.0
+		await _lk_cam(bot, NAN, true)
+		if view != null:
+			view.set("_zoom_to", zoom)
+			view.set("zoom", zoom)
+		await bot.seconds(0.5)
+		var base := "look243_other_z%02d_w%d" % [int(round(zoom * 10.0)), k]
+		if k % 2 == 0:
+			await _look_snap(bot, view, base + "_stand", her)
+			shots += 1
+		bot.mark("l3_walk_%d" % k)
+		var t0: int = bot.now_msec()
+		var i := 0
+		while bot.now_msec() - t0 < 6000 and not FileAccess.file_exists(str(bot.out_dir).path_join("sync").path_join("l3_walked_%d" % k)):
+			i += 1
+			await _look_snap(bot, view, "%s_%02d" % [base, i], her)
+			shots += 1
+			await bot.seconds(0.3)
+		await bot.wait_mark("l3_walked_%d" % k, 30.0)
+	bot.log_line("%s: %d stills of another player's woman from the second game" % [tag, shots])
 
 
 ## [param id] worn: the console's give (test-only setup, logged), which puts armour on when the slot is empty; else worn from the pack by
@@ -16044,3 +16178,245 @@ func _pedlar711(bot: Node) -> void:
 	bot.log_line("%s verdict (joined, one client): server script errors %d; walk in %d tiles, first seen at %s; the walk out %s%s" % [tag,
 		bot.server_lines("SCRIPT ERROR").size(), walk_in.size(), first_at if first_at != null else "-", "WHOLE" if whole else "NOT WHOLE", "" if whole else " (" + "; ".join(why) + ")"])
 	bot.expect(whole, tag + ": the pedlar walked out from his stall to the way and was gone there")
+
+
+# --- mugdoor (TASK 24, 12-08: Jeff's report "mughouse, 1 entry is buggy, often you end up in the shell", your_reports.md row) -----
+## The Mughouse's door in and out, as a player goes, MD_EACH times each way by a click and by W: in by a click on the door's cell
+## (_lp_walk: bot.click, a parsed press, at the door's point on the screen) from a start a few cells off, in by W held toward the door
+## from the cell before it (keys "wasd" at the camera's yaw, pointing most along the way to the door), out by W held toward the
+## common room's way out from the cell before it, out by a click on that cell. In and out alternate (in click, out W, in W, out
+## click, ...), so no console move after the first. After each: the zone and the cell I stand on, whether that cell is inside a
+## building's footprint in the wilds (the empty shell: Companion.building_at) and the seconds it took; a still at the low camera.
+## A try is IN or OUT when the zone changed and I stand outside any building's footprint in the wilds (out) or in umbrage_tavern
+## (in); SHELL when I stand in the Mughouse's footprint in the wilds; STAYED when the zone did not change in MD_MOST s.
+## "VERIFY mugdoor verdict: in by click n/N, in by W n/N, out by W n/N, out by click n/N; shell m".
+const MD_EACH := 5
+const MD_MOST := 6.0
+const MD_STARTS: Array = [Vector2i(183, 207), Vector2i(182, 211), Vector2i(184, 209), Vector2i(181, 205), Vector2i(185, 212)]
+
+
+## The walkable cell beside [param door] nearest [param from] (the way in or out's own cell left out), or (-1, -1).
+func _md_before(door: Vector2i, from: Vector2i, me: Variant) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	for d: Vector2i in World.DIRECTIONS:
+		var c := door + d
+		if World.is_walkable(c) and (World.get_entity_at(c) == null or is_same(World.get_entity_at(c), me)) and (best.x < 0 or World.distance(c, from) < World.distance(best, from)):
+			best = c
+	return best
+
+
+## Where I stand after a try, in words, and its kind: IN, OUT, SHELL or STAYED.
+func _md_after(bot: Node, zone0: String, wanted: String) -> Array:
+	var b: Dictionary = Companion.building_at(bot.cell()) if bot.zone() == "wilds" else {}
+	var kind := "STAYED"
+	if bot.zone() != zone0:
+		kind = ("IN" if bot.zone() == wanted else "ELSEWHERE") if wanted == "umbrage_tavern" else ("OUT" if b.is_empty() else "SHELL")
+	elif zone0 == "wilds" and not b.is_empty():
+		kind = "SHELL"
+	return [kind, "%s at %s%s" % [bot.zone(), bot.cell(), (" inside %s %s" % [b.get("slot", "?"), b.get("rect", "")]) if not b.is_empty() else ""]]
+
+
+func _mugdoor(bot: Node) -> void:
+	var tag := "VERIFY mugdoor"
+	bot.log_line("%s console: %s" % [tag, await bot.admin("hour 12")])
+	await _pl_go(bot, MD_STARTS[0])
+	await bot.settled()
+	await _lk_cam(bot, NAN, true)
+	var view: Node = bot.main.get("_client3d")
+	if view != null:
+		view.set("_zoom_to", 1.0)
+		view.set("zoom", 1.0)
+	var counts := {"in click": 0, "in W": 0, "out W": 0, "out click": 0}
+	var shell := 0
+	var tries: Array = []
+	var controls0: String = Net.controls
+	var order: Array = []
+	for k in MD_EACH:
+		order.append_array(["in click", "out W", "in W", "out click"] if k % 2 == 0 else ["in W", "out click", "in click", "out W"])
+	var n := 0
+	for how: String in order:
+		n += 1
+		var going_in := how.begins_with("in")
+		var zone0: String = bot.zone()
+		if going_in != (zone0 == "wilds"):
+			bot.log_line("%s %d %s: SKIPPED, I am in %s at %s" % [tag, n, how, zone0, bot.cell()])
+			tries.append("%d %s SKIPPED" % [n, how])
+			continue
+		var door := _lp_link(bot, "umbrage_tavern" if going_in else "wilds")
+		if door.x < 0:
+			bot.log_line("%s %d %s: no link in my client's level to %s" % [tag, n, how, "umbrage_tavern" if going_in else "wilds"])
+			tries.append("%d %s NO LINK" % [n, how])
+			continue
+		var start := door
+		if how == "in click":
+			start = MD_STARTS[int((n - 1) / 4.0) % MD_STARTS.size()]
+			await _lp_walk(bot, start, 0, 20.0)
+		else:
+			start = _md_before(door, bot.cell(), bot.me())
+			if start.x >= 0 and bot.cell() != start:
+				await _lp_walk(bot, start, 0, 20.0)
+		await bot.seconds(0.5)
+		var from: Vector2i = bot.cell()
+		var t0: int = bot.now_msec()
+		var keys := ""
+		if how.ends_with("click"):
+			await _lp_walk(bot, door, 0, MD_MOST)
+		else:
+			keys = _ch_keys_away(view, Vector2(door - bot.cell()))
+			Net.controls = "wasd"
+			bot.main.set("test_keys_held", keys)
+		await bot.until(func() -> bool: return bot.zone() != zone0, MD_MOST)
+		var took: float = (bot.now_msec() - t0) / 1000.0
+		bot.main.set("test_keys_held", "")
+		Net.controls = controls0
+		await bot.settled()
+		await bot.seconds(0.8)
+		var after := _md_after(bot, zone0, "umbrage_tavern" if going_in else "wilds")
+		var good: bool = after[0] == ("IN" if going_in else "OUT")
+		counts[how] = int(counts[how]) + (1 if good else 0)
+		shell += 1 if after[0] == "SHELL" else 0
+		bot.log_line("%s %d %s: from %s (the way %s%s): %s after %.1f s, %s" % [tag, n, how, from, door, (", keys \"%s\"" % keys) if keys != "" else "",
+			after[0], took, after[1]])
+		await _lk_snap(bot, "mugdoor_%02d_%s" % [n, how.replace(" ", "_")], "%s %d %s: %s, %s" % [tag, n, how, after[0], after[1]])
+		tries.append("%d %s %s" % [n, how, after[0]])
+		if after[0] == "SHELL" or after[0] == "STAYED" or after[0] == "ELSEWHERE":
+			# Back to a known start by the console, named, so the next try is a player's again.
+			var back := "move Tourbot %d %d wilds" % [MD_STARTS[0].x, MD_STARTS[0].y] if going_in or after[0] == "SHELL" else "move Tourbot 5 13 umbrage_tavern"
+			bot.log_line("%s %d: back by the console: %s" % [tag, n, await bot.admin(back)])
+			await bot.settled()
+			await bot.seconds(1.0)
+	bot.log_line("%s verdict (joined, one client): server script errors %d; in by click %d/%d, in by W %d/%d, out by W %d/%d, out by click %d/%d; shell %d; %s" % [tag,
+		bot.server_lines("SCRIPT ERROR").size(), counts["in click"], MD_EACH, counts["in W"], MD_EACH, counts["out W"], MD_EACH, counts["out click"], MD_EACH, shell, tries])
+	bot.expect(shell == 0, tag + ": never in the Mughouse's empty shell (%d of %d tries)" % [shell, order.size()])
+
+
+# --- crypt666 (TASK 24, 12-08: the coordinator's ask for 666 amended (2)'s held bullet), joined, TWO clients ------------------------
+# remote_shot.sh --tour verify --tour-only crypt666 --tour-bots 2 --server-args "--test-hp" (tour.sh here joins one client: bot 1 then
+# says so and ends). The fallen knight's three party lines name another player by the name their plate shows (666 amended (2),
+# World.shown_name): bot 2 (Tourbot2) takes up his task, its band is struck down by the console's "strike Tourbot2 <name>" (test-only,
+# the game's own end and quest credit, as the circle's), it turns the quest in at him and lays his remains (the console's "relic
+# Tourbot2", test-only, a stand-in for the fight's) on the bier by his row; bot 1 (Tourbot) stands in the First Hall beside him and,
+# after each step (bot 2's marks k6_take, k6_turn, k6_lay), reads the lines told to it since that name the test player Tourbot2, and
+# nothing else, beside the plate my client draws over bot 2's body; a still each. GOOD when each of the three lines came and begins
+# with that plate's name.
+const K6_HALL := Vector2i(39, 13)
+const K6_LINES: Array = [["k6_take", "takes up the fallen knight's task"], ["k6_turn", "has proven their strength to the fallen knight"],
+	["k6_lay", "remains on the bier"]]
+
+
+## Bot 2's own name (--name), as the console names it.
+func _k6_me(bot: Node) -> String:
+	return "Tourbot2" if _vb_bot(bot) == 2 else "Tourbot"
+
+
+## Into the First Hall by the console (my own name), then walked beside the knight.
+func _k6_hall(bot: Node, tag: String, off: Vector2i) -> GridEntity:
+	bot.log_line("%s console: %s" % [tag, await bot.admin("move %s %d %d barrow" % [_k6_me(bot), K6_HALL.x + off.x, K6_HALL.y + off.y])])
+	await bot.until(func() -> bool: return bot.zone() == "barrow" and bot.me() != null, 30.0)
+	await bot.settled()
+	await bot.seconds(2.0)
+	var knight: GridEntity = bot.find("AstralKnight")
+	if knight != null:
+		await bot.walk_to(knight.tile + off, 1, 30.0)
+	bot.log_line("%s in %s at %s; the knight %s" % [tag, bot.zone(), bot.cell(), knight.tile if knight != null else "NOT SEEN"])
+	return knight
+
+
+## The knight clicked as a player clicks him (bot.click), then the first of [param rows] pressed; what was up logged.
+func _k6_row(bot: Node, tag: String, knight: GridEntity, rows: Array) -> bool:
+	await bot.walk_to(knight.tile, 2, 30.0)
+	await bot.click(knight.tile)
+	await bot.seconds(2.0)
+	var up: Array = bot.buttons().map(func(b: Dictionary) -> String: return str(b["text"]))
+	var pressed := false
+	for r: String in rows:
+		if not pressed:
+			pressed = bot.press(r)
+	await bot.seconds(2.0)
+	bot.log_line("%s the knight's rows %s: pressed %s (%s)" % [tag, up, pressed, rows])
+	bot.press("close")
+	return pressed
+
+
+func _crypt666(bot: Node) -> void:
+	var n := _vb_bot(bot)
+	var tag := "VERIFY crypt666 bot%d" % n
+	if not bot.has_method("tour_bot") or not bool(bot.get("_two_bots")):
+		bot.log_line("%s verdict: NOT RUN: one client (tour.sh joins one; remote_shot.sh --tour-bots 2 joins Tourbot2)" % tag)
+		bot.expect(false, tag + ": a second client joined (remote_shot.sh --tour-bots 2)")
+		return
+	await bot.admin("hour 11")
+	if n == 2:
+		bot.mark("k6_joined2")
+		if not await bot.wait_mark("k6_watching", 240.0):
+			bot.expect(false, tag + ": bot 1 watching in the First Hall")
+			return
+		var knight := await _k6_hall(bot, tag, Vector2i(0, 1))
+		if knight == null:
+			bot.expect(false, tag + ": the knight in the First Hall")
+			return
+		await bot.wait_mark("k6_near", 60.0)
+		# 1. The task taken.
+		await _k6_row(bot, tag + " take", knight, ["Prove"])
+		bot.mark("k6_take")
+		# The band struck down by the console for me (test-only), as the circle's.
+		for round in 3:
+			var left: Array = []
+			for item: Dictionary in ((bot.me().get("quest") if bot.me() != null else {}) as Dictionary).get("items", []):
+				if not bool(item.get("done", false)):
+					left.append(str(item.get("name", "")))
+			if left.is_empty():
+				break
+			for who: String in left:
+				bot.log_line("%s strike %s: %s" % [tag, who, await bot.admin("strike Tourbot2 %s" % who)])
+				await bot.seconds(1.0)
+			await bot.seconds(2.0)
+		await bot.wait_mark("k6_read_take", 60.0)
+		# 2. The quest turned in.
+		await _k6_row(bot, tag + " turn in", knight, ["put down", "robbers"])
+		bot.mark("k6_turn")
+		await bot.wait_mark("k6_read_turn", 60.0)
+		# 3. His remains laid.
+		bot.log_line("%s relic: %s" % [tag, await bot.admin("relic Tourbot2")])
+		await bot.seconds(2.0)
+		await _k6_row(bot, tag + " lay", knight, ["remains", "Lay", "lay"])
+		bot.mark("k6_lay")
+		await bot.wait_mark("k6_read_lay", 60.0)
+		bot.log_line("%s verdict (joined, two clients): server script errors %d; the quest after %s" % [tag, bot.server_lines("SCRIPT ERROR").size(),
+			JSON.stringify(bot.me().get("quest") if bot.me() != null else {}).left(200)])
+		return
+	# Bot 1: beside the knight, reading what is told to me of Tourbot2.
+	if not await bot.wait_mark("k6_joined2", 180.0):
+		bot.expect(false, tag + ": bot 2 joined")
+		return
+	var knight1 := await _k6_hall(bot, tag, Vector2i(2, 0))
+	await _lk_cam(bot, NAN, true)
+	var view: Node = bot.main.get("_client3d")
+	bot.mark("k6_watching")
+	await bot.until(func() -> bool: return bot.seen().any(func(e: GridEntity) -> bool: return e is Player and e != bot.me() and e.spawned), 60.0)
+	var other: GridEntity = null
+	for e: GridEntity in bot.seen():
+		if e is Player and e != bot.me() and e.spawned:
+			other = e
+	var pup: Variant = _fl_puppet(view, other) if view != null and other != null else null
+	var label3d: Variant = (pup as Node).get_node_or_null("Name") if pup is Node else null
+	var plate: String = (label3d as Label3D).text if label3d is Label3D else (bot.label(other) if other != null else "")
+	bot.log_line("%s: Tourbot2 at %s, %d from me; the plate my client draws over it \"%s\"" % [tag, other.tile if other != null else "NOT SEEN",
+		World.distance(other.tile, bot.cell()) if other != null else -1, plate])
+	bot.mark("k6_near")
+	var got := 0
+	for row: Array in K6_LINES:
+		var since: int = bot.now_msec()
+		var marked: bool = await bot.wait_mark(row[0], 240.0)
+		await bot.until(func() -> bool: return bot.told_since(since).any(func(l: Dictionary) -> bool: return "Tourbot2" in str(l["text"]) and str(row[1]) in str(l["text"])), 6.0)
+		var lines: Array = bot.told_since(since).filter(func(l: Dictionary) -> bool: return "Tourbot2" in str(l["text"])).map(func(l: Dictionary) -> String: return str(l["text"]))
+		var hit: Array = lines.filter(func(t: String) -> bool: return str(row[1]) in t)
+		var ok: bool = not hit.is_empty() and not plate.is_empty() and (hit[0] as String).begins_with(plate)
+		got += 1 if ok else 0
+		bot.log_line("%s %s (bot 2 marked %s): the lines told to me naming Tourbot2 %s; \"...%s\" %s" % [tag, row[0], marked, lines, row[1],
+			"CAME, beginning with the plate's name" if ok else ("came but NOT beginning with the plate \"%s\"" % plate if not hit.is_empty() else "did NOT come")])
+		await _lk_snap(bot, "crypt666_%s" % row[0], "%s %s: %s" % [tag, row[0], hit[0] if not hit.is_empty() else "no line"])
+		bot.mark("k6_read_%s" % str(row[0]).trim_prefix("k6_"))
+	bot.log_line("%s verdict (joined, two clients): server script errors %d; %d of 3 of the knight's lines named Tourbot2 by its plate; the knight %s" % [tag,
+		bot.server_lines("SCRIPT ERROR").size(), got, knight1.tile if knight1 != null else "NOT SEEN"])
+	bot.expect(got == 3, tag + ": each of the knight's three lines names the other player by their plate (%d of 3)" % got)
