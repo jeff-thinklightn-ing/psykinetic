@@ -25524,6 +25524,24 @@ func _on_visitor_left(town: String, id: String) -> void:
 	for told: String in _visitor_told.keys():
 		if told.begins_with(key + "|"):
 			_visitor_told.erase(told)
+	_visitors_going[key] = town
+	_begin_going(key, town)
+
+
+## Visitors gone on whose walk out is not begun ({body key: town}): Towns.visitor_left comes in the towns' turn,
+## run in whatever zone the step began in (World.step's enter(was) before world_tick), and a body is found in its
+## own zone's roster alone (World.townsfolk), so the walk begins in the town's zone (_begin_going, now or at its
+## next _visitors_wanted). Before 711 amended (5) a visitor left with another zone current had no walk out: its
+## body was let go where it stood at the next sync.
+var _visitors_going: Dictionary = {}
+
+
+## [param key]'s walk out of [param town] begun (711 amended (3)), only with World in the town's zone: its body,
+## if it has one, walks out to the way by the road (711 amended (5)); none, nothing to walk.
+func _begin_going(key: String, town: String) -> void:
+	if _town_zone(town) != String(World.zone.name):
+		return
+	_visitors_going.erase(key)
 	var body := _resident_body(key)
 	if body != null and body.spawned:
 		_visitors_leaving[key] = {"town": town, "name": body.person, "edge": _town_edge(World.holdings.place(town)),
@@ -25531,11 +25549,19 @@ func _on_visitor_left(town: String, id: String) -> void:
 		body.via = _road_to_way(town)  # Out by the road it came in by (711 amended (5)), not across the grass.
 
 
+## The zone [param town] lies in (its place's area, else its id's first part: "wilds/store" -> "wilds").
+func _town_zone(town: String) -> String:
+	return str(World.holdings.place(town).get("area", town.get_slice("/", 0)))
+
+
 ## The road from [param town]'s square to its way out (_town_edge), for a visitor going on or come (711
 ## amended (5)): cells along the zone's road cells (_zone_road_cells) ROAD_LEG apart, from the road's cell
 ## nearest the store to the one nearest the way, the shortest way over road cells alone; [] when the zone
-## has no road joining the two (a visitor then walks straight, as before). Read once a town.
+## has no road joining the two (a visitor then walks straight, as before). Read once a town, and only with World in
+## the town's zone (_zone_road_cells reads the zone ticking now): else [] and nothing kept.
 func _road_to_way(town: String) -> Array[Vector2i]:
+	if _town_zone(town) != String(World.zone.name):
+		return [] as Array[Vector2i]
 	if not _visitor_roads.has(town):
 		_visitor_roads[town] = _road_cells_between(_zone_road_cells(), World.holdings.place(town).get("cell", Vector2i.ZERO),
 				_town_edge(World.holdings.place(town)))
@@ -25683,6 +25709,9 @@ func _visitors_wanted(area: Dictionary, place_id: String, place: Dictionary) -> 
 			road.reverse()
 			each["via"] = road  # In by the road (711 amended (5)), as it goes out.
 		out.append(each)
+	for key: String in _visitors_going.keys():
+		if str(_visitors_going[key]) == place_id:
+			_begin_going(key, place_id)  # Gone on while another zone ticked (711 amended (5)): its walk out begins here.
 	for key: String in _visitors_leaving.keys():
 		var going: Dictionary = _visitors_leaving[key]
 		if str(going["town"]) != place_id:

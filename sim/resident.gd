@@ -125,7 +125,9 @@ var first_words := false
 var places: Dictionary = {}
 ## The road it keeps to on its way (711 amended (5)): cells a few apart along a road, walked to in turn, each
 ## dropped once it stands within a cell of it, before its goal; [] for none (every body but a visitor coming
-## or going on; Main sets it). A cell it finds no way to is dropped too.
+## or going on; Main sets it). A cell it finds no way to is dropped too, near or far (a far step that makes no
+## ground), and one it sticks short of; the whole of it when it takes a goal that is not its walk (it hides, struck
+## or from raiders, or is laid up): it then goes as a body with none does.
 var via: Array[Vector2i] = []
 var senses: Senses
 var doing := Doing.SQUARE
@@ -543,7 +545,10 @@ func _sim_tick() -> void:
 		while not via.is_empty() and World.distance(tile, via[0]) <= 1:
 			via.pop_front()
 		if not via.is_empty():
+			var from := tile
 			World.walk(self, via[0], FAR_EVERY)  # Far, it keeps to the road all the same (711 amended (5)).
+			if tile == from:
+				via.pop_front()  # No ground made toward it (no way there): the next, never a stand for good.
 		elif tile != _goal:
 			World.walk(self, _goal, FAR_EVERY)
 		return
@@ -634,6 +639,8 @@ func _look() -> void:
 ## the place; with no such place, the square's.
 func _pick_goal() -> void:
 	_route.clear()
+	if doing in [Doing.HIDE, Doing.VISIT]:
+		via.clear()  # Not its walk in or out (711 amended (5)): to its shelter as one with no road would go.
 	_retry_at = -1
 	_stuck = 0
 	var area: Rect2i = places.get(PLACE_OF[doing], places.get("square", Rect2i())) if doing != Doing.ROUNDS else _round_area()
@@ -2091,6 +2098,8 @@ func _step() -> void:
 	if _stuck >= STUCK_TRIES:
 		_route.clear()
 		_stuck = 0
+		if not via.is_empty():
+			via.pop_front()  # Stuck short of a road cell (711 amended (5)): on to the next.
 		if not World.is_free(_goal) or keep_moving and _strolls():
 			_pick_goal()  # A stroll that cannot get there goes elsewhere (853).
 

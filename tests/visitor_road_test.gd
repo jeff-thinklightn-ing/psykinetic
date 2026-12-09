@@ -101,6 +101,12 @@ func _run() -> void:
 			await get_tree().process_frame
 	_check(made != null and World.distance(made_at, edge) <= 2 and not _in_temple(made_at),
 		"%s is made at the road (%s, the way %s), not in the temple" % [str(come["name"]), made_at, edge])
+	# The road found only in the town's own zone (711 amended (5)): with another current, [] and nothing kept.
+	_main._visitor_roads.erase(TOWN)
+	var was_zone := World.enter(Zone.new())
+	var elsewhere: Array[Vector2i] = _main._road_to_way(TOWN)
+	World.enter(was_zone)
+	_check(elsewhere.is_empty() and not _main._visitor_roads.has(TOWN), "another zone ticking: no road found for Umbrage, none kept")
 	var road: Array[Vector2i] = _main._road_to_way(TOWN)
 	_check(road.size() >= 2 and World.distance(road.back(), edge) <= Main.ROAD_REACH,
 		"Umbrage's road out found: %d cells along it, %s to %s (the way %s)" % [road.size(), road.front() if not road.is_empty() else "-",
@@ -123,7 +129,7 @@ func _run() -> void:
 	for s in Main.RESIDENT_SYNC_TICKS * 3:
 		World.step()
 	World._relocate(_player, square_at)
-	var walk_second: Array[Vector2i] = await _going(second, false, square_at, edge)
+	var walk_second: Array[Vector2i] = await _going(second, false, square_at, edge, true)
 	walk_second = _road_part(walk_second, _main._road_to_way(TOWN), false)
 	var off_second := _off_road(walk_second, walk_in)
 	_check(off_second.is_empty() and _near_den(walk_second).is_empty(),
@@ -153,6 +159,8 @@ func _run() -> void:
 		_check(walked.size() > 20 and went.size() > 20 and off.is_empty() and dens.is_empty(),
 			"a %s (%s) walks in and out by the road: %d and %d cells, %d off it (%s), %d within %d of a den (%s)" % [kind, each["name"],
 				walked.size(), went.size(), off.size(), off.slice(0, 6), dens.size(), DEN_CLEAR, dens.slice(0, 6)])
+	await _struck_on_road(draw, square_at, edge)
+	await _far_dead_cell(draw, square_at, edge)
 	print("RESULT: %s (%d failed)" % ["PASS" if _failed == 0 else "FAIL", _failed])
 	Net.state_path = ""
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -160,7 +168,7 @@ func _run() -> void:
 
 ## [param entry] goes on from the square: walked till its body is gone, the player beside it each game
 ## minute when [param beside], else left at [param square_at]. Where it was last, how long it stood at most.
-func _going(entry: Dictionary, beside: bool, square_at: Vector2i, edge: Vector2i) -> Array[Vector2i]:
+func _going(entry: Dictionary, beside: bool, square_at: Vector2i, edge: Vector2i, other_zone := false) -> Array[Vector2i]:
 	var key := Offers.VISITOR + str(entry["id"])
 	var body := _main._resident_body(key) as Resident
 	var cells: Array[Vector2i] = []
@@ -169,7 +177,16 @@ func _going(entry: Dictionary, beside: bool, square_at: Vector2i, edge: Vector2i
 		return cells
 	World._relocate(body, _main._nearest_free(square_at + Vector2i(2, 0)))
 	(World.towns._town(TOWN)["visitors"] as Array).erase(entry)
-	_main._on_visitor_left(TOWN, str(entry["id"]))
+	if other_zone:
+		# Gone on in the towns' turn with another zone current (World.step's enter(was), 711 amended (5)): no body
+		# found there, so its walk out waits for the town's zone.
+		var was := World.enter(Zone.new())
+		_main._on_visitor_left(TOWN, str(entry["id"]))
+		World.enter(was)
+		_check(_main._visitors_going.has(key) and not _main._visitors_leaving.has(key),
+			"%s gone on with another zone current: the walk out waits for the town's zone" % entry["name"])
+	else:
+		_main._on_visitor_left(TOWN, str(entry["id"]))
 	var from := World.tick
 	var last := body.tile
 	var stood_since := World.tick
@@ -273,3 +290,75 @@ func _check(ok: bool, label: String) -> void:
 	print(("  PASS  " if ok else "  FAIL  ") + label)
 	if not ok:
 		_failed += 1
+
+
+## A visitor walking out on the road, struck (as raiders in sight make it hide, 853 amended (14)): its road is let
+## go whole and it takes the goal one with no road takes (its hiding place), as before 711 amended (5).
+func _struck_on_road(draw: RandomNumberGenerator, square_at: Vector2i, edge: Vector2i) -> void:
+	World._relocate(_player, square_at)
+	World.towns._visitor_comes(TOWN, "traveller", draw)
+	var entry: Dictionary = (World.towns.visitors(TOWN) as Array).back()
+	var key := Offers.VISITOR + str(entry["id"])
+	for s in Main.RESIDENT_SYNC_TICKS * 3:
+		World.step()
+	var body := _main._resident_body(key) as Resident
+	if body == null:
+		_check(false, "a traveller to strike has a body")
+		return
+	World._relocate(body, _main._nearest_free(square_at + Vector2i(2, 0)))
+	(World.towns._town(TOWN)["visitors"] as Array).erase(entry)
+	_main._on_visitor_left(TOWN, str(entry["id"]))
+	var on_road := false
+	for s in 600:
+		World.step()
+		if World.distance(_player.tile, body.tile) > 3:
+			World._relocate(_player, _main._nearest_free(body.tile + Vector2i(1, 1)))
+		if body.via.size() >= 2 and _main._zone_road_cells().has(body.tile):
+			on_road = true
+			break
+	var had := body.via.size()
+	body.hurt_tick = World.tick
+	for s in 3:
+		World.step()
+	var area: Rect2i = body.places.get("shelter", body.places.get("home", body.places.get("square", Rect2i())))
+	_check(on_road and had >= 2 and body.via.is_empty() and body.doing == Resident.Doing.HIDE and area.has_point(body._goal),
+		"%s struck on the road (%d road cells to go): the road let go, hiding at %s as one with no road would (in %s)" % [
+			entry["name"], had, body._goal, area])
+	World.towns._town(TOWN)["visitors"].erase(entry)
+
+
+## A far visitor (no player within Resident.FAR_TILES) whose next road cell cannot be reached: the far walk makes no
+## ground toward it and drops it (711 amended (5)), never standing there for good.
+func _far_dead_cell(draw: RandomNumberGenerator, square_at: Vector2i, edge: Vector2i) -> void:
+	World._relocate(_player, square_at)
+	World.towns._visitor_comes(TOWN, "traveller", draw)
+	var entry: Dictionary = (World.towns.visitors(TOWN) as Array).back()
+	var key := Offers.VISITOR + str(entry["id"])
+	for s in Main.RESIDENT_SYNC_TICKS * 3:
+		World.step()
+	var body := _main._resident_body(key) as Resident
+	if body == null:
+		_check(false, "a far traveller has a body")
+		return
+	World._relocate(body, _main._nearest_free(square_at + Vector2i(2, 0)))
+	(World.towns._town(TOWN)["visitors"] as Array).erase(entry)
+	_main._on_visitor_left(TOWN, str(entry["id"]))
+	var dead := Vector2i(-1, -1)
+	for r in range(3, 12):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := body.tile + Vector2i(dx, dy)
+				if dead.x < 0 and not World.is_walkable(c):
+					dead = c
+	World._relocate(_player, _main._nearest_free(edge + Vector2i(4, -4)))  # Far from the square.
+	var road: Array[Vector2i] = body.via.duplicate()
+	body.via = [dead] as Array[Vector2i]
+	body.via.append_array(road)
+	var dropped := -1
+	for s in 400:
+		World.step()
+		if body.via.is_empty() or body.via[0] != dead:
+			dropped = s
+			break
+	_check(dead.x >= 0 and World.distance(_player.tile, body.tile) > Resident.FAR_TILES and dropped >= 0,
+		"far, a road cell it cannot reach (%s, no ground): dropped after %d ticks, never stood at for good" % [dead, dropped])

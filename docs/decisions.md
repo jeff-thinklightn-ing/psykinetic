@@ -42155,6 +42155,17 @@ main).
   and the pilgrim: one code makes each kind's walk in and out (_visitors_wanted, _on_visitor_left), none of its own
   (maps' two-day probe with the dens stacked, 12-09, saw the inn's trader and traveller cross den 1's burrow as the
   pedlar did). A town with no road joining its way and its square keeps the straight walk.
+- **Zones** (the coordinator's read): _visitors_wanted runs in _sync_residents, in the zone ticking (World in the
+  town's zone); Towns.visitor_left comes in the towns' turn (world_tick), run after World.step's enter(was), in
+  whatever zone the step began in, any zone on a box with players in two. So _road_to_way finds and keeps a road
+  only with World in the town's zone (_town_zone), else [] and nothing kept; and a visitor gone on with another zone
+  current is held in _visitors_going and its walk out begun (_begin_going) in the town's zone, then or at its next
+  _visitors_wanted. Before, such a visitor's body was not found (World.townsfolk is the zone's own) and was let go
+  where it stood at the next sync, 711 amended (3)'s walk out never begun.
+- **Other goals**: a body that takes a goal not its walk (it hides, struck or from raiders, or is laid up:
+  _pick_goal with doing HIDE or VISIT) lets go of the whole road and goes as one with none. A road cell it cannot
+  reach is dropped: near, no way found (_step) or stuck short of it (STUCK_TRIES); far, a far walk (World.walk) that
+  makes no ground toward it. Before, the far walk stood for good short of such a cell.
 - **Other leavers**: none walks out. A resident who moves on, a stand-in who moves on (522 amended (4)) and a
   wanderer are let go where they stand (_sync_residents despawns a body no longer wanted). A companion leaving her
   player (581) walks to _nearest_way_out; hers is not a town's leaver, untouched.
@@ -42162,7 +42173,9 @@ main).
   cell within a cell of a road cell; each walk out (a player beside her, and the player left in the square, the far
   walk) the same, or within a cell of the walk in; no cell of any within Resident.SIGHT_RANGE + 3 of a den's burrow,
   (156, 216) and (121, 196); and one of each kind in and out the same. Before the mend the walk in, the walk out,
-  the far walk out and the kinds' row each failed.
+  the far walk out and the kinds' row each failed. And: another zone current, no road found and none kept, and a visitor gone on then
+  walks out by the road once its zone ticks; struck on the road, the road let go and it hides where one with none
+  hides; far, a road cell it cannot reach dropped within a far tick.
 - **Wire.** Server only; Resident.via is not replicated; protocol unchanged; no new class_name. 711 amended (3)'s bullet
   stays held until playtest reruns pedlar711 on this take; no new bullet.
 
