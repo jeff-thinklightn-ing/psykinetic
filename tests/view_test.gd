@@ -233,6 +233,7 @@ func _ready() -> void:
 		await _test_neighbour_swap()
 		_test_piles()
 		_test_tufts_under_piles()
+		_test_gold_heap()
 		_test_heard_as_monsters_hear()
 		_test_ambience_runs()
 		_test_heartbeat()
@@ -1280,8 +1281,19 @@ func _test_tufts_under_piles() -> void:
 				all.append(multimesh.get_instance_transform(i))
 				on_cell += 1 if bytes[i] == local else 0
 		return [all, on_cell]
+	# TASK 35: every tuft and flower whose foot is within PILE_CLEAR of the
+	# pile's middle, any cell's or chunk's (the "feet" points).
+	var in_reach := func() -> int:
+		var near := 0
+		for each: Vector2i in _rig._scatter_nodes:
+			for drawn: Node in _rig._scatter_nodes[each]:
+				if drawn.has_meta(&"feet"):
+					for foot: Vector2 in (drawn.get_meta(&"feet") as PackedVector2Array):
+						near += 1 if foot.distance_to(Vector2(cell)) <= Client3D.PILE_CLEAR else 0
+		return near
 	var before: Array = drawn_now.call()
 	var on_cell: int = before[1]
+	var near: int = in_reach.call()
 	# Headless, a MultiMesh may keep no transforms: the zero size is then
 	# read from what was kept to put back.
 	var kept: bool = (before[0] as Array).any(func(placed: Transform3D) -> bool: return placed != Transform3D())
@@ -1289,7 +1301,9 @@ func _test_tufts_under_piles() -> void:
 	var hidden: Array = _rig._tufts_hidden.get(cell, [])
 	var zero := hidden.all(func(held: Array) -> bool:
 		return not kept or (held[0] as MultiMesh).get_instance_transform(held[1]).basis.get_scale().is_zero_approx())
-	_check(on_cell > 0 and hidden.size() == on_cell and zero, "a pile laid: the cell's %d tufts and flowers drawn zero-sized (%d hidden; transforms kept headless: %s)" % [on_cell, hidden.size(), kept])
+	_check(on_cell > 0 and near >= on_cell and hidden.size() == near and zero,
+			"a pile laid: the %d tufts and flowers within %.1f m of its middle drawn zero-sized, the cell's %d among them (%d hidden; transforms kept headless: %s)"
+			% [near, Client3D.PILE_CLEAR, on_cell, hidden.size(), kept])
 	_check(_rig._laid_flat(cell), "its tall grass lies flat as trampled")
 	_rig._hide_tufts_under(cell, false)
 	var after: Array = drawn_now.call()
@@ -1299,7 +1313,7 @@ func _test_tufts_under_piles() -> void:
 	_rig._hide_tufts_under(cell, true)
 	_rig._rescatter(chunk)
 	var redrawn: Array = drawn_now.call()
-	_check(_rig._tufts_hidden.get(cell, []).size() == on_cell and redrawn[1] == on_cell, "a chunk drawn under a lying pile draws its %d hidden (%d)" % [on_cell, _rig._tufts_hidden.get(cell, []).size()])
+	_check(_rig._tufts_hidden.get(cell, []).size() == near and redrawn[1] == on_cell, "a chunk drawn under a lying pile draws its %d hidden (%d)" % [near, _rig._tufts_hidden.get(cell, []).size()])
 	_rig._hide_tufts_under(cell, false)
 	var again: Array = drawn_now.call()
 	_check(not _rig._tufts_hidden.has(cell) and again[0] == before[0], "and taken, as a chunk drawn with none")
@@ -24069,3 +24083,119 @@ func _test_heard_over() -> void:
 			% [rolf, buyer, "muffled" if at_stall.muffled else "clear", float(at_stall.db)])
 	World.enter(was)
 	World.zones.erase("view_heard_wilds")
+
+
+## Gold on the ground seen (TASK 35, 601 amended (6)): a heap of coins sized
+## by the amount in three steps (1, 5 and 25 unalike), one instanced draw a
+## pile, a glint over it sized in the world, over the tallest tuft, drawn
+## within GoldHeap.GLINT_REACH cells of the player only and off with its
+## switch; a pile's amount changing redraws that pile's heap alone; the
+## tufts round a pile within Client3D.PILE_CLEAR (_test_tufts_under_piles).
+func _test_gold_heap() -> void:
+	print("\n== gold on the ground: a heap of coins by its amount, and its glint (TASK 35) ==")
+	var heap_script := Client3D.GoldHeap
+	_check(heap_script.step_of(0) == -1 and heap_script.step_of(1) == 0 and heap_script.step_of(4) == 0 and heap_script.step_of(5) == 1
+			and heap_script.step_of(24) == 1 and heap_script.step_of(25) == 2 and heap_script.step_of(300) == 2,
+			"the steps: 1 to 4, 5 to 24, 25 and more")
+	var sizes: Array[AABB] = []
+	for step in 3:
+		sizes.append(heap_script.extent(step, Vector2i(3, 4)))
+	_check(sizes[0].size.x < sizes[1].size.x and sizes[1].size.x < sizes[2].size.x and sizes[0].size.y < sizes[2].size.y and sizes[0].size.y >= 0.08,
+			"1, 5 and 25 unalike: across %.2f, %.2f, %.2f m, high %.2f, %.2f, %.2f m (the least stands as a short stack)"
+			% [sizes[0].size.x, sizes[1].size.x, sizes[2].size.x, sizes[0].size.y, sizes[1].size.y, sizes[2].size.y])
+	var cells: Array[Vector2i] = []
+	for each: Vector2i in _main._terrain["floor"]:
+		if World.is_walkable(each) and not World.is_water(each) and not World.is_link_cell(each) and World.ground_at(each).is_empty() \
+				and World.ground_gold(each) == 0 and cells.filter(func(c: Vector2i) -> bool: return (c - each).length() < 3.0).is_empty():
+			cells.append(each)
+		if cells.size() == 2:
+			break
+	var at := cells[0]
+	var by := cells[1]
+	World.drop_gold("", at, 1)
+	World.drop_gold("", by, 30)
+	var gold_of := func(cell: Vector2i) -> Node3D:
+		var heap: Node3D = _rig._pile_nodes.get(World.zone.piles.get(cell))
+		return heap.get_node_or_null("Gold") as Node3D if heap != null else null
+	var one: Node3D = gold_of.call(at)
+	var thirty: Node3D = gold_of.call(by)
+	var coins_of := func(gold: Node3D) -> MultiMeshInstance3D:
+		return gold.get_node_or_null("Coins") as MultiMeshInstance3D if gold != null else null
+	var draws := func(gold: Node3D) -> int:
+		return gold.get_children().filter(func(n: Node) -> bool: return n is GeometryInstance3D).size() if gold != null else -1
+	_check(one != null and thirty != null and coins_of.call(one).multimesh.instance_count == heap_script.STEP_COINS[0]
+			and coins_of.call(thirty).multimesh.instance_count == heap_script.STEP_COINS[2] and draws.call(one) == 2 and draws.call(thirty) == 2,
+			"1 gold and 30 drawn unalike: %d and %d coins, each pile its coins in one instanced draw and its glint (%d, %d draws)"
+			% [coins_of.call(one).multimesh.instance_count if one else -1, coins_of.call(thirty).multimesh.instance_count if thirty else -1, draws.call(one), draws.call(thirty)])
+	_check(one != null and coins_of.call(one).multimesh.mesh == coins_of.call(thirty).multimesh.mesh
+			and coins_of.call(one).material_override == coins_of.call(thirty).material_override
+			and (coins_of.call(one).material_override as StandardMaterial3D).emission_enabled
+			and (coins_of.call(one).material_override as StandardMaterial3D).albedo_texture == (load(ArtKit.PALETTE) as StandardMaterial3D).albedo_texture,
+			"one coin mesh and one look shared by every pile: the art kit's palette, a little of its own light")
+	# The amount changing swaps that pile's step, the other heap untouched.
+	var kept_id := thirty.get_instance_id() if thirty else 0
+	World.drop_gold("", at, 4)
+	var five: Node3D = gold_of.call(at)
+	_check(five != null and coins_of.call(five).multimesh.instance_count == heap_script.STEP_COINS[1] and gold_of.call(by) != null
+			and (gold_of.call(by) as Node3D).get_instance_id() == kept_id,
+			"4 more on the 1: drawn as 5 (%d coins), the 30's heap not rebuilt" % [coins_of.call(five).multimesh.instance_count if five else -1])
+	# The glint: in the world, over the tallest tuft, within reach of the player, off by its switch.
+	var glint := five.get_node_or_null("Glint") as MeshInstance3D if five else null
+	var tuft_top := ArtKit.size("scatter.tuft").y * float(Client3D.SCATTER_SIZES["tuft"].y) if ArtKit.has("scatter.tuft") else 0.33
+	var look := glint.material_override as ShaderMaterial if glint else null
+	_check(glint != null and (glint.mesh as QuadMesh).size == Vector2.ONE * heap_script.GLINT_SIZE and is_equal_approx(glint.position.y, heap_script.GLINT_HEIGHT)
+			and heap_script.GLINT_HEIGHT > tuft_top and look != null and is_equal_approx(float(look.get_shader_parameter(&"reach")), heap_script.GLINT_REACH)
+			and heap_script.GLINT_REACH == 16.0,
+			"a glint %.2f m wide in the world (shrinking with distance), %.2f m up over the tallest tuft's %.2f, drawn within %.0f cells of the player"
+			% [heap_script.GLINT_SIZE, heap_script.GLINT_HEIGHT, tuft_top, heap_script.GLINT_REACH])
+	var code := look.shader.code if look else ""
+	_check(code.contains("blend_add") and not code.contains("depth_test_disabled") and not code.contains("no_depth_test") and code.contains("unshaded")
+			and code.contains("reach * reach") and code.contains("focus"),
+			"its look: depth-tested (never through a wall, a roof or a body), added light, dark beyond its reach of the player")
+	var player := _rig._local_player()
+	_rig._follow(0.0)
+	var puppet: Node3D = _rig._puppets.get(player.get_instance_id()) if player else null
+	var focus: Vector3 = look.get_shader_parameter(&"focus") if look else Vector3.ZERO
+	_check(puppet != null and focus.is_equal_approx(puppet.position),
+			"its reach measured from the player's place, set as the camera follows (%s)" % [look.get_shader_parameter(&"focus") if look else null])
+	var plain := heap_script.build(1, at, false)
+	_check(plain != null and plain.get_node_or_null("Glint") == null and plain.get_node_or_null("Coins") != null
+			and (plain.get_node("Coins") as MultiMeshInstance3D).multimesh.instance_count == heap_script.STEP_COINS[0],
+			"with the glint off (GLINT false): the coins alone, the same heap")
+	plain.free()
+	# Taken: the heaps go, the grass round them back.
+	World.zone.ground_gold.erase(at)
+	World.zone.ground_gold.erase(by)
+	World.ground_changed.emit(World.zone.name, at, World.NO_CELL)
+	World.ground_changed.emit(World.zone.name, by, World.NO_CELL)
+	_check(not World.zone.piles.has(at) and not World.zone.piles.has(by) and not _rig._pile_cells.has(at) and not _rig._pile_cells.has(by),
+			"the gold gone: its heaps gone and their cells' grass back")
+	# How many tufts and flowers a pile takes off at most (the castle's grass, as _test_tufts_under_piles).
+	var castle := Level.load_level("castle")
+	_rig.rebuild(castle["terrain"], castle["centre"])
+	_rig._scatter_all()
+	var feet := PackedVector2Array()
+	for each: Vector2i in _rig._scatter_nodes:
+		for drawn: Node in _rig._scatter_nodes[each]:
+			if drawn.has_meta(&"feet"):
+				feet.append_array(drawn.get_meta(&"feet"))
+	var most := 0
+	var total := 0
+	var tried := 0
+	var seen: Dictionary[Vector2i, bool] = {}
+	for foot in feet:
+		var cell := Vector2i(roundi(foot.x), roundi(foot.y))
+		if seen.has(cell):
+			continue
+		seen[cell] = true
+		var near := 0
+		for other in feet:
+			near += 1 if other.distance_to(Vector2(cell)) <= Client3D.PILE_CLEAR else 0
+		most = maxi(most, near)
+		total += near
+		tried += 1
+		if tried >= 300:
+			break
+	print("  a pile takes off at most %d tufts and flowers (%.1f on average) over %d grassy cells of the castle's, within %.1f m" % [most, float(total) / maxf(tried, 1), tried, Client3D.PILE_CLEAR])
+	_check(tried > 0 and most > 0 and most <= 40, "a pile's reach takes off a few tufts, not a meadow (at most %d)" % most)
+	_rig.rebuild(_main._terrain, Vector2i.ZERO)

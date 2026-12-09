@@ -1,0 +1,225 @@
+extends RefCounted
+## Gold on the ground, drawn (601 amended (k), TASK 35; Client3D._on_pile_shown):
+## a heap of coins sized by the amount in three steps, and a glint over it.
+## Gold was one 12 cm dark purse, 1 and 30 alike, under the grass's tufts at
+## the low camera; a first fight's 1 to 3 gold was never seen.
+##
+## The coins: one MultiMesh a pile (one draw), a flat eight-sided coin from
+## the art kit's palette (its gold swatch on the faces, its dark gold on the
+## rims), with a little of their own light so the heap is gold, not black, at
+## night (no light is cast). The steps (STEP_FROM): a few coins standing as a
+## short stack for 1 to 4, a wider heap for 5 to 24, the widest and tallest
+## for 25 and more. A pile's amount changing redraws that pile's heap alone.
+##
+## The glint: a star in the world over the heap, GLINT_SIZE wide (so it
+## shrinks with distance), GLINT_HEIGHT up (over the tallest tuft), flashing
+## GLINT_FLASH seconds every GLINT_EVERY at a phase of its cell's, depth-tested
+## (never through a wall, a roof or a body), drawn only within GLINT_REACH
+## cells of the player (focus). GLINT false turns it off; the heap is unchanged.
+
+## The least amount of each step: 1 to 4, 5 to 24, 25 and more.
+const STEP_FROM: Array[int] = [1, 5, 25]
+## Each step's coins, how far they spread from the middle (m), and how high
+## the heap stands at its middle (m).
+const STEP_COINS: Array[int] = [9, 18, 34]
+const STEP_SPREAD: Array[float] = [0.12, 0.18, 0.25]
+const STEP_HIGH: Array[float] = [0.09, 0.13, 0.2]
+## A coin, grown as everything lying in a pile is (619 amended (3)) so it
+## reads: across and thick (m), and its sides.
+const COIN_WIDE := 0.08
+const COIN_THICK := 0.014
+const COIN_SIDES := 8
+## The art kit's palette (ArtKit.PALETTE): the middle of its gold swatch
+## (ffd27a) for the faces and of its dark gold (a37d40) for the rims.
+const GOLD_UV := Vector2(0.0625, 0.861)
+const RIM_UV := Vector2(0.848, 0.753)
+## The coins' own light: their palette colour times this, so the heap shows
+## gold at night beside the dark ground; no lamp.
+const COIN_GLOW := 0.3
+
+## The glint (the coordinator's limits, TASK 35): on, its size in the world
+## (m), its height, how often and how long it flashes (s), and how far from
+## the player it is drawn (cells).
+const GLINT := true
+const GLINT_SIZE := 0.36
+const GLINT_HEIGHT := 0.4
+const GLINT_EVERY := 2.5
+const GLINT_FLASH := 0.25
+const GLINT_REACH := 16.0
+const GLINT_SHADER := preload("res://client3d/gold_glint.gdshader")
+
+static var _coin: ArrayMesh
+static var _coin_look: StandardMaterial3D
+static var _glint_mesh: QuadMesh
+static var _glint_look: ShaderMaterial
+
+
+## The step [param gold] is drawn at: 0, 1 or 2 (STEP_FROM); -1 for none.
+static func step_of(gold: int) -> int:
+	if gold < STEP_FROM[0]:
+		return -1
+	var step := 0
+	for i in STEP_FROM.size():
+		if gold >= STEP_FROM[i]:
+			step = i
+	return step
+
+
+## [param gold] lying on [param cell] drawn: a Node3D "Gold" holding the
+## coins ("Coins", one MultiMeshInstance3D) and, while GLINT, the glint
+## ("Glint"); null for none. The same amount on the same cell is drawn the
+## same at every showing. [param glint] false draws the coins alone.
+static func build(gold: int, cell: Vector2i, glint_on := GLINT) -> Node3D:
+	var step := step_of(gold)
+	if step < 0:
+		return null
+	var root := Node3D.new()
+	root.name = "Gold"
+	var coins := MultiMeshInstance3D.new()
+	coins.name = "Coins"
+	coins.multimesh = _coins(step, cell)
+	coins.material_override = coin_look()
+	coins.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(coins)
+	if glint_on:
+		var glint := MeshInstance3D.new()
+		glint.name = "Glint"
+		glint.mesh = glint_mesh()
+		glint.material_override = glint_look()
+		glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		glint.position = Vector3(0.0, GLINT_HEIGHT, 0.0)
+		glint.set_instance_shader_parameter(&"phase", _roll(cell, 1) * GLINT_EVERY)
+		root.add_child(glint)
+	return root
+
+
+## The player's place (Client3D._follow, each frame): the glints beyond
+## GLINT_REACH cells of it are not drawn. One parameter on the shared look.
+static func focus(at: Vector3) -> void:
+	if _glint_look != null:
+		_glint_look.set_shader_parameter(&"focus", at)
+
+
+## A step's coins on [param cell]: a mound, highest in the middle, each coin
+## lying near flat, turned and tipped a little; the middle ones stacked.
+static func _coins(step: int, cell: Vector2i) -> MultiMesh:
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = coin_mesh()
+	var places := coin_places(step, cell)
+	multimesh.instance_count = places.size()
+	for i in places.size():
+		multimesh.set_instance_transform(i, places[i])
+	return multimesh
+
+
+## The heap's drawn box on [param cell] at [param step], in its own space
+## (read from coin_places: a headless MultiMesh may keep no transforms).
+static func extent(step: int, cell: Vector2i) -> AABB:
+	var box := AABB()
+	var first := true
+	for place in coin_places(step, cell):
+		var each := place * coin_mesh().get_aabb()
+		box = each if first else box.merge(each)
+		first = false
+	return box
+
+
+## Where each of a step's coins lies on [param cell].
+static func coin_places(step: int, cell: Vector2i) -> Array[Transform3D]:
+	var places: Array[Transform3D] = []
+	var count := STEP_COINS[step]
+	var spread := STEP_SPREAD[step]
+	var high := STEP_HIGH[step]
+	# The middle stack stands the step's height; the rest lie round it.
+	var stack := mini(int(high / COIN_THICK), count / 2 + 2)
+	for i in count:
+		# The first few stand in a stack at the middle; the rest lie round it,
+		# lower the farther out (a sunflower's spacing, turned by the cell).
+		var stacked := i < stack
+		var out := 0.0 if stacked else spread * sqrt(float(i - stack + 1) / float(count - stack))
+		var angle := float(i) * 2.39996 + _roll(cell, 2) * TAU
+		var y := COIN_THICK * (float(i) + 0.5) if stacked else high * 0.55 * pow(1.0 - out / spread, 1.5) + COIN_THICK * 0.5
+		var tip := (_roll(cell, 10 + i) - 0.5) * (0.12 if stacked else 0.5)
+		var basis := Basis.from_euler(Vector3(tip, _roll(cell, 50 + i) * TAU, (_roll(cell, 90 + i) - 0.5) * 0.3))
+		var nudge := Vector2(_roll(cell, 130 + i) - 0.5, _roll(cell, 170 + i) - 0.5) * (COIN_WIDE * 0.25 if stacked else COIN_WIDE * 0.5)
+		places.append(Transform3D(basis, Vector3(cos(angle) * out + nudge.x, y, sin(angle) * out + nudge.y)))
+	return places
+
+
+## The coin: COIN_SIDES sides, COIN_WIDE across, COIN_THICK thick, its middle
+## at its origin; the faces on GOLD_UV, the rim on RIM_UV.
+static func coin_mesh() -> ArrayMesh:
+	if _coin != null:
+		return _coin
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := COIN_WIDE * 0.5
+	var h := COIN_THICK * 0.5
+	var ring: Array[Vector2] = []
+	for i in COIN_SIDES:
+		var a := TAU * float(i) / float(COIN_SIDES)
+		ring.append(Vector2(cos(a), sin(a)) * r)
+	for i in COIN_SIDES:
+		var a := ring[i]
+		var b := ring[(i + 1) % COIN_SIDES]
+		for face: float in [h, -h]:
+			tool.set_normal(Vector3(0.0, signf(face), 0.0))
+			tool.set_uv(GOLD_UV)
+			var tri := [Vector3(0.0, face, 0.0), Vector3(a.x, face, a.y), Vector3(b.x, face, b.y)]
+			if face < 0.0:
+				tri = [tri[0], tri[2], tri[1]]
+			for v: Vector3 in tri:
+				tool.add_vertex(v)
+		var side := Vector3(a.x + b.x, 0.0, a.y + b.y).normalized()
+		tool.set_normal(side)
+		tool.set_uv(RIM_UV)
+		for v: Vector3 in [Vector3(a.x, h, a.y), Vector3(b.x, -h, b.y), Vector3(a.x, -h, a.y),
+				Vector3(a.x, h, a.y), Vector3(b.x, h, b.y), Vector3(b.x, -h, b.y)]:
+			tool.add_vertex(v)
+	_coin = tool.commit()
+	return _coin
+
+
+## The coins' look: the art kit's palette material, with its own colours as
+## a little light (COIN_GLOW).
+static func coin_look() -> StandardMaterial3D:
+	if _coin_look != null:
+		return _coin_look
+	var palette: StandardMaterial3D = load(ArtKit.PALETTE)
+	_coin_look = palette.duplicate() as StandardMaterial3D
+	_coin_look.metallic = 0.6
+	_coin_look.roughness = 0.35
+	_coin_look.emission_enabled = true
+	_coin_look.emission_texture = palette.albedo_texture
+	_coin_look.emission_energy_multiplier = COIN_GLOW
+	return _coin_look
+
+
+static func glint_mesh() -> QuadMesh:
+	if _glint_mesh == null:
+		_glint_mesh = QuadMesh.new()
+		_glint_mesh.size = Vector2.ONE * GLINT_SIZE
+	return _glint_mesh
+
+
+## The glint's look (gold_glint.gdshader): the palette's gold, its timing and
+## reach; the player's place set by focus.
+static func glint_look() -> ShaderMaterial:
+	if _glint_look != null:
+		return _glint_look
+	var palette: StandardMaterial3D = load(ArtKit.PALETTE)
+	_glint_look = ShaderMaterial.new()
+	_glint_look.shader = GLINT_SHADER
+	_glint_look.set_shader_parameter(&"palette", palette.albedo_texture)
+	_glint_look.set_shader_parameter(&"gold_uv", GOLD_UV)
+	_glint_look.set_shader_parameter(&"every", GLINT_EVERY)
+	_glint_look.set_shader_parameter(&"flash", GLINT_FLASH)
+	_glint_look.set_shader_parameter(&"reach", GLINT_REACH)
+	_glint_look.set_shader_parameter(&"focus", Vector3(0.0, -10000.0, 0.0))
+	return _glint_look
+
+
+## A number in [0, 1) fixed by [param cell] and [param salt].
+static func _roll(cell: Vector2i, salt: int) -> float:
+	return float(posmod(hash(Vector3i(cell.x, cell.y, salt)), 100003)) / 100003.0

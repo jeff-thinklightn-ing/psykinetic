@@ -27424,6 +27424,35 @@ that never respawns.
   (119, 139).
 Wire: under PROTOCOL_REVISION 31 (with 583). items_test _test_cache. No
 new class_name.
+
+601 amended (2): gold on the ground is seen (items, the script's label; TASK 35, the coordinator's
+design and terms of 12-09, after ui-design's look ff5drop2 at a kobold digger's den showed no gold
+at the low camera, zoom 1.0 or 0.4: the reward of a newcomer's first fight). Gold lying on a cell
+was drawn as one coin purse, 0.10 x 0.12 m, mostly dark leather (palette 3d2a1f), on its side and
+not grown as things in a pile are (619 amended (3)), with the pale ring; 1 gold and 30 alike, and
+silent. A grass cell holds about 3 tufts 0.18 to 0.33 m tall, and only the pile's own cell's were
+hidden, so at the low camera's pitch (20.6 degrees at zoom 1.0, 12 at 0.4) the cell in front hid it.
+Now (Client3D, client3d/gold_heap.gd, client3d/gold_glint.gdshader, all client side):
+- The gold is a heap of coins drawn by the client, a flat eight-sided coin 8 cm across and 1.4 cm
+  thick on the art kit's palette (its gold swatch, ffd27a, on the faces, its dark gold, a37d40, on
+  the rims), sized by the amount in three steps (GoldHeap.STEP_FROM): 1 to 4 a short stack of six
+  with three round it, 0.26 m across and 0.09 m high; 5 to 24 eighteen coins, 0.43 m and 0.14 m; 25
+  and more thirty-four, 0.52 m and 0.21 m. One MultiMesh a pile (one draw), the coin mesh and its look shared by
+  every pile; the palette material with its own colours as a little light (COIN_GLOW 0.3), so the
+  heap is gold at night, no light cast. A pile's amount changing redraws that pile alone, as before.
+- A glint over it (GoldHeap.GLINT, one constant turns it off, the heap unchanged): a star facing the
+  camera, 0.36 m wide in the world (it shrinks with distance), 0.4 m up (over the tallest tuft),
+  depth-tested and added to what is behind it, flashing 0.25 s every 2.5 s at a phase of its cell's,
+  dark between flashes, and dark beyond 16 cells of the player (its shader's reach from the player's
+  place, set by Client3D._follow each frame on the one shared look). On gold only.
+- Every pile, not gold alone, hides the tufts and flowers whose foot lies within PILE_CLEAR (0.8 m)
+  of its middle, any cell's and any chunk's (each scatter MultiMesh keeps its "feet" beside its
+  "cells"); a tuft two piles reach stays hidden while either lies; all come back as they were when
+  the pile is lifted. On the castle's grass a pile takes off 11 at most, 5.7 on average.
+The art kit's own heap model, the satchel's missing model and a coin's chink (sound) are rows for
+later. view_world_test _test_gold_heap; _test_tufts_under_piles counts the reach. Client only;
+protocol unchanged; no class_name (GoldHeap is a preloaded script); no levels/ file.
+
 ## 573 amended, items' side. The Draugr's Totem
 
 Jeff: "the first time you kill him you get a Draugr's Totem that holds the

@@ -3648,6 +3648,13 @@ var _tall_flat: Dictionary[Vector2i, bool] = {}
 ## The scatter kinds a pile's cell hides (252 amended (1)), and each cell's
 ## hidden ones: [its MultiMesh, the instance, its own transform] each.
 const PILE_HIDES: Array[String] = ["tuft", "flower"]
+## How far round a pile's middle (m) its tufts and flowers are hidden (TASK
+## 35, the coordinator's term): the cell's alone left those of the cell in
+## front over a heap at the low camera (a 0.25 m tuft hides 0.66 m of ground
+## behind it at its pitch at zoom 1.0). Any cell's, by the tuft's foot.
+const PILE_CLEAR := 0.8
+## Gold on the ground drawn (TASK 35): its coins and glint.
+const GoldHeap := preload("res://client3d/gold_heap.gd")
 var _tufts_hidden: Dictionary[Vector2i, Array] = {}
 ## The cells a pile's heap is drawn on (_hide_tufts_under), gone with the heaps.
 var _pile_cells: Dictionary[Vector2i, bool] = {}
@@ -5462,6 +5469,7 @@ func _follow(delta: float) -> void:
 		return
 	_local_name = String(player.name)
 	sfx.listener = player.tile  # Sounds are heard from here, as a monster there would.
+	GoldHeap.focus(puppet.position)  # Gold's glints within reach of the player only (TASK 35).
 	_lead = Main.camera_lean(_lead, get_viewport(), yaw, delta)
 	_aim_lead = _aim_lead.lerp(_aim_lead_to, 1.0 - exp(-zoom_rate * delta))
 	if _aim_lead_to == Vector3.ZERO and _aim_lead.length() < 0.001:
@@ -14115,16 +14123,24 @@ func _scatter_range(drawn: Node) -> void:
 func _unscatter(chunk: Vector2i) -> void:
 	_scatter_jobs.assign(_scatter_jobs.filter(func(job: Array) -> bool: return job[0] != chunk))
 	_scattered.erase(chunk)
+	var freed := {}
 	for drawn: Node in _scatter_nodes.get(chunk, []):
+		if drawn is MultiMeshInstance3D:
+			freed[(drawn as MultiMeshInstance3D).multimesh] = true
 		drawn.queue_free()
 	_scatter_nodes.erase(chunk)
 	for cell: Vector2i in _tall_where.keys():
 		if Vector2i(floori(cell.x / float(FLOOR_CHUNK)), floori(cell.y / float(FLOOR_CHUNK))) == chunk:
 			_tall_where.erase(cell)
 			_tall_flat.erase(cell)
+	# Its MultiMeshes go with the chunk: what a pile hid in them is forgotten
+	# (a pile's reach may cross into the chunk beside).
 	for cell: Vector2i in _tufts_hidden.keys():
-		if Vector2i(floori(cell.x / float(FLOOR_CHUNK)), floori(cell.y / float(FLOOR_CHUNK))) == chunk:
-			_tufts_hidden.erase(cell)  # Its MultiMeshes go with the chunk.
+		var kept: Array = _tufts_hidden[cell].filter(func(held: Array) -> bool: return not freed.has(held[0]))
+		if kept.is_empty():
+			_tufts_hidden.erase(cell)
+		else:
+			_tufts_hidden[cell] = kept
 
 
 ## Every chunk's scatter now, near or not (tests, benches).
@@ -14161,8 +14177,10 @@ func _scatter_build(chunk: Vector2i, kind: String, items: Array) -> void:
 	# squared), for a pile's (_hide_tufts_under, 252 amended (1)).
 	var hides := kind in PILE_HIDES
 	var cell_bytes := PackedByteArray()
+	var feet := PackedVector2Array()  # Each one's foot, for a pile's reach (PILE_CLEAR).
 	if hides:
 		cell_bytes.resize(items.size())
+		feet.resize(items.size())
 	var corner := chunk * FLOOR_CHUNK
 	for i in items.size():
 		var cell: Vector2i = items[i][0]
@@ -14187,8 +14205,10 @@ func _scatter_build(chunk: Vector2i, kind: String, items: Array) -> void:
 		multimesh.set_instance_transform(i, placed)
 		if hides:
 			cell_bytes[i] = (cell.y - corner.y) * FLOOR_CHUNK + cell.x - corner.x
-			if _pile_drawn(cell):
-				_hide_instance(cell, multimesh, i, placed)  # A pile already lies there.
+			feet[i] = at
+			var under := _pile_over(at)
+			if under != NO_PILE:
+				_hide_instance(under, multimesh, i, placed, at)  # A pile already lies there.
 		var tint := _scatter_tint(kind, cell, salt, items[i][3])
 		if kind == "tuft" and _wear_any():
 			var turf := wear_at(at).a
@@ -14209,6 +14229,7 @@ func _scatter_build(chunk: Vector2i, kind: String, items: Array) -> void:
 	drawn.name = "Scatter_%d_%d_%s" % [chunk.x, chunk.y, kind]
 	if hides:
 		drawn.set_meta(&"cells", cell_bytes)
+		drawn.set_meta(&"feet", feet)
 	drawn.multimesh = multimesh
 	drawn.material_override = _scatter_material(kind)
 	drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -14992,7 +15013,9 @@ func _pile_drawn(cell: Vector2i) -> bool:
 ## sheet, a pair of tusks half hidden in a tuft): [param hide] each of
 ## [param cell]'s in its chunk's MultiMeshes (their "cells" bytes) drawn
 ## zero-sized where it stands, its own transform kept to put back; else
-## every one put back. Its tall grass lies flat as trampled grass does
+## every one put back. Since TASK 35 every one whose foot (the "feet"
+## points) is within PILE_CLEAR of the pile's middle, any cell's and any
+## chunk's, so the cell in front no longer hides a heap at the low camera. Its tall grass lies flat as trampled grass does
 ## (_show_trampled). Changed in place, never the chunk rebuilt; a chunk
 ## drawn while a pile lies there draws them hidden (_scatter_build). Called
 ## as a pile is drawn (_on_pile_shown's last line) and when its heap goes
@@ -15002,28 +15025,76 @@ func _hide_tufts_under(cell: Vector2i, hide: bool) -> void:
 		_pile_cells[cell] = true
 	else:
 		_pile_cells.erase(cell)
+	# What it hid back as it was; one another pile still reaches stays hidden, that pile's now.
 	for held: Array in _tufts_hidden.get(cell, []):
-		(held[0] as MultiMesh).set_instance_transform(held[1], held[2])
+		var other := _pile_over(held[3]) if held.size() > 3 else NO_PILE
+		if other != NO_PILE and other != cell:
+			(_tufts_hidden.get_or_add(other, []) as Array).append(held)
+		else:
+			(held[0] as MultiMesh).set_instance_transform(held[1], held[2])
 	_tufts_hidden.erase(cell)
-	var chunk := Vector2i(floori(cell.x / float(FLOOR_CHUNK)), floori(cell.y / float(FLOOR_CHUNK)))
 	if hide:
-		var local := (cell.y - chunk.y * FLOOR_CHUNK) * FLOOR_CHUNK + cell.x - chunk.x * FLOOR_CHUNK
-		for drawn: Node in _scatter_nodes.get(chunk, []):
-			if not is_instance_valid(drawn) or not drawn.has_meta(&"cells"):
-				continue
-			var bytes: PackedByteArray = drawn.get_meta(&"cells")
-			var multimesh := (drawn as MultiMeshInstance3D).multimesh
-			for i in bytes.size():
-				if bytes[i] == local:
-					_hide_instance(cell, multimesh, i, multimesh.get_instance_transform(i))
+		# Every tuft and flower whose foot is within PILE_CLEAR of the pile's
+		# middle, in whichever cell and chunk (TASK 35), but one another pile has.
+		var centre := Vector2(cell)
+		var reach := ceili(PILE_CLEAR)
+		var chunks: Dictionary[Vector2i, bool] = {}
+		for dy in range(-reach, reach + 1):
+			for dx in range(-reach, reach + 1):
+				var near := cell + Vector2i(dx, dy)
+				chunks[Vector2i(floori(near.x / float(FLOOR_CHUNK)), floori(near.y / float(FLOOR_CHUNK)))] = true
+		for chunk: Vector2i in chunks:
+			for drawn: Node in _scatter_nodes.get(chunk, []):
+				if not is_instance_valid(drawn) or not drawn.has_meta(&"feet"):
+					continue
+				var feet: PackedVector2Array = drawn.get_meta(&"feet")
+				var multimesh := (drawn as MultiMeshInstance3D).multimesh
+				for i in feet.size():
+					if feet[i].distance_to(centre) <= PILE_CLEAR and not _hidden_by_other(cell, multimesh, i):
+						_hide_instance(cell, multimesh, i, multimesh.get_instance_transform(i), feet[i])
 	_show_trampled([cell])
 
 
 ## [param multimesh]'s instance [param i] on [param cell] drawn zero-sized
-## at [param placed]'s spot, [param placed] kept to put back.
-func _hide_instance(cell: Vector2i, multimesh: MultiMesh, i: int, placed: Transform3D) -> void:
-	(_tufts_hidden.get_or_add(cell, []) as Array).append([multimesh, i, placed])
+## at [param placed]'s spot, [param placed] kept to put back, with its foot
+## [param foot] (which pile reaches it when this one goes).
+func _hide_instance(cell: Vector2i, multimesh: MultiMesh, i: int, placed: Transform3D, foot := Vector2(INF, INF)) -> void:
+	(_tufts_hidden.get_or_add(cell, []) as Array).append([multimesh, i, placed, foot])
 	multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), placed.origin))
+
+
+## No pile (_pile_over).
+const NO_PILE := Vector2i(-2147483648, -2147483648)
+
+
+## The pile whose middle is within PILE_CLEAR of [param at] (a tuft's foot),
+## the first found; NO_PILE for none.
+func _pile_over(at: Vector2) -> Vector2i:
+	if _pile_cells.is_empty() or not at.is_finite():
+		return NO_PILE
+	var near := Vector2i(roundi(at.x), roundi(at.y))
+	var reach := ceili(PILE_CLEAR)
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var pile := near + Vector2i(dx, dy)
+			if _pile_cells.has(pile) and at.distance_to(Vector2(pile)) <= PILE_CLEAR:
+				return pile
+	return NO_PILE
+
+
+## Whether a pile other than [param cell]'s already hides [param multimesh]'s
+## instance [param i] (two piles' reaches overlap).
+func _hidden_by_other(cell: Vector2i, multimesh: MultiMesh, i: int) -> bool:
+	var reach := ceili(PILE_CLEAR) * 2
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var other := cell + Vector2i(dx, dy)
+			if other == cell or not _tufts_hidden.has(other):
+				continue
+			for held: Array in _tufts_hidden[other]:
+				if held[0] == multimesh and held[1] == i:
+					return true
+	return false
 
 
 ## The scatter's materials: vertex colours times each instance's, rough,
@@ -15863,13 +15934,12 @@ func _on_pile_shown(pile: GroundPile) -> void:
 		heap.add_child(thing)
 		if i == kinds.size() - 1 and pile.thrown_from != World.NO_CELL and World.tick - pile.thrown_tick < THROWN_SHOWN_TICKS:
 			_fly(thing, _tile_position(pile.thrown_from) - heap.position + Vector3.UP * 1.2, thing.position)
-	if pile.gold > 0 and ArtKit.has(Items.GOLD_ART):
-		# Its gold (601 amended: a count, never a thing): one coin purse on its
-		# side, under the rest.
-		var coins := ArtKit.instance(Items.GOLD_ART)
-		coins.rotation = Vector3(0.0, _roll(pile.tile, 9) * TAU, PI * 0.5)
-		coins.position = Vector3(-0.15 * mini(pile.ids.size(), 1), ArtKit.size(Items.GOLD_ART).z * 0.5, 0.12 * mini(pile.ids.size(), 1))
-		heap.add_child(coins)
+	var gold := GoldHeap.build(pile.gold, pile.tile)
+	if gold != null:
+		# Its gold (601 amended: a count, never a thing): a heap of coins sized
+		# by the amount, and its glint (GoldHeap, TASK 35), beside the rest.
+		gold.position = Vector3(-0.2 * mini(pile.ids.size(), 1), 0.0, 0.16 * mini(pile.ids.size(), 1))
+		heap.add_child(gold)
 	_room.add_child(heap)
 	_pile_nodes[pile] = heap
 	_hide_tufts_under(pile.tile, true)
