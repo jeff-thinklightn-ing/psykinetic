@@ -15738,7 +15738,7 @@ func _chase699(bot: Node) -> void:
 		var free: Dictionary = bot.main.get("_free")
 		while bot.now_msec() - t_click < 6000:
 			await bot.frames(1)
-			var t := (bot.now_msec() - t_click) / 1000.0
+			var t: float = (bot.now_msec() - t_click) / 1000.0
 			free = bot.main.get("_free")
 			var holding := bool(free.get("chase_held", false))
 			if holding and _ch_bear(bot) != null:
