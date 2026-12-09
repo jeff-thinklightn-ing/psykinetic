@@ -24100,8 +24100,9 @@ func _test_gold_heap() -> void:
 	var sizes: Array[AABB] = []
 	for step in 3:
 		sizes.append(heap_script.extent(step, Vector2i(3, 4)))
-	_check(sizes[0].size.x < sizes[1].size.x and sizes[1].size.x < sizes[2].size.x and sizes[0].size.y < sizes[2].size.y and sizes[0].size.y >= 0.08,
-			"1, 5 and 25 unalike: across %.2f, %.2f, %.2f m, high %.2f, %.2f, %.2f m (the least stands as a short stack)"
+	_check(sizes[0].size.x < sizes[1].size.x and sizes[1].size.x < sizes[2].size.x and sizes[0].size.y < sizes[2].size.y and sizes[0].size.y >= 0.08
+			and sizes.all(func(box: AABB) -> bool: return box.size.y < box.size.x * 0.5 and box.size.x <= 0.64),
+			"1, 5 and 25 unalike: across %.2f, %.2f, %.2f m, high %.2f, %.2f, %.2f m (each a low mound within the ring)"
 			% [sizes[0].size.x, sizes[1].size.x, sizes[2].size.x, sizes[0].size.y, sizes[1].size.y, sizes[2].size.y])
 	var cells: Array[Vector2i] = []
 	for each: Vector2i in _main._terrain["floor"]:

@@ -27434,12 +27434,16 @@ silent. A grass cell holds about 3 tufts 0.18 to 0.33 m tall, and only the pile'
 hidden, so at the low camera's pitch (20.6 degrees at zoom 1.0, 12 at 0.4) the cell in front hid it.
 Now (Client3D, client3d/gold_heap.gd, client3d/gold_glint.gdshader, all client side):
 - The gold is a heap of coins drawn by the client, a flat eight-sided coin 8 cm across and 1.4 cm
-  thick on the art kit's palette (its gold swatch, ffd27a, on the faces, its dark gold, a37d40, on
-  the rims), sized by the amount in three steps (GoldHeap.STEP_FROM): 1 to 4 a short stack of six
-  with three round it, 0.26 m across and 0.09 m high; 5 to 24 eighteen coins, 0.43 m and 0.14 m; 25
-  and more thirty-four, 0.52 m and 0.21 m. One MultiMesh a pile (one draw), the coin mesh and its look shared by
-  every pile; the palette material with its own colours as a little light (COIN_GLOW 0.3), so the
-  heap is gold at night, no light cast. A pile's amount changing redraws that pile alone, as before.
+  thick in a deep gold (GoldHeap.COIN_GOLD e8a317, a yellow-orange unlike the ring's pale tan and
+  dry grass: the art kit's palette with its gold swatch, ffd27a, tinted to it, and its dark gold
+  rims, a37d40, by the same tint to 946007; a local colour until art-kit gives the palette its
+  row), sized by the amount in three steps (GoldHeap.STEP_FROM), each a low mound wider than it is
+  tall, filling most of the pile's 0.64 m ring, its coins lying over one another on the mound's
+  face, no column: 1 to 4 twenty-six coins, about 0.35 m across and 0.10 m high; 5 to 24 sixty,
+  0.49 m and 0.16 m; 25 and more ninety-two, 0.59 m and 0.22 m (the coordinator's read of the near
+  stills: a pale stack in a pale ring was not seen as gold). One MultiMesh a pile (one draw), the
+  coin mesh and its look shared by every pile; its own colour as a little light (COIN_GLOW 0.3), so
+  the heap is gold at night, no light cast. A pile's amount changing redraws that pile alone, as before.
 - A glint over it (GoldHeap.GLINT, one constant turns it off, the heap unchanged): a star facing the
   camera, 0.36 m wide in the world (it shrinks with distance), its middle 0.03 m over the heap's
   top coin (GLINT_ABOVE: 0.12, 0.17 and 0.24 m up by step), so the flash sits on the coins (the

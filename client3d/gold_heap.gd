@@ -5,11 +5,11 @@ extends RefCounted
 ## the low camera; a first fight's 1 to 3 gold was never seen.
 ##
 ## The coins: one MultiMesh a pile (one draw), a flat eight-sided coin from
-## the art kit's palette (its gold swatch on the faces, its dark gold on the
-## rims), with a little of their own light so the heap is gold, not black, at
-## night (no light is cast). The steps (STEP_FROM): a few coins standing as a
-## short stack for 1 to 4, a wider heap for 5 to 24, the widest and tallest
-## for 25 and more. A pile's amount changing redraws that pile's heap alone.
+## the art kit's palette tinted to a deep gold (COIN_GOLD; its gold swatch on
+## the faces, its dark gold on the rims), with a little of their own light so
+## the heap is gold, not black, at night (no light is cast). The steps
+## (STEP_FROM): a low mound for 1 to 4, a wider one for 5 to 24, the widest
+## and tallest for 25 and more. A pile's amount changing redraws that pile's heap alone.
 ##
 ## The glint: a star in the world on the heap, GLINT_SIZE wide (so it
 ## shrinks with distance), its middle GLINT_ABOVE over the heap's top coin
@@ -20,11 +20,13 @@ extends RefCounted
 
 ## The least amount of each step: 1 to 4, 5 to 24, 25 and more.
 const STEP_FROM: Array[int] = [1, 5, 25]
-## Each step's coins, how far they spread from the middle (m), and how high
-## the heap stands at its middle (m).
-const STEP_COINS: Array[int] = [9, 18, 34]
-const STEP_SPREAD: Array[float] = [0.12, 0.18, 0.25]
-const STEP_HIGH: Array[float] = [0.09, 0.13, 0.2]
+## Each step's coins, how far their middles spread from the heap's (m), and
+## how high the heap stands at its middle (m): each a low mound, wider than it
+## is tall, filling most of the pile's ring (0.64 m), its coins lying over one
+## another on the mound's face (the coordinator's read of take 5, TASK 35).
+const STEP_COINS: Array[int] = [26, 60, 92]
+const STEP_SPREAD: Array[float] = [0.145, 0.22, 0.27]
+const STEP_HIGH: Array[float] = [0.1, 0.16, 0.22]
 ## A coin, grown as everything lying in a pile is (619 amended (3)) so it
 ## reads: across and thick (m), and its sides.
 const COIN_WIDE := 0.08
@@ -34,8 +36,13 @@ const COIN_SIDES := 8
 ## (ffd27a) for the faces and of its dark gold (a37d40) for the rims.
 const GOLD_UV := Vector2(0.0625, 0.861)
 const RIM_UV := Vector2(0.848, 0.753)
-## The coins' own light: their palette colour times this, so the heap shows
-## gold at night beside the dark ground; no lamp.
+## The coins' gold (LOCAL, not yet a palette row: the coordinator calls
+## art-kit for it before the landing): a deep yellow-orange, unlike the ring's
+## pale tan and dry grass. The palette's gold faces are tinted to it, its rims
+## to a deeper one by the same tint.
+const COIN_GOLD := Color("e8a317")
+## The coins' own light: their colour times this, so the heap shows gold at
+## night beside the dark ground; no lamp.
 const COIN_GLOW := 0.3
 
 ## The glint (the coordinator's limits, TASK 35): on, its size in the world
@@ -170,18 +177,19 @@ static func coin_places(step: int, cell: Vector2i) -> Array[Transform3D]:
 	var count := STEP_COINS[step]
 	var spread := STEP_SPREAD[step]
 	var high := STEP_HIGH[step]
-	# The middle stack stands the step's height; the rest lie round it.
-	var stack := mini(int(high / COIN_THICK), count / 2 + 2)
 	for i in count:
-		# The first few stand in a stack at the middle; the rest lie round it,
-		# lower the farther out (a sunflower's spacing, turned by the cell).
-		var stacked := i < stack
-		var out := 0.0 if stacked else spread * sqrt(float(i - stack + 1) / float(count - stack))
+		# Spread evenly over the mound's round (a sunflower's spacing, turned by
+		# the cell), each coin on the mound's face, high - (high - a coin's half
+		# thickness) * (out / spread)^2, a little sunk by chance, and laid
+		# along the face's slope, tipped and spun by chance: no column.
+		var out := spread * sqrt((float(i) + 0.5) / float(count))
 		var angle := float(i) * 2.39996 + _roll(cell, 2) * TAU
-		var y := COIN_THICK * (float(i) + 0.5) if stacked else high * 0.55 * pow(1.0 - out / spread, 1.5) + COIN_THICK * 0.5
-		var tip := (_roll(cell, 10 + i) - 0.5) * (0.12 if stacked else 0.5)
-		var basis := Basis.from_euler(Vector3(tip, _roll(cell, 50 + i) * TAU, (_roll(cell, 90 + i) - 0.5) * 0.3))
-		var nudge := Vector2(_roll(cell, 130 + i) - 0.5, _roll(cell, 170 + i) - 0.5) * (COIN_WIDE * 0.25 if stacked else COIN_WIDE * 0.5)
+		var side := out / spread
+		var y := maxf(COIN_THICK * 0.5, high - COIN_THICK * 0.5 - (high - COIN_THICK) * side * side - _roll(cell, 210 + i) * COIN_THICK)
+		var slope := atan(2.0 * (high - COIN_THICK) * out / (spread * spread))
+		var lean := Basis(Vector3(sin(angle), 0.0, -cos(angle)), slope * 0.85 + (_roll(cell, 10 + i) - 0.5) * 0.4)
+		var basis := lean * Basis(Vector3.UP, _roll(cell, 50 + i) * TAU)
+		var nudge := Vector2(_roll(cell, 130 + i) - 0.5, _roll(cell, 170 + i) - 0.5) * COIN_WIDE * 0.3
 		places.append(Transform3D(basis, Vector3(cos(angle) * out + nudge.x, y, sin(angle) * out + nudge.y)))
 	return places
 
@@ -227,9 +235,16 @@ static func coin_look() -> StandardMaterial3D:
 		return _coin_look
 	var palette: StandardMaterial3D = load(ArtKit.PALETTE)
 	_coin_look = palette.duplicate() as StandardMaterial3D
-	_coin_look.metallic = 0.6
-	_coin_look.roughness = 0.35
+	# The tint that takes the palette's gold face to COIN_GOLD (the two multiply
+	# in linear light); its rim goes as deep by the same tint.
+	var face := Color("ffd27a").srgb_to_linear()  # The palette's gold swatch at GOLD_UV.
+	var aim := COIN_GOLD.srgb_to_linear()
+	var tint := Color(minf(aim.r / face.r, 1.0), minf(aim.g / face.g, 1.0), minf(aim.b / face.b, 1.0)).linear_to_srgb()
+	_coin_look.albedo_color = tint
+	_coin_look.metallic = 0.3
+	_coin_look.roughness = 0.45
 	_coin_look.emission_enabled = true
+	_coin_look.emission = tint
 	_coin_look.emission_texture = palette.albedo_texture
 	_coin_look.emission_energy_multiplier = COIN_GLOW
 	return _coin_look
