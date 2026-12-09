@@ -192,6 +192,11 @@ func _test_wake_spaced() -> void:
 	_main._arrived_at[peer] = World.tick
 	_check(_main._nearest_player(far, World.tick) == -1, "a player just come holds it back")
 	_check(_main._nearest_player(far, World.tick + _main.RESPAWN_ARRIVAL_TICKS) > 0, "not after %d ticks" % _main.RESPAWN_ARRIVAL_TICKS)
+	# 979: a kind's "respawn_clear" (Monster.respawn_clear) widens the ring the player must be out of.
+	var off := World.distance(player.tile, far)
+	_check(_main._nearest_player(far, World.tick + _main.RESPAWN_ARRIVAL_TICKS, off) == -1
+			and _main._nearest_player(far, World.tick + _main.RESPAWN_ARRIVAL_TICKS, off - 1) == off,
+			"a ring of %d holds it back with the player %d off; a ring of %d lets it" % [off, off, off - 1])
 	_main._arrived_at[peer] = World.tick - _main.RESPAWN_ARRIVAL_TICKS
 	Monster.noticing = true
 

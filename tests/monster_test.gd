@@ -6399,6 +6399,12 @@ func _test_quieter() -> void:
 	_build(rows, {}, {}, "mt_quiet")
 	_check(Monster.respawn_ticks("imp", 600) == 300, "one number, every kind")
 	Level.unregister("mt_quiet")
+	# 979: "respawn_clear", the ring no player may stand in for a kind to come back (the wilds' diggers 14).
+	Level.register("mt_quiet", Level.image_from_rows(rows), null, {"respawn_clear": {"digger": 14, "imp": 2}})
+	_build(rows, {}, {}, "mt_quiet")
+	_check(Monster.respawn_clear("digger", 6) == 14 and Monster.respawn_clear("imp", 6) == 6 and Monster.respawn_clear("robber", 6) == 6,
+		"respawn_clear by kind: the digger's 14; never under the ring as ever (an imp's 2 reads 6); a kind it does not name as ever")
+	Level.unregister("mt_quiet")
 
 	rows = ["###########", "#k.....P..#", "###########"]
 	Level.register("mt_quiet", Level.image_from_rows(rows), null, {})

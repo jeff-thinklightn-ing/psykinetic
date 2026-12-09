@@ -3380,7 +3380,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | Let that one go. | `leash.let_go.quiet and patient[0]` |
 |  | Let that one run. Not worth leaving you for. | `leash.let_go.blunt and fearless[0]` |
 |  | Off that one goes! Fine by me. | `leash.let_go.cheerful under pressure[0]` |
-|  | Hear that? Someone's digging, out past the trees. Shall we have a look? | `first_fight.decks.dig_heard.default[0]` |
+|  | Hear that? Someone's digging, not far off. Shall we have a look? | `first_fight.decks.dig_heard.default[0]` |
 |  | That's a pick on stone. Who'd be digging out here? Shall we go and see? | `first_fight.decks.dig_heard.default[1]` |
 |  | Listen. Something's at work out there, digging. Shall we find out what? | `first_fight.decks.dig_heard.default[2]` |
 |  | Hear that pick? Someone's digging out there. Shall we go and look, carefully? | `first_fight.decks.dig_heard.steady and watchful[0]` |
@@ -4285,7 +4285,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 | L | The orc is big and heavy, and it stands guard. | `entries[2].facts[0].text` |
 |  | Orcs fight for the Blood Rot for a share of what the raids bring in. | `entries[2].facts[1].text` |
 |  | The kobolds met in the land, allied to the Blood Rot, who dig for them. | `entries[3].summary` |
-| L | The kobold patrols and comes at its prey from the side. | `entries[3].facts[0].text` |
+|  | The kobold patrols and comes at its prey from the side when others of its kind are with it; one at its digging keeps by its burrow and stands and fights. | `entries[3].facts[0].text` |
 | L | Kobolds dig the mine's shafts for the Blood Rot. | `entries[3].facts[1].text` |
 |  | A band of goblins born changed, who live in and around an old mine over a fallen star, worship it, and raid the region for food and people. | `entries[4].summary` |
 | L | The Blood Rot are a band of goblins who live in and around an old mine. | `entries[4].facts[0].text` |

@@ -79,12 +79,12 @@
 	},
 	"first_fight": {
 		"_note": "Decision 950 (the coordinator's package \"a first fight\", maps' C:/dev/review/maps/first_fight.md; Jeff, 2026-11-15: the companion guides the beginner): her one line on hearing a kobold digger's pick (Main._dig_heard_tick). on: the switch, false until maps lays the dens. Said to a player still \"unblooded\" (record mark; a new record's, cleared by the first thing they or she fell that fights back), on a road cell, the pick heard (World.heard at Monster.DIG_REACH, through a clear line, under the sky) from a digger at work (Monster.at_work, the same rule the client's pick sounds on) for heard_s or more. rules: heard_s the pick sounding before she speaks; short_of a yes leads to so many cells short of its burrow; again_days an unanswered offer may be made once more no sooner (game days), tellings at most, ever; a no is final, and a yes once walked. decks: voice's words (C:/dev/review/voice/first_fight_lines.md): dig_heard her offer, arrive.dig her line on bringing them short of it (noticing only: nothing names or explains the digger); a no takes first_steps' no deck.",
-		"on": false,
+		"on": true,
 		"rules": {"heard_s": 1, "short_of": 6, "again_days": 1, "tellings": 2},
 		"decks": {
 			"dig_heard": {
 				"default": [
-					"Hear that? Someone's digging, out past the trees. Shall we have a look?",
+					"Hear that? Someone's digging, not far off. Shall we have a look?",
 					"That's a pick on stone. Who'd be digging out here? Shall we go and see?",
 					"Listen. Something's at work out there, digging. Shall we find out what?"
 				],

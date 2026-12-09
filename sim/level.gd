@@ -2853,6 +2853,9 @@ const DECOR_KINDS: Dictionary[String, Dictionary] = {
 	"heap_ore": {"sits": "flat", "variants": 1, "faced": true},
 	"heap_charcoal": {"sits": "flat", "variants": 1, "faced": true},
 	"stack_iron_bars": {"sits": "flat", "variants": 1, "faced": true},
+	# A kobold digger's fresh spoil at its burrow's mouth (979, package "a first
+	# fight"; art-kit's prop.spoil_heap): dug earth and broken stone, +z the mouth.
+	"spoil_heap": {"sits": "flat", "variants": 1, "faced": true},
 	# The boar's lair (780 amended (12); art-kit's lair commit): a wallow, wet
 	# or drying; boars' rooted-up ground; the trodden run through the thorns;
 	# a few bones scattered (a heap is the crypt's "bones"; set dressing, never a find).

@@ -61,6 +61,7 @@ func _ready() -> void:
 	_test_fishin_hole()
 	_test_kind_lists()
 	_test_trodden_blind()
+	_test_dens()
 	_finish()
 
 
@@ -5792,12 +5793,186 @@ func _ls_level(rects: Array, edges: Array, starts: Array, things: Array) -> Dict
 ## but its terrain "trodden", so its safe paths (the world map's, dens',
 ## apex's), roads, kinds and floor (what clearing and the routes read) are
 ## too, and no later reader picks a way up by accident.
+## 979 (package "a first fight", maps' C:/dev/review/maps/first_fight.md): the wilds' two kobold
+## diggers, each on its den with its burrow, its spoil heap turned to its track, its trodden way
+## from its road, out of a resident's sight off every road and away from the square, coming back
+## 600 s after it falls with nobody within 14; and, since the coordinator's ruling on take 3 (the
+## fight under the canopy), in the low camera's plain view: no tree within 16 cells toward it.
+func _test_dens() -> void:
+	print("\n== the wilds' kobold dens: a digger, its heap and its trodden way at each (979) ==")
+	var wilds := Level.load_level("wilds")
+	var terrain: Dictionary = wilds["terrain"]
+	var config: Dictionary = Level.source("wilds")["config"]
+	var dens := {Vector2i(156, 216): {"facing": Vector2i(0, -1), "radius": 3}, Vector2i(121, 196): {"facing": Vector2i(0, 1), "radius": 3}}
+	var road_cells: Array[Vector2i] = []
+	for road: Dictionary in terrain["roads"]:
+		for cell: Vector2i in Curves.cells(road["curve"], false):
+			road_cells.append(cell)
+	var heaps := {}
+	for piece: Dictionary in terrain["decor"]:
+		if piece["kind"] == "spoil_heap":
+			heaps[piece["cell"]] = piece
+	var diggers := (wilds["entities"] as Array).filter(func(spec: Dictionary) -> bool: return str(spec.get("kind", "")) == "digger")
+	var bad: Array[String] = []
+	for spec: Dictionary in diggers:
+		var at: Vector2i = spec["tile"]
+		if not dens.has(at):
+			bad.append("a digger at %s, no den" % [at])
+			continue
+		var idle: Dictionary = spec.get("idle", {})
+		var radius := int(idle.get("radius", Monster.WANDER_RADIUS))
+		if idle.get("point") != at or radius != int(dens[at]["radius"]) or spec.get("facing") != dens[at]["facing"]:
+			bad.append("%s: burrow %s, patrol %d, facing %s" % [at, idle.get("point"), radius, spec.get("facing")])
+		var near := INF
+		for cell: Vector2i in road_cells:
+			near = minf(near, Vector2(cell - at).length())
+		if near <= Resident.SIGHT_RANGE + radius:
+			bad.append("%s: %.1f off a road, inside a resident's %d plus its patrol %d" % [at, near, Resident.SIGHT_RANGE, radius])
+		for cell: Vector2i in road_cells:
+			if maxi(absi(cell.x - at.x), absi(cell.y - at.y)) <= radius:
+				bad.append("%s: its patrol takes in road cell %s" % [at, cell])
+				break
+		if Vector2(at - Vector2i(194, 211)).length() < 25.0:
+			bad.append("%s: under 25 from the square's fire" % [at])
+		var heap_at: Vector2i = at + dens[at]["facing"]  # One cell off the burrow toward its track, so a fall's gold lies on open grass beside it.
+		if not heaps.has(heap_at) or heaps[heap_at]["out"] != dens[at]["facing"]:
+			bad.append("%s: no spoil heap at %s turned %s (%s)" % [at, heap_at, dens[at]["facing"], heaps.get(heap_at, {})])
+	var ways: Array = terrain.get("trodden", [])
+	for way: Dictionary in ways:
+		var points: PackedVector2Array = way["curve"]["points"]
+		var start := points[0]
+		var end := points[points.size() - 1]
+		var from_road := road_cells.any(func(cell: Vector2i) -> bool: return Vector2(cell).distance_to(start) <= 1.5)
+		var to_den := dens.keys().any(func(den: Vector2i) -> bool: return Vector2(den + dens[den]["facing"]).distance_to(end) <= 1.5)  # At its den's heap's mouth.
+		if not from_road or not to_den:
+			bad.append("the way from %s: from a road %s, to a den %s (ends %s)" % [start, from_road, to_den, end])
+	# Her keep-off (980, the coordinator's TASK 31 term): her guided walks keep off every den's ground
+	# (Guide.in_ground, the square its digger would notice a walker in) and lead along the roads, so each
+	# burrow lies in a ground and no road cell does: a walk on the road never meets a wall of hers.
+	Guide.know_level("wilds", wilds)
+	var kept: Array[String] = []
+	for den: Vector2i in dens:
+		if not Guide.in_ground("wilds", den):
+			kept.append("burrow %s in no ground" % [den])
+	for cell: Vector2i in road_cells:
+		if Guide.in_ground("wilds", cell) and kept.size() < 6:
+			kept.append("road cell %s in a ground" % [cell])
+	var reaches: Array = Guide.grounds_in("wilds").filter(func(ground: Dictionary) -> bool: return dens.has(ground["at"]))
+	var leaves: Array = []
+	for way: Dictionary in terrain.get("trodden", []):
+		var first: Vector2 = (way["curve"]["points"] as PackedVector2Array)[0]
+		leaves.append(Vector2i(roundi(first.x), roundi(first.y)))
+	print("  the dens' grounds %s; each track leaves the road at %s" % [reaches, leaves])
+	_check(reaches.size() == 2 and kept.is_empty(),
+			"each burrow in her keep-off ground (%d grounds) and no road cell in one (%s)" % [reaches.size(), kept])
+	var respawn: Dictionary = config.get("respawn_s", {})
+	var clear: Dictionary = config.get("respawn_clear", {})
+	var ring := int(clear.get("digger", 0))
+	_check(diggers.size() == 2 and ways.size() == 2 and heaps.size() == 2 and bad.is_empty()
+			and int(respawn.get("digger", 0)) == 600 and ring == 14,
+			"two diggers (%d) on their dens with burrow, patrol and facing, out of a resident's sight off every road and 25 from the fire, a heap one cell off each burrow turned to its track (%d), two ways (%d) each from a road to a den, back 600 s after a fall (%s) with nobody within 14 (%s) (%s)" % [diggers.size(), heaps.size(), ways.size(), respawn.get("digger"), ring, bad])
+	# The ring (979, the coordinator's ruling (A)): no place a player stands about in town lies within a den's
+	# respawn_clear (World.distance, Chebyshev; a respawn is held at away <= ring), so nobody waiting there holds
+	# a den shut: the square's cobbles (stone within 20 of its fire), the fire's seats, the starts, every post's
+	# rect, every building's door cells.
+	var hub := {}
+	for cell: Vector2i in terrain["kinds"]:
+		if terrain["kinds"][cell] == "stone" and maxi(absi(cell.x - 194), absi(cell.y - 211)) <= 20:
+			hub[cell] = "the square"
+	var places: Dictionary = config.get("places", {})
+	for seat: Variant in (places.get("square_fire", {}) as Dictionary).get("seats", []):
+		hub[Vector2i(int(seat[0]), int(seat[1]))] = "a fire seat"
+	for start: Variant in config.get("starts", []):
+		hub[Vector2i(int(start[0]), int(start[1]))] = "a start"
+	for key: String in places:
+		var place: Dictionary = places[key]
+		if str(place.get("kind", "")) == "post" and place.get("rect") is Array:
+			var rect: Array = place["rect"]
+			for x in int(rect[2]):
+				for y in int(rect[3]):
+					hub[Vector2i(int(rect[0]) + x, int(rect[1]) + y)] = key
+	for building: Dictionary in wilds["buildings"]:
+		for cell: Vector2i in Main.door_cells(building):
+			hub[cell] = "%s's door" % str(building.get("code", building.get("slot", "")))
+	var held: Array[String] = []
+	var nearest := {}
+	for den: Vector2i in dens:
+		nearest[den] = 1 << 20
+		for cell: Vector2i in hub:
+			var away := maxi(absi(cell.x - den.x), absi(cell.y - den.y))
+			nearest[den] = mini(nearest[den], away)
+			if away <= ring:
+				held.append("%s %s, %d off den %s" % [hub[cell], cell, away, den])
+	_check(ring > 0 and held.is_empty() and hub.size() > 100,
+			"no square cell, fire seat, start, post or door (%d cells) within a den's ring of %d (nearest: %s) (%s)" % [hub.size(), ring, nearest, held.slice(0, 4)])
+	# In plain view (979, the coordinator's ruling on take 3: the fight was three outlines under the canopy):
+	# the low camera sits about 19 cells back, about 20 degrees down, facing north at yaw 0, so a 6 m canopy
+	# within about 16 cells toward it hides what stands behind. Nothing that hides a body from that
+	# north-looking line (a layout void, drawn outdoors as trees) lies within 16 cells toward the camera,
+	# straight and 30 degrees each side, of any cell a body can stand on within VIEW_RING of either burrow,
+	# so a later copse cannot hide a den's fight unseen. VIEW_RING 13 (the coordinator, 12-10): the digger's
+	# patrol 3 and a fist fight's drift, 2 cells a landed blow away from the player, 10 in ui-design's den 2
+	# runs. Trees north of a den stand behind or beside its fight and pass; trees south of it within the
+	# drift would not. view_seen names a den passed at VIEW_RING by a joined still, with its folder; such a den
+	# is still computed at SEEN_RING, the ring before the drift was known, so the row checks it today.
+	const VIEW_RING := 13
+	const SEEN_RING := 6
+	var view_seen := {
+		Vector2i(121, 196): "den 2: its copse lies north; two fights at it drifted northwest into the open, the copse behind or beside every still (C:/dev/review/ff9_den2_2c1f1a1cc, 12-10)",
+		Vector2i(156, 216): "den 1: the wilds' south band lies 14 to 16 south of its far cells; pushed south its digger fell at y 218 and 219, and standing at (156, 227) and (161, 228) the player and her stand in open grass in plain sight, the band behind the camera (C:/dev/review/ff10b_den1_2c1f1a1cc, 12-10)",
+	}
+	var layout: Image = Level.source("wilds")["layout"]
+	var void_at := func(cell: Vector2i) -> bool:
+		var px := cell * 2  # A cell's pixel (the layout is drawn at twice the cells, as the den markers are).
+		if px.x < 0 or px.y < 0 or px.x >= layout.get_width() or px.y >= layout.get_height():
+			return true
+		var colour := layout.get_pixelv(px)
+		return colour.r + colour.g + colour.b < 0.05
+	var hidden: Array[String] = []
+	var passed: Array[String] = []
+	var looked := 0
+	for den: Vector2i in dens:
+		var reach := VIEW_RING
+		if view_seen.has(den):
+			passed.append(view_seen[den])
+			reach = SEEN_RING
+		for dx in range(-reach, reach + 1):
+			for dy in range(-reach, reach + 1):
+				var cell := den + Vector2i(dx, dy)
+				if Vector2(dx, dy).length() > float(reach) or void_at.call(cell):
+					continue
+				looked += 1
+				for angle: float in [0.0, 30.0, -30.0]:
+					var toward := Vector2(sin(deg_to_rad(angle)), cos(deg_to_rad(angle)))
+					for step in range(1, 17):
+						var at := Vector2(cell) + toward * step
+						var on := Vector2i(roundi(at.x), roundi(at.y))
+						if void_at.call(on):
+							hidden.append("%s (den %s): a tree at %s, %d toward the camera at %d degrees" % [cell, den, on, step, angle])
+							break
+	# The switch (979, the coordinator's term): this take is package "a first fight"'s switch-on, so her line
+	# (companions' 950, companion_traits.json "first_fight" "on", FirstSteps.fight_on) is on wherever a level
+	# places a digger, and the package can never go half on: diggers with her line off fail here.
+	var placing: Array[String] = []
+	for level_name: String in Level.names():
+		var level_config: Dictionary = Level.source(level_name).get("config", {})
+		if (level_config.get("legend", {}) as Dictionary).has("monster_digger") or (level_config.get("monsters", {}) as Dictionary).has(Monster.DIGGER_KIND):
+			placing.append(level_name)
+	_check(placing.has("wilds") and FirstSteps.fight_on(),
+			"a level that places a digger (%s) has her first fight line on (%s)" % [placing, FirstSteps.fight_on()])
+	_check(looked > 150 and hidden.is_empty(),
+			"each den's ground (%d cells within %d, or within %d for a den passed by a still: %s) in the low camera's plain view: no tree within 16 toward it, straight or 30 degrees aside (%d hidden: %s)" % [looked, VIEW_RING, SEEN_RING, passed, hidden.size(), hidden.slice(0, 4)])
+
+
 func _test_trodden_blind() -> void:
 	print("\n== trodden ways: drawn only, read by nothing in the sim (880 amended (1)) ==")
 	var made := Level.source("wilds")
 	var config: Dictionary = (made["config"] as Dictionary).duplicate(true)
 	config["trodden"] = [{"points": [[175.5, 235.2, 0.2], [178.0, 237.8, 0.35], [183.0, 238.6, 0.5], [187.0, 239.6, 0.5], [188.5, 240.0, 0.45]]}]
-	var plain := Level.parse(made["layout"], made["height"], (made["config"] as Dictionary).duplicate(true), made.get("relief"))
+	# Plain: the wilds without its own two den ways (979 lays them), so only "trodden" differs.
+	var bare: Dictionary = (made["config"] as Dictionary).duplicate(true)
+	bare.erase("trodden")
+	var plain := Level.parse(made["layout"], made["height"], bare, made.get("relief"))
 	var worn := Level.parse(made["layout"], made["height"], config, made.get("relief"))
 	var ways: Array = worn["terrain"].get("trodden", [])
 	var none: Array = plain["terrain"].get("trodden", [])

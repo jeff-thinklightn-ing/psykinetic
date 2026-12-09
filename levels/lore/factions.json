@@ -307,12 +307,14 @@
 			"facts": [
 				{
 					"id": "kobolds.sneak",
-					"text": "The kobold patrols and comes at its prey from the side.",
+					"text": "The kobold patrols and comes at its prey from the side when others of its kind are with it; one at its digging keeps by its burrow and stands and fights.",
 					"known": "common",
 					"where": [],
 					"tags": [
 						"fighting",
-						"monsters"
+						"monsters",
+						"digger",
+						"sneak"
 					],
 					"source": "game",
 					"status": "agreed"

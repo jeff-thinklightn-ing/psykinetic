@@ -4008,6 +4008,20 @@ static func respawn_ticks(kind: String, otherwise: int) -> int:
 	return otherwise
 
 
+## How far (cells) every player must be from a dead [param kind]'s spawn
+## tile for it to come back: its level.json "respawn_clear" (one number for
+## every kind, or by kind; 979: the wilds' diggers 14, the most that keeps
+## every post, start, door and the square outside it), else [param otherwise]
+## (Main.RESPAWN_MIN_DISTANCE).
+static func respawn_clear(kind: String, otherwise: int) -> int:
+	var given: Variant = _zone_config().get("respawn_clear")
+	if given is Dictionary:
+		given = given.get(kind)
+	if given is float or given is int:
+		return maxi(otherwise, roundi(float(given)))
+	return otherwise
+
+
 ## The room round [param cell]: the anchor of the zone's level it lies in,
 ## its "regenerate" block's or, on a level drawn by hand, its own top-level
 ## "anchors" (decision 580: the draugr's lair); an empty Rect2i in none.

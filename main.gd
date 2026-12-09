@@ -8125,7 +8125,8 @@ func _slot_for(spawn: int, key: String) -> int:
 
 
 ## Brings dead level entities back: after their wait (_respawn_delay), with no player
-## within RESPAWN_MIN_DISTANCE of the spawn tile (RESPAWN_JOIN_DISTANCE of
+## within RESPAWN_MIN_DISTANCE of the spawn tile (its kind's "respawn_clear", 979, if
+## more; RESPAWN_JOIN_DISTANCE of
 ## one just put down), onto a free tile; one a zone every
 ## RESPAWN_STAGGER_TICKS, the farthest from every player first (decision
 ## 382). A record (decision 352) is no dead slot, so never one of them. With
@@ -8150,7 +8151,7 @@ func _check_respawns(tick: int, force := false) -> int:
 			continue
 		if not World.is_free(tile) or not _camp_lets_back(spec) or not World.named_may_rise(spec):
 			continue
-		var away := _nearest_player(tile, tick)
+		var away := _nearest_player(tile, tick, Monster.respawn_clear(str(spec.get("kind", "")), RESPAWN_MIN_DISTANCE))
 		if not force and away < 0:
 			continue
 		due.append([away, slot, spec])
@@ -8170,9 +8171,10 @@ func _check_respawns(tick: int, force := false) -> int:
 
 ## How far [param tile] is from the nearest player in this zone (a big
 ## number with none); -1 if one is too near for a respawn there:
-## within RESPAWN_MIN_DISTANCE, or RESPAWN_JOIN_DISTANCE of one put down
-## less than RESPAWN_ARRIVAL_TICKS ago.
-func _nearest_player(tile: Vector2i, tick: int) -> int:
+## within RESPAWN_MIN_DISTANCE (or [param clear], the level's "respawn_clear"
+## for its kind, 979), or RESPAWN_JOIN_DISTANCE of one put down less than
+## RESPAWN_ARRIVAL_TICKS ago.
+func _nearest_player(tile: Vector2i, tick: int, clear := RESPAWN_MIN_DISTANCE) -> int:
 	var nearest := 1 << 30
 	for peer: int in _players:
 		var player: Player = _players[peer]
@@ -8180,7 +8182,7 @@ func _nearest_player(tile: Vector2i, tick: int) -> int:
 			continue
 		var away := World.distance(player.tile, tile)
 		var arrived := tick - int(_arrived_at.get(peer, -RESPAWN_ARRIVAL_TICKS)) < RESPAWN_ARRIVAL_TICKS
-		if away <= RESPAWN_MIN_DISTANCE or arrived and (away <= RESPAWN_JOIN_DISTANCE or World.has_line_of_sight(player.tile, tile)):
+		if away <= clear or arrived and (away <= RESPAWN_JOIN_DISTANCE or World.has_line_of_sight(player.tile, tile)):
 			return -1
 		nearest = mini(nearest, away)
 	return nearest

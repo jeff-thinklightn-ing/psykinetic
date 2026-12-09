@@ -981,6 +981,7 @@ func _test_threat() -> void:
 	DayNight.set_hour(fposmod(Townsfolk.sleep_spell(bram.worker_id).x + 0.1, 24.0))
 	World.towns.lift_threat(STORE)
 	bram._hide_until = -1  # His own hide from the raider seen (HIDE_TICKS) over.
+	bram._listened = World.tick  # ...and the fight heard in that raid with it
 	_sync()
 	_step_until(func() -> bool: return bram.activity == "sleep", 400)
 	for i in 6:
