@@ -47,7 +47,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3171)
+## Lines in the code (3174)
 
 ### companions (Pip, Wren, Nix) (721)
 
@@ -1419,7 +1419,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (658)
+### other (sim) (661)
 
 | | Line | Where |
 |---|---|---|
@@ -2075,7 +2075,10 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | hungry (fed %.2f), for food | `sim/world_raids.gd` send() |
 |  | by %s (%s) to %s | `sim/world_raids.gd` _stow() |
 |  | world richness: steps from the mines | `sim/world_richness.gd` start() |
+|  | m %s %d %d | `sim/world_routes.gd` _key() |
+|  | world routes: marks' fields | `sim/world_routes.gd` _pump() |
 |  | world routes: distance fields | `sim/world_routes.gd` _start() |
+|  | k%s\|%s | `sim/world_routes.gd` _kept_cells() |
 |  | %s %d %d | `sim/world_routes.gd` _portal_id() |
 |  | link at %s | `sim/world_routes.gd` _add_way() |
 |  | %s: %s is no level | `sim/world_routes.gd` _add_way() |
