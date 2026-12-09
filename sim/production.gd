@@ -595,6 +595,35 @@ func set_away(worker_id: String, away: bool) -> void:
 				each["worked"] = int(each["worked"]) + at - int(each["last"])
 			each["last"] = at
 	_workers[worker_id]["away"] = away
+	# Since when (522 amended (4): a stand-in at an away holder's bench after build_wait.days).
+	if away:
+		_workers[worker_id]["away_since"] = at
+	else:
+		_workers[worker_id].erase("away_since")
+
+
+## The step [param worker_id] went away (522 amended (4)), -1 if not away or
+## not known (a save from before it: Towns._stand_in counts that one as away
+## since build_wait.days before it first looks, the coordinator's ruling).
+func away_since(worker_id: String) -> int:
+	var worker_record: Dictionary = _workers.get(worker_id, {})
+	if not bool(worker_record.get("away", false)) or not worker_record.has("away_since"):
+		return -1
+	return int(worker_record["away_since"])
+
+
+## Sets [param worker_id]'s away since-step to [param step] (Towns._stand_in, an
+## away worker loaded with none); nothing for a worker not away.
+func set_away_since(worker_id: String, step: int) -> void:
+	if _workers.has(worker_id) and bool(_workers[worker_id].get("away", false)):
+		_workers[worker_id]["away_since"] = step
+
+
+## [param worker_id] takes no new work (522 amended (4): a stand-in whose holder is
+## back finishes the job in hand and goes); not saved, Towns sets it again each turn.
+func set_leaving(worker_id: String, leaving: bool) -> void:
+	if _workers.has(worker_id):
+		_workers[worker_id]["leaving"] = leaving
 
 
 ## [param worker_id] is sick (true) or well (npc's sickness, decision 501):
@@ -768,9 +797,12 @@ func manned(workshop_id: String) -> bool:
 
 ## Whether [param worker_id] lives outside any town's purse (rules'
 ## return.places with "outside": the medicine man; rules' herder.trade):
-## no rent, no needs.
+## no rent, no needs. A stand-in at an away holder's bench keeps himself too
+## (522 amended (4)): nothing from the store, no rent, no bed.
 func outside(worker_id: String) -> bool:
 	if _trips.has(worker_id):
+		return true
+	if str(_workers.get(worker_id, {}).get("origin", "")) == Towns.STAND_IN:
 		return true
 	var trades: Array = _workers.get(worker_id, {}).get("trades", [])
 	# A hill herder keeps themself, buying food when they sell a drove (640).
@@ -795,6 +827,11 @@ func building_in(town: String) -> bool:
 ## its next build, the stalled one kept at the head (499's shortfall, the
 ## builder's first choice once its materials come). Orders stay bounded
 ## without a cap: one job at most per building kind (repair, roof, choose).
+## 522 amended (4): a build also counts as stalled, its materials in or not, when
+## nobody of its trade is at work in the town (every one away or sick, or none)
+## once it was ordered build_wait.days ago, and a build being worked whose worker
+## has been away build_wait.days counts so too (Umbrage's pasture, 11-19 to 12-08:
+## one repair with its wood in and its carpenter away held every order).
 func builds_stalled(town: String) -> bool:
 	var rule: Dictionary = rules.get("build_wait", {})
 	var wait := int(float(rule.get("days", 0)) * maxi(DayNight.day_steps, 1))
@@ -804,9 +841,26 @@ func builds_stalled(town: String) -> bool:
 	if builds.is_empty():
 		return false
 	for each: Dictionary in builds:
-		if each["state"] != "queued" or now() - int(each.get("at", 0)) < wait or _affords(town, {"from": each.get("cost", {})}, false):
+		if each["state"] == "working":
+			var since := away_since(str(each["worker"]))
+			if _present(each["worker"], each["workshop"]) or since < 0 or now() - since < wait:
+				return false
+			continue
+		if each["state"] != "queued" or now() - int(each.get("at", 0)) < wait:
+			return false
+		if _affords(town, {"from": each.get("cost", {})}, false) and _builder_here(town, str(each.get("trade", ""))):
 			return false
 	return true
+
+
+## Whether one of [param town]'s workers of [param trade] is at work there (not
+## away, not sick): who would take a build of that trade (522 amended (4)).
+func _builder_here(town: String, trade: String) -> bool:
+	for id: String in _workers:
+		var worker_record: Dictionary = _workers[id]
+		if str(worker_record.get("town", "")) == town and trade in worker_record["trades"] and not off_work(worker_record):
+			return true
+	return false
 
 
 func worker(id: String) -> Dictionary:
@@ -1758,7 +1812,8 @@ func _choose(town: String, signals: Dictionary, cat: Dictionary) -> void:
 	ids.sort()
 	for id in ids:
 		var shop: Dictionary = _workshops[id]
-		if shop["town"] != town or shop["job"] != 0 or not _present(shop["worker"], id):
+		if shop["town"] != town or shop["job"] != 0 or not _present(shop["worker"], id) \
+				or bool(_workers[shop["worker"]].get("leaving", false)):
 			continue
 		var bid := _bid(shop, wants, signals, cat)
 		if not bid.is_empty():
@@ -2167,6 +2222,8 @@ func from_dict(saved: Dictionary) -> void:
 			_workers[id]["purse"] = maxi(int(entry.get("purse", 0)), 0)
 			_workers[id]["rent_due"] = int(entry.get("rent_due", _workers[id]["rent_due"]))
 			_workers[id]["away"] = bool(entry.get("away", false))
+			if _workers[id]["away"] and entry.has("away_since"):  # 522 amended (4); none in older saves.
+				_workers[id]["away_since"] = int(entry["away_since"])
 			# Saves from before decision 353 have no needs: they come due afresh.
 			var needs: Variant = entry.get("needs", {})
 			if needs is Dictionary:

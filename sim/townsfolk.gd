@@ -625,7 +625,7 @@ static func stray(production: Production) -> void:
 		var could: Array[String] = []
 		for id: String in towns[town]:
 			var who := production.worker(id)
-			if bool(who.get("away", false)) or str(who.get("origin", "")) == "appointed" or str(who.get("type", "")) == "merchant":
+			if bool(who.get("away", false)) or str(who.get("origin", "")) in ["appointed", Towns.STAND_IN] or str(who.get("type", "")) == "merchant":
 				continue
 			if _trade_of(production, id) not in trades or bool(card_of(production, id).get("outcast", false)):
 				continue

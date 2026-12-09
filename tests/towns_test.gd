@@ -61,6 +61,7 @@ func _ready() -> void:
 	_test_rack()
 	_test_newcomer_want()
 	_test_staying_print()
+	_test_stand_in()
 	print("")
 	print("RESULT: %s (%d failed)" % ["PASS" if _failures == 0 else "FAIL", _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -683,3 +684,192 @@ func _test_staying_print() -> void:
 		"the town's log keeps her name")
 	_check("%s comes to stay, and works as a cook" % Companion.tag(pid) in said and not "Wren" in said and not pid.left(8) in said,
 		"printed by her player's tag:\n%s" % said)
+
+
+## A town of the box's shape (Umbrage, 11-19 to 12-08; TASK 30): its carpenter seated, then away
+## (not sick) and still its resident, its pasture damaged at level 1, its wood in, xp 1.
+func _stand_in_town() -> Dictionary:
+	var rules := RULES.duplicate(true)
+	rules["build_wait"] = {"days": 2, "behind_days": 7}
+	rules["raids"] = {"repair": {"share": 0.5}}
+	rules["buildings"]["pasture"] = {"trade": "shepherd", "built_by": "carpenter", "xp": 15, "cost": {"wood": 6}, "steps": 3000, "max_level": 3}
+	_now = 0
+	var clock := func() -> int: return _now
+	_book = ItemBook.new(clock)
+	_stock = Stockpile.new({}, clock, _book)
+	_stock.deposit(TOWN, "wood", 20, "test")
+	_work = Production.new({}, _stock, null, clock, rules, func() -> Dictionary: return CATALOG)
+	_towns = Towns.new({}, _work, rules, clock)
+	_towns.note_rescue(TOWN, "dag", "Dag", "carpenter")
+	_towns._towns[TOWN]["spent"] = _towns.xp_earned(TOWN) - 1
+	_towns._towns[TOWN]["buildings"]["pasture"] = {"kind": "pasture", "level": 1, "state": Towns.DAMAGED, "since": 0, "job": 0}
+	return rules
+
+
+## 522 amended (4) (TASK 30): a bench whose holder has been away, not sick, for build_wait.days
+## while a build of its trade is queued gets a stand-in; the holder back takes his bench once the
+## stand-in's job in hand is done; the day line says "away", not "busy"; a save with no away
+## since-step seats one at the first turn after the load.
+func _test_stand_in() -> void:
+	print("\n== a stand-in at an away holder's bench (522 amended (4), Umbrage's pasture) ==")
+	var rules := _stand_in_town()
+	var shop := "%s:carpenter" % TOWN
+	_check(_work.workshop(shop)["worker"] == "dag" and _towns.xp(TOWN) == 1, "the carpenter at his bench, xp 1")
+	_work.set_away("dag", true)
+	_at(600)
+	var job := int(_towns.building(TOWN, "pasture").get("job", 0))
+	_check(job != 0 and _work.job(job).get("state") == "queued" and _towns.residents(TOWN) == ["dag"],
+		"the carpenter away: the pasture's repair ordered and queued, nobody else (%s)" % [_work.job(job).get("cost")])
+	_check(_towns.repairs_words(TOWN) == "pasture waits a carpenter (the carpenter away)", "the day line says away, not busy (%s)" % _towns.repairs_words(TOWN))
+	var day := DayNight.day_steps
+	_run_to(2 * day - 600)
+	_check(_towns.residents(TOWN) == ["dag"] and not _work.builds_stalled(TOWN), "before build_wait.days: no stand-in")
+	_run_to(2 * day + 600)
+	var stands: Dictionary = _towns._towns[TOWN].get("stand_ins", {})
+	var sid := str(stands.keys()[0]) if stands.size() == 1 else ""
+	_check(not sid.is_empty() and stands[sid] == "dag" and _work.workshop(shop)["worker"] == sid and _work.worker(sid).get("origin") == Towns.STAND_IN,
+		"two days away: a stand-in seated at the bench (%s, %s)" % [_work.worker(sid).get("name", ""), stands])
+	_check(_towns.log_of(TOWN).any(func(line: Dictionary) -> bool: return str(line["what"]).ends_with("comes to stand in for the town's carpenter")),
+		"the town's log says one came to stand in")
+	_check(_work.outside(sid) and _towns._housed(TOWN) == 1 and _towns.residents(TOWN).size() == 2,
+		"he keeps himself and takes no room (housed %d of residents %d)" % [_towns._housed(TOWN), _towns.residents(TOWN).size()])
+	_run_to(2 * day + 1200)
+	_check(_work.job(job).get("state") == "working" and _work.job(job).get("worker") == sid, "he takes the pasture's repair (%s)" % _work.job(job).get("state"))
+	_run_to(2 * day + 3600)
+	_check(_towns.building(TOWN, "pasture").get("state") == Towns.STANDING and _towns.repairs_words(TOWN) == "",
+		"the pasture repaired; the day line has no repairs (%s)" % [_towns.building(TOWN, "pasture")])
+	_check(_towns.xp(TOWN) == 1 and not _work.building_in(TOWN), "xp still 1: nothing more ordered")
+	_check(stands.has(sid) and _work.workshop(shop)["worker"] == sid, "the holder still away: the stand-in stays")
+	# The holder back while a job is in hand: the stand-in finishes it, takes nothing new, and goes.
+	_towns._towns[TOWN]["buildings"]["kitchen"] = {"kind": "kitchen", "level": 1, "state": Towns.DAMAGED, "since": 0, "job": 0}
+	_run_to(2 * day + 4200)
+	var kitchen := int(_towns.building(TOWN, "kitchen").get("job", 0))
+	_check(kitchen != 0 and _work.job(kitchen).get("worker") == sid, "a kitchen repair taken by the stand-in")
+	_work.set_away("dag", false)
+	_run_to(2 * day + 4800)
+	_check(_towns.residents(TOWN).has(sid) and _work.job(kitchen).get("state") == "working",
+		"the holder back mid-job: the stand-in keeps at the kitchen")
+	_run_to(2 * day + 7800)
+	_check(_towns.building(TOWN, "kitchen").get("state") == Towns.STANDING and not _towns.residents(TOWN).has(sid) and _work.worker(sid).is_empty()
+		and _work.workshop(shop)["worker"] == "dag" and _towns._towns[TOWN].get("stand_ins", {}).is_empty(),
+		"the kitchen done: the stand-in goes, the holder at his bench (%s)" % [_work.workshop(shop)["worker"]])
+	_check(_towns.log_of(TOWN).any(func(line: Dictionary) -> bool: return str(line["what"]).ends_with("who stood in for the town's carpenter, moves on")),
+		"the town's log says he moved on")
+
+	# Saved and loaded with a stand-in seated at work (the box restarts at every deploy): the map comes
+	# back, he is housed as before, and the holder back takes his bench once the job in hand is done.
+	rules = _stand_in_town()
+	_work.set_away("dag", true)
+	_run_to(2 * day + 1200)
+	var sid2 := str((_towns._towns[TOWN].get("stand_ins", {}) as Dictionary).keys().front()) if not _towns._towns[TOWN].get("stand_ins", {}).is_empty() else ""
+	var job2 := int(_towns.building(TOWN, "pasture").get("job", 0))
+	_check(not sid2.is_empty() and _work.job(job2).get("state") == "working", "(a stand-in at work on the pasture before the save)")
+	var clock2 := func() -> int: return _now
+	_work = Production.new(JSON.parse_string(JSON.stringify(_work.to_dict())), _stock, null, clock2, rules, func() -> Dictionary: return CATALOG)
+	_towns = Towns.new(JSON.parse_string(JSON.stringify(_towns.to_dict())), _work, rules, clock2)
+	_check(_towns._towns[TOWN].get("stand_ins", {}) == {sid2: "dag"} and _towns._housed(TOWN) == 1 and _towns.residents(TOWN).size() == 2,
+		"loaded: the stand-in still the holder's, housed 1 of residents 2 (%s)" % [_towns._towns[TOWN].get("stand_ins", {})])
+	_work.set_away("dag", false)
+	_run_to(2 * day + 1350)  # The repair 1200 of 1500 worked at the save: still in hand.
+	_check(_towns.residents(TOWN).has(sid2) and _towns._housed(TOWN) == 1 and _work.job(job2).get("worker") == sid2,
+		"after the load, the holder back mid-job: the stand-in keeps at it, housed still 1 (%s, %d, %s)" % [_towns.residents(TOWN), _towns._housed(TOWN), _work.job(job2)])
+	_run_to(2 * day + 3600)
+	_check(not _towns.residents(TOWN).has(sid2) and _work.workshop(shop)["worker"] == "dag" and _towns._housed(TOWN) == 1
+		and _towns.building(TOWN, "pasture").get("state") == Towns.STANDING,
+		"after the load: the pasture done, the stand-in goes, the holder at his bench (%s)" % _work.workshop(shop)["worker"])
+	# Loaded with the stand-in there and his holder gone: he stays on.
+	_stand_in_town()
+	_work.set_away("dag", true)
+	_run_to(2 * day + 600)
+	var sid3 := str((_towns._towns[TOWN].get("stand_ins", {}) as Dictionary).keys().front()) if not _towns._towns[TOWN].get("stand_ins", {}).is_empty() else ""
+	_towns._towns[TOWN]["residents"].erase("dag")
+	_work.remove_worker("dag")
+	var clock3 := func() -> int: return _now
+	_work = Production.new(JSON.parse_string(JSON.stringify(_work.to_dict())), _stock, null, clock3, rules, func() -> Dictionary: return CATALOG)
+	_towns = Towns.new(JSON.parse_string(JSON.stringify(_towns.to_dict())), _work, rules, clock3)
+	_check(_towns._towns[TOWN].get("stand_ins", {}) == {sid3: "dag"}, "loaded with his holder gone: the map still names him")
+	_run_to(2 * day + 1200)
+	_check(not sid3.is_empty() and _towns.residents(TOWN) == [sid3] and _work.worker(sid3).get("origin") == "growth" and not _towns._towns[TOWN].has("stand_ins"),
+		"then he stays on as the town's carpenter (%s)" % [_work.worker(sid3).get("origin", "")])
+
+	# The holder's return prints nothing with his name: the bench found empty (the stand-in idle, gone at
+	# once, the holder put back) and found taken (another carpenter seated there by then).
+	for taken: bool in [false, true]:
+		_stand_in_town()
+		_towns._towns[TOWN]["buildings"].erase("pasture")
+		_work.set_away("dag", true)
+		_towns._towns[TOWN]["buildings"]["kitchen"] = {"kind": "kitchen", "level": 1, "state": Towns.DAMAGED, "since": 0, "job": 0}
+		_run_to(2 * day + 600)
+		_run_to(2 * day + 3600)  # The kitchen repaired by the stand-in: idle at the bench.
+		var sid4 := str((_towns._towns[TOWN].get("stand_ins", {}) as Dictionary).keys().front()) if not _towns._towns[TOWN].get("stand_ins", {}).is_empty() else ""
+		if taken:
+			_towns.note_rescue(TOWN, "cob", "Cob", "carpenter")
+			_work.unseat(shop)
+			_work.assign(shop, "cob")
+		var printed := _Printed.new()
+		var was: Production = World.production
+		World.production = _work
+		OS.add_logger(printed)
+		_work.set_away("dag", false)
+		_run_to(2 * day + 4800)
+		OS.remove_logger(printed)
+		World.production = was
+		var said := "\n".join(printed.lines)
+		var bench: String = _work.workshop(shop)["worker"]
+		_check(not sid4.is_empty() and not _towns.residents(TOWN).has(sid4) and bench == ("cob" if taken else "dag")
+			and "a stand-in carpenter goes, the holder back" in said and not "Dag" in said,
+			"the holder back, the bench found %s: the stand-in goes, %s, no print names the holder:\n%s" % ["taken" if taken else "empty",
+			"the holder waits for a bench" if taken else "the holder at his bench", said])
+	rules = _stand_in_town()
+
+	# The holder gone for good (no longer a resident): the stand-in stays as the town's own.
+	_stand_in_town()
+	_work.set_away("dag", true)
+	_run_to(2 * day + 600)
+	var stayed := str((_towns._towns[TOWN].get("stand_ins", {}) as Dictionary).keys().front()) if not _towns._towns[TOWN].get("stand_ins", {}).is_empty() else ""
+	_towns._towns[TOWN]["residents"].erase("dag")
+	_work.remove_worker("dag")
+	_run_to(2 * day + 1200)
+	_check(not stayed.is_empty() and _towns.residents(TOWN) == [stayed] and _work.worker(stayed).get("origin") == "growth"
+		and not _towns._towns[TOWN].has("stand_ins") and _work.workshop(shop)["worker"] == stayed and not _work.outside(stayed),
+		"the holder gone for good: the stand-in stays on as the town's carpenter (%s)" % [_work.worker(stayed).get("origin", "")])
+	_check(_towns.log_of(TOWN).any(func(line: Dictionary) -> bool: return str(line["what"]).ends_with("stays on as the town's carpenter")),
+		"the town's log says he stays on")
+
+	# An away holder with nothing of his trade queued: no stand-in. A sick holder: none.
+	_stand_in_town()
+	_towns._towns[TOWN]["buildings"].erase("pasture")
+	_work.set_away("dag", true)
+	_run_to(3 * day)
+	_check(_towns.residents(TOWN) == ["dag"], "away three days, nothing of his trade queued: no stand-in")
+	_stand_in_town()
+	Townsfolk._set_sickness(_work, "dag", {"kind": "the shakes", "since": 0, "day": 0})  # A sickness behind the mark (the bench audit keeps it).
+	_run_to(3 * day)
+	_check(_towns.residents(TOWN) == ["dag"] and _work.job(int(_towns.building(TOWN, "pasture").get("job", 0))).get("state") == "queued",
+		"sick three days, the repair queued: no stand-in (a sickness ends)")
+
+	# The guard: a build with its wood in and nobody of its trade at work counts as stalled after build_wait.days.
+	_stand_in_town()
+	_work.set_away("dag", true)
+	_at(600)
+	_check(not _work.builds_stalled(TOWN), "ordered just now: not stalled")
+	_now = 2 * day + 600
+	_check(_work.builds_stalled(TOWN), "two days on, its wood in, nobody of its trade at work: stalled")
+	_work.set_away("dag", false)
+	_check(not _work.builds_stalled(TOWN), "the carpenter back: not stalled")
+
+	# A save from before 522 amended (4): an away holder with no since-step. The first turn after the load seats one.
+	rules = _stand_in_town()
+	_work.set_away("dag", true)
+	_at(600)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(_work.to_dict()))
+	(saved["workers"]["dag"] as Dictionary).erase("away_since")
+	var towns_saved: Dictionary = JSON.parse_string(JSON.stringify(_towns.to_dict()))
+	var clock := func() -> int: return _now
+	_work = Production.new(saved, _stock, null, clock, rules, func() -> Dictionary: return CATALOG)
+	_towns = Towns.new(towns_saved, _work, rules, clock)
+	_check(_work.worker("dag").get("away") == true and _work.away_since("dag") == -1, "loaded: away, no since-step")
+	_at(1200)
+	_check(_towns._towns[TOWN].get("stand_ins", {}).size() == 1 and _work.away_since("dag") == 1200 - 2 * day,
+		"the first turn after the load: away since build_wait.days before it, a stand-in seated (%d)" % _work.away_since("dag"))
+	_fresh()

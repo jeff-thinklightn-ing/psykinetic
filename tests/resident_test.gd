@@ -37,6 +37,8 @@ func _ready() -> void:
 	# 613 amended (8): a town with no field and no farmer has one walk in at its next turn (a body in
 	# the houses and the square these cases watch): off in this world, as the towns here had no farmer before.
 	World.towns.rules.get_or_add("crop", {})["walks_in"] = false
+	# 522 amended (4): no stand-in at a bench whose holder these cases park away (a body more in the houses and square).
+	World.towns.rules.get_or_add("build_wait", {})["stand_in"] = false
 	# Every resident here is steady: a thief's night in the square (decision
 	# 404) would move the bodies these cases watch. A static method, not a
 	# lambda: a lambda kept in a static Callable outlives this node and

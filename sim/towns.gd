@@ -50,6 +50,9 @@ const RUIN := "ruin"
 const LOG_SIZE := 50
 ## A repair job's building id: REPAIR + the kind.
 const REPAIR := "repair:"
+## A stand-in's origin (522 amended (4)): seated at an away holder's bench while a build of
+## the trade waits; keeps himself (Production.outside), takes no room, never strays or wanders.
+const STAND_IN := "stand_in"
 ## The build progress at which the views are told again (decision 566: a
 ## building drawn in stages; buildings' composer reads them): the frame, the
 ## walls (BUILD_STAGES[1]: from it they stand and block, walls_up, the
@@ -517,7 +520,7 @@ func repairs_words(town: String) -> String:
 			elif not short.is_empty():
 				why = "waits its wood (short %s)" % short if (job.get("cost", {}) as Dictionary).keys() == ["wood"] else "waits its materials (short %s)" % short
 			else:
-				why = "waits a %s (the %s busy)" % [by, by]
+				why = "waits a %s (the %s %s)" % [by, by, _builder_state(town, by)]
 		out.append("%s %s" % [kind, why])
 	return ", ".join(out)
 
@@ -689,8 +692,8 @@ func note_rescue(town: String, who_id: String, name: String, trade: String, orig
 		return false
 	record["residents"].append(who_id)
 	_note(town, "%s the %s, rescued, is a resident" % [name, trade.replace("_", " ")])
-	if record["residents"].size() > room(town):
-		_note(town, "%d residents, room for %d: the town is crowded" % [record["residents"].size(), room(town)])
+	if _housed(town) > room(town):
+		_note(town, "%d residents, room for %d: the town is crowded" % [_housed(town), room(town)])
 	add_xp(town, int(rules.get("xp", {}).get("rescue", 10)), "%s rescued" % name)
 	_seat(town)
 	rescued.emit(town, who_id, "")
@@ -743,7 +746,7 @@ func died(town: String, who_id: String, why: String) -> bool:
 ## founding gold, no rescue xp and no rescued signal.
 func move_in(town: String, who_id: String, name: String, trade: String, origin := "remembered", type := "") -> bool:
 	var record := _town(town)
-	if who_id in record["residents"] or (origin != "settled" and origin != "placed" and record["residents"].size() >= room(town)):
+	if who_id in record["residents"] or (origin != "settled" and origin != "placed" and _housed(town) >= room(town)):
 		return false
 	if not production.add_worker(who_id, name, [trade], town, origin, type):
 		return false
@@ -886,6 +889,7 @@ func tick() -> void:
 		_maker_comes(town)
 		_sought_turn(town)
 		_visitors_turn(town)
+		_stand_in(town)
 		_bench_audit(town)
 		_behind(town)
 		if _field_first(town):
@@ -1009,7 +1013,7 @@ func choose(town: String) -> String:
 			var kind := kind_for(worker["trades"][0])
 			if not kind.is_empty() and kind not in wants:
 				wants.append(kind)
-	if residents(town).size() >= room(town) and kinds.has("inn"):
+	if _housed(town) >= room(town) and kinds.has("inn"):
 		wants.append("inn")
 	# A pasture once a field is farmed, a loom once the store holds wool
 	# (decision 500): built first, their newcomer comes to it.
@@ -1459,6 +1463,133 @@ func _bench_audit(town: String) -> void:
 func _away_well(who: String) -> bool:
 	var worker := production.worker(who)
 	return bool(worker.get("away", false)) and not bool(worker.get("sick", false))
+
+
+## How [param town]'s residents of [param trade] stand, for the day line's repair words (522
+## amended (4)): "busy" if one is at work (away and sick none of them), else "away" if one is
+## away and well, else "sick". Before, a queued repair with its wood in read "busy" whatever
+## kept it: Umbrage's pasture read so for every day its carpenter was away.
+func _builder_state(town: String, trade: String) -> String:
+	var away := false
+	for who: String in residents(town):
+		var worker := production.worker(who)
+		if worker.is_empty() or not trade in worker.get("trades", []):
+			continue
+		if not Production.off_work(worker):
+			return "busy"
+		away = away or _away_well(who)
+	return "away" if away else "sick"
+
+
+## How many of [param town]'s residents take a room: all but a stand-in (522 amended (4)).
+func _housed(town: String) -> int:
+	return residents(town).filter(func(who: String) -> bool: return not _town(town).get("stand_ins", {}).has(who)).size()
+
+
+## 522 amended (4) (TASK 30: Umbrage's pasture, its repair queued with its wood in, waited from
+## 11-19 to 12-08 on a carpenter away at his bench): a bench whose holder has been away, not
+## sick, for build_wait.days while a build of its trade is queued in its town gets a stand-in, a
+## worker of that trade named from the trade's names (else rescue.names) and seated by the bench
+## audit as 915 seats one of the trade here; he keeps himself (Production.outside: nothing from
+## the store, no rent) and takes no room (_housed). The holder back (away no longer), the stand-in
+## takes no new work and goes once his job in hand is done, his purse left to the town's store,
+## and the holder is seated again (_seat). A holder no longer the town's resident (gone for good)
+## leaves the stand-in as its own: he stays, a newcomer of the town (origin "growth"). An away
+## holder loaded with no since-step (a save from before this) counts as away since build_wait.days
+## before the first look (the coordinator's ruling), so the first turn after the deploy seats one.
+## The journal's lines name no one: the town, the trade, "a stand-in", the step.
+func _stand_in(town: String) -> void:
+	var wait := int(float(rules.get("build_wait", {}).get("days", 0)) * maxi(DayNight.day_steps, 1))
+	var record := _town(town)
+	var stands: Dictionary = record.get("stand_ins", {})
+	if wait <= 0 and stands.is_empty():
+		return
+	for sid: String in _sorted_keys(stands):
+		var holder := str(stands[sid])
+		var trade := str((production.trades_of(sid) + [""])[0])
+		if production.worker(sid).is_empty():
+			stands.erase(sid)
+			record["residents"].erase(sid)
+			continue
+		if not holder in record["residents"]:
+			stands.erase(sid)
+			production.set_origin(sid, "growth")
+			production.set_leaving(sid, false)
+			_log_only(town, "%s stays on as the town's %s" % [production.worker(sid)["name"], trade.replace("_", " ")])
+			print("[towns] %s: a stand-in %s stays on, the holder gone, step %d" % [town, trade, now()])
+			continue
+		if _away_well(holder):
+			production.set_leaving(sid, false)
+			continue
+		production.set_leaving(sid, true)
+		var shop := production.workshop_of(sid)
+		if not shop.is_empty() and int(production.workshop(shop)["job"]) != 0:
+			continue
+		var purse := int(production.worker(sid).get("purse", 0))
+		if purse > 0:
+			production.stockpile.deposit(town, "gold", purse, STAND_IN, "a stand-in's pay left to the town")
+		_log_only(town, "%s, who stood in for the town's %s, moves on" % [production.worker(sid)["name"], trade.replace("_", " ")])
+		production.remove_worker(sid)
+		record["residents"].erase(sid)
+		stands.erase(sid)
+		print("[towns] %s: a stand-in %s goes, the holder back, step %d" % [town, trade, now()])
+		# The holder back at the bench, said in the log only: he may have been out as a player's companion
+		# (284 amended (2): no print names him).
+		if not shop.is_empty() and str(production.workshop(shop)["worker"]).is_empty() and not _seated(holder) \
+				and production.assign(shop, holder):
+			_log_only(town, "%s the %s works at %s" % [production.worker(holder)["name"], trade.replace("_", " "), shop])
+		_seat(town)
+	if stands.is_empty():
+		record.erase("stand_ins")
+	else:
+		record["stand_ins"] = stands
+	# build_wait.stand_in false: none comes (a test world whose residents are parked away, resident_test).
+	if wait <= 0 or not bool(rules.get("build_wait", {}).get("stand_in", true)):
+		return
+	for shop_id: String in production.workshop_ids(town):
+		var shop := production.workshop(shop_id)
+		var holder := str(shop["worker"])
+		var trade := str(shop["trade"])
+		if holder.is_empty() or not _away_well(holder) or holder in stands.values() or _unseated_of(town, trade) > 0 \
+				or not _build_queued(town, trade):
+			continue
+		var since := production.away_since(holder)
+		if since < 0:
+			since = now() - wait  # Away with no since-step (a save from before 522 amended (4)): due at once.
+			production.set_away_since(holder, since)
+		if now() - since < wait:
+			continue
+		var names: Array = rules.get(trade, {}).get("names", rules.get("rescue", {}).get("names", ["Bran"]))
+		var name := _free_name(town, names, absi(hash("%s/%s/stand_in" % [town, trade])))
+		var sid := "%s_%s_stand_in" % [trade, town.replace("/", "_")]
+		if not production.worker(sid).is_empty():
+			sid = "%s_%d" % [sid, now()]
+		if not production.add_worker(sid, name, [trade], town, STAND_IN):
+			continue
+		record["residents"].append(sid)
+		stands[sid] = holder
+		record["stand_ins"] = stands
+		_log_only(town, "%s comes to stand in for the town's %s" % [name, trade.replace("_", " ")])
+		print("[towns] %s: a stand-in %s comes, the holder away %d days, step %d" % [town, trade, (now() - since) / maxi(DayNight.day_steps, 1), now()])
+
+
+## Whether a build of [param trade] is queued in [param town] (522 amended (4)).
+func _build_queued(town: String, trade: String) -> bool:
+	for id: int in production.jobs():
+		var each := production.job(id)
+		if str(each.get("kind", "")) == "build" and str(each.get("town", "")) == town and str(each.get("trade", "")) == trade \
+				and str(each.get("state", "")) == "queued":
+			return true
+	return false
+
+
+## A line in [param town]'s log with no journal print of it (522 amended (4): the log names the
+## stand-in for the town's players; the journal's own line names nobody).
+func _log_only(town: String, what: String) -> void:
+	var record := _town(town)
+	record["log"].append({"step": now(), "what": what})
+	if record["log"].size() > LOG_SIZE:
+		record["log"].pop_front()
 
 
 ## How many of [param town]'s residents of [param trade], here (not away or sick), have no bench (915).
@@ -2525,6 +2656,7 @@ func _wander_turn(town: String) -> void:
 		var worker := production.worker(id)
 		var trades: Array = worker.get("trades", [])
 		if trades.is_empty() or _story(str(trades[0])).is_empty() or str(worker.get("origin", "")).begins_with("companion:") \
+				or str(worker.get("origin", "")) == STAND_IN \
 				or bool(worker.get("away", false)) or not _low(id, worker):
 			low.erase(id)
 			continue
@@ -4576,6 +4708,13 @@ func from_dict(saved: Dictionary) -> void:
 		record["woodcutters_came"] = maxi(int(entry.get("woodcutters_came", 0)), 0)
 		if bool(entry.get("gatherers_seated", false)):
 			record["gatherers_seated"] = true  # Seated once (767): never again all at once after a restart.
+		# Its stand-ins (522 amended (4)): stand-in id to the holder he stands in for, only for a stand-in
+		# who is still a worker and its resident; a holder gone by then is _stand_in's to settle (he stays on).
+		var stands_saved: Variant = entry.get("stand_ins", {})
+		if stands_saved is Dictionary:
+			for sid: Variant in stands_saved:
+				if not production.worker(str(sid)).is_empty() and str(sid) in record["residents"]:
+					record.get_or_add("stand_ins", {})[str(sid)] = str(stands_saved[sid])
 		var lacking_saved: Variant = entry.get("gatherers_lacking", {})
 		if lacking_saved is Dictionary and not lacking_saved.is_empty():
 			record["gatherers_lacking"] = {}

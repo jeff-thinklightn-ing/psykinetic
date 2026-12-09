@@ -20614,6 +20614,43 @@ larder_test. Protocol unchanged.
   - With the traders wired, 5 ore came on days 5 and 9 and everything stood by day 14 ("BUILDS most 2 at once").
 - Server only; protocol unchanged; no new class_name. CHANGELOG bullet in voice's words, held until release's journal read after the deploy shows the kitchen's repair taken or the woodshed ordered.
 
+522 amended (4) (label from tools/decision_number.sh; the coordinator's approval of 2026-12-08, TASK 30, on
+Jeff's "prioritize gameplay and game experiences"): a stand-in at an away holder's bench. On the box Umbrage's
+pasture repair was ordered on 11-19 with its wood in, and its carpenter's bench read "holder away, job 0 -"
+from then to 12-08: an away worker bids for nothing (Production._present), a queued build with its materials
+in never counted as stalled, so no other order was made, and the day line read "waits a carpenter (the
+carpenter busy)" every day. Now, each town's turn (Towns._stand_in, before the bench audit): a bench whose
+holder has been away, not sick, for build_wait.days (2) while a build of its trade is queued in the town gets
+a stand-in, a worker of that trade (origin "stand_in") named from the trade's names (else rescue.names, as
+767's gatherers; no new lore), seated by the bench audit as 915 seats one of the trade here. The holder
+back (away no longer, sick or not), the stand-in takes no new work (Production.set_leaving) and goes once his
+job in hand is done, what is in his purse left to the town's store, and the holder is put back at the bench;
+a holder no longer the town's resident (gone for good) leaves the stand-in as its own, a newcomer (origin
+"growth"). A sick holder keeps the bench (a sickness ends). Production.set_away now keeps the step a worker
+went away (away_since, saved); a save from before has none, and an away holder found with none counts as away
+since build_wait.days before the first look (the coordinator's ruling), so the first towns turn after the
+deploy seats one where a build of the trade waits. Rules' build_wait.stand_in (absent: on) turns new
+stand-ins off; only resident_test sets it false, its residents parked away as fixtures. What he costs: the away holder ate nothing from the store,
+paid no rent and took no room while away; the stand-in keeps himself (Production.outside: no meals or other
+needs from the store, no rent, never on a caravan) and takes no room (Towns._housed: a rescued or moved-in
+newcomer's room and the inn's want count without him), so a hungry town is no worse off for him. He is paid
+for a build as any builder is, and that gold goes back to the store when he leaves. He never strays or
+wanders. Production.builds_stalled's guard: a build also counts as stalled, its materials in or not, once it
+was ordered build_wait.days ago and nobody of its trade is at work in the town (every one away or sick, or
+none), and a build being worked whose worker has been away build_wait.days counts so too; the town's other
+orders go past it (Umbrage's would not have mended the pasture alone, every build there being the
+carpenter's). Towns.repairs_words says "waits a carpenter (the carpenter away)" or "(the carpenter sick)",
+"busy" only when one is at work. Prints (284 amended (2)): the away holder may be a player's companion, so no
+print of this names him: "[towns] <town>: a stand-in <trade> comes, the holder away <n> days, step <s>", "a
+stand-in <trade> goes, the holder back", "a stand-in <trade> stays on, the holder gone"; the town's log
+(read in game) names the stand-in and, put back, the holder, with no print of those lines. Tests: towns_test
+_test_stand_in (the box's shape; the holder back mid-job; saved and loaded with a stand-in at work, the
+holder back after; loaded with his holder gone; the holder's return printing no name, the bench found
+empty or taken; the holder gone for good; nothing of his trade queued; a sick holder; the guard; a save
+with no since-step); resident_test turns it off. The town's stand_ins map (stand-in to holder) is saved
+with its record and loaded by Towns.from_dict, only for a stand-in still a worker and its resident. Server only; protocol unchanged; no new class_name. CHANGELOG bullet in
+voice's words.
+
 ## 523. Fire drawn: flames, embers, smoke, and a flickering light
 
 The castle's fixes asked for "fire that looks like fire (flicker, flames,
