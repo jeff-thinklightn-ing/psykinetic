@@ -18,6 +18,7 @@ func _ready() -> void:
 	_test_rod_night()
 	_test_rod_lapse()
 	_test_rod_asked()
+	_test_plea_holds_chain()
 	_finish()
 
 
@@ -337,7 +338,9 @@ func _test_rod_lapse() -> void:
 	fs = _at_rod_step(record)
 	fs.card["done"] = ["mughouse", "rod"]
 	fs.stall = _main._first_dest("rod", _companion(), _player(), record)
-	_lull(_companion(), _player(), Vector2i(150, 214))
+	# Off past SIGHT_RANGE * 3 from the stall, south of the square: not west at (150, 214), beside the dens' first
+	# (maps' 979, re-placed at (156, 216), 12-09), whose kobolds held her lull there.
+	_lull(_companion(), _player(), Vector2i(196, 224))
 	fs.was_inside = true
 	_said.clear()
 	_tick()
@@ -418,3 +421,64 @@ func _test_rod_asked() -> void:
 ## two places not where they stand (FirstSteps.PLACES' order): from the square the Mughouse (a yes) and the pond
 ## (named); by the pond the Mughouse and the hut (named). The temple and the mound come third or later wherever
 ## one stands in the wilds, so her asked answer never names them.
+
+
+## A resident's plea standing when her chain's offer falls due (the coordinator, 12-08, on main's rules): the
+## plea reads busy (Main._keeper_busy, Companion.REST_BUSY_S) and holds the offer; once it is over the offer comes,
+## in the chain's order, and none is lost: the Mughouse offered after the plea, then after a no the rod.
+func _test_plea_holds_chain() -> void:
+	print("
+== a resident's plea standing when her chain's offer falls due: held, then made, in order, none lost ==")
+	var pet := _companion()
+	var player := _player()
+	var record: PlayerRecord = _main._record_of(pet) if pet != null else null
+	if pet == null or player == null or record == null:
+		_check(false, "(a player and their companion)")
+		return
+	var keep := pet.first_steps
+	var lists := [record.known_places, record.explored_places, record.known_areas]
+	var lists_was := lists.map(func(each: Array) -> Array: return each.duplicate())
+	for kind: String in ["mughouse", "pond"]:
+		var key := str(_main._first_dest(kind, pet, player, record).get("key", ""))
+		for each: Array in lists:
+			each.erase(key)
+	_rolf_keeps()
+	var fresh := FirstSteps.new()
+	record.companion["first_steps"] = {"done": []}
+	fresh.card = record.companion["first_steps"]
+	_main._first_steps_live[record.player_id] = fresh
+	pet.first_steps = fresh
+	pet.first_words = true
+	_main._guide_offers.erase(pet.keeper_id)
+	_lull(pet, player)
+	fresh.fought = -100000
+	_no_rod(player)
+	_said.clear()
+	# A plea stands (as Main._speak_offer leaves it) just as the chain's offer falls due.
+	_main._standing[player.player_id] = {"worker": "test_plea", "id": "test_plea", "title": "Help me", "at": World.steps,
+		"zone": player.zone, "offer": {}}
+	var held_through := not _play(Companion.REST_BUSY_S - 2, func() -> bool: return not fresh.offer.is_empty())
+	var busy_then: bool = _main._keeper_busy(pet)
+	var offered := _play(60, func() -> bool: return str(fresh.offer.get("kind", "")) == "mughouse")
+	var heard := str(_said[-1]) if not _said.is_empty() else ""
+	var next_was := fresh.next_step()
+	_check(held_through and busy_then and offered and _in_deck(heard, "offer.mughouse", pet) and next_was == "mughouse"
+			and fresh.card.get("ended", false) != true,
+		"held while the plea stands (busy %s, nothing offered %s), then the Mughouse offered after it, the chain whole (%s; next %s; %s)" % [
+			busy_then, held_through, _said, next_was, _why(pet, player)])
+	_main._standing.erase(player.player_id)
+	_main._first_steps_said(player, pet, "no")
+	_said.clear()
+	_lull(pet, player)
+	var rod := _play(90, func() -> bool: return str(fresh.offer.get("kind", "")) == "rod")
+	_check(rod and fresh.card.get("ended", false) != true and "mughouse" in fresh.card.get("done", []),
+		"after a no to it, the rod's offer next, in the chain's order: none lost (%s; offer %s; done %s; %s)" % [
+			_said, fresh.offer, fresh.card.get("done", []), _why(pet, player)])
+	fresh.offer = {}
+	_main._guide_offers.erase(pet.keeper_id)
+	pet.first_steps = keep
+	_main._first_steps_live[record.player_id] = keep
+	record.companion["first_steps"] = keep.card
+	for i in lists.size():
+		lists[i].clear()
+		lists[i].append_array(lists_was[i])

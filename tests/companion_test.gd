@@ -163,6 +163,7 @@ func _second_half() -> void:
 	var kept_bond: Variant = _bond_as(6)  # Devoted: only devoted leads (decision 621).
 	await _test_guide()
 	_test_guide_refuses()
+	_test_guide_keep_off()
 	_bond_as(0, kept_bond)
 	_test_want_lead()
 	_test_first_words()
@@ -2407,14 +2408,13 @@ func _test_dig_heard() -> void:
 		var not_done: bool = not step in fs.card.get("done", [])
 		var no_taken: bool = _main._first_steps_said(owner, pet, "no")
 		_dig_reset_lull(pet)
-		# The rod's offer waits on Rolf at his stall by day (_first_stall): noon, and his walk there not asked
-		# (World.production off, as in a bare scene), so the chain's own rule lets it come.
-		var production_was: Variant = World.production
+		# The rod's offer waits on Rolf at his stall by day (_first_stall): noon, and he put at it, so the chain's
+		# own rule lets it come. (Not World.production off: the town's ticks in these steps read it, 980's run 1.)
 		var phase_was := DayNight.phase
 		var anchor_was := DayNight.anchor
 		if step == "rod":
 			DayNight.set_hour(12.0)
-			World.production = null
+			_stall_kept(pet.zone)
 		var again := false
 		for i in World.TICK_RATE * 4:
 			World.step()
@@ -2422,7 +2422,6 @@ func _test_dig_heard() -> void:
 				again = true
 				break
 		if step == "rod":
-			World.production = production_was
 			DayNight.phase = phase_was
 			DayNight.anchor = anchor_was
 		asides[step] = [over, not_done, no_taken, again, fs.offer.get("kind", ""), fs.next_step(), World.rod_slot(owner)]
@@ -2455,6 +2454,24 @@ func _test_dig_heard() -> void:
 		fs.card["ended"] = ended_was
 	# maps-c4's den 1 stand (175, 235), on road 6: a road cell as the server reads it (its pick heard there).
 	_check(_main._on_road(Vector2i(175, 235)), "den 1's stand (175, 235) a road cell on the server (Main._on_road)")
+	# An ask of the way while her dig offer stands (the coordinator, 12-08, 980's take): the dig offer dropped, not
+	# a no (the dig not done, its telling kept as made), and the ask answered as ever (her first steps' answer).
+	var ask_forced := FirstSteps.forced
+	FirstSteps.forced = 1
+	_dig_reset(pet)
+	var ask_said := _dig_said(pet, 4)
+	var told_before := int(fs.card.get("dig", {}).get("told", 0))
+	var said_before := pet._said.size()
+	var ask_taken: bool = _main._first_steps_said(owner, pet, "Where should we go?")
+	var ask_line := str(pet._said.back()) if pet._said.size() > said_before else ""
+	_check(ask_said and ask_taken and str(fs.offer.get("kind", "")) != "dig" and not _main._guide_offers.get(pet.keeper_id, {}).get("to", {}).get("first", "") == "dig"
+			and fs.card.get("dig", {}).get("done") != true and int(fs.card.get("dig", {}).get("told", 0)) == told_before and told_before >= 1
+			and ask_line != "" and not ask_line in FirstSteps.lines("dig_heard", temperament),
+		"an ask of the way over her dig offer: the offer dropped (not a no: not done, %d telling kept), the ask answered as ever (%s; offer %s)" % [
+			told_before, ask_line, fs.offer])
+	fs.offer = {}
+	_main._guide_offers.erase(pet.keeper_id)
+	FirstSteps.forced = ask_forced
 	# Y on her line (maps-c4, ui-design's firstfight2: Y did nothing on it): her player's client arms Y by it
 	# (FirstSteps.offer_said reads the first fight's deck too), and Y sets her leading toward the digging.
 	_dig_reset(pet)
@@ -5511,6 +5528,118 @@ func _test_greets_once_across_zones() -> void:
 	Companion.speech_floor = floor_was
 	if _companion() != null:
 		_settle(_companion())
+
+
+## 980 (TASK 31, the coordinator's ruling (b), 12-08): a walk her player asked
+## for never leads through a placed fighter's ground (Guide.grounds_in): round
+## it, the longer way; to a goal inside one, to its edge nearest the goal, where
+## she stops with her danger words; a ground she stands in is not kept off, nor
+## any on her walk to a digging on a yes (950), nor any in a level not outdoor.
+## Its walk round is WorldRoutes' (981, maps' TASK 34: leg_cells with grounds).
+## Off, as the package "a first fight" is (FirstSteps.fight_on), it keeps none.
+func _test_guide_keep_off() -> void:
+	var fight_was := FirstSteps.fight_forced
+	FirstSteps.fight_forced = 1
+	print("\n== her guided walk keeps off a placed fighter's ground (980) ==")
+	_kill_monsters()
+	var owner := _player()
+	var pet := _companion()
+	_settle(pet)
+	var here := String(World.zone.name)
+	var bodies := {}  # The room's things and the two of them, put back after (her walks may shove a crate).
+	for entity in World.get_entities():
+		if entity.spawned and not entity is Monster:
+			bodies[entity] = entity.tile
+	var c := Vector2i(50, 50)
+	var reach_of := func(idle: Dictionary) -> int: return Guide.ground_reach({"kind": "robber", "home": c, "idle": idle})
+	var reaches := [reach_of.call({"mode": "wander", "radius": 2}), reach_of.call({"mode": "patrol", "point": c}),
+		reach_of.call({"mode": "patrol", "route": [c + Vector2i(6, 0), c]}), reach_of.call({"mode": "guard"}),
+		Guide.ground_reach({"kind": "deer", "home": c}), Guide.ground_reach({"kind": "wolf", "home": c, "idle": {"mode": "guard"}})]
+	_check(reaches == [10, 11, 14, 8, 0, 11],
+		"its notice reach: its sight looking about, never under hers (a robber's 5 + 2, a wolf's 8 + 2), + its roam (a wander's radius, a patrol's loop of 3 or its route) + 1; a deer none (%s)" % [reaches])
+	Guide.know_level("t980_in", {"outdoor": false, "entities": [{"kind": "robber", "home": c}]})
+	Guide.know_level("t980_out", {"outdoor": true, "entities": [{"kind": "robber", "home": c}, {"kind": "deer", "home": c + Vector2i(30, 0)},
+		{"kind": "crate", "tile": c}]})
+	_check(Guide.grounds_in("t980_in").is_empty() and Guide.grounds_in("t980_out").size() == 1
+		and Guide.in_ground("t980_out", c + Vector2i(11, -11)) and not Guide.in_ground("t980_out", c + Vector2i(12, 0)),
+		"a level not outdoor keeps none; outdoors, the robber's ground (its kind's wander of 3: reach 11), not the deer's nor the crate's (%s)" % [
+			Guide.grounds_in("t980_out")])
+	Guide._grounds.erase("t980_in")
+	Guide._grounds.erase("t980_out")
+	var sent_routes: Array[Array] = []
+	var send_was: Callable = _main._world_news.send
+	_main._world_news.send = func(peer: int, data: Dictionary) -> void:
+		if data.has("guide_route") and peer == _player().owner_peer:
+			sent_routes.append(data["guide_route"]["path"])
+		send_was.call(peer, data)
+	var walked: Array[Vector2i] = []
+	var steered := func(limit: int) -> void:
+		for i in limit:
+			walked.append(pet.tile)
+			if pet.guide == null or not pet.guide.going():
+				return
+			if not sent_routes.is_empty() and not (sent_routes.back() as Array).is_empty() and is_instance_valid(_player()):
+				Walk.toward(_player(), _route_next(_player(), sent_routes.back()))
+			World.step()
+	var pet_from := pet.tile
+	var owner_from := owner.tile
+	var far := _far_cell(owner.tile, 9, 14)
+	var straight := World.find_path(pet.tile, far, true)
+	var mid := straight[straight.size() / 2] if straight.size() >= 6 else Vector2i(-1, -1)
+	_check(far != Vector2i(-1, -1) and mid != Vector2i(-1, -1), "a cell 9-14 away, and the middle of the straight way there (%s, %s)" % [far, mid])
+	# Round: a ground over the straight way's middle.
+	Guide._grounds[here] = [{"at": mid, "reach": 1}]
+	_main._start_guide(pet, owner, {"key": "test/round", "kind": "place", "name": "the far corner", "area": here, "cell": far})
+	steered.call(600)
+	var through := walked.filter(func(cell: Vector2i) -> bool: return World.distance(cell, mid) <= 1)
+	var left := "" if pet.guide == null else "walk left going %s, stopped %s, halt %s, cells %s, free %s, owner at %s, burning %s, leg %s, pending %s, walls %d" % [
+		pet.guide.going(), pet.guide.stopped, pet.guide._halt, pet.guide._cells,
+		pet.guide._cells.map(func(c: Vector2i) -> bool: return World.is_free(c) and World.is_walkable(c)), owner.tile,
+		pet.guide._cells.filter(func(c: Vector2i) -> bool: return World.is_burning(c)), pet.guide._leg,
+		World.raid_groups.routes.pending(here, far) if World.raid_groups != null and World.raid_groups.routes != null else "no routes",
+		pet.guide._walls.size()]
+	_check(pet.guide == null and World.distance(pet.tile, far) <= 3 and through.is_empty(),
+		"a ground over the straight way: she leads round it and brings them there (at %s of %s; on its ground %s; walked %s; %s)" % [
+			pet.tile, far, through, walked.slice(maxi(0, walked.size() - 12)), left])
+	# A goal inside a ground: to its edge nearest the goal, and there she stops.
+	_put(pet, pet_from)
+	_put(owner, owner_from)
+	sent_routes.clear()
+	walked.clear()
+	Guide._grounds[here] = [{"at": far, "reach": 3}]  # Its edge 4 off: past her arrive (3).
+	_main._start_guide(pet, owner, {"key": "test/inside", "kind": "place", "name": "the far corner", "area": here, "cell": far})
+	steered.call(600)
+	var into := walked.filter(func(cell: Vector2i) -> bool: return World.distance(cell, far) <= 3)
+	_check(pet.guide != null and pet.guide.stopped == "danger" and into.is_empty() and World.distance(pet.tile, far) <= 5 and owner.led_by == "",
+		"a goal inside a ground: she leads to its edge and stops there with her danger words, control theirs (%s at %s, %d from %s; on its ground %s)" % [
+			pet.guide.stopped if pet.guide != null else "no walk", pet.tile, World.distance(pet.tile, far), far, into])
+	_main._world_news.send = send_was
+	_main._guides.erase(pet.keeper_id)
+	pet.guide = null
+	owner.led_by = ""
+	owner.led_to = ""
+	# Her dig walk on a yes keeps off nothing (950); a ground she stands in is not kept off.
+	_put(pet, pet_from)
+	var dig := Guide.new({"key": "dig", "kind": "area", "name": "the digging", "area": here, "cell": far, "first": "dig"})
+	dig.bind(pet, owner)
+	var plain := Guide.new({"key": "test/plain", "kind": "place", "name": "the far corner", "area": here, "cell": far})
+	plain.bind(pet, owner)
+	Guide._grounds[here] = [{"at": far, "reach": 2}]
+	var off_out := plain._walls_here().size()
+	Guide._grounds[here] = [{"at": pet.tile + Vector2i(1, 0), "reach": 2}]
+	var off_in := plain._walls_here().size()
+	Guide._grounds[here] = [{"at": far, "reach": 2}]
+	FirstSteps.fight_forced = 0
+	var off_off := plain._walls_here().size()
+	FirstSteps.fight_forced = 1
+	_check(dig._walls_here().is_empty() and off_out == 25 and off_in == 0 and off_off == 0,
+		"her dig walk on a yes keeps off nothing; another keeps off a ground's 25 cells, but not one she stands in, and none while the package is off (%d, %d, %d)" % [off_out, off_in, off_off])
+	Guide._grounds.erase(here)
+	pet.guide_wait = 0
+	FirstSteps.fight_forced = fight_was
+	for entity: GridEntity in bodies:
+		if is_instance_valid(entity) and entity.spawned and entity.tile != bodies[entity]:
+			_put(entity, bodies[entity])
 
 
 func _test_guide_refuses() -> void:
@@ -11544,6 +11673,17 @@ func _settle(pet: Companion) -> void:
 	pet._hard_day = false  # No keep-watch ask (621) unless a check wants one.
 	pet._sleeping = {}
 	pet._watch_day = Townsfolk.day_of(World.steps)
+
+
+## Rolf, the stall's vendor of [param zone]'s town, put by his stall (Main._first_stall reads him there by day).
+func _stall_kept(zone: String) -> void:
+	var stall: Dictionary = _main._first_stall(zone)
+	if stall.is_empty() or bool(stall.get("kept", false)):
+		return
+	for town: Variant in World.economy.rules.get("vendor", {}).get("towns", []):
+		var body: Resident = _main._resident_body(Offers.VENDOR + str(town))
+		if body != null and body.zone == zone:
+			_put(body, _main._nearest_free(stall["cell"]))
 
 
 ## Moves [param entity] to [param tile] (a test's set-up, not a move).

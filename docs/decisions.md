@@ -63328,3 +63328,56 @@ now): on a side's layer the aimed A* is uncapped, so a goal its held ground shut
 opens the whole area it reaches on the tick, as main's A* did; capping it with a wait is a row for when the
 raids are next touched (the coordinator's to call, enemy-ai's and maps' then). Rows: world_map_test _test_marks and _test_marks_while_building. Server
 only; protocol unchanged; no new class_name; no bullet.
+## 980. Her guided walk keeps off placed fighters' ground (the coordinator's TASK 31, 2026-12-08)
+
+- Why: the dens (979) put kobolds by road 6, and a walk the player asked for to somewhere else must never lead
+  through a den (the coordinator's ruling (b) on TASK 31); companions owns the guide's route. Approved to build as
+  designed, its own take, no bullet of its own. Its first build searched round a ground itself and failed its
+  cost (22 to 35 ms a search, 386 to 440 ms one run out); the coordinator's way 1 (12-09) moved the walk round into
+  maps' WorldRoutes (981, TASK 34), and this is built on it: no search of the guide's own.
+- Off with its package: Guide._walls_here keeps nothing while FirstSteps.fight_on() is false (the package "a first
+  fight", 950's switch), so it lands off with 950 and maps' dens switch it on, last.
+- The ground (Guide.know_level, when a level is known; Guide.grounds_in): on an outdoor level only (Guide.outdoor:
+  the level's or its terrain's "outdoor"), each placed creature spec with a "home" whose kind fights
+  (Guide.ground_reach: not a peaceable kind, nor a wild beast that is not a predator) keeps a square of cells round
+  its home: its sight (its body's sight_range, or its senses' sight and alert sight), never under her own
+  SIGHT_RANGE, plus how far its idle mode takes it from home (a wander's radius, a patrol's loop or route, a march's
+  route, a gather's point) plus 1. It comes from the level's specs, so a fallen creature's ground stays kept off.
+  A laid dungeon (not outdoor: every cell some creature's) keeps none: her walks there are as they were, her danger
+  stop (step(): a threatening monster seen within SIGHT_RANGE) unchanged. Guide.rects_of gives an area's grounds as
+  WorldRoutes.set_grounds takes them ({"x,y" of the home: its square}).
+- The walk (Guide._walk_of): with grounds to keep off, the guide sets its area's grounds on the world's routes
+  (set_grounds, a no-op when unchanged) and asks the leg's cells with grounds (leg_cells(leg, OPEN, true): every
+  ground walled but those holding her cell). A walk: walked. [] and pending: asked again a step later, never "no
+  way". [] and not pending (the goal inside a walled ground, or no way round): the plain walk (leg_cells(leg)) cut
+  before its first walled cell; she walks to there and stops with her danger words ("danger", as a seen foe stops
+  her). A ground holding her own cell is not walled (she walks out of it), and her dig walk (950, "first": "dig",
+  led to short of a burrow) keeps off nothing. _walk's short re-plans (200 cells round a body, 400 round fire) keep
+  the walls; a re-plan round a body that takes her off her walk is now followed to where it rejoins it (the walk
+  round knows no body or fire: joining again at once took her back to the body, beside the test room's fire),
+  only while walls are kept (the package on: a plain walk is as it was, the mend watched in the dens' joined look).
+- Cost (the coordinator's term (3), measured on saturn on a scratch stack with maps' dens placed, the world's
+  routes with their marks in, each destination's leg-start call timed as step() makes it, route() and _walk_of,
+  asked again each tick while pending): the wilds 156 calls (from each start to each start, arrival, way out and
+  place), worst 13.5 ms (to the reed pond), none at or over 20 ms, 9 pending for 2 ticks (the far ones, about
+  0.35 s); the forest 108 calls, worst 13.4 ms, none at or over 20 ms, 32 to a goal inside a camp's ground (an edge
+  stop), 4 pending for 1 tick (about 0.23 s). _walk's re-plans with walls: found at most 0.40 ms, run out at most
+  5.5 ms.
+- An ask of the way while her dig offer stands (the coordinator, after reading 950): Main._first_steps_said drops
+  the dig offer (not a no: the dig not done, its telling kept as made), logs "[firststeps] dig dropped for an ask of
+  the way", and answers the ask as ever.
+- The first steps tests steadied (the coordinator, 12-08: four rows failed on the dens' commit alone): no resident
+  hails the newcomer there (Townsfolk.rules' hail off at setup) and _lull clears any resident from beside its spot
+  (Main._keeper_busy reads one within REST_BUSY_NEAR as busy; with the dens a carpenter's gatherer stood at
+  (195, 212)), Rolf never; the failing rows' detail names what holds her (a plea and its step, the bodies near).
+  first_steps_town_test keeps the town as laid (_town_as_laid: nobody cleared). companion_test's rod row puts Rolf
+  at his stall rather than turning World.production off (the town's ticks in those steps read it).
+- Rows: companion_test _test_guide_keep_off (reaches by kind, in and out of doors, a walk round a ground, a goal
+  inside led to its edge and stopped with "danger", the dig walk unwalled, none kept with the package off);
+  _test_dig_heard's ask of the way over her dig offer; level_test _test_guide_keep_off (every destination of every
+  outdoor level with ground, walked with the keep-off on by WorldRoutes: inside a ground no walk and not pending,
+  every other a walk round on no walled cell); first_steps_walk_test _test_plea_holds_chain (a resident's plea
+  standing when her chain's offer falls due: held, then made, then after a no the rod, none lost). verify.gd's
+  settle917 section (917's held line read joined, TASK 32: her flank shout once in a three-robber fight, no idle
+  line in it, her first idle line 10 s or more after the last fall), ticks read on the client.
+- Server only, protocol unchanged, no new class_name, no levels/ file; no bullet (the dens' package carries it).

@@ -9,6 +9,8 @@ extends Node
 var _failures := 0
 var _main: Node
 var _said: Array[String] = []
+## The town as laid (first_steps_town_test): nobody taken from beside the spot or mid-row (_lull, _play).
+var _town_as_laid := false
 
 
 ## The host on the wilds, her player new to her, the package forced on; its state and
@@ -31,6 +33,13 @@ func _setup(state_path: String, overlay_dir: String) -> void:
 		World.step()
 	for body: GridEntity in World.townsfolk().duplicate():
 		World.despawn(body)  # Nobody to be busy with (Main._keeper_busy).
+	# No resident hails the newcomer (a plea standing reads busy for REST_BUSY_S and holds her chain): whether one
+	# holds a grudge is rolled by the order cards are made (Townsfolk._found_among), which any new entity on the
+	# map shifts (the dens, 12-08: four rows failed on a roll). The rows that want a plea stand one themselves.
+	var hail: Variant = Townsfolk.rules().get("hail")
+	if hail is Dictionary:
+		hail["on"] = false
+	_main._standing.clear()
 	DayNight.set_hour(12.0)
 	var pet := _companion()
 	if pet != null:
@@ -74,6 +83,13 @@ func _put(entity: GridEntity, tile: Vector2i) -> void:
 ## Her player by the square, she beside them, and a lull: nobody spoke, no
 ## line of hers, no fight, no walk, the next second's tick due.
 func _lull(pet: Companion, player: Player, at := Vector2i(196, 214)) -> void:
+	# No settled resident beside the spot (Main._keeper_busy reads one within REST_BUSY_NEAR as busy): where the
+	# town's people stand is rolled with the map's entities (the dens, 12-08: a carpenter's gatherer at (195, 212)
+	# held four rows). Rolf, the stall's vendor, is never one taken (the rod's rows want him). The town as laid
+	# keeps them (first_steps_town_test: its rows are about them).
+	if not _town_as_laid:
+		_clear_beside(player, at, Companion.REST_BUSY_NEAR + 3)
+	_main._standing.erase(player.player_id)
 	_put(player, _main._nearest_free(at))
 	_put(pet, _main._nearest_free(player.tile + Vector2i(1, 0)))
 	pet._keeper_spoke_tick = -100000
@@ -101,7 +117,12 @@ func _tick() -> void:
 func _why(pet: Companion, player: Player) -> String:
 	var now := World.tick
 	var fs := pet.first_steps
-	return "quiet %s downed %s/%s idle_ok %s floor %s spoke %s fought %s zone %s dist %d hostile %s busy %s heard %s guide %s; door %s; next %s; offer %s; first_words %s at %d; lull %s" % [
+	var near: Array[String] = []
+	for entity: GridEntity in World.get_entities():
+		if entity.zone == player.zone and entity != player and entity != pet and World.distance(entity.tile, player.tile) <= Companion.REST_BUSY_NEAR:
+			near.append("%s %s %s" % [entity.get_class(), entity.name, entity.tile])
+	var plea: Dictionary = _main._standing.get(player.player_id, {})
+	return ("busy by: plea %s at step %s (now %d); near %s; " % [plea.get("title", "none"), plea.get("at", "-"), World.steps, near]) + "quiet %s downed %s/%s idle_ok %s floor %s spoke %s fought %s zone %s dist %d hostile %s busy %s heard %s guide %s; door %s; next %s; offer %s; first_words %s at %d; lull %s" % [
 		pet.quiet(), World.is_downed(pet), World.is_downed(player), pet._idle_ok(), now - pet._last_unasked_tick >= Companion.FLOOR_TICKS,
 		now - pet._keeper_spoke_tick, now - fs.fought, pet.zone == player.zone, World.distance(pet.tile, player.tile),
 		pet._hostile_within(Companion.SIGHT_RANGE), _main._keeper_busy(pet), pet.heard_by_anyone(), pet.guide != null and pet.guide.going(),
@@ -148,11 +169,24 @@ static func _escaped(text: String) -> String:
 	return out
 
 
+## Any settled resident within [param reach] of [param at] taken off the map, never Rolf (his worker id the
+## vendor's: the rod's rows want him at his stall). Where the town's people stand and work is rolled with the
+## map's entities (the dens, 12-08: a carpenter's gatherer worked at (195, 212), beside the test's spot, and
+## Main._keeper_busy read him as busy); these rows are about her chain, not them.
+func _clear_beside(player: Player, at: Vector2i, reach: int) -> void:
+	for body: GridEntity in World.townsfolk().duplicate():
+		if body.zone == player.zone and World.distance(body.tile, at) <= reach and not str((body as Resident).worker_id).begins_with(Offers.VENDOR):
+			World.despawn(body)
+
+
 ## 945 amended (3): the package switched on by its JSON (levels/companion_traits.json "first_steps" "on"),
 ## read with nothing forced.
 func _play(seconds: float, until := Callable(), walk := false) -> bool:
 	for i in roundi(seconds * World.TICK_RATE):
 		World.step()
+		var me := _player()
+		if me != null and me.zone == "wilds" and not _town_as_laid:
+			_clear_beside(me, me.tile, Companion.REST_BUSY_NEAR)  # None comes back to stand beside them mid-row (out of doors: the Mughouse keeps its taverner).
 		if walk and i % World.TICK_RATE == 0:
 			var player := _player()
 			if player != null:

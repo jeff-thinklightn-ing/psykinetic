@@ -11795,7 +11795,14 @@ func _first_steps_said(player: Player, pet: Companion, line: String) -> bool:
 			return true
 		if RegEx.create_from_string(Guide.AGREES).search(line) != null:
 			fs.offer = {}
-		return false
+			return false
+		if RegEx.create_from_string(FirstSteps.ASK_WAY).search(line) == null:
+			return false
+		# An ask of the way while it stands (the coordinator, 12-08): the dig offer dropped, not a no (its telling,
+		# counted when it was made, stays made; the dig not done), and the ask answered as ever below.
+		fs.offer = {}
+		_guide_offers.erase(pet.keeper_id)
+		print("[firststeps] dig dropped for an ask of the way %s t%d" % [str(player.tile), World.tick])
 	if not FirstSteps.on():
 		return false
 	fs.lapses = 0

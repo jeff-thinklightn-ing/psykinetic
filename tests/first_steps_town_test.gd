@@ -17,6 +17,7 @@ const OFFER_WITHIN_S := 15.0
 func _ready() -> void:
 	var ports := preload("res://tests/test_ports.gd")
 	Net.port = ports.of(18013)
+	_town_as_laid = true
 	World.set_process(false)
 	Net.companions = true
 	Net.map_name = "wilds"

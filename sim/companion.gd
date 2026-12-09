@@ -5740,6 +5740,7 @@ static func know_level(zone_name: String, level: Dictionary) -> void:
 	var shown := str(level.get("display_name", ""))
 	_place_names[zone_name] = shown if not shown.is_empty() else zone_name.replace("_", " ")
 	_zone_kinds[zone_name] = str(level.get("terrain", {}).get("zone", "indoors"))
+	Guide.know_level(zone_name, level)  # The ground her guided walk keeps off there (980).
 	var buildings: Array = level.get("buildings", [])
 	var inside: Dictionary = level.get("building_cells", Level.inside_cells(buildings))
 	var cells: Dictionary[Vector2i, Dictionary] = {}

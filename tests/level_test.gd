@@ -132,6 +132,7 @@ func _test_every_level() -> void:
 	_test_bridges()
 	_test_herders()
 	_test_forest_healer()
+	_test_guide_keep_off()
 	_test_world_plane()
 	_test_safe_paths()
 	_test_fill_hills()
@@ -844,6 +845,85 @@ func _test_herders() -> void:
 		var into := World.find_path(stand, inside, true)
 		_check(not path.is_empty() and not into.is_empty(), "%s: walked to from the start (%d steps) and into the fold through its gate (%d)" % [key, path.size(), into.size()])
 	_main.load_map("test_room")
+
+
+## 980 (TASK 31, the coordinator's term (1), 12-08): her guided walk keeps off the ground of the placed
+## creatures that fight (Guide.grounds_in, from each level's placings), by WorldRoutes' own walk round them
+## (981, maps' TASK 34: set_grounds, leg_cells with grounds). Every destination a walk can be asked for in an
+## outdoor level with such ground (each place, start, named arrival and way out) is walked from the level's first
+## start with the keep-off on: one inside a ground has no walk ([], not pending: she leads to the ground's edge
+## and stops there with her danger words); every other has a walk round, on no walled cell, or is listed (no way
+## round fails). A level not outdoor keeps none: every cell of a laid dungeon is some creature's ground, and her
+## walk there is as it was. Its routes make no fields and search uncapped: the walk, not its cost (that is
+## measured on saturn with every field in, the coordinator's term (3)).
+func _test_guide_keep_off() -> void:
+	print("
+== 980: every guided walk's destination walked with the keep-off on ==")
+	var inside: Array[String] = []
+	var no_round: Array[String] = []
+	var on_walls: Array[String] = []
+	var indoor: Array[String] = []
+	var walked := 0
+	for level_name: String in Level.names():
+		var level := Level.load_level(level_name)
+		if level.is_empty():
+			continue
+		Guide.know_level(level_name, level)
+		var grounds: Array = Guide.grounds_in(level_name)
+		if not Guide.outdoor(level):
+			if not grounds.is_empty():
+				indoor.append(level_name)
+			continue
+		if grounds.is_empty():
+			continue
+		print("  %s: %d grounds %s" % [level_name, grounds.size(), grounds])
+		var starts: Array = level.get("starts", [])
+		if starts.is_empty():
+			continue
+		var from := Vector2i(starts[0])
+		var goals := {}
+		for start: Variant in starts:
+			goals[Vector2i(start)] = "a start"
+		var arrivals: Dictionary = level.get("spawn_points", {})
+		for key: String in arrivals:
+			goals[Vector2i(arrivals[key])] = "arrival %s" % key
+		for link: Dictionary in level.get("links", []):
+			goals[link["tile"]] = "the way to %s" % link.get("to_map", "?")
+		var places: Dictionary = level.get("places", {})
+		for key: String in places:
+			var place: Dictionary = places[key]
+			var cell: Variant = place.get("cell", place.get("at"))
+			if cell is Vector2i or cell is Vector2:
+				goals[Vector2i(cell)] = "place %s" % key
+		var routes := WorldRoutes.new(WorldMap.build([level_name] as Array[String]), false, false)
+		if not routes.has_area(level_name):
+			continue
+		routes.search_cap = 1 << 30  # The walk round, whatever it costs here.
+		routes.set_grounds(level_name, Guide.rects_of(level_name))
+		var open := routes.grounds_at(level_name, from)
+		for cell: Vector2i in goals:
+			var leg := {"area": level_name, "from": from, "to": cell, "way": {}}
+			var walk := routes.leg_cells(leg, WorldRoutes.OPEN, true)
+			var walled := routes.grounds_at(level_name, cell).filter(func(id: String) -> bool: return not id in open)
+			if not walled.is_empty():
+				inside.append("%s %s %s" % [level_name, goals[cell], cell])
+				if not walk.is_empty() or routes.pending(level_name, cell):
+					no_round.append("%s %s %s: a walk into its ground" % [level_name, goals[cell], cell])
+				continue
+			if walk.is_empty():
+				if cell != from:
+					no_round.append("%s %s %s" % [level_name, goals[cell], cell])
+				continue
+			walked += 1
+			for step: Vector2i in walk:
+				if routes.grounds_at(level_name, step).any(func(id: String) -> bool: return not id in open):
+					on_walls.append("%s %s %s at %s" % [level_name, goals[cell], cell, step])
+					break
+	print("  walked %d destinations round the grounds; inside a ground %s; no way round %s" % [walked, inside, no_round])
+	_check(indoor.is_empty(), "no level that is not outdoor keeps a ground (%s)" % [indoor])
+	_check(walked > 0, "outdoor levels with placed fighters' ground found and walked (%d destinations)" % walked)
+	_check(no_round.is_empty(), "every destination walked today has a way round every ground, and none inside one a walk (%s)" % [no_round])
+	_check(on_walls.is_empty(), "no walk round sets foot on a kept-off ground (%s)" % [on_walls])
 
 
 func _test_forest_healer() -> void:

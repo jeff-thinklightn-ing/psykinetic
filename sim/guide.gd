@@ -88,6 +88,22 @@ var _resumed := false
 ## Whether the walk came into this area by a way and has not stopped since:
 ## leaving it by a way then is a safe passage (RoadKnowledge.passed).
 var clean := false
+## The kept-off ground's cells for the leg she walks (980: _walls_here), and
+## the cell she stops at, short of a ground her leg's end lies in or cannot
+## be walked round (NONE when she walks it to its end).
+var _walls: Dictionary = {}
+var _halt := NONE
+
+## The ground of the placed creatures that fight, by outdoor area (decision
+## 980, TASK 31; the coordinator's ruling (b), 12-08: "a walk the player
+## asked for to somewhere else never leads through a den"): each
+## {at: its home, reach}, a cell within reach (World.distance) of at one
+## where it would notice the walkers from its post or burrow, as it walks
+## its patrol. Read from the level's placings, a dead one's too (it comes
+## back). A level not outdoor (a laid dungeon, a cave, a house) has none:
+## every cell there is some creature's ground, and her walk there is as it
+## was, her danger stop its guard.
+static var _grounds: Dictionary = {}
 
 
 ## The rules (companion_traits.json "guide").
@@ -304,6 +320,120 @@ static func asks_resume(text: String) -> bool:
 	return RegEx.create_from_string(RESUME).search(text) != null
 
 
+# --- Kept-off ground (980) ---------------------------------------------------------
+
+## Level [param area] as Level.load_level gives it (Companion.know_level
+## hands it on): its grounds (_grounds) made once.
+static func know_level(area: String, level: Dictionary) -> void:
+	var grounds: Array[Dictionary] = []
+	if outdoor(level):
+		for spec: Variant in level.get("entities", []):
+			if spec is Dictionary and spec.get("home") is Vector2i:
+				var reach := ground_reach(spec)
+				if reach > 0:
+					grounds.append({"at": spec["home"], "reach": reach})
+	_grounds[area] = grounds
+
+
+## Whether [param level] (Level.load_level's, or a level.json's own) is out
+## of doors: its terrain's "outdoor" (Level's, from level.json "outdoor").
+static func outdoor(level: Dictionary) -> bool:
+	var terrain: Variant = level.get("terrain")
+	return level.get("outdoor", false) == true or terrain is Dictionary and (terrain as Dictionary).get("outdoor", false) == true
+
+
+## [param area]'s grounds (_grounds), its level read once if no one handed it.
+static func grounds_in(area: String) -> Array:
+	if not _grounds.has(area):
+		know_level(area, Level.load_level(area) if Level.exists(area) else {})
+	return _grounds[area]
+
+
+## How far from its home a placed creature ([param spec], a level entity's)
+## would notice walkers: its sight as it looks about (its kind's senses'
+## sight and alert_sight, else its body's sight_range), never under her own
+## SIGHT_RANGE (her danger stop's), plus how far its idle takes it (a
+## wander's radius, a patrol's loop or route, a gather's point), plus one;
+## 0 for one that would not fight a walker: a peaceable kind, a wild beast
+## that is not a predator (prey and game run or charge only when hurt).
+static func ground_reach(spec: Dictionary) -> int:
+	var kind := str(spec.get("kind", ""))
+	var row: Variant = Monster.kinds().get(kind)
+	if not row is Dictionary or (row as Dictionary).get("peaceable", false) == true:
+		return 0
+	if str(row.get("side", "")) == "wild" and str(row.get("role", "prey")) != "predator":
+		return 0
+	var body: Variant = row.get("body", {})
+	var sight := int((body as Dictionary).get("sight_range", 7)) if body is Dictionary else 7
+	var senses: Variant = row.get("senses", {})
+	if senses is Dictionary and not (senses as Dictionary).is_empty():
+		sight = int(senses.get("sight", sight)) + int(senses.get("alert_sight", 1))
+	var home: Vector2i = spec["home"]
+	var idle: Dictionary = spec.get("idle", {}) if spec.get("idle") is Dictionary else {}
+	var mode := str(idle.get("mode", ""))
+	if mode.is_empty():
+		mode = str(Monster.IDLE_MODES.find_key(Monster.idle_of(kind)))
+	var roam := 0
+	match mode:
+		"wander":
+			roam = int(idle.get("radius", Monster.WANDER_RADIUS))
+		"patrol", "march":
+			var route: Array = idle.get("route", [])
+			roam = Monster.PATROL_LOOP_RADIUS if route.is_empty() and mode == "patrol" else 0
+			for point: Variant in route:
+				if point is Vector2i:
+					roam = maxi(roam, _apart(home, point))
+		"gather":
+			roam = _apart(home, idle["point"]) if idle.get("point") is Vector2i else 0
+	return maxi(sight, Companion.SIGHT_RANGE) + roam + 1
+
+
+## Chebyshev cells apart (World.distance's, without World: tests read a level unlaid).
+static func _apart(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+## Whether [param cell] of [param area] is in a ground (grounds_in).
+static func in_ground(area: String, cell: Vector2i) -> bool:
+	for ground: Dictionary in grounds_in(area):
+		if _apart(cell, ground["at"]) <= int(ground["reach"]):
+			return true
+	return false
+
+
+## The cells her walk keeps off here, now (980): every ground of her area
+## but one she stands in (she leads out of it as she walked in), none on
+## her walk to a digging on a yes (950: it ends short of the burrow as
+## built).
+func _walls_here() -> Dictionary:
+	var walls: Dictionary = {}
+	if goal.get("first") == "dig" or not FirstSteps.fight_on():
+		return walls  # The dig walk unwalled (950); off till the package "a first fight" is on (maps' dens switch it).
+	for ground: Dictionary in grounds_in(pet.zone):
+		var at: Vector2i = ground["at"]
+		var reach := int(ground["reach"])
+		if _apart(pet.tile, at) <= reach:
+			continue
+		for dx in range(-reach, reach + 1):
+			for dy in range(-reach, reach + 1):
+				walls[at + Vector2i(dx, dy)] = true
+	return walls
+
+
+## [param area]'s grounds as WorldRoutes.set_grounds takes them (981, maps'
+## TASK 34): {"x,y" of its home: the square Rect2i}, the larger on a shared home.
+static func rects_of(area: String) -> Dictionary:
+	var out: Dictionary = {}
+	for ground: Dictionary in grounds_in(area):
+		var at: Vector2i = ground["at"]
+		var reach := int(ground["reach"])
+		var id := "%d,%d" % [at.x, at.y]
+		var square := Rect2i(at - Vector2i(reach, reach), Vector2i(2 * reach + 1, 2 * reach + 1))
+		if not out.has(id) or (out[id] as Rect2i).size.x < square.size.x:
+			out[id] = square
+	return out
+
+
 # --- The walk ----------------------------------------------------------------------
 
 func _init(to: Dictionary) -> void:
@@ -317,6 +447,8 @@ func bind(with_pet: Companion, with_leader: Player) -> void:
 	leader = with_leader
 	_leg = {}
 	_cells.clear()
+	_halt = NONE
+	_walls = {}
 	_ordered = NONE
 	_hp = Vector2i(-1, -1)
 	_trail = [pet.tile]
@@ -342,6 +474,7 @@ func stop(why: String) -> void:
 	clean = false
 	_leg = {}
 	_cells.clear()
+	_halt = NONE
 	wait_cue = 0
 	_pause_until = -1
 	if why == "arrived" and is_instance_valid(leader) and is_instance_valid(pet) and send_route.is_valid():
@@ -357,6 +490,7 @@ func resume() -> void:
 	stopped_at = -1
 	_leg = {}
 	_cells.clear()
+	_halt = NONE
 	_said_off = false
 	_resumed = true
 
@@ -421,11 +555,13 @@ func step(routes: WorldRoutes, threat: Callable) -> String:
 				return "no_way"
 			_leg = legs[0]
 		_cells = _walk_of(routes, _leg)
-		if _cells.is_empty() and pet.tile != _leg["to"]:
+		if _cells.is_empty() and pet.tile != _leg["to"] and _halt == NONE:
 			if routes != null and routes.pending(_leg["area"], _leg["to"]):
 				_leg = {}
 				return ""  # The same: asked again a step later.
 			return "no_way"
+	if _halt != NONE and (pet.tile == _halt or _cells.is_empty()):
+		return "danger"  # 980: at a kept-off ground's edge, short of where she cannot lead (her danger words).
 	var near := World.distance(pet.tile, leader.tile)
 	_heel()
 	var gap := int(setting("lead_gap", 3.0))
@@ -508,10 +644,36 @@ func _set_off_line() -> void:
 
 
 ## The cells of [param leg] ahead of her: maps' WorldRoutes.leg_cells
-## where it is, else a walk there.
+## where it is, else a walk there. 980: kept off the grounds of her area
+## (_walls_here) by WorldRoutes' own walk round them (981: leg_cells with
+## grounds, no search of hers); one with no walk ([] and not pending: its end
+## inside a ground, or no way round) is the plain walk to its first walled
+## cell, where she stops (_halt; step: "danger"). [] and pending: asked again
+## a step later (step).
 func _walk_of(routes: WorldRoutes, leg: Dictionary) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
-	if routes.has_method("leg_cells"):
+	_halt = NONE
+	_walls = _walls_here()
+	var keep := not _walls.is_empty() and routes != null and routes.has_method("set_grounds")
+	if keep:
+		routes.set_grounds(leg["area"], rects_of(leg["area"]))
+		cells.assign(routes.leg_cells(leg, WorldRoutes.OPEN, true))
+		if cells.is_empty() and pet.tile != leg["to"] and not routes.pending(leg["area"], leg["to"]):
+			var plain: Array[Vector2i] = []
+			plain.assign(routes.leg_cells(leg))
+			var at := plain.find(pet.tile)
+			if at != -1:
+				plain = plain.slice(at + 1)
+			if plain.is_empty():
+				return plain  # No plain walk either: step's pending or no_way, as ever.
+			var short: Array[Vector2i] = []
+			for cell in plain:
+				if _walls.has(cell):
+					break
+				short.append(cell)
+			_halt = short.back() if not short.is_empty() else pet.tile
+			return short
+	elif routes != null and routes.has_method("leg_cells"):
 		cells.assign(routes.call("leg_cells", leg))
 	else:
 		cells.assign(World.find_path(pet.tile, leg["to"], true, null, Heel.STEP_SEARCH_TILES, false, {}, true, World.PATH_FIRE_AVOID))  # Off fire (707); bounded (818 amended).
@@ -525,7 +687,7 @@ func _walk() -> void:
 	while not _cells.is_empty() and _cells[0] == pet.tile:
 		_cells.pop_front()
 	if _cells.is_empty():
-		if pet.tile != _leg["to"]:
+		if pet.tile != _leg["to"] and _halt == NONE:
 			Heel.step(pet, _leg["to"], true)
 		return
 	if World.distance(pet.tile, _cells[0]) > 1:
@@ -553,7 +715,7 @@ func _walk() -> void:
 			if not World.is_burning(_cells[i]):
 				beyond = i
 				break
-		var round := World.find_path(pet.tile, _cells[beyond], true, null, 400, false, {}, true, World.PATH_FIRE_AVOID)
+		var round := World.find_path(pet.tile, _cells[beyond], true, null, 400, false, _walls, true, World.PATH_FIRE_AVOID)
 		if not round.is_empty() and World.try_move(pet, round[0] - pet.tile):
 			var on := _cells.find(pet.tile)
 			if on != -1:
@@ -562,12 +724,21 @@ func _walk() -> void:
 	if World.is_free(next) and World.try_move(pet, next - pet.tile):
 		_cells.pop_front()
 		return
-	var past := _cells[mini(4, _cells.size() - 1)]
-	var path := World.find_path(pet.tile, past, true, null, 200, false, {}, true, World.PATH_FIRE_AVOID)
+	var past_at := mini(4, _cells.size() - 1)
+	var past := _cells[past_at]
+	var path := World.find_path(pet.tile, past, true, null, 200, false, _walls, true, World.PATH_FIRE_AVOID)
 	if not path.is_empty() and World.try_move(pet, path[0] - pet.tile):
 		var at := _cells.find(pet.tile)
 		if at != -1:
 			_cells = _cells.slice(at + 1)
+		elif not _walls.is_empty():
+			# Off her walk on the way round: that way round is her walk to past, then the rest (980: a walk round a
+			# ground by WorldRoutes knows no body or fire; joining it again at once took her back to the body).
+			# Only with walls kept (the package on): a plain walk is as it was.
+			var detour: Array[Vector2i] = []
+			detour.assign(path.slice(1))
+			detour.append_array(_cells.slice(past_at + 1))
+			_cells = detour
 
 
 ## Her player's body follows her, once two or more cells off: a player

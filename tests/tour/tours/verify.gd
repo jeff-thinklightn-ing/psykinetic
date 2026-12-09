@@ -278,6 +278,8 @@ func run(bot: Node) -> void:
 			await _pondrod(bot)
 		"wanttold":
 			await _wanttold(bot)
+		"settle917":
+			await _settle917(bot)
 		"windcheck":
 			await _windcheck(bot)
 		"look":
@@ -15587,3 +15589,210 @@ func _dig950(bot: Node, mode: String) -> void:
 		all.map(func(h: Dictionary) -> String: return str(h.get("text", ""))), bot.server_lines("dig_heard").size(), bot.server_lines("lapse dig").size(),
 		bot.server_lines("no dig").size(), bot.heard_from(pet_path, t0).map(func(h: Dictionary) -> String: return str(h.get("text", "")))])
 	bot.expect(all.size() == 1 and bot.server_lines("dig_heard").size() == 1, tag + ": one dig line in the hearing, never offered again (%d, %d)" % [all.size(), bot.server_lines("dig_heard").size()])
+
+
+# --- settle917 (TASK 32, companions; 917's held line read joined, the coordinator's ruling of 12-08): TOUR_ONLY=settle917 with
+# TOUR_SERVER_ARGS="--test-foe=robber:bold+robber:bold+robber:bold,sword+shield,3,around,held --test-hp --run-marker=917": her
+# chain ended with noes, three robbers round the player, who holds back 20 s, then fights; each warning of hers once
+# (her flank shout), no idle line in the fight, her first idle line 10 s or more after the last foe falls ----------
+
+const S917_HOLD_S := 20.0  # I hold back this long once the ring is laid (told blows come while she is beside me), then fight it out.
+const S917_FIGHT_MOST_S := 180.0  # Past this the rest are struck down (the strike verb), so the fight ends at a known line.
+const S917_LISTEN_S := 150.0  # Listened after the last fall.
+
+
+## Her lines heard since [param t0], each {s, text, msec}.
+func _s917_lines(bot: Node, pet_path: String, t0: int) -> Array:
+	var lines: Array = []
+	for l: Dictionary in bot.heard:
+		if int(l["msec"]) >= t0 and str(l.get("entity", "")) == pet_path:
+			lines.append({"s": (int(l["msec"]) - t0) / 1000.0, "text": str(l["text"]), "msec": int(l["msec"])})
+	return lines
+
+
+## The server tick nearest after line [param index] of the server's log, or before it ("[tick N]" lines).
+func _s917_tick_near(all: Array[String], index: int) -> Vector2i:
+	var rx := RegEx.create_from_string("^\\[tick (\\d+)\\]")
+	var before := -1
+	var after := -1
+	for i in range(index, -1, -1):
+		var m := rx.search(all[i])
+		if m != null:
+			before = int(m.get_string(1))
+			break
+	for i in range(index, all.size()):
+		var m := rx.search(all[i])
+		if m != null:
+			after = int(m.get_string(1))
+			break
+	return Vector2i(before, after)
+
+
+## Every line of her first steps' decks (companion_traits.json first_steps "decks"): idle lines, never a warning.
+func _s917_deck_lines(value: Variant, out: Dictionary) -> void:
+	if value is String:
+		out[str(value).strip_edges()] = true
+	elif value is Array:
+		for each: Variant in value:
+			_s917_deck_lines(each, out)
+	elif value is Dictionary:
+		for key: Variant in value:
+			_s917_deck_lines(value[key], out)
+
+
+## What [param text], a line of hers, warns of, by the deck it comes from: her flank shout's (flank_says,
+## flank_says_no_wall, any temperament's) is "a flank: foes on them from where no facing of their shield covers
+## all"; "" for any other line.
+func _s917_warned_of(text: String) -> String:
+	for key: String in ["flank_says", "flank_says_no_wall"]:
+		var deck: Variant = CompanionCard.tables().get(key, {})
+		if deck is Dictionary:
+			for kind: String in deck:
+				if kind.begins_with("_"):
+					continue
+				var lines: Variant = deck[kind]
+				if (lines is Array and text.strip_edges() in lines) or (lines is String and text.strip_edges() == lines):
+					return "a flank: foes on them from where no facing of their shield covers all"
+	return ""
+
+
+func _settle917(bot: Node) -> void:
+	var tag := "VERIFY settle917"
+	await bot.admin("hour 10")
+	await bot.until(func() -> bool: return bot.companion() != null, 30.0)
+	var pet: GridEntity = bot.companion()
+	var pet_path := str(pet.get_path()) if pet != null else ""
+	var t0: int = bot.now_msec()
+	var me_name := str(bot.me().name)
+	var log0: int = bot.server_lines("").size()
+	var idle_decks := {}
+	_s917_deck_lines(FirstSteps.table().get("decks", {}), idle_decks)
+	bot.log_line(tag + " start: companion %s; me at %s; %d first-steps deck lines read as idle" % [_fk_her(bot), bot.cell(), idle_decks.size()])
+	# Her newcomer chain ended as a player ends it: a no to each offer of hers, till it ends or 240 s.
+	var answered := 0
+	var noes := 0
+	while (bot.now_msec() - t0) / 1000.0 < 240.0:
+		await bot.seconds(1.0)
+		var lines := _s917_lines(bot, pet_path, t0)
+		while answered < lines.size():
+			var text := str(lines[answered]["text"])
+			answered += 1
+			if text.strip_edges().ends_with("?"):
+				await bot.seconds(2.0)
+				bot.main._send_chat("No, not now.")
+				noes += 1
+				bot.log_line(tag + " she asked at %.1f s: \"%s\"; I said no (%d)" % [lines[answered - 1]["s"], text, noes])
+		if bot.server_lines("[firststeps] chain_end").size() > 0:
+			await bot.seconds(20.0)
+			break
+	bot.log_line(tag + " the chain: %d noes; its server lines %s" % [noes, bot.server_lines("[firststeps]").map(func(l: String) -> String: return l.strip_edges())])
+	await bot.until(func() -> bool: return bot.companion() != null and World.distance(bot.companion().tile, bot.cell()) <= 2, 20.0)
+	bot.log_line(tag + " held: %s; she %s; console: %s" % [await bot.admin("hp %s 20" % me_name), _fk_her(bot), await bot.admin("foes %s" % me_name)])
+	var foes_ms: int = bot.now_msec()
+	var foes_index: int = bot.server_lines("").size()
+	await bot.until(func() -> bool: return bot.seen().filter(_fk_foe).size() >= 1, 10.0)
+	var ring: Array[String] = []
+	for e: GridEntity in bot.seen().filter(_fk_foe):
+		if str(e.name).begins_with("Foe"):  # The test's ring (--test-foe), not a rabbit in sight.
+			ring.append(str(e.name))
+	bot.log_line(tag + " ring at %.1f s: %s" % [(foes_ms - t0) / 1000.0, bot.seen().filter(_fk_foe).map(func(e: GridEntity) -> String: return "%s %s" % [bot.label(e), e.tile])])
+	var emptied := RegEx.create_from_string("^\\[tick (\\d+)\\] slots: (Foe\\d*) emptied")
+	# The fight: I hold back S917_HOLD_S, then strike whatever stands beside me, till none stands (or the most).
+	var heard_from: int = _s917_lines(bot, pet_path, t0).size()
+	var said_in_fight: Array = []  # {s, tick, text, told}
+	var last_click := 0
+	var topped := 0
+	var none_since := -1
+	var fall_ms := -1
+	var fall_tick := -1
+	var struck: Array[String] = []
+	while true:
+		await bot.seconds(0.25)
+		if bot.me() == null:
+			break
+		var all: Array[String] = bot.server_lines("")
+		var lines := _s917_lines(bot, pet_path, t0)
+		while heard_from < lines.size():
+			var l: Dictionary = lines[heard_from]
+			heard_from += 1
+			# The client's own tick as she is heard: the server's log is written buffered, so its newest lines
+			# are not in the file yet (run 5's tick fields read 0); what was told before is read after the listen.
+			said_in_fight.append({"s": l["s"], "tick": World.tick, "text": str(l["text"]).strip_edges(), "told": ""})
+		if int(bot.me().hp) < 10:
+			await bot.admin("hp %s 20" % me_name)
+			topped += 1
+		# A foe falls when the server empties its slots ("[tick N] slots: Foe2 emptied"): its body stays in view.
+		var fallen := {}
+		for i in range(foes_index, all.size()):
+			var m := emptied.search(all[i])
+			if m != null:
+				fallen[m.get_string(2)] = int(m.get_string(1))
+		var alive: Array = bot.seen().filter(func(e: GridEntity) -> bool: return ring.has(str(e.name)) and not fallen.has(str(e.name)))
+		if alive.is_empty() or ring.all(func(n: String) -> bool: return fallen.has(n)):
+			if none_since < 0:
+				none_since = bot.now_msec()
+				fall_tick = World.tick
+			if bot.now_msec() - none_since > 2000:
+				fall_ms = none_since
+				break
+			continue
+		none_since = -1
+		var since: float = (bot.now_msec() - foes_ms) / 1000.0
+		if since > S917_FIGHT_MOST_S:
+			for e: GridEntity in alive:
+				struck.append(await bot.admin("strike %s %s" % [me_name, e.name]))
+			await bot.seconds(1.0)
+			continue
+		if since < S917_HOLD_S:
+			continue
+		var beside: Array = alive.filter(func(e: GridEntity) -> bool: return World.distance(e.tile, bot.cell()) <= 1)
+		if not beside.is_empty() and bot.now_msec() - last_click > 900:
+			last_click = bot.now_msec()
+			bot.click((beside[0] as GridEntity).tile)
+	var fight_lines: Array = said_in_fight.filter(func(l: Dictionary) -> bool: return fall_ms < 0 or l["s"] * 1000.0 <= fall_ms - t0)
+	var listen_from: int = bot.now_msec()
+	while bot.now_msec() - listen_from < int(S917_LISTEN_S * 1000.0):
+		await bot.seconds(1.0)
+	# What each line of hers warned of, by its deck (her flank shout's, companion_traits.json flank_says): read on
+	# the client, as the ticks are, since the server writes its log buffered and its fight lines may not be in the
+	# file yet even after the listen (run 5's and its rerun's server fields read nothing).
+	for l: Dictionary in fight_lines:
+		l["told"] = _s917_warned_of(str(l["text"]))
+	bot.log_line(tag + " the fight: from %.1f s to %s; held back %.0f s; hp topped %d times; struck %s; the last foe gone at tick %d (the client's)" % [
+		(foes_ms - t0) / 1000.0, ("%.1f s" % ((fall_ms - t0) / 1000.0)) if fall_ms >= 0 else "NEVER", S917_HOLD_S, topped, struck, fall_tick])
+	for l: Dictionary in fight_lines:
+		bot.log_line(tag + " in the fight, tick %d (%.1f s): \"%s\"; it warned of: %s" % [l["tick"], l["s"], l["text"], l["told"] if l["told"] != "" else "nothing named (not a warning deck's line)"])
+	var everything := _s917_lines(bot, pet_path, t0)
+	var after: Array = []
+	for l: Dictionary in everything:
+		bot.log_line(tag + " she said at %.1f s: \"%s\"" % [l["s"], l["text"]])
+		if fall_ms >= 0 and int(l["msec"]) > fall_ms:
+			after.append(l)
+	var is_idle := func(text: String) -> bool:
+		return idle_decks.has(text.strip_edges()) or "I've a mind to" in text or "Shall I take us" in text
+	# Twice: the same line for the same blow told; idle in the fight; her first idle line after the last fall.
+	var twice: Array = []
+	var seen_pairs := {}
+	for l: Dictionary in fight_lines:
+		var key := "%s | %s" % [l["text"], l["told"]]
+		if seen_pairs.has(key) and not key in twice:
+			twice.append(key)
+		seen_pairs[key] = true
+	var idle_in: Array = fight_lines.filter(func(l: Dictionary) -> bool: return is_idle.call(l["text"])).map(func(l: Dictionary) -> String: return l["text"])
+	var first_idle: Dictionary = {}
+	for l: Dictionary in after:
+		if is_idle.call(str(l["text"])):
+			first_idle = l
+			break
+	var first_any: Dictionary = after[0] if not after.is_empty() else {}
+	var idle_gap: float = (int(first_idle["msec"]) - fall_ms) / 1000.0 if not first_idle.is_empty() else S917_LISTEN_S
+	var any_gap: float = (int(first_any["msec"]) - fall_ms) / 1000.0 if not first_any.is_empty() else S917_LISTEN_S
+	bot.log_line(tag + " verdict (joined): server script errors %d; her lines in the fight %d (warned twice %s; idle %s); the last foe gone at tick %d; her first line after it %s, %.1f s after; her first idle line after it %s, %.1f s after; %s" % [
+		bot.server_lines("SCRIPT ERROR").size(), fight_lines.size(), twice, idle_in, fall_tick,
+		("\"%s\"" % first_any["text"]) if not first_any.is_empty() else "none", any_gap,
+		("\"%s\"" % first_idle["text"]) if not first_idle.is_empty() else "none in %.0f s" % S917_LISTEN_S, idle_gap,
+		"PASS" if fall_ms >= 0 and not fight_lines.is_empty() and twice.is_empty() and idle_in.is_empty() and idle_gap >= 10.0 else "FAIL"])
+	bot.expect(fall_ms >= 0 and not fight_lines.is_empty(), tag + ": a fight that ended, with warnings of hers in it (%d lines)" % fight_lines.size())
+	bot.expect(twice.is_empty(), tag + ": no blow told warned of twice (%s)" % [twice])
+	bot.expect(idle_in.is_empty(), tag + ": no idle line of hers inside the fight (%s)" % [idle_in])
+	bot.expect(idle_gap >= 10.0, tag + ": her first idle line 10 s or more after the last foe fell (%.1f s)" % idle_gap)
