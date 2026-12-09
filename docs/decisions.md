@@ -42131,6 +42131,41 @@ days and outside "most", all unchanged). What it buys is a pedlar in Umbrage abo
   rule. Nothing is starved.
 - **Wire.** Server only (levels/economy.json; rules, not decor); protocol unchanged; no class_name. On at landing.
 
+711 amended (5) (label from tools/decision_number.sh; the coordinator's call, 2026-12-09, from playtest's pedlar711 on
+v0.1.244, all 52 stills and their tiles): a visitor keeps to the road, walking in and walking out. 711 amended (3)'s
+line, "they walk back out the same way", was not what a player saw: in, the pedlar came east along the road (y 239)
+and north-east into the square; out, he went west from the stall over the grass along y 213 and then in one diagonal
+over the open meadow to the way, through (156, 216), the burrow of maps' first den (package "a first fight", not on
+main).
+- **The rule before** (the code): a visitor come is made at the way (enter_at, _town_edge) and walks to its spot; one
+  going on is given a 3 x 3 place beside the way. Both walk by Resident._step: World.find_path (eight ways, a step
+  costing the same on road or grass) laid as a few long legs (legs_path); far from every player (FAR_TILES) by
+  World.walk straight to the goal. Neither reads a road. The walk in kept the road only where the shortest way lay
+  on it: from (132, 241) it did (playtest's run); from (130, 244), visitor_road_test's way cell, it went over the
+  meadow, (148, 236) ... (165, 219), within ten cells of that den; its walk out went (168, 205) ... (157, 215), grass.
+- **The rule now**: Main._road_to_way(town), read once a town: the zone's road cells (its terrain's "roads" curves,
+  _zone_road_cells, which _on_road now reads too), searched over road cells alone from the one nearest the way
+  (within ROAD_REACH 12) to the one joined to it that makes the whole walk shortest, its road steps and its straight
+  steps on to the store (within ROAD_FROM_REACH 24; Umbrage's road stops at the square's paving, 563 amended (1), and
+  its north road passes nearer the store), kept as every ROAD_LEG-th (4) cell with the last. Umbrage: 18 cells,
+  (182, 211) to (130, 242), the south road the pedlar came in by. Resident.via holds them; a body walks to each in
+  turn, near (_step) and far (the far walk), dropping each within a cell of it, or when it finds no way to it, and
+  then to its goal. Set going on (_on_visitor_left) and, reversed, at a visitor come's making (_visitors_wanted's
+  "via" beside enter_at): out by the road it came in by. Every kind takes it, the pedlar, the trader, the traveller
+  and the pilgrim: one code makes each kind's walk in and out (_visitors_wanted, _on_visitor_left), none of its own
+  (maps' two-day probe with the dens stacked, 12-09, saw the inn's trader and traveller cross den 1's burrow as the
+  pedlar did). A town with no road joining its way and its square keeps the straight walk.
+- **Other leavers**: none walks out. A resident who moves on, a stand-in who moves on (522 amended (4)) and a
+  wanderer are let go where they stand (_sync_residents despawns a body no longer wanted). A companion leaving her
+  player (581) walks to _nearest_way_out; hers is not a town's leaver, untouched.
+- **Rows** (visitor_road_test): the road found; the walk in, from the way to the road's end at the square, every
+  cell within a cell of a road cell; each walk out (a player beside her, and the player left in the square, the far
+  walk) the same, or within a cell of the walk in; no cell of any within Resident.SIGHT_RANGE + 3 of a den's burrow,
+  (156, 216) and (121, 196); and one of each kind in and out the same. Before the mend the walk in, the walk out,
+  the far walk out and the kinds' row each failed.
+- **Wire.** Server only; Resident.via is not replicated; protocol unchanged; no new class_name. 711 amended (3)'s bullet
+  stays held until playtest reruns pedlar711 on this take; no new bullet.
+
 ## 719. A struck monster answers its striker
 
 Jeff: "barrow guards aren't aggro enough sometimes just stand and take hits".

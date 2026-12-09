@@ -6,6 +6,11 @@ extends Node
 ## Umbrage, a player in the square: the way picked, a traveller come (made at it), and two going on from the
 ## square, one with a player walking beside her and one with the player left in the square; how and where each
 ## leaves the world, never standing.
+## 711 amended (5) (the coordinator's read of playtest's pedlar711 on v0.1.244): the walk out went west from the
+## square over the grass and then one diagonal over the meadow to the way, through the burrow cell of maps' first
+## den; now in and out keep to the road (Resident.via, Main._road_to_way): every cell of a walk from where it
+## first meets the road to where it leaves it lies within a cell of a road cell (or of the walk in, going out),
+## and no cell of either lies within Resident.SIGHT_RANGE + 3 of a den's burrow (maps-dens' two, by cell).
 
 const TOWN := "wilds/store"
 const STAIR := Vector2i(199, 199)
@@ -14,6 +19,11 @@ const MINUTE := 37
 const STAND_MOST := 3
 ## Ticks a going-on walk is read for at most (its time is VISITOR_WALK_OUT_SECONDS).
 const WATCH_TICKS := 3000
+## The burrow cells of maps' two dens in the wilds (package "a first fight", maps-dens), and how near a walk may come.
+const DENS: Array[Vector2i] = [Vector2i(156, 216), Vector2i(121, 196)]
+const DEN_CLEAR := Resident.SIGHT_RANGE + 3
+## Ticks a walk in is read for.
+const WALK_IN_TICKS := 1200
 
 var _main: Node
 var _failed := 0
@@ -78,22 +88,71 @@ func _run() -> void:
 		"a visitor come walks in from the road: enter_at %s (the way %s)" % [wanted[0].get("enter_at") if not wanted.is_empty() else "none", edge])
 	var made: Resident = null
 	var made_at := Vector2i(-1, -1)
-	for s in Main.RESIDENT_SYNC_TICKS * 3:
+	var walk_in: Array[Vector2i] = []
+	for s in WALK_IN_TICKS:
 		World.step()
 		if made == null:
 			made = _main._resident_body(come_key)
 			if made != null:
 				made_at = made.tile
+		if made != null and is_instance_valid(made) and (walk_in.is_empty() or walk_in.back() != made.tile):
+			walk_in.append(made.tile)
+		if s % 600 == 0:
+			await get_tree().process_frame
 	_check(made != null and World.distance(made_at, edge) <= 2 and not _in_temple(made_at),
 		"%s is made at the road (%s, the way %s), not in the temple" % [str(come["name"]), made_at, edge])
+	var road: Array[Vector2i] = _main._road_to_way(TOWN)
+	_check(road.size() >= 2 and World.distance(road.back(), edge) <= Main.ROAD_REACH,
+		"Umbrage's road out found: %d cells along it, %s to %s (the way %s)" % [road.size(), road.front() if not road.is_empty() else "-",
+			road.back() if not road.is_empty() else "-", edge])
+	print("  %s's walk in: %d cells, %s ... %s" % [str(come["name"]), walk_in.size(), walk_in.slice(0, 6), walk_in.slice(-4)])
+	walk_in = _road_part(walk_in, road, true)
+	var off_in := _off_road(walk_in, [])
+	_check(walk_in.size() > 20 and off_in.is_empty(), "the walk in keeps to the road from the way to the square (%d cells off it: %s)" % [off_in.size(), off_in.slice(0, 8)])
+	_check(_near_den(walk_in).is_empty(), "the walk in passes no den within %d cells (%s)" % [DEN_CLEAR, _near_den(walk_in).slice(0, 6)])
 	# Two going on from the square: a player beside one, the player in the square for the other.
-	await _going(come, true, square_at, edge)
+	var walk_out: Array[Vector2i] = await _going(come, true, square_at, edge)
+	print("  %s's walk out: %d cells, %s ... %s" % [str(come["name"]), walk_out.size(), walk_out.slice(0, 6), walk_out.slice(-4)])
+	walk_out = _road_part(walk_out, road, false)
+	var off_out := _off_road(walk_out, walk_in)
+	_check(walk_out.size() > 20 and off_out.is_empty(),
+		"the walk out keeps to the road it came in by, the square to the way (%d cells off it: %s)" % [off_out.size(), off_out.slice(0, 8)])
+	_check(_near_den(walk_out).is_empty(), "the walk out passes no den within %d cells (%s)" % [DEN_CLEAR, _near_den(walk_out).slice(0, 6)])
 	World.towns._visitor_comes(TOWN, "traveller", draw)
 	var second: Dictionary = (World.towns.visitors(TOWN) as Array).back()
 	for s in Main.RESIDENT_SYNC_TICKS * 3:
 		World.step()
 	World._relocate(_player, square_at)
-	await _going(second, false, square_at, edge)
+	var walk_second: Array[Vector2i] = await _going(second, false, square_at, edge)
+	walk_second = _road_part(walk_second, _main._road_to_way(TOWN), false)
+	var off_second := _off_road(walk_second, walk_in)
+	_check(off_second.is_empty() and _near_den(walk_second).is_empty(),
+		"%s's walk out, the player in the square: on the road (%d off: %s), no den near" % [str(second["name"]), off_second.size(), off_second.slice(0, 8)])
+	# Every kind (the coordinator's widened term, 12-09: maps' two-day probe saw the inn's trader and traveller cross
+	# den 1's burrow too): one of each comes and goes on, the player in the square; each walk on the road, no den near.
+	var kinds: Array = (World.towns.rules.get("visitors", {}).get("kinds", {}) as Dictionary).keys()
+	kinds.sort()
+	for kind: String in kinds:
+		World._relocate(_player, square_at)
+		World.towns._visitor_comes(TOWN, kind, draw)
+		var each: Dictionary = (World.towns.visitors(TOWN) as Array).back()
+		var each_key := Offers.VISITOR + str(each["id"])
+		var walked: Array[Vector2i] = []
+		for s in WALK_IN_TICKS:
+			World.step()
+			var body := _main._resident_body(each_key) as Resident
+			if body != null and is_instance_valid(body) and (walked.is_empty() or walked.back() != body.tile):
+				walked.append(body.tile)
+			if s % 600 == 0:
+				await get_tree().process_frame
+		var came_in := _road_part(walked, road, true)
+		var went := await _going(each, false, square_at, edge)
+		var went_out := _road_part(went, road, false)
+		var off := _off_road(came_in, []) + _off_road(went_out, came_in)
+		var dens := _near_den(walked) + _near_den(went)
+		_check(walked.size() > 20 and went.size() > 20 and off.is_empty() and dens.is_empty(),
+			"a %s (%s) walks in and out by the road: %d and %d cells, %d off it (%s), %d within %d of a den (%s)" % [kind, each["name"],
+				walked.size(), went.size(), off.size(), off.slice(0, 6), dens.size(), DEN_CLEAR, dens.slice(0, 6)])
 	print("RESULT: %s (%d failed)" % ["PASS" if _failed == 0 else "FAIL", _failed])
 	Net.state_path = ""
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -101,12 +160,13 @@ func _run() -> void:
 
 ## [param entry] goes on from the square: walked till its body is gone, the player beside it each game
 ## minute when [param beside], else left at [param square_at]. Where it was last, how long it stood at most.
-func _going(entry: Dictionary, beside: bool, square_at: Vector2i, edge: Vector2i) -> void:
+func _going(entry: Dictionary, beside: bool, square_at: Vector2i, edge: Vector2i) -> Array[Vector2i]:
 	var key := Offers.VISITOR + str(entry["id"])
 	var body := _main._resident_body(key) as Resident
+	var cells: Array[Vector2i] = []
 	if body == null:
 		_check(false, "%s has a body in the square before going on" % entry["name"])
-		return
+		return cells
 	World._relocate(body, _main._nearest_free(square_at + Vector2i(2, 0)))
 	(World.towns._town(TOWN)["visitors"] as Array).erase(entry)
 	_main._on_visitor_left(TOWN, str(entry["id"]))
@@ -121,6 +181,7 @@ func _going(entry: Dictionary, beside: bool, square_at: Vector2i, edge: Vector2i
 		if body == null or not is_instance_valid(body) or not body.spawned or _main._resident_body(key) == null:
 			break
 		if body.tile != last:
+			cells.append(body.tile)
 			stood_most = maxi(stood_most, (World.tick - stood_since) / MINUTE)
 			behind = last
 			last = body.tile
@@ -144,6 +205,49 @@ func _going(entry: Dictionary, beside: bool, square_at: Vector2i, edge: Vector2i
 	_check(stood_most <= STAND_MOST, "%s never stands over %d game minutes going on (%d)" % [entry["name"], STAND_MOST, stood_most])
 	if beside:
 		_check(at_way, "with a player beside her %s walks out at the way %s (last %s)" % [entry["name"], edge, last])
+	return cells
+
+
+## Of [param walk], the part between the way and the road's end at the square ([param road]'s first cell, the
+## square's paving no road): up to where it first comes within 2 of it walking in ([param coming]), from there
+## on going out.
+func _road_part(walk: Array[Vector2i], road: Array[Vector2i], coming: bool) -> Array[Vector2i]:
+	if road.is_empty():
+		return walk
+	for i in walk.size():
+		if World.distance(walk[i], road.front()) <= 2:
+			return walk.slice(0, i + 1) if coming else walk.slice(i)
+	return walk
+
+
+## Of [param walk], the cells from where it first comes within a cell of a road cell to where it last is,
+## that lie farther than a cell from every road cell and from every cell of [param also].
+func _off_road(walk: Array[Vector2i], also: Array[Vector2i]) -> Array[Vector2i]:
+	var roads: Dictionary = _main._zone_road_cells()
+	var near := func(cell: Vector2i) -> bool:
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				if roads.has(cell + Vector2i(dx, dy)) or also.has(cell + Vector2i(dx, dy)):
+					return true
+		return false
+	var first := -1
+	var final := -1
+	for i in walk.size():
+		if near.call(walk[i]):
+			if first == -1:
+				first = i
+			final = i
+	var off: Array[Vector2i] = []
+	for i in range(maxi(first, 0), final + 1):
+		if not near.call(walk[i]):
+			off.append(walk[i])
+	return off
+
+
+## The cells of [param walk] within DEN_CLEAR of a den's burrow.
+func _near_den(walk: Array[Vector2i]) -> Array[Vector2i]:
+	return walk.filter(func(cell: Vector2i) -> bool:
+		return DENS.any(func(den: Vector2i) -> bool: return World.distance(cell, den) <= DEN_CLEAR))
 
 
 ## Cells from [param cell] to the nearest building of the town (its rect), 0 inside one.

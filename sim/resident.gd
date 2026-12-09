@@ -123,6 +123,10 @@ var asked_facts: Array[String] = []
 var first_words := false
 ## Where it goes: "work", "home", "square" -> Rect2i of cells (Main's).
 var places: Dictionary = {}
+## The road it keeps to on its way (711 amended (5)): cells a few apart along a road, walked to in turn, each
+## dropped once it stands within a cell of it, before its goal; [] for none (every body but a visitor coming
+## or going on; Main sets it). A cell it finds no way to is dropped too.
+var via: Array[Vector2i] = []
 var senses: Senses
 var doing := Doing.SQUARE
 ## Lost beyond the walls (decision 487): standing at the card's cell till
@@ -536,7 +540,11 @@ func _sim_tick() -> void:
 		_pick_goal()  # Its way was shut (a body in the door, its cell taken): it tries again (762 amended (3)).
 	_show_work()
 	if far:
-		if tile != _goal:
+		while not via.is_empty() and World.distance(tile, via[0]) <= 1:
+			via.pop_front()
+		if not via.is_empty():
+			World.walk(self, via[0], FAR_EVERY)  # Far, it keeps to the road all the same (711 amended (5)).
+		elif tile != _goal:
 			World.walk(self, _goal, FAR_EVERY)
 		return
 	_step()
@@ -2051,6 +2059,15 @@ func _step() -> void:
 		_rise_until = -1  # Struck, or off from raiders (853 amended (14)): it goes at once, the get-up cut short.
 	if tile == _goal or World.tick < next_move_tick or World.tick < _rise_until:
 		return
+	while not via.is_empty() and World.distance(tile, via[0]) <= 1:
+		via.pop_front()
+	if _route.is_empty() and not via.is_empty():
+		# By the road (711 amended (5)): to its next cell along it, the goal after the last.
+		_route = World.legs_path(tile, World.find_path(tile, via[0], false, null, RESIDENT_SEARCH_TILES, false, {}, true,
+				World.PATH_FIRE_EXTRA, RESIDENT_BODIES_WITHIN), via[0], self)
+		if _route.is_empty():
+			via.pop_front()  # No way to it now (a body or a cart on it): the next one, or the goal.
+			return
 	if _route.is_empty():
 		_route = World.legs_path(tile, World.find_path(tile, _goal, false, null, RESIDENT_SEARCH_TILES, false, {}, true,
 				World.PATH_FIRE_EXTRA, RESIDENT_BODIES_WITHIN), _goal, self)  # A few long legs, not a staircase (853 amended (6)).

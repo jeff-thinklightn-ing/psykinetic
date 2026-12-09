@@ -18089,6 +18089,8 @@ func _spawn_resident(each: Dictionary) -> Resident:
 	body.type = str(each.get("type", ""))
 	body.places = places
 	body.doing = doing
+	if each.get("via") is Array[Vector2i]:
+		body.via = (each["via"] as Array[Vector2i]).duplicate()  # A visitor come keeps to the road in (711 amended (5)).
 	body.strayed = bool(each.get("strayed", false))
 	body.sought = str(each.get("sought", ""))
 	body.holder = str(each.get("holder", ""))
@@ -23635,6 +23637,11 @@ func _bond_played(won: bool, pet: Companion) -> void:
 ## Whether [param cell] lies on a road of the zone ticking now (decision
 ## 621, her days on the roads): its terrain's "roads" curves' cells.
 func _on_road(cell: Vector2i) -> bool:
+	return _zone_road_cells().has(cell)
+
+
+## The road cells of the zone ticking now ({cell: true}), its terrain's "roads" curves' (621), read once.
+func _zone_road_cells() -> Dictionary:
 	var zone := String(World.zone.name)
 	if not _road_cells.has(zone):
 		var cells := {}
@@ -23642,7 +23649,7 @@ func _on_road(cell: Vector2i) -> bool:
 			for each: Vector2i in Curves.cells(road["curve"], false):
 				cells[each] = true
 		_road_cells[zone] = cells
-	return (_road_cells[zone] as Dictionary).has(cell)
+	return _road_cells[zone]
 
 
 ## Each zone's road cells, as _on_road found them.
@@ -25521,6 +25528,73 @@ func _on_visitor_left(town: String, id: String) -> void:
 	if body != null and body.spawned:
 		_visitors_leaving[key] = {"town": town, "name": body.person, "edge": _town_edge(World.holdings.place(town)),
 			"until": World.tick + VISITOR_WALK_OUT_SECONDS * World.TICK_RATE}
+		body.via = _road_to_way(town)  # Out by the road it came in by (711 amended (5)), not across the grass.
+
+
+## The road from [param town]'s square to its way out (_town_edge), for a visitor going on or come (711
+## amended (5)): cells along the zone's road cells (_zone_road_cells) ROAD_LEG apart, from the road's cell
+## nearest the store to the one nearest the way, the shortest way over road cells alone; [] when the zone
+## has no road joining the two (a visitor then walks straight, as before). Read once a town.
+func _road_to_way(town: String) -> Array[Vector2i]:
+	if not _visitor_roads.has(town):
+		_visitor_roads[town] = _road_cells_between(_zone_road_cells(), World.holdings.place(town).get("cell", Vector2i.ZERO),
+				_town_edge(World.holdings.place(town)))
+	return (_visitor_roads[town] as Array[Vector2i]).duplicate()
+
+
+## Each town's road out (_road_to_way), as found.
+var _visitor_roads: Dictionary = {}
+## Cells apart along a road a visitor walks to in turn (711 amended (5)): short enough that a leg between
+## two keeps on a road's cells.
+const ROAD_LEG := 4
+## How near a road cell must lie to the way to end the road there.
+const ROAD_REACH := 12
+## How near the store the road's cell at the square's end must lie (Umbrage's road stops 13 cells off its store).
+const ROAD_FROM_REACH := 24
+
+
+## Of [param roads] ({cell: true}), the shortest way over them alone (8 ways) to the cell of them nearest
+## [param to] (within ROAD_REACH) from the cell joined to it (within ROAD_FROM_REACH of [param from]) that
+## makes the whole walk shortest (its steps along the road and its straight steps on to [param from]), as
+## every ROAD_LEG-th cell of it with its last; [] for none. Searched from [param to]'s end: a road stops at a
+## square's paving (563 amended (1)), and another road may pass nearer the store (Umbrage's north road).
+static func _road_cells_between(roads: Dictionary, from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var end := Companion.NONE
+	for cell: Vector2i in roads:
+		if World.distance(cell, to) <= ROAD_REACH and (end == Companion.NONE or World.distance(cell, to) < World.distance(end, to)):
+			end = cell
+	if end == Companion.NONE:
+		return out
+	var toward := {end: end}  # Each road cell joined to the end -> the next cell toward it.
+	var frontier: Array[Vector2i] = [end]
+	var start := Companion.NONE
+	var best := 0
+	var steps := 0
+	while not frontier.is_empty():
+		var next: Array[Vector2i] = []
+		for cell in frontier:
+			var walk := steps + World.distance(cell, from)
+			if World.distance(cell, from) <= ROAD_FROM_REACH and (start == Companion.NONE or walk <= best):  # Equal: the nearer the store.
+				start = cell
+				best = walk
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var at := cell + Vector2i(dx, dy)
+					if roads.has(at) and not toward.has(at):
+						toward[at] = cell
+						next.append(at)
+		frontier = next
+		steps += 1
+	if start == Companion.NONE or start == end:
+		return out
+	var way: Array[Vector2i] = [start]
+	while way.back() != end:
+		way.append(toward[way.back()])
+	for i in way.size():
+		if i % ROAD_LEG == ROAD_LEG - 1 or i == way.size() - 1:
+			out.append(way[i])
+	return out
 
 
 ## The news a visitor to [param town] carries: the newest happening of up
@@ -25605,6 +25679,9 @@ func _visitors_wanted(area: Dictionary, place_id: String, place: Dictionary) -> 
 			"town": place_id, "places": _visitor_places(spot)}
 		if World.towns.now() - int(entry.get("came", 0)) < maxi(DayNight.day_steps, 1) / 12:
 			each["enter_at"] = _town_edge(place)
+			var road := _road_to_way(place_id)
+			road.reverse()
+			each["via"] = road  # In by the road (711 amended (5)), as it goes out.
 		out.append(each)
 	for key: String in _visitors_leaving.keys():
 		var going: Dictionary = _visitors_leaving[key]
