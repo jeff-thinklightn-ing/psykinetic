@@ -7,23 +7,26 @@ notes (decision 324).
 
 ## Unreleased
 
-- Towns: on about half of days a pedlar stands at the stall by Umbrage's store (711 amended (4)).
 - Towns: when a town's carpenter is away a couple of days with a repair or a build waiting, someone of the same trade comes to stand in at the bench and does the work; once the carpenter is back they finish the job in hand and move on, and if the carpenter never comes back they stay as the town's own (522 amended (4)).
+- Ask your companion the way and they stay by you as they answer (960).
+- A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+- Click a foe to attack and your walk to it stops at the edge of the red marked on the ground, facing the foe, until the blow has passed, then carries on to your swing (699 amended (3)).
+- In the crypt, when another player takes up the fallen knight's task, lays remains on his bier or proves their strength to him, you're told so by their name (666 amended (2)).
+- Towns: a house's door lantern is dark by day and lights with its windows in the evening, and the temple's burns low by day and full after dark (489 amended (9)).
+- Towns: a pedlar comes into Umbrage along the road from the south-west to a stall by the store, and when they go on, they walk back out the same way and are gone where the road leaves (711 amended (3)).
+
+## v0.1.245
+
+- Towns: on about half of days a pedlar stands at the stall by Umbrage's store (711 amended (4)).
 - The dagger stabs five times a second, twice as hard from behind, and the knife is a blade of its own that stabs as quickly, the same from any side (923).
 - The fire in Umbrage's square crackles under the townsfolk's talk nearby by day, moving through three recordings in turn (967).
 - Out of town by day the woods move through six recordings, with a bird calling or a gust in the treetops every half minute or so, falling quiet while a foe is near (973).
 - A bandit camp in the woods is heard from a good way off by the talk round its fire, and falls quiet the moment one of the band notices something (974).
 - Towns: at night Umbrage's own murmur sits at its daytime level (970).
 - Towns: four logs ring the fire on Umbrage's square, and by day and into the evening one of the townsfolk sits on one, facing the fire (853 amended (18), 774 amended (5)).
-- Ask your companion the way and they stay by you as they answer (960).
 - Builder mode: when the answer comes, its pane moves to the other side if it would cover a spot the change takes away or alters, the short answer reads its parts with "; " between them, and the status line at the top sits on a dark plate (885 amended (2)).
-- A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 - Towns: a town waiting on materials for one build gets on with others meanwhile, in Umbrage its woodshed and then its kitchen, and asks you for what each needs in turn; whatever you give keeps for the build that takes it (522 amended (3)).
-- Click a foe to attack and your walk to it stops at the edge of the red marked on the ground, facing the foe, until the blow has passed, then carries on to your swing (699 amended (3)).
 - In a fight your companion calls each warning once, as it comes, and keeps their idle talk until a while after (917).
-- In the crypt, when another player takes up the fallen knight's task, lays remains on his bier or proves their strength to him, you're told so by their name (666 amended (2)).
-- Towns: a house's door lantern is dark by day and lights with its windows in the evening, and the temple's burns low by day and full after dark (489 amended (9)).
-- Towns: a pedlar comes into Umbrage along the road from the south-west to a stall by the store, and when they go on, they walk back out the same way and are gone where the road leaves (711 amended (3)).
 
 ## v0.1.244
 
