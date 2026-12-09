@@ -63223,3 +63223,64 @@ that offers to lead there. Voice's words (C:/dev/review/voice/first_fight_lines.
   laid: Y armed and leading, a no and a lapse each ending it once, no second dig line in the hearing.
 - No bullet until then. Server and client (offer_said arms Y on the client), protocol unchanged, no new
   class_name; no bullet (it lands off; the package's bullet comes with its switch).
+
+## 981. No area flooded on the tick: each place's walk read from a field made on the pool (maps; the coordinator's TASK 34, 2026-12-09)
+
+Companions' measure on saturn (C:/dev/review/companions/task34/): when a companion started leading a player to
+a place, WorldRoutes._walk_cells, with neither end of the leg a portal, flooded the whole area from the goal
+on the server's tick, 500 to 750 ms in the wilds, the forest and the hills, and route()'s walk inside one area
+ran an unbounded A* (up to 176 ms). The raids met the same flood through _cut_at_held (up to 783 ms). The
+coordinator's design, approved with its terms:
+
+- Marks. Every place, start, spawn point, market and link cell of an area, and each of its ways in and out,
+  is a mark. Each mark has a field in the open layer, walked IN to it (_flood_in: a cell's steps to the mark as
+  a walk from that cell pays them, climbs and fords as World paces them), made on the pool after the routes'
+  own (MARKS_A_JOB marks a task, MARK_TASKS tasks at once). A leg to a mark reads it (_down_in), and route()'s
+  walk inside one area reads the field at its start. The field's steps are the A*'s exactly (the walk's own
+  metric; the old flood walked out from the goal, so on a slope or a ford its walk could run a few steps past
+  the leg's steps). On a side's layer (held ground walled) the same walk is an A* aimed by the open field
+  (never more than the walk round the held ground, so still a shortest), and a held ground's probes are aimed
+  by the field of their leg's end, less its steps there.
+- No field yet (after a boot, or a goal that is no mark): an A* bounded at SEARCH_CAP cells opened (750:
+  2000 cells took 26 to 29 ms on saturn, so about 10 ms; the box's processor is not saturn's). Past it the
+  goal is learned as a mark (LEARNED_MAX an area, the oldest let go), its field made ahead of the rest, and
+  the answer is [] with pending(area, cell) true: Guide.step waits a step and asks again, never "no way"
+  (companions read the hunk). is_ready() now waits for the marks as well, so every caller that waits on it
+  (holdings' nearest, raids, trade, the guide's walks between areas) is never asked to walk an area; only the
+  guide's walk inside one area meets pending.
+- The keep-off (980's grounds): set_grounds(area, {id: Rect2i}); leg_cells(leg, faction, true) walls every
+  ground of the area but those holding the leg's start, by an A* aimed by the goal's open field; a goal in a
+  walled ground has no walk at once (not pending); past the cap, the goal's kept field (walls in) is made on
+  the pool (KEPT_MAX an area). A dig walk asks without grounds.
+- The pool never writes what the tick reads: each field is built whole in its task and swapped in under the
+  routes' mutex if its key is still wanted at its version (a learned mark let go, or grounds changed, drops
+  it). A key is queued once, however often it is asked (_fronted), and one let go leaves the queue
+  (_let_go), so learned marks, kept walks and the queue are bounded by LEARNED_MAX and KEPT_MAX an area
+  whatever a player asks. A player can learn a goal only by a guided walk to a cell that is no mark (the dig
+  walk's burrow, the pond's bank) whose bounded A* runs out; each such learned goal costs one field.
+- Retired routes (465 amended: a level laid anew) clear their marks' queue and start no task after; one
+  running stops at its next mark, so busy() falls as it did (regen_test's row).
+- Routes made with no fields (tests: make_fields false) walk as they always did.
+
+Measured on saturn (scratch scenes, never landed: C:/dev/review/maps/task34/), main 338d5f56a against this:
+a guided walk's route() and leg_cells to every destination from each level's first start, worst: wilds 625 to
+4.4 ms, forest 584 to 3.9, hills 752 to 3.0, foothills 195 to 1.2, held 124 to 1.1; route() alone at most 0.7.
+A death's way to the temple (Holdings.ranked) 0.8 to 0.3 ms, the same temples. Raids (each side's route to each
+place of the wilds, the forest and the hills): 670 to 32 ms (wilds), 625 to 21 (forest), 783 to 16 (hills); the
+rest are exact A*s round a side's held ground, kept so that the raids' answers stay today's. Trade 0.0 both.
+Every raid and trade route reads the same before and after (138 routes, legs and steps). The server's step
+while the routes build after a boot, with a guide's ask each tenth step: the ask's worst 954 to 16.3 ms, the
+step alone 204.6 (main) and 208.0 (this): one boot step of the world's own, not the routes'; ready after 85 s
+(main) and 83 s (this). Once in: the step alone 25.4 to 18.5 ms worst, the asks 738 to 4.0. Memory: 21.5 MB
+of marks' fields in all, 10.0 in the wilds, 5.4 forest, 3.6 hills, 0.9 foothills, 1.0 held; their build 48 s of
+pool time in all, one thread (wilds 21 s, forest 13, hills 11).
+
+Found and left as they were, so the answers stay today's: the pool's copies of the areas never carried their
+fords, so the portals' fields price a ford as dry ground; and a leg to a portal walks down that portal's own
+field, walked out from it, so on a slope its walk can take a step only the way back allows (11 legs on the
+levels, all on main as they were). Known and left (the coordinator's ruling (a) on the raids, 12-09: 21 to 32
+ms once when a raid sets out, every answer today's, against 625 to 783 on main; no kept-field layer per side
+now): on a side's layer the aimed A* is uncapped, so a goal its held ground shuts off with no way round still
+opens the whole area it reaches on the tick, as main's A* did; capping it with a wait is a row for when the
+raids are next touched (the coordinator's to call, enemy-ai's and maps' then). Rows: world_map_test _test_marks and _test_marks_while_building. Server
+only; protocol unchanged; no new class_name; no bullet.

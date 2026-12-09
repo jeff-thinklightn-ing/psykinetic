@@ -29,6 +29,8 @@ func _ready() -> void:
 	_test_level_routes()
 	_test_territory_routes()
 	_test_guide_routes()
+	_test_marks()
+	_test_marks_while_building()
 	_test_closed()
 	await _test_view()
 
@@ -641,6 +643,176 @@ func _test_guide_routes() -> void:
 	_check(open.route_round("g_open", Vector2i(0, 2), "g_open", Vector2i(10, 2), {"elsewhere": wall}).map(
 		func(leg: Dictionary) -> float: return leg["steps"]) == plain.map(func(leg: Dictionary) -> float: return leg["steps"]),
 		"a camp in another area changes nothing")
+
+
+## Rows of a map [param width] x [param height] in Terrain's double
+## resolution, floor but the cells of [param holes].
+static func _holed(width: int, height: int, holes: Dictionary) -> Image:
+	var rows: Array[String] = []
+	for py in 2 * height - 1:
+		var row := ""
+		for px in 2 * width - 1:
+			var open := true
+			for cy: int in [py / 2, (py + 1) / 2]:
+				for cx: int in [px / 2, (px + 1) / 2]:
+					if holes.has(Vector2i(cx, cy)):
+						open = false
+			row += "." if open else " "
+		rows.append(row)
+	return Level.image_from_rows(rows)
+
+
+## The marks (TASK 34): mk_u, 40 x 30, a void wall down x 20 but its last two
+## rows, a post at (21, 0) just past it; mk_hill, a slope with a post at its
+## top. Built unthreaded, so every field is in when the routes are made.
+func _register_mark_maps() -> void:
+	var wall := {}
+	for y in 28:
+		wall[Vector2i(20, y)] = true
+	Level.register("mk_u", _holed(40, 30, wall), null, {"starts": [[1, 1]], "places": {
+		"post": {"at": [21, 0], "kind": "post", "radius": 1}}})
+	var size := Vector2i(9, 5)
+	var field := PackedFloat32Array()
+	for y in size.y:
+		for x in size.x:
+			field.append(x * 0.3)
+	Level.register("mk_hill", _block(size.x, size.y), null, {"starts": [[0, 2]], "places": {
+		"top": {"at": [8, 2], "kind": "post", "radius": 1}}}, Relief.image(field, size))
+	Level.register("mk_open", _block(30, 15), null, {"starts": [[1, 7]], "places": {
+		"post": {"at": [28, 7], "kind": "post", "radius": 1}}})
+
+
+func _test_marks() -> void:
+	print("marks (TASK 34)")
+	_register_mark_maps()
+	var world_map := WorldMap.build(["mk_u", "mk_hill", "mk_open"] as Array[String])
+	var routes := WorldRoutes.new(world_map, false, true)
+	var post := Vector2i(21, 0)
+	_check(routes.marks_ready() and routes.is_ready() and not routes._mark_field(WorldRoutes._key("mk_u", post)).is_empty()
+		and not routes._mark_field(WorldRoutes._key("mk_u", Vector2i(1, 1))).is_empty(),
+		"every place and start of an area is a mark, its field made with the routes (%s)" % [routes._marks])
+	var mb: Dictionary = routes.marks_mb()
+	_check(is_equal_approx(float(mb.get("mk_u", 0.0)), 2 * 40 * 30 * 4 / 1048576.0), "a mark's field is 4 bytes a cell (%s)" % [mb])
+	# Term (2): a walk to a mark is still a shortest walk, from every cell, the A*'s steps (the walk's own
+	# metric: a slope costs more up than down), its cells a real walk at those steps.
+	for ends: Array in [["mk_u", post], ["mk_hill", Vector2i(8, 2)], ["mk_hill", Vector2i(0, 2)]]:
+		var area: Dictionary = world_map.areas[ends[0]]
+		var differ: Array[String] = []
+		for cell: Vector2i in area["floor"]:
+			var legs := routes.route(ends[0], cell, ends[0], ends[1])
+			var steps := WorldRoutes._steps_between(area, cell, ends[1])
+			var walk := routes.leg_cells(legs[0]) if legs.size() == 1 else [] as Array[Vector2i]
+			if legs.size() != 1 or legs[0]["steps"] != steps or not _is_walk(routes, ends[0], walk, cell, ends[1], steps):
+				differ.append("%s: %s vs A* %.1f" % [cell, legs, steps])
+		_check(differ.is_empty(), "every cell's walk to %s %s is the A*'s, a real walk at its steps (%s)" % [ends[0], ends[1], differ.slice(0, 3)])
+	# Term (7): pending on purpose. A goal that is no mark, its A* capped low: [] and pending, then its walk once in.
+	routes.search_cap = 50
+	var goal := Vector2i(22, 1)
+	var leg := {"area": "mk_u", "from": Vector2i(18, 1), "to": goal, "way": {}}
+	var first := routes.leg_cells(leg)
+	var asked := routes.route("mk_u", Vector2i(18, 1), "mk_u", goal)
+	_check(first.is_empty() and asked.is_empty() and routes.pending("mk_u", goal) and routes._queue.size() == 1,
+		"a goal that is no mark, past the cap: no walk yet, pending, queued once (%s, %s, queue %d)" % [first, asked, routes._queue.size()])
+	for i in 100:
+		routes.leg_cells(leg)
+		routes.route("mk_u", Vector2i(18, 1), "mk_u", goal)
+	_check(routes._queue.size() == 1, "asked a hundred times more: still queued once (%d)" % routes._queue.size())
+	routes.wait()
+	var steps := WorldRoutes._steps_between(world_map.areas["mk_u"], Vector2i(18, 1), goal)
+	var then := routes.leg_cells(leg)
+	var routed := routes.route("mk_u", Vector2i(18, 1), "mk_u", goal)
+	_check(not routes.pending("mk_u", goal) and _is_walk(routes, "mk_u", then, Vector2i(18, 1), goal, steps)
+		and routed.size() == 1 and routed[0]["steps"] == steps, "its field in: the walk, the A*'s steps (%.1f; %s)" % [steps, routed])
+	# Term (4): learned goals are bounded, the oldest let go; the queue never holds more than they.
+	for x in 20:
+		routes.leg_cells({"area": "mk_u", "from": Vector2i(1, 2), "to": Vector2i(21 + x % 18, 5 + x / 18), "way": {}})
+	var wanted := routes._shared.wanted.keys().filter(func(key: String) -> bool: return key.begins_with("m mk_u "))
+	_check(routes._learned["mk_u"].size() == WorldRoutes.LEARNED_MAX and routes._queue.size() <= WorldRoutes.LEARNED_MAX
+		and wanted.size() <= routes._marks["mk_u"].size() + WorldRoutes.LEARNED_MAX,
+		"21 goals learned: %d kept, %d queued, %d wanted (at most %d learned)" % [routes._learned["mk_u"].size(), routes._queue.size(), wanted.size(), WorldRoutes.LEARNED_MAX])
+	routes.wait()
+	# The keep-off (980's grounds): every ground walled but the one holding the start.
+	routes.search_cap = WorldRoutes.SEARCH_CAP
+	var den := Rect2i(12, 4, 7, 7)
+	var far := Rect2i(22, 5, 3, 5)
+	routes.set_grounds("mk_open", {"den": den, "far": far})
+	var walls := {}
+	for rect: Rect2i in [den, far]:
+		for y in range(rect.position.y, rect.end.y):
+			for x in range(rect.position.x, rect.end.x):
+				walls[Vector2i(x, y)] = true
+	var open_area: Dictionary = world_map.areas["mk_open"]
+	var kept := routes.leg_cells({"area": "mk_open", "from": Vector2i(1, 7), "to": Vector2i(28, 7), "way": {}}, WorldRoutes.OPEN, true)
+	var round_steps := WorldRoutes._steps_between(open_area, Vector2i(1, 7), Vector2i(28, 7), walls)
+	var straight := routes.leg_cells({"area": "mk_open", "from": Vector2i(1, 7), "to": Vector2i(28, 7), "way": {}})
+	_check(_is_walk(routes, "mk_open", kept, Vector2i(1, 7), Vector2i(28, 7), round_steps) and not kept.any(func(cell: Vector2i) -> bool: return walls.has(cell))
+		and straight.any(func(cell: Vector2i) -> bool: return walls.has(cell)),
+		"kept off the grounds: the shortest walk round them (%.1f steps), where the plain walk goes through" % round_steps)
+	var into := routes.leg_cells({"area": "mk_open", "from": Vector2i(1, 7), "to": Vector2i(15, 7), "way": {}}, WorldRoutes.OPEN, true)
+	_check(into.is_empty() and not routes.pending("mk_open", Vector2i(15, 7)), "a goal in a walled ground: no walk, at once, not pending")
+	var out_of := routes.leg_cells({"area": "mk_open", "from": Vector2i(15, 7), "to": Vector2i(28, 7), "way": {}}, WorldRoutes.OPEN, true)
+	var far_walls := {}
+	for y in range(far.position.y, far.end.y):
+		for x in range(far.position.x, far.end.x):
+			far_walls[Vector2i(x, y)] = true
+	_check(_is_walk(routes, "mk_open", out_of, Vector2i(15, 7), Vector2i(28, 7), WorldRoutes._steps_between(open_area, Vector2i(15, 7), Vector2i(28, 7), far_walls))
+		and not out_of.any(func(cell: Vector2i) -> bool: return far_walls.has(cell)),
+		"standing in a ground: she walks out of hers, the others still walled (%s)" % [out_of])
+	# A kept walk past the cap: pending, its kept field made, then the same walk.
+	routes.search_cap = 5
+	var leg_kept := {"area": "mk_open", "from": Vector2i(1, 6), "to": Vector2i(28, 7), "way": {}}
+	var waiting := routes.leg_cells(leg_kept, WorldRoutes.OPEN, true)
+	_check(waiting.is_empty() and routes.pending("mk_open", Vector2i(28, 7)), "a kept walk past the cap: none yet, pending")
+	routes.wait()
+	var made := routes.leg_cells(leg_kept, WorldRoutes.OPEN, true)
+	_check(not routes.pending("mk_open", Vector2i(28, 7)) and _is_walk(routes, "mk_open", made, Vector2i(1, 6), Vector2i(28, 7),
+		WorldRoutes._steps_between(open_area, Vector2i(1, 6), Vector2i(28, 7), walls)), "its kept field in: the shortest walk round (%s)" % [made.size()])
+	routes.search_cap = WorldRoutes.SEARCH_CAP
+	# Term (6): the raids' and trade's answers are today's: each side's route to each place and cell, with the
+	# fields and marks in, reads as the routes made with none (walking, as main walked).
+	_register_territory_maps()
+	var t_map := WorldMap.build(["t_mid", "t_east"] as Array[String])
+	var holdings := Holdings.new(t_map)
+	var fielded := WorldRoutes.new(t_map, false, true, holdings.obstacles(t_map))
+	var walking := WorldRoutes.new(t_map, false, false, holdings.obstacles(t_map))
+	var changed: Array[String] = []
+	for side: String in [WorldRoutes.OPEN] + fielded.factions():
+		for from: Vector2i in [Vector2i(0, 4), Vector2i(20, 0), Vector2i(5, 8)]:
+			for to: Array in [["t_mid", Vector2i(10, 4)], ["t_mid", Vector2i(8, 4)], ["t_mid", Vector2i(20, 4)], ["t_mid", Vector2i(3, 3)], ["t_east", Vector2i(3, 4)]]:
+				var a := str(fielded.route("t_mid", from, to[0], to[1], side))
+				var b := str(walking.route("t_mid", from, to[0], to[1], side))
+				if a != b:
+					changed.append("%s %s>%s: %s vs %s" % [side, from, to, a, b])
+	_check(changed.is_empty(), "every side's route reads as the walking routes' (%s)" % [changed.slice(0, 2)])
+
+
+## Term (4) and (5): walks asked while the marks build on the pool: each is its walk, or [] and pending,
+## never [] for no way; the queue and memory as bounded.
+func _test_marks_while_building() -> void:
+	print("walks while the marks build (TASK 34)")
+	var world_map := WorldMap.build(["mk_u", "mk_hill", "mk_open"] as Array[String])
+	var routes := WorldRoutes.new(world_map, true, true)
+	var post := Vector2i(21, 0)
+	var area: Dictionary = world_map.areas["mk_u"]
+	var steps := WorldRoutes._steps_between(area, Vector2i(1, 1), post)
+	var bad: Array[String] = []
+	var asks := 0
+	var walked := 0
+	var started := Time.get_ticks_msec()
+	while not routes.marks_ready() and Time.get_ticks_msec() - started < 20000:
+		var cells := routes.leg_cells({"area": "mk_u", "from": Vector2i(1, 1), "to": post, "way": {}})
+		asks += 1
+		if cells.is_empty():
+			if not routes.pending("mk_u", post):
+				bad.append("[] not pending at ask %d" % asks)
+		elif not _is_walk(routes, "mk_u", cells, Vector2i(1, 1), post, steps):
+			bad.append("a wrong walk at ask %d" % asks)
+		else:
+			walked += 1
+	routes.wait()
+	var last := routes.leg_cells({"area": "mk_u", "from": Vector2i(1, 1), "to": post, "way": {}})
+	_check(bad.is_empty() and routes.marks_ready() and _is_walk(routes, "mk_u", last, Vector2i(1, 1), post, steps),
+		"while the marks build, a walk is its walk or pending, never no way (%d asks, %d walked; %s)" % [asks, walked, bad.slice(0, 3)])
 
 
 ## t_mid (21 x 9 cells of floor) has a goblin camp at (10, 4), radius 2, a

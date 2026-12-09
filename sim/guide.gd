@@ -415,11 +415,16 @@ func step(routes: WorldRoutes, threat: Callable) -> String:
 			return ""  # The routes are not in yet: she waits.
 		else:
 			var legs := routes.route(pet.zone, pet.tile, goal["area"], goal["cell"])
+			if legs.is_empty() and routes.pending(goal["area"], goal["cell"]):
+				return ""  # Its walk's field is being made on the pool (maps' TASK 34): she waits a step.
 			if legs.is_empty() or legs[0]["area"] != pet.zone or legs[-1].has("meets"):
 				return "no_way"
 			_leg = legs[0]
 		_cells = _walk_of(routes, _leg)
 		if _cells.is_empty() and pet.tile != _leg["to"]:
+			if routes != null and routes.pending(_leg["area"], _leg["to"]):
+				_leg = {}
+				return ""  # The same: asked again a step later.
 			return "no_way"
 	var near := World.distance(pet.tile, leader.tile)
 	_heel()
