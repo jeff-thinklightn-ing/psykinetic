@@ -44,6 +44,14 @@ const COIN_GOLD := Color("e8a317")
 ## The coins' own light: their colour times this, so the heap shows gold at
 ## night beside the dark ground; no lamp.
 const COIN_GLOW := 0.3
+## The heap's core (the probe of 12-09, TASK 35): the coins lie in one layer on
+## the mound's face, and between them the ground under the mound showed; at
+## night that ground is near black, and at 1.0 a 1 to 4 mound is so few pixels
+## that its gaps read as a dark heap. So a gold dome lies under the coins, in
+## their look, its foot CORE_REACH of the coins' spread across and its top
+## CORE_UNDER under the top coin's middle: a gap shows gold.
+const CORE_REACH := 0.9
+const CORE_UNDER := 0.02
 
 ## The glint (the coordinator's limits, TASK 35): on, its size in the world
 ## (m), its height, how often and how long it flashes (s), and how far from
@@ -62,6 +70,7 @@ const GLINT_SHADER := preload("res://client3d/gold_glint.gdshader")
 
 static var _coin: ArrayMesh
 static var _coin_look: StandardMaterial3D
+static var _core: ArrayMesh
 static var _glint_mesh: QuadMesh
 static var _glint_look: ShaderMaterial
 
@@ -93,6 +102,13 @@ static func build(gold: int, cell: Vector2i, glint_on := GLINT) -> Node3D:
 	coins.material_override = coin_look()
 	coins.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(coins)
+	var core := MeshInstance3D.new()
+	core.name = "Core"
+	core.mesh = core_mesh()
+	core.material_override = coin_look()
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	core.scale = core_scale(step)
+	root.add_child(core)
 	if glint_on:
 		var glint := MeshInstance3D.new()
 		glint.name = "Glint"
@@ -192,6 +208,37 @@ static func coin_places(step: int, cell: Vector2i) -> Array[Transform3D]:
 		var nudge := Vector2(_roll(cell, 130 + i) - 0.5, _roll(cell, 170 + i) - 0.5) * COIN_WIDE * 0.3
 		places.append(Transform3D(basis, Vector3(cos(angle) * out + nudge.x, y, sin(angle) * out + nudge.y)))
 	return places
+
+
+## The core's size for [param step]: its foot's half width, its height.
+static func core_scale(step: int) -> Vector3:
+	var reach := STEP_SPREAD[step] * CORE_REACH
+	return Vector3(reach, STEP_HIGH[step] - COIN_THICK * 0.5 - CORE_UNDER, reach)
+
+
+## The core's dome, 1 across its foot's half width and 1 high (y = 1 - r^2),
+## its face upward, on GOLD_UV; scaled by core_scale.
+static func core_mesh() -> ArrayMesh:
+	if _core != null:
+		return _core
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_uv(GOLD_UV)
+	const RINGS := 4
+	const SIDES := 12
+	var at := func(k: int, i: int) -> Vector3:
+		var r := float(k) / RINGS
+		var a := TAU * float(i % SIDES) / SIDES
+		return Vector3(cos(a) * r, 1.0 - r * r, sin(a) * r)
+	for k in RINGS:
+		for i in SIDES:
+			var quad: Array[Vector3] = [at.call(k, i), at.call(k + 1, i), at.call(k + 1, i + 1), at.call(k, i + 1)]
+			for v: Vector3 in [quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]]:
+				tool.set_normal(Vector3(2.0 * v.x, 1.0, 2.0 * v.z).normalized())
+				tool.set_uv(GOLD_UV)
+				tool.add_vertex(v)
+	_core = tool.commit()
+	return _core
 
 
 ## The coin: COIN_SIDES sides, COIN_WIDE across, COIN_THICK thick, its middle

@@ -24125,9 +24125,17 @@ func _test_gold_heap() -> void:
 	var draws := func(gold: Node3D) -> int:
 		return gold.get_children().filter(func(n: Node) -> bool: return n is GeometryInstance3D).size() if gold != null else -1
 	_check(one != null and thirty != null and coins_of.call(one).multimesh.instance_count == heap_script.STEP_COINS[0]
-			and coins_of.call(thirty).multimesh.instance_count == heap_script.STEP_COINS[2] and draws.call(one) == 2 and draws.call(thirty) == 2,
-			"1 gold and 30 drawn unalike: %d and %d coins, each pile its coins in one instanced draw and its glint (%d, %d draws)"
+			and coins_of.call(thirty).multimesh.instance_count == heap_script.STEP_COINS[2] and draws.call(one) == 3 and draws.call(thirty) == 3,
+			"1 gold and 30 drawn unalike: %d and %d coins, each pile its coins in one instanced draw, its gold core and its glint (%d, %d draws)"
 			% [coins_of.call(one).multimesh.instance_count if one else -1, coins_of.call(thirty).multimesh.instance_count if thirty else -1, draws.call(one), draws.call(thirty)])
+	# The gold core under each heap's coins: in their look, its top under the top coin, its foot inside their spread.
+	var cores_ok := true
+	for gold: Node3D in [one, thirty]:
+		var core := gold.get_node_or_null("Core") as MeshInstance3D if gold else null
+		var step := 0 if gold == one else 2
+		cores_ok = cores_ok and core != null and core.material_override == coins_of.call(gold).material_override
+		cores_ok = cores_ok and core.scale.y < heap_script.extent(step, Vector2i.ZERO).end.y - heap_script.COIN_THICK and core.scale.x < heap_script.STEP_SPREAD[step]
+	_check(cores_ok, "each heap a gold core under its coins, so a gap between them shows gold, not the night's ground")
 	_check(one != null and coins_of.call(one).multimesh.mesh == coins_of.call(thirty).multimesh.mesh
 			and coins_of.call(one).material_override == coins_of.call(thirty).material_override
 			and (coins_of.call(one).material_override as StandardMaterial3D).emission_enabled

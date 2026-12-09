@@ -27441,8 +27441,14 @@ Now (Client3D, client3d/gold_heap.gd, client3d/gold_glint.gdshader, all client s
   tall, filling most of the pile's 0.64 m ring, its coins lying over one another on the mound's
   face, no column: 1 to 4 twenty-six coins, about 0.35 m across and 0.10 m high; 5 to 24 sixty,
   0.49 m and 0.16 m; 25 and more ninety-two, 0.59 m and 0.22 m (the coordinator's read of the near
-  stills: a pale stack in a pale ring was not seen as gold). One MultiMesh a pile (one draw), the
-  coin mesh and its look shared by every pile; its own colour as a little light (COIN_GLOW 0.3), so
+  stills: a pale stack in a pale ring was not seen as gold). Under the coins a gold core, a dome in
+  their look (GoldHeap.core_mesh, CORE_REACH 0.9 of their spread across, its top CORE_UNDER 0.02 m
+  under the top coin's middle): the coins lie in one layer on the mound's face, and at midnight at
+  1.0 the near-black ground showing between them made a 1 to 4 mound a dark shape (a probe on the
+  Lenovo: unchanged with the moon's shadows off or the camera's near plane four times out; dark
+  strokes still there with the coins unshaded, ground-dark; thinner at zoom 0.7 and 0.55). One
+  MultiMesh a pile (one draw) and the core (one), the coin mesh, the core's and their look shared by
+  every pile; its own colour as a little light (COIN_GLOW 0.3), so
   the heap is gold at night, no light cast. A pile's amount changing redraws that pile alone, as before.
 - A glint over it (GoldHeap.GLINT, one constant turns it off, the heap unchanged): a star facing the
   camera, 0.36 m wide in the world (it shrinks with distance), its middle 0.03 m over the heap's
