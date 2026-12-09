@@ -89,13 +89,41 @@ Until Jeff lifts it (what counts as RAM intensive is the coordinator's reading, 
 - Nothing heavy runs on this PC: no local suite (the gate's `suite` and `suite_lean` kinds, 7 to
   28 GB by its own record), no net_test alone (`net`, about 9 GB), no bench, no soak, no model,
   no mesh or image generation.
-- A landing goes only as `suite_remote` (its Godot tests on saturn). If `bash
+- A landing goes only as `suite_remote` (its Godot tests on saturn) or, from perf's template 3,
+  as `suite_saturn` (below). If `bash
   tools/remote_tests.sh kind` prints `suite`, do not take the gate: tell the coordinator in one
   line and wait. No tree sets `LAND_LOCAL=1`. A cut's suite runs on saturn the same way, with
   sound_kit_test run once here as a solo scene after the sound sync (saturn has no sound takes);
   release's cut script does that.
-- Still run here, through the gate as always and one at a time a tree: an import, a load_check,
-  an export, one solo scene (each under 2 GB by the gate's record). A job of any other kind
+- Since 878 amended (5) and 978 amended (3) (713582dfb, 71be913c0; perf's TASK 29) a landing made
+  from perf's template 3 (`C:/dev/review/perf/land_template3.sh`; its changes over template 2 in
+  `C:/dev/review/perf/land_template3_vs_2.diff`) runs every Godot part on saturn. Its script asks
+  `LAND_TEMPLATE=3 bash tools/remote_tests.sh kind`, which prints `suite_saturn`: the suite,
+  state_test, net_test, server_boot_test and the protocol print there, the tool tests here one
+  after another. At any other answer it takes nothing and stops: tell the coordinator. It imports
+  nothing here after the lock and quotes the PROTOCOL line from land.sh's own log. A template 2
+  script still lands as `suite_remote`, and a landing already called keeps the script it has. A
+  landing called from 12-09 on is made from template 3; a fault of the template's own, not the
+  commit's, is told to perf and the coordinator, and that landing runs again from template 2.
+- Since 978 amended (3) a gated load check (`bash tools/load_check.sh`) and a gated import (`sh
+  tools/heavy_job.sh run <tree> godot_import -- "$GODOT_PATH" --headless --path . --import`: those
+  flags alone, with `--audio-driver Dummy` and a leading `timeout N` allowed) run on saturn too,
+  as load_check_remote and import_remote, when saturn answers. The first line names the path:
+  `load_check on saturn (load_check_remote, 978)` or `load_check here (<why>)`. Exit 7 or 8 runs
+  the job here; a FAIL from saturn is the job's own and is never rerun here. An import there
+  writes back only the `*.import` and `*.uid` files it added or changed, each listed before it is
+  written (a file changed here meanwhile is kept and named; a refused name writes nothing and
+  fails the run): commit them as after an import here. It does not refresh this checkout's
+  `.godot`. It leaves `.godot/imported_on_saturn`, and while that mark stands the gate runs an
+  import here first, one at a time, before any kind that runs Godot here (a scene saturn refused,
+  a tour, sound_kit_test, an export), and says so. Not covered: Godot started here outside the
+  gate (`--print-protocol` by hand, net_chase.sh, net_smooth.sh, net_wind.sh, walk_probe.sh) and
+  a command whose `--path` is not its working folder. Before one of those, import here by hand:
+  `PSYKINETIC_LOCAL=1 sh tools/heavy_job.sh run <tree> godot_import -- "$GODOT_PATH" --headless
+  --path . --import`. Every tree rebases before its next gate take (GATE_REVISION 52).
+- Still run here, through the gate as always and one at a time a tree: an export, one solo scene,
+  and an import or a load_check when saturn does not take it (each under 2 GB by the gate's
+  record). A job of any other kind
   whose own run takes more than about 2 GB is asked of the coordinator with its figure first.
 - Since 978 amended (1) (735150101; Jeff's pick of 11-25 and his own "saturn ok" in perf's
   session, 12-03) a solo scene through the gate (`sh tools/heavy_job.sh run <tree> scene -- bash
