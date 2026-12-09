@@ -7,14 +7,17 @@ notes (decision 324).
 
 ## Unreleased
 
-- Your companion holds back their suggestion of where to go only while someone is talking with you or you have a talk or trade open; by the square's fire, with townsfolk sitting near, they speak up as they would anywhere (616 amended (5)).
-- Towns: when a town's carpenter is away a couple of days with a repair or a build waiting, someone of the same trade comes to stand in at the bench and does the work; once the carpenter is back they finish the job in hand and move on, and if the carpenter never comes back they stay as the town's own (522 amended (4)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 - Click a foe to attack and your walk to it stops at the edge of the red marked on the ground, facing the foe, until the blow has passed, then carries on to your swing (699 amended (3)).
 - In the crypt, when another player takes up the fallen knight's task, lays remains on his bier or proves their strength to him, you're told so by their name (666 amended (2)).
 - Towns: a house's door lantern is dark by day and lights with its windows in the evening, and the temple's burns low by day and full after dark (489 amended (9)).
 - Towns: a pedlar comes into Umbrage along the road from the south-west to a stall by the store, and when they go on, they walk back out the same way and are gone where the road leaves (711 amended (3)).
+
+## v0.1.246
+
+- Your companion holds back their suggestion of where to go only while someone is talking with you or you have a talk or trade open; by the square's fire, with townsfolk sitting near, they speak up as they would anywhere (616 amended (5)).
+- Towns: when a town's carpenter is away a couple of days with a repair or a build waiting, someone of the same trade comes to stand in at the bench and does the work; once the carpenter is back they finish the job in hand and move on, and if the carpenter never comes back they stay as the town's own (522 amended (4)).
 
 ## v0.1.245
 
