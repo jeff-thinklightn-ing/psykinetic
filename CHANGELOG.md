@@ -7,11 +7,14 @@ notes (decision 324).
 
 ## Unreleased
 
-- A click on the door, wall or roof of a building you can go into takes you in by its door, from whichever side you stand (935 amended (13)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 - In the crypt, when another player takes up the fallen knight's task, lays remains on his bier or proves their strength to him, you're told so by their name (666 amended (2)).
 - Towns: a house's door lantern is dark by day and lights with its windows in the evening, and the temple's burns low by day and full after dark (489 amended (9)).
+
+## v0.1.250
+
+- A click on the door, wall or roof of a building you can go into takes you in by its door, from whichever side you stand (935 amended (13)).
 
 ## v0.1.249
 
