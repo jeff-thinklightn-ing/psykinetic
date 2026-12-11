@@ -203,6 +203,7 @@ func _ready() -> void:
 		_test_wall_heights()
 		await _test_double_doors()
 		await _test_door_on_ray()
+		await _test_solid_on_ray()
 		_test_field()
 		_test_folds()
 		_test_kinds()
@@ -7858,6 +7859,121 @@ func _test_door_on_ray() -> void:
 	_check(_rig.door_on_ray(low_camera.call(ground + outward * 3.0)) == null, "a ray that lands on the ground 3 cells before the door finds none (a person there, pointed at his feet)")
 	var inside_hut: Variant = _rig.door_on_ray(low_camera.call(ground - outward * 1.5 + Vector3.UP * 1.2))
 	_check(inside_hut == key, "a ray through the opening to the floor inside still finds it (the ground behind the door is the way in's own)")
+
+
+## 935 amended (13) (TASK 40, the Mughouse entry): a press on a door as drawn (its leaf, its frame, from any side it is seen) is a press on that door,
+## and one on a building drawn whole is a press on that building, never the ground behind it; what is not drawn solid for the player is passed through.
+func _test_solid_on_ray() -> void:
+	print("
+== a press on a door as drawn or a building drawn whole is a press on it, never the ground behind it (935 amended (13)) ==")
+	_rig.rebuild(_kit_level()["terrain"], Vector2i(11, 5))
+	var hut_rect := Rect2i(10, 2, 3, 3)
+	var hut := Level.outline(hut_rect).filter(func(key: Vector3i) -> bool: return _rig._doorways.has(key))
+	if hut.size() != 1:
+		_check(false, "the hut has one door edge to ray at (%s)" % [hut])
+		return
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var key: Vector3i = hut[0]
+	var doorway: Node3D = _rig._doorways[key]
+	var ground := Vector3(doorway.global_position.x, doorway.global_position.y, doorway.global_position.z)
+	var out_of := ground - _rig.to_global(Vector3(11.0, 0.0, 3.0))
+	out_of.y = 0.0
+	var outward := Vector3(signf(out_of.x), 0.0, 0.0) if absf(out_of.x) > absf(out_of.z) else Vector3(0.0, 0.0, signf(out_of.z))
+	var along := Vector3(0.0, 0.0, 1.0) if absf(outward.x) > 0.5 else Vector3(1.0, 0.0, 0.0)
+	# The low camera's lie: a few metres up, looking across the ground, from the door's front or from a stand beside the wall.
+	var camera := func(target: Vector3, side := 0.0, far := 8.0) -> Array[Vector3]:
+		var origin := ground + outward * far + along * side + Vector3.UP * 3.0
+		return [origin, (target - origin).normalized()]
+	var on_hut := func(solid: Dictionary) -> bool:
+		return solid.get("rect") == hut_rect and not solid.has("door")
+	var leaf := ground + Vector3.UP * 1.2
+	# The player in this room stands in the hut (its roof off, its near pieces faded); every building is put as drawn whole, as a player outside them sees them.
+	for each: Dictionary in _rig._buildings:
+		each["off"] = false
+		each["roof_fade"] = 0.0
+	_rig._roofs_off.clear()
+	_rig._faded.clear()
+	_rig._faded_close.clear()
+	var solid: Dictionary = _rig.solid_on_ray(camera.call(leaf))
+	_check(solid.get("door") == key, "a press on the leaf, from the door's front: the door %s (%s)" % [key, solid])
+	for side: float in [4.0, -4.0]:
+		solid = _rig.solid_on_ray(camera.call(leaf, side, 6.0))
+		_check(solid.get("door") == key, "a press on the leaf from a stand %.0f along the wall: the door, not the ground the ray runs on to (%s)" % [side, solid])
+	solid = _rig.solid_on_ray(camera.call(ground + Vector3.UP * 2.6))
+	_check(solid.get("door") == key, "a press on the frame's upper part: the door (%s)" % [solid])
+	solid = _rig.solid_on_ray(camera.call(ground + Vector3.UP * 1.2 - outward * 1.5))
+	_check(solid.get("door") == key, "a ray through the opening to the floor inside: the door (%s)" % [solid])
+	solid = _rig.solid_on_ray(camera.call(ground + Vector3.UP * 1.2 + along * 1.4))
+	_check(on_hut.call(solid), "a press on the plain wall beside the door: the building (%s)" % [solid])
+	for side: float in [4.0, -4.0]:
+		solid = _rig.solid_on_ray(camera.call(ground + Vector3.UP * 1.2 + along * 1.4, side, 6.0))
+		_check(on_hut.call(solid), "a press on the wall from a stand %.0f along it: the building (%s)" % [side, solid])
+	solid = _rig.solid_on_ray([ground - outward * 1.5 + Vector3.UP * 20.0, Vector3.DOWN])
+	_check(on_hut.call(solid), "a press on the roof from above: the building (%s)" % [solid])
+	# The back wall first, the door of the same building behind it: the nearer hit decides.
+	var behind: Array[Vector3] = [ground - outward * 8.0 + Vector3.UP * 3.0, (ground + Vector3.UP * 1.2 - (ground - outward * 8.0 + Vector3.UP * 3.0)).normalized()]
+	solid = _rig.solid_on_ray(behind)
+	_check(on_hut.call(solid), "a press on the back wall, the door behind it along the ray: the building, not the door (%s)" % [solid])
+	# ui-design's H4 look: the camera inside the roof's bounds (a gable's box is mostly air; the low camera stands 7 m up beside the house) is looking
+	# at nothing of the roof: the entry is the wall's own face a metre up, never the camera's own point.
+	var roof_box: AABB = _rig._bounds((_rig._buildings[_rig._building_of_edge(key)]["roof"] as Node3D))
+	var middle := roof_box.get_center()
+	var inside_roof := Vector3(middle.x, roof_box.end.y - 0.3, middle.z)
+	_check(roof_box.has_point(inside_roof), "the roof's bounds hold a point near its top to put the camera at (%s)" % [roof_box])
+	var around: Array[Vector3] = [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]
+	for side: Vector3 in around:
+		var wall_point := Vector3(middle.x, ground.y + 1.2, middle.z) + side * 1.5
+		var from_inside: Array[Vector3] = [inside_roof, (wall_point - inside_roof).normalized()]
+		solid = _rig.solid_on_ray(from_inside)
+		var entry: Vector3 = solid.get("at", Vector3.ZERO)
+		_check((on_hut.call(solid) or solid.get("door") == key) and entry.y < 3.0 and entry.distance_to(inside_roof) > 0.5,
+				"the camera inside the roof's bounds, the ray at the wall %s a metre up: the building (or its door on that side), entered at the wall (%.2f up), not at the camera's own point (%s)" % [side, entry.y, solid])
+	var horizontal: Array[Vector3] = [inside_roof, Vector3(1, 0, 0)]
+	_check(_rig.solid_on_ray(horizontal).is_empty(), "a ray that starts inside the roof's bounds and leaves them, nothing else on it: none")
+	# What is no press on it.
+	_check(_rig.solid_on_ray(camera.call(ground + Vector3.UP * 9.0)).is_empty(), "a ray over the roof: none")
+	_check(_rig.solid_on_ray(camera.call(ground + outward * 3.0)).is_empty(), "a ray that lands on the ground 3 cells before the door: none (a person's feet there)")
+	_check(_rig.solid_on_ray(camera.call(ground + Vector3.UP * 1.2 + along * 6.0)).is_empty(), "a ray beside the building: none")
+	# Not drawn solid at this moment: passed through, every kind (the coordinator's term 1).
+	var index: int = _rig._building_of_edge(key)
+	var building: Dictionary = _rig._buildings[index]
+	building["off"] = true
+	_check(_rig.solid_on_ray(camera.call(leaf)).is_empty() and _rig.solid_on_ray(camera.call(ground + Vector3.UP * 1.2 + along * 1.4)).is_empty(),
+			"its roof off for the player (inside it, the inside view): neither its door nor its wall is a press")
+	building["off"] = false
+	var frame := doorway.get_node(Client3D.DOOR_FRAME) as Node3D
+	_rig._faded[frame] = true
+	solid = _rig.solid_on_ray(camera.call(leaf))
+	_check(not solid.has("door") and on_hut.call(solid), "the door's frame eased see-through (it hides the player): the ray passes it, on to the back wall, the building (%s)" % [solid])
+	_rig._faded.erase(frame)
+	var walls: Array[Vector3i] = []
+	for edge: Vector3i in Level.outline(hut_rect):
+		if _rig._walls.has(edge):
+			walls.append(edge)
+	for edge: Vector3i in walls:
+		_rig._faded[_rig._walls[edge]] = true
+	_check(_rig.solid_on_ray(camera.call(ground + Vector3.UP * 1.2 + along * 1.4)).is_empty(), "the near wall eased see-through: the ray passes it")
+	for edge: Vector3i in walls:
+		_rig._faded.erase(_rig._walls[edge])
+	for edge: Vector3i in walls:
+		_rig._wall_states[edge] = "rubble"
+	_check(_rig.solid_on_ray(camera.call(ground + Vector3.UP * 1.2 + along * 1.4)).is_empty(), "the wall drawn as a stub or a bank of rubble: the ray passes it")
+	for edge: Vector3i in walls:
+		_rig._wall_states.erase(edge)
+	var roof: Node3D = building["roof"]
+	building["roof_fade"] = 1.0
+	roof.visible = false
+	solid = _rig.solid_on_ray([ground - outward * 1.5 + Vector3.UP * 20.0, Vector3.DOWN])
+	_check(not on_hut.call(solid), "the roof gone (eased off): the ray from above passes it (%s)" % [solid])
+	roof.visible = true
+	building["roof_fade"] = 0.0
+	_check(on_hut.call(_rig.solid_on_ray(camera.call(ground + Vector3.UP * 1.2 + along * 1.4))), "all put back: the wall is a press on the building again")
+	# A building with no way in (a field's slot, open air): never a press on it.
+	var field: Dictionary = _rig._buildings.filter(func(each: Dictionary) -> bool: return each["rect"] == Rect2i(10, 7, 4, 4))[0] if not _rig._buildings.filter(func(each: Dictionary) -> bool: return each["rect"] == Rect2i(10, 7, 4, 4)).is_empty() else {}
+	var field_origin := _rig.to_global(Vector3(8.0, 3.0, 9.0))
+	_check(field.is_empty() or _rig.solid_on_ray([field_origin, (_rig.to_global(Vector3(11.0, 0.6, 9.0)) - field_origin).normalized()]).is_empty(),
+			"a field (open air, no walls, no way in): its slot is no solid to press on")
 
 
 func _test_double_doors() -> void:

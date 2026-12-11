@@ -6254,7 +6254,11 @@ func sky_grid(toward: Vector3) -> Vector2:
 
 
 func _mouse_ground() -> Vector2:
-	var ray := _mouse_ray()
+	return _ground_on(_mouse_ray())
+
+
+## [method _mouse_ground] for [param ray] ([origin, direction], as _mouse_ray gives; a test's from the camera through a point).
+func _ground_on(ray: Array[Vector3]) -> Vector2:
 	if absf(ray[1].y) < 0.0001:
 		return Vector2(NAN, NAN)
 	# Down the ray from where it comes as low as the highest ground to where
@@ -6619,8 +6623,16 @@ func entity_under_mouse() -> GridEntity:
 ## door's own pick volume (its edge's width, the ground to the frame's height), so a press on a plain wall, a roof or the ground
 ## behind a body is no door; and a ray that lands on the ground before the door never reaches it.
 func door_on_ray(ray: Array[Vector3]) -> Variant:
+	return _door_hit(ray, false).get("edge")
+
+
+## The first door volume [param ray] passes (as door_on_ray), as {edge, t (metres along the ray), at (the entry point, world)}, or {}. With [param drawn]
+## (935 amended (13)): only a door of a building (an edge cell in a footprint) whose frame is drawn solid now: one faded for the player (the near wall
+## that hides them, the inside view) or in a building whose roof is off is passed through, and so is a door of no building (a gate, a crypt's: a ray through its
+## opening is a press on the ground beyond, as it was).
+func _door_hit(ray: Array[Vector3], drawn: bool) -> Dictionary:
 	if _camera == null:
-		return null
+		return {}
 	var query := PhysicsRayQueryParameters3D.create(ray[0], ray[0] + ray[1] * CAMERA_DISTANCE * 3.0)
 	query.collide_with_areas = true
 	query.collide_with_bodies = false
@@ -6633,14 +6645,127 @@ func door_on_ray(ray: Array[Vector3]) -> Variant:
 			break
 		var area: Area3D = hit["collider"]
 		if area.has_meta("door"):
-			return area.get_meta("door")
+			var edge: Vector3i = area.get_meta("door")
+			if not drawn or _door_is_solid(edge):
+				return {"edge": edge, "t": (hit["position"] - ray[0]).dot(ray[1]), "at": hit["position"], "index": _building_of_edge(edge)}
 		exclude.append(hit["rid"])
-	return null
+	return {}
+
+
+## The _buildings index whose footprint holds one of [param key]'s two cells, or -1.
+func _building_of_edge(key: Vector3i) -> int:
+	for cell: Vector2i in Terrain.edge_cells(key):
+		if _building_at.has(cell):
+			return _building_at[cell]
+	return -1
+
+
+## Whether the door [param key] is drawn solid for the press (935 amended (13)): a building's, its roof not off for the player (inside it, near walls cut),
+## its frame not eased see-through (_faded: what hides the player's line).
+func _door_is_solid(key: Vector3i) -> bool:
+	var index := _building_of_edge(key)
+	if index < 0 or _buildings[index]["off"] or not _doorways.has(key):
+		return false
+	var frame := _doorways[key].get_node_or_null(DOOR_FRAME) as Node3D
+	return frame == null or not _faded.has(frame)
 
 
 ## [method door_on_ray] for the cursor's own ray (a press's position while one is being read).
 func door_edge_under_mouse() -> Variant:
 	return door_on_ray(_mouse_ray())
+
+
+## How much nearer than a building's drawn solid a door's volume may enter and still be the press's (935 amended (13)): the door sits in the wall's
+## plane, and an oblique ray clips the wall beside it a little before the doorway.
+const DOOR_NEARER := 0.5
+
+
+## The building whose drawn solid [param ray] enters first (935 amended (13)), as {index (into _buildings), rect (its footprint), t (metres along
+## the ray), at (the entry point, world)}, or {}. What is drawn solid, read at this moment from the view's own state: its roof (not off for the player, not
+## eased away: roof_fade under 1, not _faded), its wall quarters and the wall edges along its footprint (not in _faded: a near wall eased see-through to
+## show the player, or cut to a stub), each by its drawn bounds; none of a building the player is in (its roof off: the inside view). A ray that reaches the
+## ground before the solid enters none (_ground_on): ground in front of the wall is the press.
+func building_on_ray(ray: Array[Vector3]) -> Dictionary:
+	var best := {}
+	var ground := _ground_t(ray)
+	for index in _buildings.size():
+		var building := _buildings[index]
+		if building["off"] or building.get("open_air", false) or building.get("fades", false) or building.get("stands", false):
+			continue
+		var boxes: Array[AABB] = []
+		var roof: Node3D = building["roof"]
+		if roof != null and roof.visible and float(building.get("roof_fade", 0.0)) < 1.0 and not _faded.has(roof):
+			boxes.append(_bounds(roof))
+		for quarter: Array in building.get("quarters", []):
+			var piece: Node3D = quarter[0]
+			if piece.visible and not _faded.has(piece):
+				boxes.append(_bounds(piece))
+		for box in boxes:
+			var t := _ray_box(ray, box)
+			if t < ground and t < best.get("t", INF):
+				best = {"index": index, "rect": building["rect"], "t": t, "at": ray[0] + ray[1] * t}
+	for key: Vector3i in _walls:
+		var index := _building_of_edge(key)
+		if index < 0 or _buildings[index]["off"] or _wall_states.has(key) or _faded.has(_walls[key]) or not _walls[key].visible:
+			continue
+		var t := _ray_box(ray, global_transform * _edge_bounds(key))
+		if t < ground and t < best.get("t", INF):
+			best = {"index": index, "rect": _buildings[index]["rect"], "t": t, "at": ray[0] + ray[1] * t}
+	return best
+
+
+## What the press under [param ray] is on (935 amended (13)): a door as drawn, {door (its edge), index, at}; a building drawn whole, {index, rect, at};
+## {} for the ground or anything not drawn solid. The nearest along the ray wins, a door by DOOR_NEARER; ground in front of either is the ground.
+func solid_on_ray(ray: Array[Vector3]) -> Dictionary:
+	if _camera == null:
+		return {}
+	var ground := _ground_t(ray)
+	var door := _door_hit(ray, true)
+	var box := building_on_ray(ray)
+	var door_t: float = door.get("t", INF)
+	var box_t: float = box.get("t", INF)
+	var back := -Vector2(ray[1].x, ray[1].z).normalized()
+	if door_t < ground and door_t <= box_t + DOOR_NEARER:
+		return {"door": door["edge"], "index": door["index"], "at": door["at"], "back": back}
+	if box_t < ground:
+		return {"index": box["index"], "rect": box["rect"], "at": box["at"], "back": back}
+	return {}
+
+
+## [method solid_on_ray] for the cursor's own ray (a press's position while one is being read).
+func solid_under_mouse() -> Dictionary:
+	return solid_on_ray(_mouse_ray())
+
+
+## How far along [param ray] (metres) it meets the ground ([method _ground_on]), INF when it does not.
+func _ground_t(ray: Array[Vector3]) -> float:
+	var at := _ground_on(ray)
+	var flat := Vector2(ray[1].x, ray[1].z)
+	if is_nan(at.x) or flat.length_squared() < 0.000001:
+		return INF
+	return (at - Vector2(ray[0].x, ray[0].z)).dot(flat) / flat.length_squared()
+
+
+## Where [param ray] enters [param box] (metres along it), INF when it misses or starts inside it: the camera in a roof's bounds (a gable's box is
+## mostly air) is looking at nothing of that building (935 amended (13): ui-design's H4 look, an entry at the camera's own point).
+static func _ray_box(ray: Array[Vector3], box: AABB) -> float:
+	if box.size == Vector3.ZERO:
+		return INF
+	var near := 0.0
+	var far := INF
+	for axis in 3:
+		var direction: float = ray[1][axis]
+		var low: float = box.position[axis]
+		var high: float = box.end[axis]
+		if absf(direction) < 0.000001:
+			if ray[0][axis] < low or ray[0][axis] > high:
+				return INF
+			continue
+		var t0 := (low - ray[0][axis]) / direction
+		var t1 := (high - ray[0][axis]) / direction
+		near = maxf(near, minf(t0, t1))
+		far = minf(far, maxf(t0, t1))
+	return near if near <= far and near > 0.0 else INF
 
 
 ## Where cell [param cell]'s ground point is on the screen, in viewport coordinates (the space a press's position and the pointer are read in); NaN when it

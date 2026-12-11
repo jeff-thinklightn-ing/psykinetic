@@ -54,6 +54,8 @@ func _ready() -> void:
 		_test_go_in()
 		_test_footprint_click()
 		_test_way_in_over_person()
+		_test_solid_goal()
+		_test_solid_hold()
 		_test_door_talk()
 		_test_stand_cell_routes()
 		_test_no_route()
@@ -311,6 +313,146 @@ func _test_way_in_over_person() -> void:
 	_check(Main.way_in_over_person(shut_level, null, link_cell, Vector2i(link_cell.x + 4, link_cell.y + 2)) == Main.NONE, "a shut link's ground: a talk")
 	var shut_goal: Vector2i = Main.way_in_over_person(shut_level, door, inside, Vector2i(182, 211))
 	_check(shut_goal in cells, "a shut inn's door opening: the walk is to the door's own cell (%s)" % shut_goal)
+
+
+## 935 amended (13): what a press on a door as drawn or a building drawn whole means, over Umbrage's own level: every building with a usable way in is
+## gone into by its link from every side and every place along the wall and by each of its door edges, wherever the ray would have landed past it;
+## one with no way in (a walk-in hut, a shut link) is walked to at its door's cell, or the wall's foot.
+func _test_solid_goal() -> void:
+	print("\n== a press on a door as drawn or a building drawn whole goes in by its own way, never to the ground behind it (935 amended (13)) ==")
+	var wilds: Dictionary = _main.level
+	var counted := 0
+	var tried := 0
+	var wrong: Array[String] = []
+	var inn_checked := false
+	for building: Dictionary in wilds.get("buildings", []):
+		var code := str(building.get("code", building.get("slot", "")))
+		if code.is_empty():
+			code = str(building.get("slot", ""))
+		var mine: Array[Vector2i] = []
+		for link: Dictionary in wilds.get("links", []):
+			if str(link.get("building", "")) == code and Main.link_usable(link):
+				mine.append(link["tile"])
+		if mine.is_empty():
+			continue
+		counted += 1
+		var rect: Rect2i = Level.building_rect(building)
+		var faces: Array[Vector2] = []
+		for k in 3:
+			var along_x := float(rect.position.x) + float(rect.size.x - 1) * (0.15 + 0.35 * k)
+			var along_y := float(rect.position.y) + float(rect.size.y - 1) * (0.15 + 0.35 * k)
+			faces.append_array([Vector2(rect.position.x - 0.75, along_y), Vector2(rect.end.x - 0.25, along_y), Vector2(along_x, rect.position.y - 0.75), Vector2(along_x, rect.end.y - 0.25)])
+		for face: Vector2 in faces:
+			tried += 1
+			var goal: Vector2i = Main.solid_goal_of(wilds, {"index": 0, "rect": rect, "at": Vector3(face.x, 1.2, face.y)})
+			if not mine.has(goal):
+				wrong.append("%s wall at %s -> %s" % [code, face, goal])
+		for door: Variant in Level.entrances(building):
+			if door is Vector3i:
+				tried += 1
+				var middle := Client3D._edge_midpoint(door)
+				var goal_door: Vector2i = Main.solid_goal_of(wilds, {"index": 0, "door": door, "at": Vector3(middle.x, 1.2, middle.z)})
+				if not mine.has(goal_door):
+					wrong.append("%s door %s -> %s" % [code, door, goal_door])
+				if Level.building_rect(building).has_point(Vector2i(174, 208)):
+					inn_checked = true
+	_check(counted >= 2 and tried >= 20 and wrong.is_empty() and inn_checked,
+			"every building with a usable way in (%d), from every side and place along its walls and by each door edge (%d presses): its own link%s" % [counted, tried, "" if wrong.is_empty() else "; WRONG: %s" % [wrong.slice(0, 6)]])
+	_check(Main.solid_goal_of(wilds, {}) == Main.NONE, "nothing solid under the press: no goal (the ground is read as ever)")
+	# A shut way in, and a building with none: no goal for its wall (the wall's foot), the door's own cell for its door.
+	var shut_level: Dictionary = wilds.duplicate(true)
+	for link: Dictionary in shut_level["links"]:
+		if str(link.get("to_map", "")) == "umbrage_tavern":
+			link["closed"] = true
+	var inn := _building_at(wilds, Vector2i(174, 208))
+	var inn_rect: Rect2i = Level.building_rect(inn)
+	_check(Main.solid_goal_of(shut_level, {"index": 0, "rect": inn_rect, "at": Vector3(inn_rect.end.x - 0.25, 1.2, 208.0)}) == Main.NONE, "the inn's way in shut: its wall has no goal (the wall's foot)")
+	var door_edge: Vector3i = Level.entrances(inn)[0]
+	var door_cells := Terrain.edge_cells(door_edge)
+	var door_middle := Client3D._edge_midpoint(door_edge)
+	_check(Main.solid_goal_of(shut_level, {"index": 0, "door": door_edge, "at": Vector3(door_middle.x, 1.2, door_middle.z)}) in door_cells, "its door as drawn, the way in shut: the door's own cell")
+	var hut := _building_at(wilds, Vector2i(150, 233))
+	var hut_rect: Rect2i = Level.building_rect(hut)
+	_check(not hut.is_empty() and Main.solid_goal_of(wilds, {"index": 0, "rect": hut_rect, "at": Vector3(hut_rect.end.x - 0.25, 1.2, hut_rect.position.y + 0.5)}) == Main.NONE,
+			"the healer's walk-in hut's wall (no link): no goal, the wall's foot")
+	# The foot: the walkable cell outside the wall on the camera's side, never inside it.
+	var tried_foot := false
+	for row in range(hut_rect.position.y, hut_rect.end.y):
+		var outside := Vector2i(hut_rect.end.x, row)
+		if World.is_walkable(outside):
+			var foot: Vector2i = _main._wall_foot({"rect": hut_rect, "at": Vector3(hut_rect.end.x - 0.25, 1.2, float(row)), "back": Vector2(1.0, 0.0)})
+			_check(foot == outside, "a press on the hut's east wall at row %d, the ray coming from the east: the foot is %s, outside it (%s)" % [row, outside, foot])
+			tried_foot = true
+			break
+	_check(tried_foot, "a walkable cell outside the hut's east wall to try the foot on")
+	# ui-design's H4 look: the entry inside the footprint's outline (a roof's bounds are wider than its walls, a corner is entered above it) is a foot
+	# outside the footprint all the same, never a cell of the building, from every corner and from the middle of every side, the ray from any way round.
+	var inside_feet := 0
+	var bad_feet: Array[String] = []
+	var corners: Array[Vector2] = [Vector2(hut_rect.position.x, hut_rect.position.y), Vector2(hut_rect.end.x - 1.0, hut_rect.position.y),
+			Vector2(hut_rect.position.x, hut_rect.end.y - 1.0), Vector2(hut_rect.end.x - 1.0, hut_rect.end.y - 1.0),
+			Vector2(hut_rect.get_center()), Vector2(hut_rect.position.x + 0.2, hut_rect.get_center().y)]
+	for corner: Vector2 in corners:
+		for way: Vector2 in [Vector2(0.7, 0.7), Vector2(-0.7, 0.7), Vector2(0.7, -0.7), Vector2(-0.7, -0.7), Vector2(1.0, 0.0), Vector2(0.0, -1.0)]:
+			var kept: Vector2i = _main._wall_foot({"rect": hut_rect, "at": Vector3(corner.x, 7.0, corner.y), "back": way})
+			inside_feet += 1
+			if kept == Main.NONE or hut_rect.has_point(kept) or not World.is_walkable(kept) or Vector2(kept).distance_to(corner) > 3.5:
+				bad_feet.append("%s way %s -> %s" % [corner, way, kept])
+	_check(bad_feet.is_empty(), "an entry inside the footprint's outline (%d tried: corners, the middle, a side): a walkable cell outside the building within 3.5 cells%s" % [inside_feet, "" if bad_feet.is_empty() else "; BAD: %s" % [bad_feet.slice(0, 5)]])
+
+
+## 935 amended (13), the coordinator's term 2: a press on a door or a building remembers the ground cell under the pointer as the cell it clicked
+## (935 amended (1)'s "kept" test reads the pointer's ground), so a button still down over the pressed leaf is still the click and the route in is
+## kept; a pointer moved off it steers to the ground it meets, as a hold always has, and never to the way in: steering past a house never pulls into it.
+func _test_solid_hold() -> void:
+	print("\n== a button held on a door or a building: the click is kept over it, a pointer moved off steers to the ground, never in (935 amended (13)) ==")
+	var player := _player()
+	var own = _main._free_own(player) if player != null else null
+	_check(player != null and own != null, "a player with its own free body to hold a press with")
+	if player == null or own == null:
+		return
+	var wilds: Dictionary = _main.level
+	var behind := Vector2i(173, 209)  # The ground the ray runs on to past the Mughouse's east wall.
+	var link: Vector2i = Main.go_in_goal(wilds, behind)
+	var stand := Vector2i(-1, -1)
+	for dx in range(5, 10):
+		var cell := Vector2i(179 + dx, 208)
+		if World.is_walkable(cell) and World.get_entity_at(cell) == null:
+			stand = cell
+			break
+	_check(stand != Vector2i(-1, -1), "a free cell east of the Mughouse to stand on (%s)" % stand)
+	if stand == Vector2i(-1, -1):
+		return
+	var controls_was: String = Net.controls
+	Net.controls = "mouse"
+	World._relocate(player, stand)
+	_main._free_taken_over(player)
+	_main._free_route(player, Main.go_in_goal(wilds, behind))
+	_main._pick_grid = Vector2(behind)
+	_check(_main._free.get("click", Main.NONE) == link, "the press's route is to the link, and its click cell is the link as _free_route has it (%s)" % _main._free.get("click", Main.NONE))
+	var planned: int = (_main._free.get("path", []) as Array).size()
+	_main._free["held"] = true
+	_main._free["at"] = Time.get_ticks_msec() - 1000
+	_main._test_holding = true
+	_main._free_intent(player, own)
+	_check((_main._free.get("path", []) as Array).is_empty(), "left as _free_route has it, a press held past the hold over the ground behind the wall is read as a steer: the route in is cleared (the hazard)")
+	_main._free_route(player, Main.go_in_goal(wilds, behind))
+	_main._keep_solid_click(link)
+	_check(_main._free.get("click", Main.NONE) == behind, "_keep_solid_click: the click cell is the ground under the pointer (%s)" % _main._free.get("click", Main.NONE))
+	_main._free["held"] = true
+	_main._free["at"] = Time.get_ticks_msec() - 1000
+	_main._free_intent(player, own)
+	var kept: int = (_main._free.get("path", []) as Array).size()
+	_check(planned > 0 and kept > 0, "the button still down over the pressed leaf: the route in is kept (not cleared into a steer) (%d cells planned, %d after)" % [planned, kept])
+	_main._free["at"] = Time.get_ticks_msec() - 1000
+	_main._pick_grid = Vector2(behind) + Vector2(0, 3)
+	_main._free_intent(player, own)
+	var path: Array = _main._free.get("path", [])
+	_check(_main._free.get("goal", Main.NONE) == Vector2i(_main._pick_grid.round()) and not path.has(link),
+			"the pointer moved off it, over the house: the hold steers to the ground it meets %s, the route not through the link (%s)" % [Vector2i(_main._pick_grid.round()), _main._free.get("goal", Main.NONE)])
+	_main._test_holding = false
+	_main._free["held"] = false
+	Net.controls = controls_was
 
 
 ## The building of [param from_level] whose footprint holds [param cell] (an empty one: none).

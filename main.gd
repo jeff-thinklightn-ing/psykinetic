@@ -1674,9 +1674,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	var target := _entity_under_mouse()
 	var on_sprite := target != null
 	var tile := target.tile if target != null else _mouse_tile()
-	if target == null:
+	# 935 amended (13): a plain press on a door as drawn or on a building drawn whole is a press on that door or building, the ground the ray runs on to
+	# behind it never (the press on the Mughouse's leaf from beside its wall walked 13 and 22 cells round). The cell it means takes the ground's place.
+	var solid_goal := _solid_goal() if click.button_index == MOUSE_BUTTON_LEFT and not on_sprite else NONE
+	if solid_goal != NONE:
+		tile = solid_goal
+	if target == null and solid_goal == NONE:
 		target = World.get_entity_at(tile)
-	if target == null:
+	if target == null and solid_goal == NONE:
 		target = remains_at(tile)  # A gone draugr's remains: a click talks to him (573 amended (4)).
 	if click.button_index == MOUSE_BUTTON_LEFT and Net.test_click_log:
 		# 935 amended (8): what the click picked and where the pointer was (the cursor's own, which a test's pick of a cell does not move): a
@@ -1764,7 +1769,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	match click.button_index:
 		MOUSE_BUTTON_LEFT:
-			_plain_left(player, target, tile if target != null else _click_ground_cell(_mouse_grid()), targetable)
+			_plain_left(player, target, tile if target != null or solid_goal != NONE else _click_ground_cell(_mouse_grid()), targetable)
+			_keep_solid_click(solid_goal)
 		MOUSE_BUTTON_RIGHT:
 			# Any entity: go to it and shove. Sent on release, so that
 			# dragging first can aim it.
@@ -1802,18 +1808,7 @@ static func way_in_over_person(from_level: Dictionary, door: Variant, ground: Ve
 	var goal := NONE
 	if door is Vector3i:
 		near.assign(Terrain.edge_cells(door))
-		goal = go_in_goal(from_level, ground) if ground != NONE else NONE
-		if goal == ground:
-			for cell: Vector2i in near:
-				var through := go_in_goal(from_level, cell)
-				if through != cell:
-					goal = through
-					break
-		if goal == ground:
-			# No inside to go in to (a walk-in building's door, a shut way in): the door's own cell nearer the ground the pointer meets.
-			goal = near[0]
-			if near.size() > 1 and Vector2(near[1]).distance_squared_to(Vector2(ground)) < Vector2(near[0]).distance_squared_to(Vector2(ground)):
-				goal = near[1]
+		goal = door_goal(from_level, door, ground)
 	elif ground != NONE:
 		for link: Dictionary in from_level.get("links", []):
 			if link_usable(link) and Vector2i(link["tile"]) == ground:
@@ -1826,6 +1821,43 @@ static func way_in_over_person(from_level: Dictionary, door: Variant, ground: Ve
 		if maxi(absi(person.x - cell.x), absi(person.y - cell.y)) <= 1:
 			return NONE
 	return goal
+
+
+## Where a press on the door edge [param door] goes (935 amended (12), shared with 935 amended (13)'s press on a door as drawn): the way in the
+## ground cell [param ground] means (go_in_goal), else the way in one of the door's own cells means, else, with no inside to go in to (a walk-in
+## building's door, a shut way in), the door's own cell nearer [param ground] (NONE: the first).
+static func door_goal(from_level: Dictionary, door: Vector3i, ground: Vector2i) -> Vector2i:
+	var near := Terrain.edge_cells(door)
+	var goal := go_in_goal(from_level, ground) if ground != NONE else NONE
+	if goal == ground:
+		for cell: Vector2i in near:
+			var through := go_in_goal(from_level, cell)
+			if through != cell:
+				goal = through
+				break
+	if goal == ground:
+		goal = near[0]
+		if near.size() > 1 and Vector2(near[1]).distance_squared_to(Vector2(ground)) < Vector2(near[0]).distance_squared_to(Vector2(ground)):
+			goal = near[1]
+	return goal
+
+
+## What a press on what is drawn solid means (935 amended (13); [param solid] is Client3D.solid_on_ray's: {} for the ground or anything not drawn solid):
+## a door of a building: door_goal of the cell under the press's entry on it (the building's nearest usable link, else the door's own cell); a
+## building drawn whole: the usable link nearest the entry (go_in_goal of the entry's cell clamped into its footprint, as a press on the footprint
+## has gone in since 935 amended (5), wherever the ray lands past it); a building with no usable way in: [constant NONE] here, and the caller walks to the
+## wall's foot (_wall_foot). NONE as well for {}.
+static func solid_goal_of(from_level: Dictionary, solid: Dictionary) -> Vector2i:
+	if solid.is_empty():
+		return NONE
+	var at: Vector3 = solid["at"]
+	var under := Vector2i(roundi(at.x), roundi(at.z))
+	if solid.has("door"):
+		return door_goal(from_level, solid["door"], under)
+	var rect: Rect2i = solid["rect"]
+	var inside := Vector2i(clampi(under.x, rect.position.x, rect.end.x - 1), clampi(under.y, rect.position.y, rect.end.y - 1))
+	var goal := go_in_goal(from_level, inside)
+	return goal if goal != inside else NONE
 
 
 ## [method way_in_over_person] for the press now under the pointer on [param person], NONE for a talk (and in a headless run: no ray).
@@ -1885,9 +1917,12 @@ func _click_with_bow(player: Player) -> void:
 	var target := _entity_under_mouse()
 	var on_sprite := target != null
 	var tile := target.tile if target != null else _mouse_tile()
-	if target == null:
+	var solid_goal := _solid_goal() if not on_sprite else NONE  # 935 amended (13): as the plain click.
+	if solid_goal != NONE:
+		tile = solid_goal
+	if target == null and solid_goal == NONE:
 		target = World.get_entity_at(tile)
-	if target == null:
+	if target == null and solid_goal == NONE:
 		target = remains_at(tile)
 	var way_in := _way_in_over(target) if on_sprite and target != player else NONE  # 935 amended (12): as the plain click.
 	if opens_on_click(target):
@@ -1899,7 +1934,68 @@ func _click_with_bow(player: Player) -> void:
 	elif Net.controls == "wasd" and not on_sprite:
 		_wasd_click(player, MOUSE_BUTTON_LEFT)
 	else:
-		_move_click(player, tile if target != null else _click_ground_cell(_mouse_grid()))
+		_move_click(player, tile if target != null or solid_goal != NONE else _click_ground_cell(_mouse_grid()))
+		_keep_solid_click(solid_goal)
+
+
+## The cell a press on what is drawn solid means (935 amended (13); Client3D.solid_on_ray, solid_goal_of; NONE for the ground, headless, the 2D
+## view and WASD, where a press does not walk): the way in, or for a building with no usable way in the foot of its wall under the press.
+func _solid_goal() -> Vector2i:
+	if _client3d == null or DisplayServer.get_name() == "headless" or Net.controls == "wasd":
+		return NONE
+	var solid: Dictionary = _client3d.solid_under_mouse()
+	if solid.is_empty():
+		return NONE
+	var goal := solid_goal_of(level, solid)
+	if goal == NONE:
+		goal = _wall_foot(solid)
+	if Net.test_click_log:
+		print("[click] press on %s: goal %s (the ground behind it reads %s)" % ["a door" if solid.has("door") else "a building", goal, _mouse_tile()])
+	return goal
+
+
+## The walkable cell at the foot of the wall [param solid] was entered at, on the camera's side, never a cell of the building's own footprint (935
+## amended (13); ui-design's H4 look: a foot inside a walk-in house walked the player round and in by its door to a stranger's corner): the entry
+## point on the ground, moved 0.7 back along the ray toward the camera, or when it lies inside the footprint's outline (a roof's bounds are wider than
+## its walls, and a corner is entered above it) out through the nearest side; then the nearest walkable cell outside the footprint, within SNAP_RANGE.
+## NONE when there is none.
+func _wall_foot(solid: Dictionary) -> Vector2i:
+	var at: Vector3 = solid["at"]
+	var rect: Rect2i = solid["rect"]
+	var back: Vector2 = solid.get("back", Vector2.ZERO)
+	var outline := Rect2(Vector2(rect.position) - Vector2(0.5, 0.5), Vector2(rect.size))
+	var point := Vector2(at.x, at.z)
+	if outline.has_point(point):
+		var sides := {point.x - outline.position.x: Vector2(outline.position.x - 0.6, point.y), outline.end.x - point.x: Vector2(outline.end.x + 0.6, point.y),
+				point.y - outline.position.y: Vector2(point.x, outline.position.y - 0.6), outline.end.y - point.y: Vector2(point.x, outline.end.y + 0.6)}
+		var nearest := INF
+		for gap: float in sides:
+			nearest = minf(nearest, gap)
+		point = sides[nearest]
+	else:
+		point += back * 0.7
+	var best := NONE
+	var best_distance := SNAP_RANGE * SNAP_RANGE
+	var reach := ceili(SNAP_RANGE)
+	var centre := Vector2i(roundi(point.x), roundi(point.y))
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var cell := centre + Vector2i(dx, dy)
+			if rect.has_point(cell) or not World.is_walkable(cell):
+				continue
+			var distance := point.distance_squared_to(Vector2(cell))
+			if distance < best_distance:
+				best = cell
+				best_distance = distance
+	return best
+
+
+## A press that went to [param solid_goal] remembers the ground cell the pointer meets as the cell it clicked (935 amended (13)): a button still
+## down over it is still the click (935 amended (1)'s "kept" test reads the pointer's ground), and a pointer moved off it steers as it always has,
+## to the ground it meets, never into a building.
+func _keep_solid_click(solid_goal: Vector2i) -> void:
+	if solid_goal != NONE and _free.get("click", NONE) == solid_goal:
+		_free["click"] = _mouse_tile()
 
 
 ## Whether [param entity] is a friend (decision 454): a town's resident, a
