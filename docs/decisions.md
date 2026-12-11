@@ -6901,6 +6901,19 @@ section when there is one (the top section only when there is none), so the
 empty Unreleased section above it is not the notes. Rejected: asking every
 tree to check after a rebase (they did; it still slipped twice).
 
+324 amended (1) (the coordinator's approval, 12-10, after v0.1.248). v0.1.248 shipped
+with every line under `## Unreleased` held, so its cut had no `## v0.1.248` section, and
+`release_client.ps1` would then have published the top section, Unreleased's held lines,
+as its notes (it was run once with gh off its PATH and published by hand with voice's one
+line). Now `tools/release_notes.ps1` chooses the notes among the release's checks, before
+anything is touched: `-NotesFile <file>` when given (a file with at least one line), else
+the `## v<version>` section without its heading (at least one line), else the release
+stops, naming why. The top section is never the notes. With no gh the notes file is kept,
+since the printed steps name it. `tests/release_notes_test.sh` covers each case and that
+the release script asks it before its build; land.sh runs it when a take changes either
+script or the test. Rejected: a heading with no line under it (a blank note says nothing,
+and the next cut's heading sitting straight above the last one is not a fault).
+
 Companions' side (Main._on_entity_taken): the companions who saw it are
 told it as a fact ("<name> saw <her> carried off by raiders in <place>")
 and in their exchange; she gets one ("<name> was beaten down and carried

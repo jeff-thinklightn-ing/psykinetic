@@ -265,6 +265,13 @@ if git diff --name-only origin/main...HEAD -- tools/print_names.py tools/print_n
 else
 	echo "print_names_test: not run (the take changes neither tools/print_names.py, its budget nor its test)"
 fi
+# A client release's notes (324 amended (1)), a few seconds: only when the take changes the
+# release script, its notes helper or the test.
+if git diff --name-only origin/main...HEAD -- tools/release_client.ps1 tools/release_notes.ps1 tests/release_notes_test.sh 2>/dev/null | grep -q .; then
+	tool_part release_notes_test bash tests/release_notes_test.sh
+else
+	echo "release_notes_test: not run (the take changes none of tools/release_client.ps1, tools/release_notes.ps1 or its test)"
+fi
 tool_part changelog_resolve_test python -B tests/changelog_resolve_test.py
 tool_part voice_inventory_test python -B tests/voice_inventory_test.py
 tool_part remote_shot_clash_test bash tests/remote_shot_clash_test.sh

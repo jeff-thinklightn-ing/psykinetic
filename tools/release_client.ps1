@@ -13,9 +13,12 @@
 #      (a failure here puts version.txt back)
 #   3. commit "Release v<version>" and tag it
 #   4. with gh: push the commit to main and the tag, create the GitHub
-#      release with CHANGELOG.md's '## v<version>' section (else the top one)
-#      as notes; without gh: print
+#      release with the notes step 1 chose; without gh: print
 #      the manual steps
+# The notes (decision 324 amended (1), tools\release_notes.ps1): -NotesFile's
+# file when given, else CHANGELOG.md's '## v<version>' section; with neither the
+# release stops among its checks, before anything is touched, since the top
+# section is '## Unreleased', whose lines are held (v0.1.248 shipped no section).
 # A release always lands on main, from main or from any branch or worktree
 # (the perf worktree's branch, say): its commit goes to origin's main as a
 # fast-forward, so rebase onto origin/main first; a release another session
@@ -28,7 +31,8 @@
 # Nothing in the zip carries a token or address.
 param(
 	[string]$Version = '',
-	[switch]$Hotfix
+	[switch]$Hotfix,
+	[string]$NotesFile = ''
 )
 $ErrorActionPreference = 'Stop'
 
@@ -83,8 +87,11 @@ if ($Version -eq '') {
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { Fail "version must be x.y.z, got '$Version'" }
 $tag = "v$Version"
 if (git tag -l $tag) { Fail "tag $tag already exists" }
-if (-not (Select-String -Path CHANGELOG.md -Pattern "^## $tag\b" -Quiet)) {
-	Write-Warning "CHANGELOG.md has no '## $tag' section; the release notes will be the top section as it is"
+$notes = New-TemporaryFile
+& (Join-Path $PSScriptRoot 'release_notes.ps1') -Changelog (Join-Path $root 'CHANGELOG.md') -Tag $tag -OutFile $notes.FullName -NotesFile $NotesFile
+if ($LASTEXITCODE -ne 0) {
+	Remove-Item $notes -ErrorAction SilentlyContinue
+	Fail 'no release notes (above): nothing was touched'
 }
 Write-Output "Godot $godotVersion, templates in $templateDir, releasing $current -> $Version"
 
@@ -151,21 +158,8 @@ git tag $tag
 Write-Output "committed and tagged $tag"
 
 # --- 4. release ---------------------------------------------------------------
-# The CHANGELOG.md section headed '## <tag>', without its heading; with none,
-# the top section. A cut keeps '## Unreleased' (empty) above '## <tag>', so a
-# tree rebasing after it still adds its bullets under Unreleased (decision 324).
-$notes = New-TemporaryFile
-$lines = Get-Content (Join-Path $root 'CHANGELOG.md')
-$headings = @($lines | Select-String -Pattern '^## ')
-$at = 0
-for ($i = 0; $i -lt $headings.Count; $i++) {
-	if ($headings[$i].Line -match "^## $([regex]::Escape($tag))\b") { $at = $i; break }
-}
-$start = if ($headings.Count -gt $at) { $headings[$at].LineNumber } else { $null }
-$end = if ($headings.Count -gt $at + 1) { $headings[$at + 1].LineNumber } else { $null }
-if (-not $start) { Set-Content $notes "Release $tag" }
-elseif ($end) { $lines[$start..($end - 2)] | Set-Content $notes }
-else { $lines[$start..($lines.Count - 1)] | Set-Content $notes }
+# The notes step 1 wrote ($notes). A cut keeps '## Unreleased' above '## <tag>',
+# so a tree rebasing after it still adds its bullets under Unreleased (decision 324).
 
 if (Get-Command gh -ErrorAction SilentlyContinue) {
 	# git and gh report progress on stderr; under 'Stop' that would abort a
@@ -190,6 +184,8 @@ if (Get-Command gh -ErrorAction SilentlyContinue) {
 	Write-Output "  git push origin HEAD:main && git push origin $tag"
 	Write-Output "  then on GitHub: Releases > Draft a new release > tag $tag, title $tag,"
 	Write-Output "  attach $zip, and paste the notes from $notes"
+	# Kept: the line above names it.
+	exit 0
 }
 Remove-Item $notes -ErrorAction SilentlyContinue
 exit 0
