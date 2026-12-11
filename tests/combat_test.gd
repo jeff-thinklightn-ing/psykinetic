@@ -3744,6 +3744,12 @@ func _test_test_foe_plan() -> void:
 			"held (392 amended (8)): with around in either order, or alone; none without it (%s)" % [held])
 	_check(Main.test_foe_plan(PackedStringArray(["robber", "sword", "2", "held", "held"])).is_empty()
 			and Main.test_foe_plan(PackedStringArray(["robber", "sword", "2", "around", "around"])).is_empty(), "a flag twice: no plan")
+	# 392 amended (13): a still body 4 east, the foe after it 5 east (controls_test _test_free_chase_bent's geometry).
+	var bent := Main.test_foe_plan(PackedStringArray(["brute:still+great_bear", "sword", "1", "held"]))
+	var bent_after := Main.test_foe_plan(PackedStringArray(["great_bear+brute:still", "sword"]))
+	_check(not bent.is_empty() and bent["kinds"] == ["brute", "great_bear"] and bent["tempers"] == ["still", ""] and bent["offsets"] == [Vector2i(4, 0), Vector2i(5, 0)]
+			and bent_after["offsets"] == [Vector2i(3, 0), Vector2i(11, 0)] and Main.test_foe_plan(PackedStringArray(["brute:stone", "sword"])).is_empty(),
+			"a still one: 4 east, the foe after it 5 east; last, it keeps its place; no other word (%s, %s)" % [bent, bent_after])
 	_check(not Main.hp_verb_allowed(true, ["--server"]) and Main.hp_verb_allowed(true, ["--server", "--run-marker=tour-x"])
 			and not Main.hp_verb_allowed(false, ["--run-marker=tour-x"]), "the foes verb answers only with --test-foe and a run marker, as hp")
 	# 392 amended (10): the pair on free opposite cells, whatever cell her companion holds.

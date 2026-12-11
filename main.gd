@@ -30654,10 +30654,12 @@ static func hp_verb_allowed(flag: bool, args: Array) -> bool:
 
 
 ## hp <player> <n> (786, test-only): that online player's hp set to n, held
-## to 1..max_hp, the player found by name as move finds them.
+## to 1..max_hp, the player found by name as move finds them. 786 amended (3)
+## (playtest's chasebent, a player's 20 hp downed in three of a bear's blows
+## mid-try): "hp <player> <n> max" sets her most hp to n first, then her hp.
 func _hp_command(words: PackedStringArray) -> String:
-	if words.size() < 3 or not words[2].is_valid_int():
-		return "hp <player> <n>: the player by name as \"players\" lists them"
+	if words.size() < 3 or not words[2].is_valid_int() or words.size() > 3 and words[3] != "max":
+		return "hp <player> <n> [max]: the player by name as \"players\" lists them"
 	var found: Array[Player] = []
 	for peer: int in _players:
 		var player: Player = _players[peer]
@@ -30675,6 +30677,8 @@ func _hp_command(words: PackedStringArray) -> String:
 		World.damage(who, who.hp, null, &"attack")
 		print("[test] hp %s: struck to 0 (786 amended)" % who.name)
 		return "hp %s: struck to 0" % who.name
+	if words.size() > 3:
+		who.max_hp = int(words[2])  # 786 amended (3): her most hp first.
 	who.hp = clampi(int(words[2]), 1, who.max_hp)
 	print("[test] hp %s: %d/%d (786)" % [who.name, who.hp, who.max_hp])
 	return "hp %s: %d/%d" % [who.name, who.hp, who.max_hp]
@@ -32688,6 +32692,13 @@ func _test_arts(player: Player) -> void:
 ## fresh join, a re-join after leaving and a respawn, never on a travel's re-join ([param travelled]: a
 ## link, a waystone, the console's move), which keeps what the body held, as the game does; the foes
 ## of a flag without "held" are laid on it as before.
+## 392 amended (13) (playtest's chase699, combat's _test_free_chase_bent on a real client): a kind may carry
+## ":still", put before the foe it stands in front of ("brute:still+great_bear"): a body that never moves, sees or strikes
+## (sight 0, laid at its own cell as a rested grave, practice_still), named Still, Still2, ..., laid 4 east
+## with the foe after it 5 east, so a click on that foe walks round it. Refused on the box as --test-foe is:
+## a command-line flag the box's unit never passes, its held ring laid only by "foes" beside a --run-marker.
+const TEST_FOE_STILL := "still"
+var _test_stills_laid := 0
 const TEST_FOE_SPACING := 8
 const TEST_FOE_AROUND: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(0, 1)]
 ## How many test foes laid so far, so a later ring's names follow on (Foe4...).
@@ -32726,9 +32737,14 @@ func _lay_test_foes(player: Player, plan: Dictionary) -> void:
 		var spec := Level._spec_for("monster_" + kind, Level.MONSTER_TYPES)
 		if spec.is_empty():
 			spec = {"script": "res://sim/monster.gd", "shape": "capsule", "kind": kind}
-		_test_foes_laid += 1
-		spec["name"] = "Foe" if _test_foes_laid == 1 else "Foe%d" % _test_foes_laid
-		if not str(plan["tempers"][k]).is_empty():
+		var still: bool = plan["tempers"][k] == TEST_FOE_STILL
+		if still:
+			_test_stills_laid += 1
+			spec["name"] = "Still" if _test_stills_laid == 1 else "Still%d" % _test_stills_laid
+		else:
+			_test_foes_laid += 1
+			spec["name"] = "Foe" if _test_foes_laid == 1 else "Foe%d" % _test_foes_laid
+		if not str(plan["tempers"][k]).is_empty() and not still:
 			spec["temperament"] = plan["tempers"][k]
 		var wanted: Vector2i = player.tile + (offsets[k] as Vector2i)
 		if k < pair.size():
@@ -32741,7 +32757,13 @@ func _lay_test_foes(player: Player, plan: Dictionary) -> void:
 		spec["tile"] = wanted if plan["around"] and World.is_free(wanted) else _nearest_free(wanted)
 		Level.arm(spec)  # Its kind's weapon, as a level's monster has (the draugr's battle axe).
 		var foe := _spawn(spec)
-		print("[test] foe %s at %s (wields %s, wind-up %d, recover %d), %s in hand at %s" % [kind,
+		if still and foe is Monster:  # 392 amended (13): stands where laid (Monster._sim_tick's laid return, its far tick's practice_still).
+			(foe as Monster).sight_range = 0
+			(foe as Monster).grave = foe.tile
+			(foe as Monster).home_facing = foe.facing
+			(foe as Monster).laid = true
+			(foe as Monster).practice_still = true
+		print("[test] %s %s at %s (wields %s, wind-up %d, recover %d), %s in hand at %s" % ["still" if still else "foe", kind,
 				foe.tile if foe != null else Vector2i.ZERO, World.wielded(foe) if foe != null else "", World.windup_ticks(foe),
 				World.recover_ticks(foe), "+".join([plan["right"], plan["left"]]).trim_suffix("+"), player.tile])
 	if plan["around"]:
@@ -32809,7 +32831,7 @@ static func test_foe_plan(fields: PackedStringArray) -> Dictionary:
 	var told: Array[String] = []
 	for each: String in fields[0].split("+", false):
 		var parts := each.split(":")
-		if parts.size() > 2 or parts[0].is_empty() or parts.size() == 2 and not Monster.TEMPER_NAMES.has(parts[1]):
+		if parts.size() > 2 or parts[0].is_empty() or parts.size() == 2 and not Monster.TEMPER_NAMES.has(parts[1]) and parts[1] != TEST_FOE_STILL:
 			return {}
 		named.append(parts[0])
 		told.append(parts[1] if parts.size() == 2 else "")
@@ -32827,6 +32849,10 @@ static func test_foe_plan(fields: PackedStringArray) -> Dictionary:
 		kinds.append(named[mini(k, named.size() - 1)])
 		tempers.append(told[mini(k, told.size() - 1)])
 		offsets.append(TEST_FOE_AROUND[k] if around else Vector2i(3 + TEST_FOE_SPACING * k, 0))
+	for k in count - 1:  # 392 amended (13): a still one 4 east, the foe after it 5 east, on her line.
+		if tempers[k] == TEST_FOE_STILL and not around:
+			offsets[k] += Vector2i(1, 0)
+			offsets[k + 1] = offsets[k] + Vector2i(1, 0)
 	return {"kinds": kinds, "tempers": tempers, "right": hands[0], "left": hands[1] if hands.size() > 1 else "", "offsets": offsets,
 			"around": around, "held": "held" in flags}
 

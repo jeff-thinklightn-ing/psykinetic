@@ -219,6 +219,18 @@ func run(bot: Node) -> void:
 			await _pace243(bot)
 		"look243":
 			await _look243(bot)
+		"chase699":
+			await _chase699(bot)
+		"chasebent":
+			await _chasebent(bot)
+		"pedlar711":
+			await _pedlar711(bot)
+		"mugdoor":
+			await _mugdoor(bot)
+		"mugside":
+			await _mugside(bot)
+		"crypt666":
+			await _crypt666(bot)
 		"lookcrouch":
 			await _lookcrouch(bot)
 		"duelAcC", "duelAcW", "duelArC", "duelArW", "duelFcC", "duelFcW", "duelFrC", "duelFrW":
@@ -3409,6 +3421,10 @@ var _fi_behind: Array = []
 var _fi_pieces: Array = []
 var _fi_off := 0
 var _fi_faulty := 0
+var _fi_trace_me: Array = []  # My drawn path's points on the ground, one each FI_STEP moved (TASK 24: the turn count).
+var _fi_trace_her: Array = []  # Hers.
+const FI_STEP := 0.3
+const FI_TURN := 25.0
 
 
 func _fi_clip(pup: Node3D) -> String:
@@ -3431,6 +3447,9 @@ func _fi_watch(bot: Node, view: Node, t0: int) -> void:
 		var t: int = bot.now_msec() - t0
 		var my_pup := _fl_puppet(view, bot.me()) if view != null else null
 		var her_pup := _fl_puppet(view, her) if view != null and her != null else null
+		_fi_trace(_fi_trace_me, my_pup.global_position if my_pup != null else Vector3(bot.cell().x, 0.0, bot.cell().y))
+		if is_instance_valid(her):
+			_fi_trace(_fi_trace_her, her_pup.global_position if her_pup != null else Vector3(her.tile.x, 0.0, her.tile.y))
 		if t - last_row >= 500:
 			var row := "%s %.1fs tick %d me %s" % [tag, t / 1000.0, World.tick, bot.cell()]
 			var apart := World.distance(her.tile, bot.cell()) if is_instance_valid(her) else -1
@@ -3471,6 +3490,34 @@ func _fi_watch(bot: Node, view: Node, t0: int) -> void:
 				_fi_frames.append(img)
 
 
+## A point of a drawn path kept when it is FI_STEP or more from the last kept.
+func _fi_trace(pts: Array, at: Vector3) -> void:
+	var p := Vector2(at.x, at.z)
+	if pts.is_empty() or (pts[-1] as Vector2).distance_to(p) >= FI_STEP:
+		pts.append(p)
+
+
+## A drawn path's turns (TASK 24, your_reports.md's zig-zag row): [turns over FI_TURN degrees between one FI_STEP and the next,
+## the path's length, the turns' angles in degrees, signed (a zig-zag reads as signs that alternate)].
+func _fi_turns(pts: Array) -> Array:
+	var turns := 0
+	var length := 0.0
+	var angles: Array = []
+	for i in range(1, pts.size()):
+		length += (pts[i] as Vector2).distance_to(pts[i - 1])
+		if i < 2:
+			continue
+		var a := (pts[i - 1] as Vector2) - (pts[i - 2] as Vector2)
+		var b := (pts[i] as Vector2) - (pts[i - 1] as Vector2)
+		if a.length() < 0.01 or b.length() < 0.01:
+			continue
+		var d := rad_to_deg(a.angle_to(b))
+		if absf(d) > FI_TURN:
+			turns += 1
+			angles.append(roundi(d))
+	return [turns, length, angles]
+
+
 ## The fall-in (the coordinator's TASK 20, 11-28): my companion out, the low camera at zoom 1.0 side-on to the course's first straight,
 ## a jog (the plain click's pace: Jog_Short) over a straight of 16 cells, 6 across and 8 on (two turns), each corner clicked as a
 ## player clicks on (bot.click, _lp_walk), from 0.5 s standing to 2.5 s after the stop; her distance behind me every 0.5 s
@@ -3488,6 +3535,14 @@ func _lookfallin(bot: Node) -> void:
 	var course := _lp_course(bot, 16, 6, 8)
 	if not bot.expect(not course.is_empty(), "%s: a course of 16, 6 and 8 cells of open ground near %s" % [tag, SQUARE]):
 		return
+	# TASK 24 (12-08): the course twice, at zoom 1.0 (clip_fallin, as before) and at the nearest, 0.4 (clip_fallin_z04), each with
+	# her turns counted beside mine (_fi_turns).
+	for zoom: float in [1.0, 0.4]:
+		await _fi_leg(bot, view, "%s zoom %.1f" % [tag, zoom], course, zoom, "clip_fallin" if zoom == 1.0 else "clip_fallin_z04")
+
+
+## One run of the fall-in's course at [param zoom], its clip in [param clip_dir].
+func _fi_leg(bot: Node, view: Node, tag: String, course: Array, zoom: float, clip_dir: String) -> void:
 	bot.log_line("%s: the course %s; setup console: %s" % [tag, course, await bot.admin("move Tourbot %d %d wilds" % [(course[0] as Vector2i).x, (course[0] as Vector2i).y])])
 	await bot.until(func() -> bool: return bot.cell() == course[0], 10.0)
 	await bot.settled()
@@ -3498,8 +3553,8 @@ func _lookfallin(bot: Node) -> void:
 		Net.set_camera_low(true, false)
 		bot.main.set("_pick_grid", Vector2(-1000, -1000))
 		_lp_yaw(view, fposmod(-45.0 - rad_to_deg(way.angle()), 360.0))
-		view.set("_zoom_to", 1.0)
-		view.set("zoom", 1.0)
+		view.set("_zoom_to", zoom)
+		view.set("zoom", zoom)
 	await bot.seconds(1.5)
 	bot.log_line("%s: at the start %s, she %s (%s); low %s, zoom %s, yaw %s (side-on to the first straight, %s)" % [tag, bot.cell(), bot.companion().tile if bot.companion() != null else "-",
 		"beside me" if near else "NOT within 2", Net.get("camera_low"), view.get("zoom") if view != null else "-", view.get("yaw") if view != null else "-", way])
@@ -3508,6 +3563,8 @@ func _lookfallin(bot: Node) -> void:
 	_fi_behind.clear()
 	_fi_off = 0
 	_fi_faulty = 0
+	_fi_trace_me.clear()
+	_fi_trace_her.clear()
 	_fi_pieces = _lens_pieces(bot, view) if view != null and DisplayServer.get_name() != "headless" else []
 	_fi_on = true
 	var t0: int = bot.now_msec()
@@ -3523,7 +3580,7 @@ func _lookfallin(bot: Node) -> void:
 	await bot.seconds(2.5)
 	_fi_on = false
 	await bot.frames(3)
-	var folder: String = (bot.own_dir() as String).path_join("clip_fallin")
+	var folder: String = (bot.own_dir() as String).path_join(clip_dir)
 	DirAccess.make_dir_recursive_absolute(folder)
 	var saved := 0
 	for i in _fi_frames.size():
@@ -3541,6 +3598,10 @@ func _lookfallin(bot: Node) -> void:
 	bot.log_line("%s verdict (joined): server script errors %d; the course run %s in %.1f s; she behind me %s m on average, %s m at most (%d rows on the move); rows with her out of frame %d, with the lens not clear %d (%s); %d of %d clip frames saved in %s" % [tag,
 		bot.server_lines("SCRIPT ERROR").size(), "whole" if got else "NOT whole", (t_stop - t_go) / 1000.0, "%.2f" % (sum / _fi_behind.size()) if not _fi_behind.is_empty() else "-",
 		"%.2f" % most if not _fi_behind.is_empty() else "-", _fi_behind.size(), _fi_off, _fi_faulty, "GOOD" if _fi_off + _fi_faulty == 0 else "VOID", saved, _fi_frames.size(), folder])
+	var mine := _fi_turns(_fi_trace_me)
+	var hers := _fi_turns(_fi_trace_her)
+	bot.log_line("%s turns (over %.0f degrees between one %.1f step of the drawn path and the next): hers %d over %.1f (%.2f a unit), mine %d over %.1f (%.2f a unit; the course has 2 corners); her turns %s; mine %s" % [tag,
+		FI_TURN, FI_STEP, hers[0], hers[1], hers[0] / maxf(hers[1], 0.01), mine[0], mine[1], mine[0] / maxf(mine[1], 0.01), hers[2], mine[2]])
 	_fi_frames.clear()
 
 
@@ -8952,14 +9013,25 @@ func _lk_join(bot: Node, body: StringName, look: String, tag: String) -> bool:
 ## (13): its hem flares) standing, walking and jogging at the low camera's zoom 0.4 and 1.0, then with a jerkin on (leather armour, the
 ## flare off under it); each a leg of lookwalk's (_lw_leg: a run clear of every building from the level, the lens read each still),
 ## stills look243_woman_<tunic|jerkin>_z<04|10>_<walk|jog>_*, two standing at the start of each walk. The walk is the console's
-## quick at Main.QUICK_LEAST (test-only: TOUR_SERVER_ARGS "--test-hp"). Another player's woman seen from a second joined client is not
-## shot: tour.sh joins one client.
+## quick at Main.QUICK_LEAST (test-only: TOUR_SERVER_ARGS "--test-hp"). Another player's woman seen from a second joined client (TASK 24,
+## 12-08): under remote_shot.sh --tour-bots 2 first, before the rest (_l3_other): bot 2 joins again as the woman in her tunic and walks
+## clicked runs of L3_RUN cells by the square and back, bot 1 standing by; bot 1's stills of her (_look_snap: her clip and mine by
+## name, the lens read) at zoom 0.4 and 1.0, standing and each 0.3 s of each walk, look243_other_z<04|10>_*. Under tour.sh (one
+## client) it says so and is not shot.
+const L3_RUN := 6
 const LK_WOMAN_LOOK := "seed=11 build=middling hair=bound hair_colour=brown"
 
 
 func _look243(bot: Node) -> void:
 	var tag := "VERIFY look243"
-	bot.log_line("%s: another player's woman seen from a second joined client: NOT SHOT (tour.sh joins one client)" % tag)
+	if bot.has_method("tour_bot") and bool(bot.get("_two_bots")):
+		await _l3_other(bot, tag)
+		if _vb_bot(bot) == 2:
+			# Joined till bot 1's run ends (the runner's game is bot 1's).
+			await bot.wait_mark("l3_done", 1500.0)
+			return
+	else:
+		bot.log_line("%s: another player's woman seen from a second joined client: NOT SHOT (tour.sh joins one client)" % tag)
 	_mug_prefix = "look243"
 	await _look229(bot, true)
 	_mug_prefix = ""
@@ -8981,7 +9053,77 @@ func _look243(bot: Node) -> void:
 				var got: Dictionary = await _lw_leg(bot, view, tag, "%s zoom %.1f %s" % [outfit, zoom, gait], 0.0, false, field, zoom, nm,
 					Main.QUICK_LEAST if gait == "walk" else NAN, 2 if gait == "walk" else 0)
 				verdicts.append("%s %s" % [nm, got["verdict"]])
-	bot.log_line("%s verdict (joined, one client): server script errors %d; legs %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), verdicts])
+	bot.log_line("%s verdict (joined, %s): server script errors %d; legs %s" % [tag, "two clients" if bot.has_method("tour_bot") and bool(bot.get("_two_bots")) else "one client",
+		bot.server_lines("SCRIPT ERROR").size(), verdicts])
+	if bot.has_method("tour_bot") and bool(bot.get("_two_bots")):
+		bot.mark("l3_done")
+
+
+## Another player's woman seen from the second game (TASK 24): bot 2 the woman walking, bot 1 its lens on her (see _look243's head).
+func _l3_other(bot: Node, tag0: String) -> void:
+	var n := _vb_bot(bot)
+	var tag := "%s other bot%d" % [tag0, n]
+	var at := SQUARE + Vector2i(2, 0)
+	if n == 2:
+		bot.mark("l3_joined2")
+		if not await bot.wait_mark("l3_go", 240.0):
+			return
+		if not await _lk_join(bot, &"female", LK_WOMAN_LOOK, tag):
+			bot.mark("l3_ready")
+			return
+		bot.log_line("%s console: %s" % [tag, await bot.admin("move Tourbot2 %d %d wilds" % [at.x, at.y])])
+		await bot.until(func() -> bool: return World.distance(bot.cell(), at) <= 2, 10.0)
+		await bot.settled()
+		bot.mark("l3_ready")
+		for k in 4:
+			if not await bot.wait_mark("l3_walk_%d" % k, 240.0):
+				return
+			var to: Vector2i = bot.cell() + (Vector2i(L3_RUN, 0) if k % 2 == 0 else Vector2i(-L3_RUN, 0))
+			var there: bool = await _lp_walk(bot, to, 0, 15.0)
+			bot.log_line("%s walk %d to %s: %s, at %s" % [tag, k, to, there, bot.cell()])
+			await bot.seconds(1.0)
+			bot.mark("l3_walked_%d" % k)
+		return
+	if not await bot.wait_mark("l3_joined2", 240.0):
+		bot.log_line("%s: NOT SHOT (bot 2 never joined)" % tag)
+		return
+	await bot.admin("hour 12")
+	await _pl_go(bot, at + Vector2i(0, 5))
+	await bot.settled()
+	bot.mark("l3_go")
+	await bot.wait_mark("l3_ready", 120.0)
+	await bot.until(func() -> bool: return bot.seen().any(func(e: GridEntity) -> bool: return e is Player and e != bot.me() and e.spawned), 20.0)
+	var her: GridEntity = null
+	for e: GridEntity in bot.seen():
+		if e is Player and e != bot.me() and e.spawned:
+			her = e
+	if her == null:
+		bot.log_line("%s: NOT SHOT (bot 2's body not drawn here)" % tag)
+		return
+	bot.log_line("%s: bot 2 at %s, body %s, look '%s'; me at %s" % [tag, her.tile, her.get("body"), her.get("look"), bot.cell()])
+	var view: Node = bot.main.get("_client3d")
+	var shots := 0
+	for k in 4:
+		var zoom := 0.4 if k < 2 else 1.0
+		await _lk_cam(bot, NAN, true)
+		if view != null:
+			view.set("_zoom_to", zoom)
+			view.set("zoom", zoom)
+		await bot.seconds(0.5)
+		var base := "look243_other_z%02d_w%d" % [int(round(zoom * 10.0)), k]
+		if k % 2 == 0:
+			await _look_snap(bot, view, base + "_stand", her)
+			shots += 1
+		bot.mark("l3_walk_%d" % k)
+		var t0: int = bot.now_msec()
+		var i := 0
+		while bot.now_msec() - t0 < 6000 and not FileAccess.file_exists(str(bot.out_dir).path_join("sync").path_join("l3_walked_%d" % k)):
+			i += 1
+			await _look_snap(bot, view, "%s_%02d" % [base, i], her)
+			shots += 1
+			await bot.seconds(0.3)
+		await bot.wait_mark("l3_walked_%d" % k, 30.0)
+	bot.log_line("%s: %d stills of another player's woman from the second game" % [tag, shots])
 
 
 ## [param id] worn: the console's give (test-only setup, logged), which puts armour on when the slot is empty; else worn from the pack by
@@ -15796,3 +15938,1512 @@ func _settle917(bot: Node) -> void:
 	bot.expect(twice.is_empty(), tag + ": no blow told warned of twice (%s)" % [twice])
 	bot.expect(idle_in.is_empty(), tag + ": no idle line of hers inside the fight (%s)" % [idle_in])
 	bot.expect(idle_gap >= 10.0, tag + ": her first idle line 10 s or more after the last foe fell (%.1f s)" % idle_gap)
+
+# --- chase699 (TASK 24, 12-08: the coordinator's ask for 699 amended (3)'s held bullet), joined, one client ----------------------
+# TOUR_SERVER_ARGS="--test-hp --test-foe=great_bear,sword,1,held --no-companions" (remote_shot.sh: --server-args the same).
+## The click chase held at a told blow's edge (699 amended (3), (5)): a great bear laid 3 cells east of me on open ground by the
+## console's "foes" (--test-foe ... held), a sword in my hand, my companion kept out (--no-companions) so its blows are told at me.
+## Each try: I click the bear (bot.click, a parsed press) and walk in; when its told blow covers my cell (the cell a blow strikes,
+## World.struck_cell_at) I step out by the keys held away from it (as a player dodges), then click it again at once while the tell
+## is live. Logged at each step: the foe's kind and the told blow's name (Main.telegraphs' "kind"), whether my chase holds
+## (Main._free "chase_held"), my centre and its cell against the red, my facing against the way to the bear; stills at the low
+## camera (zoom 0.4 on odd tries, 1.0 on even) at the hold, when the tell is spent and at my swing. My swing is the server's own
+## line ("windup: <me> at ... strikes Foe", after the tell's tick), the drawn strike's clip by name beside it where a rig draws me.
+## The bear swipes every 2 s, so its next tell may come before my swing; each is logged. A try is GOOD when the chase held outside
+## the red, facing the bear (within 45 degrees at the hold's last frame), and a swing of mine followed within CH_SWING_S of the tell's
+## end; else what was missing. "VERIFY chase699 verdict: n GOOD of m tries".
+const CH_FROM := Vector2i(228, 207)
+const CH_TRIES := 6
+const CH_KEYS: Array = ["w", "a", "s", "d", "wa", "wd", "sa", "sd"]
+const CH_SWING_S := 6.0
+
+
+## The ticks of my strikes on the test foe after [param tick], by the server's windup lines.
+## The server's lines holding [param what], their ticks after [param tick], in order.
+func _ch_lines(bot: Node, what: String, tick: int, also: String = "") -> Array:
+	var out: Array = []
+	for l: String in bot.server_lines(what):
+		var t := l.get_slice("[tick ", 1).get_slice("]", 0).to_int()
+		if t > tick and (also == "" or also in l):
+			out.append(t)
+	return out
+
+
+func _ch_swings(bot: Node, tick: int) -> Array:
+	var out: Array = []
+	for l: String in bot.server_lines("strikes Foe"):
+		var t := l.get_slice("[tick ", 1).get_slice("]", 0).to_int()
+		if t > tick and "windup: " in l:
+			out.append(t)
+	return out
+
+
+func _ch_bear(bot: Node) -> GridEntity:
+	var near: GridEntity = null
+	for body: GridEntity in bot.seen(""):
+		if body is Monster and String(body.name).begins_with("Foe") and (near == null or World.distance(body.tile, bot.cell()) < World.distance(near.tile, bot.cell())):
+			near = body
+	return near
+
+
+## A told cell as a cell, whatever the wire gave (Vector2i, Vector2, [x, y]); (-9999, -9999) for none.
+func _ch_cell(c: Variant) -> Vector2i:
+	if c is Vector2i:
+		return c
+	if c is Vector2:
+		return Vector2i((c as Vector2).round())
+	if c is Array and (c as Array).size() >= 2:
+		return Vector2i(int(c[0]), int(c[1]))
+	return Vector2i(-9999, -9999)
+
+
+## The live tells (Main.telegraphs): {id: kind}.
+func _ch_tells(bot: Node) -> Dictionary:
+	var out := {}
+	var tells: Dictionary = bot.main.get("telegraphs")
+	for id: Variant in tells:
+		out[id] = str((tells[id] as Dictionary).get("kind", "?"))
+	return out
+
+
+## My centre as the free body draws it (the hold's own "at"), or my tile's.
+func _ch_at(bot: Node) -> Vector2:
+	var me: Variant = bot.me()
+	var own: Variant = me.get("free_view") if me != null else null
+	return own.shown(me) if own is Main.FreeNet.Own else Vector2(bot.cell())
+
+
+## The keys (wasd, at the camera's yaw) whose way points most along [param away].
+func _ch_keys_away(view: Node, away: Vector2) -> String:
+	var yaw: float = float(view.get("yaw")) if view != null else 0.0
+	var best := "s"
+	var best_dot := -INF
+	for k: String in CH_KEYS:
+		var d := Main.wasd_vector(Main.key_vector(k), yaw).normalized().dot(away.normalized())
+		if d > best_dot:
+			best_dot = d
+			best = k
+	return best
+
+
+## Clicks pressed and not pressed by _ch_click this run (the coordinator's 12-10 ask after chase699m: every try pressed).
+var _ch_pressed := 0
+var _ch_unframed := 0
+
+
+## A click on the bear as a player makes it (the coordinator's ask after chase699m, 12-10: four tries pressed nothing, the bear off
+## the frame at zoom 0.4): drawn, when its cell has no point on the screen the camera is turned, a quarter of a half turn at a time
+## (Client3D's yaw, as Q and E turn it), until it has; then the bot's own press at that point. Never a press made up at a cell: one
+## still off the frame after a whole turn is logged and not pressed. Headless (no screen) it is the bot's click as before.
+func _ch_click(bot: Node, view: Node, label: String) -> bool:
+	var bear := _ch_bear(bot)
+	if bear == null:
+		return false
+	if DisplayServer.get_name() != "headless" and view != null and is_nan(bot.screen_point(bear.tile).x):
+		var yaw0: float = float(view.get("yaw"))
+		var framed := false
+		for k in range(1, 8):
+			var yaw := yaw0 + k * PI / 4.0
+			for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to"]:
+				view.set(key, yaw)
+			view.set("_ease_t", 1.0)
+			await bot.frames(2)
+			bear = _ch_bear(bot)
+			if bear != null and not is_nan(bot.screen_point(bear.tile).x):
+				framed = true
+				bot.log_line("%s: the bear at %s off the frame; the camera turned %d eighth(s) (yaw %.2f to %.2f), now on the screen at %s" % [label,
+					bear.tile, k, yaw0, yaw, bot.screen_point(bear.tile)])
+				break
+		if not framed:
+			_ch_unframed += 1
+			bot.log_line("%s: the bear at %s OFF THE FRAME at every yaw: NOT PRESSED (%d so far)" % [label, bear.tile if bear != null else Vector2i(-1, -1), _ch_unframed])
+			return false
+	_ch_pressed += 1
+	await bot.click(bear.tile)
+	return true
+
+
+## My rig's strike clip while it plays ("" when none).
+func _ch_strike(bot: Node, view: Node) -> String:
+	var pup: Variant = _fl_puppet(view, bot.me()) if view != null and bot.me() != null else null
+	var rig: Variant = (pup as Node3D).get_meta("rig") if pup is Node3D and (pup as Node3D).has_meta("rig") else null
+	return (rig as AnimRig).playing() if rig is AnimRig and (rig as AnimRig).striking() else ""
+
+
+func _chase699(bot: Node) -> void:
+	var tag := "VERIFY chase699"
+	bot.log_line("%s console: %s" % [tag, await bot.admin("hour 12")])
+	await _pl_go(bot, CH_FROM)
+	await bot.settled()
+	await bot.seconds(1.0)
+	var view: Node = bot.main.get("_client3d")
+	bot.log_line("%s in hand %s; console: %s" % [tag, World.wielded(bot.me()), str(await bot.admin("foes Tourbot")).strip_edges()])
+	await bot.until(func() -> bool: return _ch_bear(bot) != null, 10.0)
+	var bear := _ch_bear(bot)
+	if bear == null:
+		bot.log_line("%s verdict (joined, one client): server script errors %d; NO test foe (TOUR_SERVER_ARGS needs --test-foe=great_bear,sword,1,held)" % [tag,
+			bot.server_lines("SCRIPT ERROR").size()])
+		bot.expect(false, tag + ": a test foe laid")
+		return
+	var kind: String = bot.label(bear)
+	bot.log_line("%s the foe %s, \"%s\" (--test-foe=great_bear), at %s; me at %s" % [tag, bear.name, kind, bear.tile, bot.cell()])
+	var good := 0
+	var tries := 0
+	var verdicts: Array = []
+	var controls0: String = Net.controls
+	var t_all: int = bot.now_msec()
+	while tries < CH_TRIES and bot.now_msec() - t_all < 240000:
+		bear = _ch_bear(bot)
+		if bear == null and bot.me() != null:
+			bot.log_line("%s the bear down: another laid, console: %s" % [tag, str(await bot.admin("foes Tourbot")).strip_edges()])
+			await bot.until(func() -> bool: return _ch_bear(bot) != null, 10.0)
+			bear = _ch_bear(bot)
+		if bear == null or bot.me() == null:
+			bot.log_line("%s the bear or I gone (bear %s, me %s): stopped" % [tag, bear, bot.me()])
+			break
+		if int(bot.me().get("hp")) < 25:
+			bot.log_line("%s console (my hp %s): %s" % [tag, bot.me().get("hp"), str(await bot.admin("hp Tourbot 60 max")).strip_edges()])
+		var zoom := 0.4 if tries % 2 == 0 else 1.0
+		await _lk_cam(bot, NAN, true)
+		if view != null:
+			view.set("_zoom_to", zoom)
+			view.set("zoom", zoom)
+		# Walk in by a click, until a told blow covers my cell (up to 15 s, clicked again each second).
+		var tell_id: Variant = null
+		var seen_tells := {}
+		var t0: int = bot.now_msec()
+		var last_click := -100000
+		while tell_id == null and bot.now_msec() - t0 < 15000:
+			if bot.now_msec() - last_click > 1000 and _ch_bear(bot) != null:
+				last_click = bot.now_msec()
+				await _ch_click(bot, view, "%s try %d walking in" % [tag, tries + 1])
+			await bot.frames(1)
+			var mine0 := World.struck_cell_at(_ch_at(bot))
+			var tells_now: Dictionary = bot.main.get("telegraphs")
+			for id: Variant in tells_now:
+				var cells: Array = ((tells_now[id] as Dictionary).get("cells", []) as Array).map(_ch_cell)
+				if not seen_tells.has(id):
+					seen_tells[id] = true
+					bot.log_line("%s try %d: a told %s (id %s), its cells %s; me %s (centre %s)" % [tag, tries + 1, (tells_now[id] as Dictionary).get("kind", "?"), id,
+						cells.slice(0, 8), mine0, _ch_at(bot)])
+				if tell_id == null and mine0 in cells:
+					tell_id = id
+		if tell_id == null or _ch_bear(bot) == null:
+			bot.log_line("%s try %d: no told blow covered my cell in 15 s (tells live %s)" % [tag, tries + 1, _ch_tells(bot)])
+			tries += 1
+			verdicts.append("try %d NO TELL" % tries)
+			continue
+		tries += 1
+		var label := "%s try %d (zoom %.1f)" % [tag, tries, zoom]
+		var move: String = _ch_tells(bot).get(tell_id, "?")
+		var tdata: Dictionary = (bot.main.get("telegraphs") as Dictionary).get(tell_id, {})
+		bot.log_line("%s: the %s's told %s (id %s, lands tick %s, %d cells) covers me at %s (centre %s), tick %d" % [label, kind, move, tell_id,
+			tdata.get("lands_tick", "-"), (tdata.get("cells", []) as Array).size(), World.struck_cell_at(_ch_at(bot)), _ch_at(bot), World.tick])
+		# Out by the keys, away from the bear, until my cell is out of the red (most 0.9 s).
+		var away := _ch_at(bot) - World.body_centre(_ch_bear(bot))
+		var keys := _ch_keys_away(view, away)
+		Net.controls = "wasd"
+		bot.main.set("test_keys_held", keys)
+		var t_key: int = bot.now_msec()
+		await bot.until(func() -> bool: return not (bot.main.call("told_cells") as Dictionary).has(World.struck_cell_at(_ch_at(bot))), 0.9)
+		await bot.seconds(0.1)
+		bot.main.set("test_keys_held", "")
+		Net.controls = controls0
+		var out_red := not (bot.main.call("told_cells") as Dictionary).has(World.struck_cell_at(_ch_at(bot)))
+		bot.log_line("%s: keys \"%s\" held %.2f s: my centre %s, its cell %s %s; the tell %s" % [label, keys, (bot.now_msec() - t_key) / 1000.0, _ch_at(bot),
+			World.struck_cell_at(_ch_at(bot)), "OUT of the red" if out_red else "STILL IN the red", "live" if _ch_tells(bot).has(tell_id) else "spent"])
+		if _ch_bear(bot) != null:
+			await _ch_click(bot, view, label + " after the keys")
+		var t_click: int = bot.now_msec()
+		var click_tick: int = World.tick
+		var off_before := 0
+		# Watch: the hold, the tell's end, my swing.
+		var held_at := -1.0
+		var held_in_red := false
+		var face_off := -1.0
+		var spent_at := -1.0
+		var spent_tick := -1
+		var face_first := -1.0
+		var tells_after: Array = []
+		var swing_at := -1.0
+		var swing_clip := ""
+		var free: Dictionary = bot.main.get("_free")
+		var said_at := -1.0
+		var window_lines := 0
+		var armed_from := -1.0
+		var armed_most := 0.0
+		while bot.now_msec() - t_click < 18000:
+			await bot.frames(1)
+			var t: float = (bot.now_msec() - t_click) / 1000.0
+			free = bot.main.get("_free")
+			var holding := bool(free.get("chase_held", false))
+			# Armed in reach with no swing yet (the coordinator's measure: none over 3 s).
+			if swing_at < 0.0 and bool(free.get("chase_armed", false)):
+				armed_from = t if armed_from < 0.0 else armed_from
+				armed_most = maxf(armed_most, t - armed_from)
+			else:
+				armed_from = -1.0
+			# The coordinator's ask (12-09, the Lenovo's try 5: the chase on, never held, no swing for 6 s, the bear two cells off): in
+			# any window with the chase on, no hold and no swing yet, a line each 0.5 s, so a window like it is read, not guessed.
+			# 12-09's headless runs: at a charge's end the chase was off in 5 of 5 charges and no swing came; so the window's lines also
+			# run with the chase off, named so ("chase OFF"), while no swing has come.
+			# 12-09, combat's TASK 36 take (697 amended (1)): from the click to her swing, held or not, so the chase is read on through
+			# the throw and the stagger; a line with the chase OFF before her swing is counted.
+			if swing_at < 0.0 and _ch_bear(bot) != null and (said_at < 0.0 or t - said_at >= 0.5):
+				said_at = t
+				window_lines += 1
+				var chased: Variant = free.get("chase")
+				var path: Variant = free.get("path")
+				off_before += 1 if chased == null else 0
+				bot.log_line("%s: WINDOW %.2f s (chase %s, %s, no swing): my centre %s (tile %s), the bear at %s (centre %s), %.2f apart (cells %d); the chase on %s; held %s; path %s; my clip %s; tells live %s; tick %d" % [
+					label, t, "on" if chased != null else "OFF", "HELD" if holding else "no hold", _ch_at(bot), bot.cell(), _ch_bear(bot).tile, World.body_centre(_ch_bear(bot)), _ch_at(bot).distance_to(World.body_centre(_ch_bear(bot))),
+					World.distance(bot.cell(), _ch_bear(bot).tile), (chased as Node).name if chased is Node else str(chased), free.get("chase_held", false),
+					(path as Array).size() if path is Array else str(path), _ch_clip(bot, view), _ch_tells(bot), World.tick])
+			if holding and _ch_bear(bot) != null:
+				var mine := World.struck_cell_at(_ch_at(bot))
+				# Counted only on a frame the server does not hold her (no push's slide: chase699n try 4's set-up swipe pushed her through
+				# the next tell's cells while held; combat's reading, the coordinator's mend of 12-10).
+				var own_v: Variant = bot.me().get("free_view")
+				var slid: bool = own_v is Main.FreeNet.Own and (own_v as Main.FreeNet.Own).held_by_server(bot.me())
+				if not slid:
+					held_in_red = held_in_red or (bot.main.call("told_cells") as Dictionary).has(mine)
+				var to_bear := World.body_centre(_ch_bear(bot)) - _ch_at(bot)
+				var f := Vector2(bot.me().facing)
+				var off := rad_to_deg(absf(f.angle_to(to_bear))) if f != Vector2.ZERO and to_bear != Vector2.ZERO else 180.0
+				face_off = off  # The hold's last frame (its first may still read the keys' way).
+				if face_first < 0.0:
+					face_first = off
+				if held_at < 0.0:
+					held_at = t
+					bot.log_line("%s: the chase HOLDS %.2f s after the click: my centre %s, its cell %s, the red's cells %s; facing %s, %.0f degrees off the bear at %s" % [label, t,
+						_ch_at(bot), mine, "has mine" if held_in_red else "not mine", bot.me().facing, off, _ch_bear(bot).tile])
+					await _lk_snap(bot, "chase699_t%d_hold" % tries, "%s: held at the edge of the %s's told %s, facing %.0f degrees off it" % [label, kind, move, off])
+			if spent_at < 0.0 and not _ch_tells(bot).has(tell_id):
+				spent_at = t
+				spent_tick = World.tick
+				bot.log_line("%s: the told %s spent %.2f s after the click (held %s); the chase on %s, held %s" % [label, move, t, held_at >= 0.0, free.get("chase") != null,
+					free.get("chase_held", false)])
+				await _lk_snap(bot, "chase699_t%d_spent" % tries, "%s: the told %s spent" % [label, move])
+			if spent_at >= 0.0:
+				for id: Variant in _ch_tells(bot):
+					if id != tell_id and not "%s" % id in tells_after.map(func(x: String) -> String: return x.get_slice(" ", 0)):
+						tells_after.append("%s %s at %.2f s" % [id, _ch_tells(bot)[id], t])
+			var strike := _ch_strike(bot, view)
+			if swing_at < 0.0 and (not _ch_swings(bot, click_tick).is_empty() or (spent_at >= 0.0 and strike != "")):
+				swing_at = t
+				swing_clip = strike if strike != "" else "(no rig drawn: the server's tick %s)" % [_ch_swings(bot, click_tick).slice(0, 1)]
+				# The drawn clip starts at her wind-up, before the server's strike line (chase699m: clip at tick 301, strike 303): the wind-up
+				# ticks here, her blows in the SWINGS line below.
+				bot.log_line("%s: my swing %.2f s after the click (%.2f s after the tell's end): the server's wind-ups after the click %s, its strikes so far %s, the drawn clip %s" % [label, t, t - spent_at,
+					_ch_lines(bot, "winds up at Foe", click_tick), _ch_swings(bot, click_tick), strike if strike != "" else "-"])
+				await _lk_snap(bot, "chase699_t%d_swing" % tries, "%s: my swing, clip %s" % [label, swing_clip])
+			# After her first swing, CH_AFTER_S more, so a second swing or wind-up from the one click is seen.
+			if (swing_at >= 0.0 and t - swing_at >= CH_AFTER_S) or (swing_at < 0.0 and spent_at >= 0.0 and t - spent_at > CH_SWING_S):
+				break
+		# Her swings per click, from the server's own lines (its log, read as it is written): "windup: Player1 at .. strikes Foe" (a blow
+		# let go) and "windup: Player1 winds up at Foe" (a wind-up begun), after the click's tick; the charge's landing is the last
+		# "push: Foe -> " line before her first blow.
+		var end_tick: int = World.tick
+		# A blow is "windup: Player1 at .. strikes Foe" or ".. strikes the air" (a whiff ends the chase too, 697 amended (1)); the
+		# charge lands where its rush ends on a body: "rush: Foe ends at .. : body".
+		var strikes := _ch_lines(bot, "windup: ", click_tick, " strikes ")
+		var whiffs := _ch_lines(bot, "windup: ", click_tick, " strikes the air")
+		var winds := _ch_lines(bot, "winds up at Foe", click_tick)
+		var pushes := _ch_lines(bot, "push: Foe -> ", click_tick)
+		var rushes := _ch_lines(bot, "rush: Foe ends", click_tick, ": body")
+		var first: int = strikes[0] if not strikes.is_empty() else -1
+		var landed := -1
+		for k: int in rushes:
+			if landed < 0 and k in pushes:
+				landed = k
+		var more_strikes: Array = strikes.filter(func(k: int) -> bool: return k > first) if first >= 0 else []
+		var more_winds: Array = winds.filter(func(k: int) -> bool: return k > first) if first >= 0 else []
+		bot.log_line("%s SWINGS: the charge %s; after the click (tick %d): her blows at ticks %s (at the air %s), her wind-ups at %s, the pushes on her at %s; landing to her first blow %s; in the %.1f s after her first blow (ticks %d to %d): %d more blow(s), %d more wind-up(s): %s; WINDOW lines with the chase OFF before her blow: %d of %d; armed with no swing at most %.2f s%s" % [
+			label, ("landed (tick %d)" % landed) if landed >= 0 else "did not land on me", click_tick, strikes, whiffs, winds, pushes,
+			("%d ticks" % (first - landed)) if landed >= 0 and first > landed else ("her blow came first (tick %d)" % first) if landed >= 0 and first >= 0 else "-", CH_AFTER_S, first, end_tick, more_strikes.size(), more_winds.size(),
+			"ONE swing for the click" if first >= 0 and more_strikes.is_empty() and more_winds.is_empty() else "NO swing" if first < 0 else "MORE THAN ONE", off_before, window_lines,
+			armed_most, " (OVER 3 s)" if armed_most > 3.0 else ""])
+		var ok := held_at >= 0.0 and not held_in_red and face_off >= 0.0 and face_off <= 45.0 and swing_at >= 0.0 and swing_at - spent_at <= CH_SWING_S
+		var why: Array = []
+		if held_at < 0.0:
+			why.append("NO HOLD" + (" (I was still in the red after the keys)" if not out_red else " (the walk ahead never met the red while it was live)" if spent_at >= 0.0 else ""))
+		if held_in_red:
+			why.append("held IN the red")
+		if held_at >= 0.0 and face_off > 45.0:
+			why.append("facing %.0f degrees off the bear at the hold's end (%.0f at its start)" % [face_off, face_first])
+		if spent_at < 0.0:
+			why.append("the tell not spent in 10 s")
+		elif swing_at < 0.0:
+			why.append("no swing of mine within %.0f s of the tell's end (its next tells %s)" % [CH_SWING_S, tells_after])
+		good += 1 if ok else 0
+		verdicts.append("try %d %s %s%s" % [tries, move, "GOOD" if ok else "NOT GOOD", "" if ok else " (" + "; ".join(why) + ")"])
+		bot.log_line("%s verdict: %s; the %s's told %s; held at %s s, spent at %s s, my swing at %s s (%s); facing at the hold's start %.0f, its end %.0f degrees off; tells after %s" % [label, "GOOD" if ok else "NOT GOOD: " + "; ".join(why),
+			kind, move, "%.2f" % held_at if held_at >= 0.0 else "-", "%.2f" % spent_at if spent_at >= 0.0 else "-", "%.2f" % swing_at if swing_at >= 0.0 else "-",
+			swing_clip if swing_clip != "" else "-", face_first, face_off, tells_after])
+		await bot.seconds(1.0)
+	bot.main.set("test_keys_held", "")
+	Net.controls = controls0
+	bot.log_line("%s verdict (joined, one client): server script errors %d; %d GOOD of %d tries; clicks pressed %d, not pressed (off the frame) %d; %s" % [tag,
+		bot.server_lines("SCRIPT ERROR").size(), good, tries, _ch_pressed, _ch_unframed, verdicts])
+	bot.expect(_ch_unframed == 0, tag + ": every click pressed (%d off the frame)" % _ch_unframed)
+	bot.expect(good > 0, tag + ": the chase held at a told blow's edge, facing the foe, and swung after (%d of %d)" % [good, tries])
+
+
+
+# --- chasebent (TASK 24, 12-10: the coordinator's ask after combat's 697 amended (1) landed), joined, one client --------------------
+# TOUR_SERVER_ARGS="--test-hp --test-foe=brute:still+great_bear,sword,1,held --no-companions" (remote_shot.sh: --server-args the same).
+## controls_test _test_free_chase_bent on a real client: per try, from a stand of my own (CH_FROM, then 6 cells south each try) the
+## console's "foes" lays a still brute 4 east of me and the great bear 5 east (392 amended (13)), and I click the bear at once, so my
+## walk bends round the still one. Logged: the route Main planned at the click, each cell walked, her chase each 0.5 s (on, held,
+## armed, owed) till her blow and CB_AFTER_S after, the moment the blow came owed (Main._free "chase_owed"; her client's own
+## "[chase] her step ... its order dropped on the server, the blow owed" line is in client.log), the server's blows and wind-ups after
+## the click; a still at the click's half second and at her blow (zoom 1.0, the low camera). Then both struck down by the console.
+## "VERIFY chasebent try n: BENT|STRAIGHT, owed yes|no, blows [ticks]"; the verdict wants no server script error and a blow.
+const CB_TRIES := 4
+const CB_WATCH_S := 12.0
+const CB_AFTER_S := 4.0
+
+
+func _cb_still(bot: Node) -> GridEntity:
+	var near: GridEntity = null
+	for body: GridEntity in bot.seen(""):
+		if body is Monster and String(body.name).begins_with("Still") and (near == null or World.distance(body.tile, bot.cell()) < World.distance(near.tile, bot.cell())):
+			near = body
+	return near
+
+
+func _chasebent(bot: Node) -> void:
+	var tag := "VERIFY chasebent"
+	bot.log_line("%s console: %s" % [tag, await bot.admin("hour 12")])
+	var view: Node = bot.main.get("_client3d")
+	var rows: Array = []
+	var blows_all := 0
+	for k in CB_TRIES:
+		var from := CH_FROM + Vector2i(0, 6 * k)
+		await _pl_go(bot, from)
+		await bot.settled()
+		await bot.seconds(1.0)
+		if bot.me() != null and int(bot.me().get("hp")) < 60:
+			bot.log_line("%s console: %s" % [tag, str(await bot.admin("hp Tourbot 60 max")).strip_edges()])
+		bot.log_line("%s try %d: me at %s, in hand %s; console: %s" % [tag, k + 1, bot.cell(), World.wielded(bot.me()), str(await bot.admin("foes Tourbot")).strip_edges()])
+		await bot.until(func() -> bool: return _ch_bear(bot) != null and _cb_still(bot) != null, 10.0)
+		var bear := _ch_bear(bot)
+		var still := _cb_still(bot)
+		if bear == null or still == null:
+			bot.log_line("%s try %d: NOT LAID (bear %s, still %s): TOUR_SERVER_ARGS needs --test-foe=brute:still+great_bear,sword,1,held" % [tag, k + 1, bear, still])
+			rows.append("try %d NOT LAID" % (k + 1))
+			continue
+		var me0: Vector2i = bot.cell()
+		bot.log_line("%s try %d: me at %s, the still %s \"%s\" at %s, the bear %s \"%s\" at %s; %s" % [tag, k + 1, me0, still.name, bot.label(still), still.tile,
+			bear.name, bot.label(bear), bear.tile, "all three on my row" if still.tile.y == me0.y and bear.tile.y == me0.y else "NOT on one row"])
+		await _lk_cam(bot, NAN, true)
+		if view != null:
+			view.set("_zoom_to", 1.0)
+			view.set("zoom", 1.0)
+		var click_tick: int = World.tick
+		await _ch_click(bot, view, "%s try %d" % [tag, k + 1])
+		var t_click: int = bot.now_msec()
+		await bot.frames(2)
+		var free: Dictionary = bot.main.get("_free")
+		var planned: Variant = free.get("path")
+		bot.log_line("%s try %d: clicked the bear at %s (tick %d): the chase %s; the route planned %s" % [tag, k + 1, bear.tile, click_tick,
+			"on" if free.get("chase") != null else "OFF", planned])
+		var walked: Array = [bot.cell()]
+		var owed_at := -1.0
+		var swing_at := -1.0
+		var said_at := -1.0
+		var snapped := false
+		while bot.now_msec() - t_click < int(CB_WATCH_S * 1000.0):
+			await bot.frames(1)
+			var t: float = (bot.now_msec() - t_click) / 1000.0
+			free = bot.main.get("_free")
+			if bot.cell() != walked[-1]:
+				walked.append(bot.cell())
+			if owed_at < 0.0 and bool(free.get("chase_owed", false)):
+				owed_at = t
+				bot.log_line("%s try %d: the blow OWED %.2f s after the click, me at %s (centre %s), the bear at %s, tick %d" % [tag, k + 1, t, bot.cell(), _ch_at(bot),
+					str(_ch_bear(bot).tile) if _ch_bear(bot) != null else "-", World.tick])
+			if not snapped and t >= 0.5:
+				snapped = true
+				await _lk_snap(bot, "chasebent_t%d_walk" % (k + 1), "%s try %d: 0.5 s after the click, the still one at %s" % [tag, k + 1, still.tile])
+			if swing_at < 0.0 and (said_at < 0.0 or t - said_at >= 0.5):
+				said_at = t
+				var chased: Variant = free.get("chase")
+				var path: Variant = free.get("path")
+				bot.log_line("%s try %d: WINDOW %.2f s (chase %s, %s, %s, %s): me %s (centre %s), the bear at %s, %d cells; path %s; tick %d" % [tag, k + 1, t,
+					"on" if chased != null else "OFF", "HELD" if free.get("chase_held", false) else "no hold", "armed" if free.get("chase_armed", false) else "not armed",
+					"owed" if free.get("chase_owed", false) else "not owed", bot.cell(), _ch_at(bot), str(_ch_bear(bot).tile) if _ch_bear(bot) != null else "-",
+					World.distance(bot.cell(), _ch_bear(bot).tile) if _ch_bear(bot) != null else -1, (path as Array).size() if path is Array else str(path), World.tick])
+			if swing_at < 0.0 and not _ch_swings(bot, click_tick).is_empty():
+				swing_at = t
+				bot.log_line("%s try %d: her blow %.2f s after the click (server tick %s)" % [tag, k + 1, t, _ch_swings(bot, click_tick).slice(0, 1)])
+				await _lk_snap(bot, "chasebent_t%d_blow" % (k + 1), "%s try %d: her blow, clip %s" % [tag, k + 1, _ch_strike(bot, view)])
+			if swing_at >= 0.0 and t - swing_at >= CB_AFTER_S:
+				break
+		var strikes := _ch_lines(bot, "windup: ", click_tick, " strikes ")
+		var whiffs := _ch_lines(bot, "windup: ", click_tick, " strikes the air")
+		var winds := _ch_lines(bot, "winds up at Foe", click_tick)
+		var bent := walked.any(func(c: Vector2i) -> bool: return c.y != me0.y)
+		blows_all += 1 if not strikes.is_empty() else 0
+		var row := "try %d: %s, owed %s, blows %s (at the air %s), wind-ups %s" % [k + 1, "BENT" if bent else "STRAIGHT", ("yes at %.2f s" % owed_at) if owed_at >= 0.0 else "no",
+			strikes, whiffs, winds]
+		rows.append(row)
+		bot.log_line("%s %s; the cells walked %s; %s" % [tag, row, walked, "ONE blow for the click" if strikes.size() == 1 else "NO blow" if strikes.is_empty() else "MORE THAN ONE"])
+		# Both struck down by the server's own names (Main.monster_name: "the great bear", the brute "the orc"; the strike takes the
+		# nearest), so no bear of a try before stands in the next one's line (bears left alive: 12-10's first headless run).
+		for who: String in ["the great bear", "the orc"]:
+			bot.log_line("%s try %d: console: %s" % [tag, k + 1, str(await bot.admin("strike Tourbot %s" % who)).strip_edges()])
+		await bot.seconds(1.0)
+	bot.log_line("%s verdict (joined, one client): server script errors %d; %d of %d tries with a blow; %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), blows_all, CB_TRIES, rows])
+	bot.expect(bot.server_lines("SCRIPT ERROR").is_empty(), tag + ": no server script error")
+	bot.expect(blows_all > 0, tag + ": her blow came on a bent walk (%d of %d)" % [blows_all, CB_TRIES])
+
+
+# --- pedlar711 (TASK 24, 12-08: the coordinator's ask for 711 amended (3)'s held bullet), joined, one client ---------------------
+# TOUR_SERVER_ARGS="--test-hp --test-visitor=pedlar --day-minutes=3" (remote_shot.sh: --server-args the same); about 20 tour minutes.
+## My body's base clip by name (the puppet's rig), or "-" (headless draws no rig).
+func _ch_clip(bot: Node, view: Node) -> String:
+	if view == null or bot.me() == null:
+		return "-"
+	var pup: Variant = _fl_puppet(view, bot.me())
+	var rig: Variant = (pup as Node3D).get_meta("rig") if pup is Node3D and (pup as Node3D).has_meta("rig") else null
+	return str((rig as AnimRig).base_clip()) if rig is AnimRig else "-"
+
+
+## The pedlar comes into Umbrage by the road from the south-west and goes out the same way (711 amended (3)). (TASK 24's first runs:
+## at 3 minutes a day the hours ran past his day and he lodged in the Mughouse, never drawn outside; now the day is set back to 90
+## minutes at the join, below, his stay already counted.) --test-visitor=pedlar
+## (711 amended (2)) makes him at boot at the road's way out (PD_WAY, the Held's link), walking in; a stay is 1 to 3 game days
+## counted in steps when he is made, so --day-minutes=3 at boot makes it 3 to 9 minutes (the console's day_minutes later would not
+## shorten it). A client joins after the server's boot, so the walk in is met partway. My client draws only the bodies near me, and
+## the console's "bodies" lists no townsfolk, so I look for him along the road: console moves (named) to points on the line from the
+## way to his stand (the server's "[test] --test-visitor" line names the stand), from the way inward, until my client draws him;
+## where it first does is logged ("first seen at"). Then each second a still and his tile, me moved by the console beside him whenever he is over
+## PD_KEEP from me (each move logged: the stills follow him, the walk is his), until he stands at his stall (still 10 s). Then I
+## wait by his stall until he leaves it, and do the same each second until he is gone from my client. The walk out is WHOLE when no
+## gap between his logged tiles is over 2 cells and he goes within a cell of the way; else NOT WHOLE, with where it broke. The
+## hour is set to 11 by the console before each walk (the hour moves no stay: World.steps runs on).
+const PD_WAY := Vector2i(130, 244)
+const PD_KEEP := 6
+const PD_STAY_MOST_S := 900.0
+const PD_SWEEP := 5
+
+
+func _pd_him(bot: Node) -> GridEntity:
+	for e: GridEntity in bot.seen():
+		# bot.label reads "<node> <name> <kind>" ("Resident_visitor_visitor_wilds_store_1 Jory Resident"): a pedlar's name as a word of it.
+		if e is Resident and Array(bot.label(e).split(" ")).any(func(w: String) -> bool: return w in PEDLAR_NAMES):
+			return e
+	return null
+
+
+## The townsfolk my client draws within 10 of me: "label (class) at tile".
+func _pd_folk(bot: Node) -> Array:
+	var out: Array = []
+	for e: GridEntity in bot.seen(""):
+		if not e is Player and not e is Monster and World.distance(e.tile, bot.cell()) <= 10:
+			out.append("%s (%s) at %s" % [bot.label(e), e.get_class() if e.get_script() == null else (e.get_script() as Script).get_global_name(), e.tile])
+	return out
+
+
+## His stand's cell from the server's "[test] --test-visitor: ... his stand [P: (x, y), S: ...]" line, or (-1, -1).
+func _pd_stand(line: String) -> Vector2i:
+	var p := line.get_slice("[P: (", 1).get_slice(")", 0)
+	return Vector2i(p.get_slice(",", 0).to_int(), p.get_slice(",", 1).strip_edges().to_int()) if p.contains(",") else Vector2i(-1, -1)
+
+
+## Him found by console moves along the line from the way to [param stand], PD_SWEEP points from the way inward; true once drawn.
+func _pd_sweep(bot: Node, tag: String, stand: Vector2i) -> bool:
+	for k in PD_SWEEP + 1:
+		if _pd_him(bot) != null:
+			return true
+		var at := Vector2i((Vector2(PD_WAY) + (Vector2(stand) - Vector2(PD_WAY)) * (float(k) / PD_SWEEP)).round())
+		bot.log_line("%s looking along the road, %d of %d: console: %s" % [tag, k, PD_SWEEP, str(await bot.admin("move Tourbot %d %d wilds" % [at.x, at.y])).strip_edges()])
+		await bot.until(func() -> bool: return _pd_him(bot) != null, 2.0)
+	return _pd_him(bot) != null
+
+
+## Me moved by the console to a free cell beside [param at] (named: the stills follow him; the walk is his).
+func _pd_keep_up(bot: Node, tag: String, at: Vector2i) -> void:
+	var near := at + Vector2i(2, 2)
+	bot.log_line("%s me moved beside him (%s -> near %s): %s" % [tag, bot.cell(), at, str(await bot.admin("move Tourbot %d %d wilds" % [near.x, near.y])).strip_edges()])
+	await bot.until(func() -> bool: return World.distance(bot.cell(), at) <= PD_KEEP + 2, 4.0)
+
+
+## Each second a still, and his tile each time my client draws it on a new cell (every frame between), while [param go_on] says so,
+## up to [param most] s; his tiles back, in order.
+func _pd_follow(bot: Node, tag: String, name: String, most: float, go_on: Callable) -> Array:
+	var tiles: Array = []
+	var t0: int = bot.now_msec()
+	var n := 0
+	while bot.now_msec() - t0 < most * 1000.0:
+		var him := _pd_him(bot)
+		if not go_on.call(him):
+			break
+		if him != null:
+			if tiles.is_empty() or tiles[-1] != him.tile:
+				tiles.append(him.tile)
+			if World.distance(him.tile, bot.cell()) > PD_KEEP:
+				await _pd_keep_up(bot, tag, him.tile)
+		n += 1
+		await _lk_snap(bot, "%s_%03d" % [name, n], "%s: him %s (%s), %d from me" % [tag, him.tile if him != null else "NOT SEEN",
+			bot.label(him) if him != null else "-", World.distance(him.tile, bot.cell()) if him != null else -1])
+		var t1: int = bot.now_msec()
+		while bot.now_msec() - t1 < 1000:
+			await bot.frames(1)
+			var h2 := _pd_him(bot)
+			if h2 != null and (tiles.is_empty() or tiles[-1] != h2.tile):
+				tiles.append(h2.tile)
+	return tiles
+
+
+## The largest gap between two of [param tiles] in a row, and the index after it.
+func _pd_gap(tiles: Array) -> Array:
+	var most := 0
+	var at := -1
+	for i in range(1, tiles.size()):
+		var d := World.distance(tiles[i - 1], tiles[i])
+		if d > most:
+			most = d
+			at = i
+	return [most, at]
+
+
+func _pedlar711(bot: Node) -> void:
+	var tag := "VERIFY pedlar711"
+	var made: Array = bot.server_lines("--test-visitor: a pedlar comes")
+	# His stay was counted in steps at --day-minutes=3 (3 to 9 minutes); the day back to 90 minutes at once, so the hour holds at 11
+	# (by day he keeps the town side, not the Mughouse: Main._inn_town_side) and his first two game hours (enter_at) last 7.5 minutes.
+	bot.log_line("%s the server: %s; console: %s; %s" % [tag, made if not made.is_empty() else "NO pedlar made (TOUR_SERVER_ARGS needs --test-hp --test-visitor=pedlar)",
+		await bot.admin("day_minutes 90"), await bot.admin("hour 11")])
+	await bot.settled()
+	var stand := _pd_stand(str(made[0]) if not made.is_empty() else "")
+	bot.log_line("%s at the join: his stand %s, the way %s; my client %s; me at %s; the server's towns: %s" % [tag, stand, PD_WAY,
+		_pd_him(bot).tile if _pd_him(bot) != null else "does not draw him", bot.cell(), bot.server_lines("the pedlar").slice(-2)])
+	# The walk in whole: me by the way, the zone rebuilt (the console's "zone reset wilds", the R key's reset): a visitor in his first two
+	# game hours is made again at the way (enter_at) and walks in.
+	await _pl_go(bot, PD_WAY + Vector2i(3, -3))
+	await bot.settled()
+	var me0_id: int = bot.me().get_instance_id() if bot.me() != null else 0
+	bot.log_line("%s console (the zone rebuilt, so he is made at the way again): %s" % [tag, str(await bot.admin("zone reset wilds")).left(80)])
+	await bot.until(func() -> bool: return bot.me() != null and bot.me().get_instance_id() != me0_id, 30.0)
+	await bot.until(func() -> bool: return _pd_him(bot) != null, 10.0)
+	if _pd_him(bot) == null and stand.x >= 0:
+		bot.log_line("%s not drawn by the way after the rebuild: looking along the road" % tag)
+		await _pd_sweep(bot, tag, stand)
+	await _lk_cam(bot, NAN, true)
+	var view: Node = bot.main.get("_client3d")
+	if view != null:
+		view.set("_zoom_to", 1.0)
+		view.set("zoom", 1.0)
+	var first := _pd_him(bot)
+	var first_at: Variant = first.tile if first != null else null
+	bot.log_line("%s first seen at %s (%s), %d from the way" % [tag, first_at if first_at != null else "-", bot.label(first) if first != null else "NOT SEEN",
+		World.distance(first_at, PD_WAY) if first_at != null else -1])
+	var stood := {"at": Vector2i(-1, -1), "since": bot.now_msec()}
+	var walk_in: Array = await _pd_follow(bot, tag + " in", "pedlar711_in", 300.0, func(h: Variant) -> bool:
+		if h == null:
+			return bot.now_msec() - int(stood["since"]) < 10000
+		if (h as GridEntity).tile != stood["at"]:
+			stood["at"] = (h as GridEntity).tile
+			stood["since"] = bot.now_msec()
+		return bot.now_msec() - int(stood["since"]) < 10000)
+	var stall: Vector2i = stood["at"]
+	var gap_in := _pd_gap(walk_in)
+	bot.log_line("%s walk in: %d tiles from %s to %s (where he stood 10 s), the most between two %d cells; %s" % [tag, walk_in.size(),
+		walk_in[0] if not walk_in.is_empty() else "-", stall, gap_in[0], walk_in])
+	# Wait by his stall for him to leave it.
+	var t_wait: int = bot.now_msec()
+	var left := false
+	var said := -1
+	var seen_wait: Array = []  # His tile each time my client draws it on a new cell while I wait: the walk out's start, from the stall.
+	while bot.now_msec() - t_wait < PD_STAY_MOST_S * 1000.0 and not left:
+		var h := _pd_him(bot)
+		if h == null and stall.x < 0 and stand.x >= 0:
+			stall = stand
+			bot.log_line("%s never seen walking in: waiting at his stand %s" % [tag, stand])
+		if h == null and stall.x >= 0 and World.distance(bot.cell(), stall) > PD_KEEP:
+			await _pd_keep_up(bot, tag, stall)
+		var minute := int((bot.now_msec() - t_wait) / 60000.0)
+		if minute != said:
+			said = minute
+			bot.log_line("%s waiting %d min: him %s; townsfolk my client draws within 10 of me %s" % [tag, minute, h.tile if h != null else "NOT SEEN",
+				_pd_folk(bot)])
+		var t1: int = bot.now_msec()
+		while bot.now_msec() - t1 < 1000 and not left:
+			await bot.frames(1)
+			var h2 := _pd_him(bot)
+			if h2 != null and (seen_wait.is_empty() or seen_wait[-1] != h2.tile):
+				seen_wait.append(h2.tile)
+			left = h2 != null and stall.x >= 0 and World.distance(h2.tile, stall) > 3
+	bot.log_line("%s he %s after %.0f s, at %s; console: %s" % [tag, "LEFT his stall" if left else "did NOT leave his stall", (bot.now_msec() - t_wait) / 1000.0,
+		_pd_him(bot).tile if _pd_him(bot) != null else "-", await bot.admin("hour 11")])
+	var walk_out: Array = []
+	if left:
+		# From his last cell within 1 of the stall, drawn while I waited, so the walk out is judged from the stall itself.
+		var from := 0
+		for k in seen_wait.size():
+			if World.distance(seen_wait[k], stall) <= 1:
+				from = k
+		walk_out = seen_wait.slice(from)
+		var unseen := {"since": 0}
+		var followed: Array = await _pd_follow(bot, tag + " out", "pedlar711_out", 400.0, func(h: Variant) -> bool:
+			if h != null:
+				unseen["since"] = 0
+				return true
+			if int(unseen["since"]) == 0:
+				unseen["since"] = bot.now_msec()
+			return bot.now_msec() - int(unseen["since"]) < 3000)
+		for c: Variant in followed:
+			if walk_out.is_empty() or walk_out[-1] != c:
+				walk_out.append(c)
+	var gap_out := _pd_gap(walk_out)
+	var last: Variant = walk_out[-1] if not walk_out.is_empty() else null
+	var went: Array = bot.server_lines("the pedlar goes on")
+	var gone_by_way: bool = last != null and World.distance(last, PD_WAY) <= 1 and _pd_him(bot) == null
+	var whole: bool = left and gone_by_way and int(gap_out[0]) <= 2
+	# The line's own claim (711 amended (3): he goes out "the same way"; the coordinator, 12-09, from the Lenovo's stills: in by the road
+	# along y 239, out over the meadow): each cell of the walk out within 1 of a cell of the walk in or of a road cell (Main._on_road,
+	# the zone's terrain roads, my client's level); the first that is neither is named.
+	# The roads from the level as the game parses it (Level.load_level's terrain "roads", the curves Main._on_road reads on the server;
+	# a client's World.zone.main has none: 12-09's first run read 0), each curve's cells by its width (Curves.cells).
+	var road_cells := {}
+	var road_n := 0
+	for road: Dictionary in (Level.load_level("wilds").get("terrain", {}) as Dictionary).get("roads", []):
+		road_n += 1
+		for each: Vector2i in Curves.cells(road["curve"], false):
+			road_cells[each] = true
+	# From the square's road end (the coordinator, 12-09: "from the square's road end to the way"): the cells before the first that
+	# is within 1 of a road or the walk in (his stall to the road) are named and not judged.
+	var neither: Array = []
+	var met := false
+	var before_road: Array = []
+	for c: Vector2i in walk_out:
+		var near := false
+		for d: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+			if (c + d) in walk_in or road_cells.has(c + d):
+				near = true
+				break
+		met = met or near
+		if not met:
+			before_road.append(c)
+		elif not near:
+			neither.append(c)
+	var same_way: bool = left and road_n > 0 and walk_in.size() > 0 and met and neither.is_empty()
+	bot.log_line("%s the walk out meets a road or the walk in at its cell %d (%s); before it, from his stall, not judged: %s" % [tag, before_road.size(),
+		walk_out[before_road.size()] if met else "never", before_road])
+	bot.log_line("%s the way out against the way in: %d of %d cells out are neither within 1 of the walk in nor of a road (the level's roads %d, %d cells); %s%s" % [tag,
+		neither.size(), walk_out.size(), road_n, road_cells.size(), "the first %s" % [neither[0]] if not neither.is_empty() else "none", (", all: %s" % [neither]) if not neither.is_empty() else ""])
+	var why: Array = []
+	if not left:
+		why.append("he never left his stall in %.0f s" % PD_STAY_MOST_S)
+	elif not gone_by_way:
+		why.append("last seen at %s, %d from the way; my client %s; the server's towns %s" % [last, World.distance(last, PD_WAY) if last != null else -1,
+			"still draws him" if _pd_him(bot) != null else "does not draw him", went])
+	if int(gap_out[0]) > 2:
+		why.append("a gap of %d cells before his tile %d (%s)" % [gap_out[0], gap_out[1], walk_out[int(gap_out[1])]])
+	bot.log_line("%s walk out: %d tiles from %s to %s, the most between two %d cells; %s" % [tag, walk_out.size(), walk_out[0] if not walk_out.is_empty() else "-",
+		last, gap_out[0], walk_out])
+	bot.log_line("%s verdict (joined, one client): server script errors %d; walk in %d tiles, first seen at %s; the walk out %s%s" % [tag,
+		bot.server_lines("SCRIPT ERROR").size(), walk_in.size(), first_at if first_at != null else "-", "WHOLE" if whole else "NOT WHOLE", "" if whole else " (" + "; ".join(why) + ")"]
+		+ ("; THE SAME WAY" if same_way else "; NOT THE SAME WAY (%s)" % ("the first cell off both %s" % [neither[0]] if not neither.is_empty() else "no walk in, no walk out or no roads read")))
+	bot.expect(whole, tag + ": the pedlar walked out from his stall to the way and was gone there")
+	bot.expect(same_way, tag + ": he went out the same way he came in (the walk in reversed or a road under him, each cell within 1)")
+
+
+# --- mugdoor (TASK 24, 12-08: Jeff's report "mughouse, 1 entry is buggy, often you end up in the shell", your_reports.md row) -----
+## The Mughouse's door in and out, as a player goes, on EACH of its link cells: main's levels/wilds/level.json gives the Mughouse
+## (buildings/27, I1) two link cells into umbrage_tavern (level_links [3, 8] and [4, 8]) and umbrage_tavern two back to the wilds
+## ([5, 14] and [6, 14]); the cells are read from my client's level (main.level's links), never typed here (the coordinator's mend,
+## 12-09: Jeff's "1 entry" may be one of the two). For each link cell each way: MD_EACH tries by a click on it (bot.click, a parsed
+## press, at its point on the screen; in from a start a few cells off, MD_STARTS, out from where I stand inside), MD_EACH by W held
+## onto it from the cell before it (straight, keys "wasd" at the camera's yaw pointing most along the step), and one by W held
+## diagonally across the pair (from the cell before the OTHER link cell onto this one, as a player drifts). In and out alternate;
+## a try begun in the wrong zone (after a failed one) is set up by the console, named. After each: the zone and the cell I stand on,
+## the last cell my client drew me on before the zone changed ("left by"), whether I stand inside a building's footprint in the
+## wilds (the empty shell: Companion.building_at) and the seconds; a still at the low camera, named for its cell.
+## A try is IN or OUT when the zone changed and I stand outside any building's footprint in the wilds (out) or in umbrage_tavern
+## (in); SHELL in the Mughouse's footprint in the wilds; STAYED when the zone did not change in MD_MOST s; ELSEWHERE in another zone.
+## "VERIFY mugdoor verdict": per link cell its tries and IN/OUT, SHELL, STAYED and ELSEWHERE, and by click, W and W across; the
+## tour fails on any SHELL; the coordinator judges on the per-cell counts.
+const MD_EACH := 3
+const CH_AFTER_S := 6.0
+const MD_AIM := 3
+const MD_DRIFT_S := 4.0
+const MD_MOST := 6.0
+const MD_STARTS: Array = [Vector2i(183, 207), Vector2i(182, 211), Vector2i(184, 209), Vector2i(181, 205), Vector2i(185, 212)]
+
+
+## Every link cell in my client's level to [param zone], in order.
+func _md_links(bot: Node, zone: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for l: Variant in bot.main.level.get("links", []):
+		if l is Dictionary and str((l as Dictionary).get("to_map", "")) == zone:
+			var c: Vector2i = (l as Dictionary).get("tile", Vector2i(-1, -1))
+			if c.x >= 0 and not c in out:
+				out.append(c)
+	out.sort()
+	return out
+
+
+## The cell before link cell [param c]: its side neighbour across the pair's line (not along it), walkable and not a link cell; in
+## the wilds the side away from the building's middle (the Mughouse's footprint takes in its doorstep, so "outside any footprint"
+## found none: 12-09's first mended run walked from 3 cells off); (-1, -1) if none.
+func _md_before(c: Vector2i, cells: Array[Vector2i], wilds: bool) -> Vector2i:
+	var axis := Vector2i(1, 0)
+	for o: Vector2i in cells:
+		if o != c:
+			axis = Vector2i(signi(o.x - c.x), signi(o.y - c.y))
+	var normal := Vector2i(axis.y, axis.x)
+	var rect := Rect2i()
+	if wilds:
+		for q: Vector2i in [c, c + normal, c - normal]:
+			var bld: Dictionary = Companion.building_at(q)
+			if bld.get("rect") is Rect2i:
+				rect = bld["rect"]
+				break
+	var best := Vector2i(-1, -1)
+	for n: Vector2i in [normal, -normal]:
+		var b := c + n
+		if not World.is_walkable(b) or b in cells:
+			continue
+		if best.x < 0 or (rect.has_area() and Vector2(b).distance_to(Vector2(rect.get_center())) > Vector2(best).distance_to(Vector2(rect.get_center()))):
+			best = b
+	return best
+
+
+## My cell each frame while I am in [param zone0], into [param seen]["last"], until [param seen]["done"]: run without await beside
+## the try (a click's walk awaits its own arrival, so a check after it never sees the cells between).
+func _md_track(bot: Node, zone0: String, seen: Dictionary) -> void:
+	while not bool(seen.get("done", false)):
+		if bot.zone() == zone0 and bot.me() != null:
+			seen["last"] = bot.cell()
+		await bot.frames(1)
+
+
+## Where I stand after a try, in words, and its kind: IN, OUT, SHELL or STAYED.
+func _md_after(bot: Node, zone0: String, wanted: String) -> Array:
+	var b: Dictionary = Companion.building_at(bot.cell()) if bot.zone() == "wilds" else {}
+	var kind := "STAYED"
+	if bot.zone() != zone0:
+		kind = ("IN" if bot.zone() == wanted else "ELSEWHERE") if wanted == "umbrage_tavern" else ("OUT" if b.is_empty() else "SHELL")
+	elif zone0 == "wilds" and not b.is_empty():
+		kind = "SHELL"
+	return [kind, "%s at %s%s" % [bot.zone(), bot.cell(), (" inside %s %s" % [b.get("slot", "?"), b.get("rect", "")]) if not b.is_empty() else ""]]
+
+
+## The door leaf's drawn centre over link cell [param c] at mid height (the door's own pick volume, Client3D's "Pick" area: its edge's
+## half, the ground to the frame's height), on the screen; NaN when none is drawn near it or it is off the screen (headless: no camera).
+func _md_leaf_point(view: Node, c: Vector2i) -> Vector2:
+	var cam: Variant = view.get("_camera") if view != null else null
+	if not cam is Camera3D:
+		return Vector2(NAN, NAN)
+	var ground: Vector3 = view.to_global(view.call("_tile_position", c))
+	var best: Variant = null
+	var doorways: Dictionary = view.get("_doorways")
+	for key: Vector3i in doorways:
+		for area: Node in (doorways[key] as Node).find_children("Pick*", "Area3D", true, false):
+			if area.get_meta("door", null) != key or area.get_child_count() == 0:
+				continue
+			var at: Vector3 = (area.get_child(0) as Node3D).global_position
+			var flat := Vector2(at.x - ground.x, at.z - ground.z).length()
+			if flat <= 1.0 and (best == null or flat < Vector2((best as Vector3).x - ground.x, (best as Vector3).z - ground.z).length()):
+				best = at
+	if best == null or (cam as Camera3D).is_position_behind(best):
+		return Vector2(NAN, NAN)
+	var point: Vector2 = (cam as Camera3D).unproject_position(best)
+	return point if view.get_viewport().get_visible_rect().has_point(point) else Vector2(NAN, NAN)
+
+
+## A press at screen [param point] as bot.click makes one (Main's own handler, the event's own position: Main picks through it,
+## 935 amended (9)), for a point that is no cell's ground point (the door leaf as drawn).
+func _md_press_point(bot: Node, point: Vector2, grid: Vector2) -> void:
+	for pressed: bool in [true, false]:
+		bot.main.set("_pick_grid", grid)
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = point
+		event.global_position = point
+		bot.main.call("_unhandled_input", event)
+		if pressed:
+			await bot.frames(1)
+
+
+## The Mughouse's footprint and its doorstep, from the level as the game parses it (Level.load_level, not play): building 27's rect
+## and blocks, whether each link cell's doorstep (outward) and the cell behind it (inward) are floor (the terrain's "floor": what the
+## console's move and the walk stand on), in the footprint, or under a decor piece; and over every wilds building with an inside,
+## how many have doorsteps that are not floor.
+func _md_level_line(bot: Node, tag: String) -> void:
+	var parsed := Level.load_level("wilds")
+	var floor_cells := {}
+	for cell: Vector2i in parsed.get("terrain", {}).get("floor", []):
+		floor_cells[cell] = true
+	var decor_cells := {}
+	for d: Variant in parsed.get("decor", []):
+		if d is Dictionary and (d as Dictionary).get("cell") is Vector2i:
+			decor_cells[(d as Dictionary)["cell"]] = str((d as Dictionary).get("kind", (d as Dictionary).get("piece", "?")))
+	var link_cells := {}
+	for l: Variant in parsed.get("links", []):
+		if l is Dictionary and (l as Dictionary).get("tile") is Vector2i:
+			link_cells[(l as Dictionary)["tile"]] = str((l as Dictionary).get("to_map", ""))
+	var houses := 0
+	var steps_off := 0
+	var named: Array = []
+	for b: Dictionary in parsed.get("buildings", []):
+		var cells := Level.building_cells(b)
+		var own := {}
+		for c: Vector2i in cells:
+			own[c] = true
+		var doors: Array = []
+		for c: Vector2i in link_cells:
+			if own.has(c) or World.distance(c, (b["rect"] as Rect2i).get_center()) <= maxi((b["rect"] as Rect2i).size.x, (b["rect"] as Rect2i).size.y):
+				if own.has(c):
+					doors.append(c)
+		if doors.is_empty():
+			continue
+		houses += 1
+		var facing: Vector2i = b.get("facing", Vector2i(0, 1))
+		var off: Array = []
+		for c: Vector2i in doors:
+			var step: Vector2i = c + facing
+			if own.has(step) or not floor_cells.has(step):
+				off.append("%s (%s, %s%s)" % [step, "floor" if floor_cells.has(step) else "not floor", "in the footprint" if own.has(step) else "outside the footprint",
+					(", decor " + decor_cells[step]) if decor_cells.has(step) else ""])
+		if not off.is_empty():
+			steps_off += 1
+		if str(b.get("code", "")) == "I1" or named.size() < 3 and not off.is_empty():
+			named.append("%s %s rect %s facing %s: links %s; doorsteps in the footprint or not floor %s; behind %s" % [b.get("code", "?"), b.get("slot", "?"), b["rect"], facing, doors, off,
+				doors.map(func(c: Vector2i) -> String: return "%s %s%s" % [c - facing, "floor" if floor_cells.has(c - facing) else "not floor", " footprint" if own.has(c - facing) else ""])])
+	bot.log_line("%s LEVEL (Level.load_level(\"wilds\"), not play): %d buildings with a link on their footprint; %d with a doorstep (the cell beyond a link cell, by its facing) inside their own footprint or not floor (a cell in a shell's footprint is set outside its door at an arrival: Main._out_of_shell, 811 amended (8)); %s" % [
+		tag, houses, steps_off, named])
+
+
+func _mugdoor(bot: Node) -> void:
+	var tag := "VERIFY mugdoor"
+	bot.log_line("%s console: %s" % [tag, await bot.admin("hour 12")])
+	await _pl_go(bot, MD_STARTS[0])
+	await bot.settled()
+	await _lk_cam(bot, NAN, true)
+	var view: Node = bot.main.get("_client3d")
+	if view != null:
+		view.set("_zoom_to", 1.0)
+		view.set("zoom", 1.0)
+	var ins := _md_links(bot, "umbrage_tavern")
+	bot.log_line("%s the Mughouse's link cells into umbrage_tavern in my client's level: %s" % [tag, ins])
+	var plan_in: Array = []
+	for c: Vector2i in ins:
+		for k in MD_EACH:
+			plan_in.append_array([{"in": true, "how": "click", "cell": c}, {"in": true, "how": "W", "cell": c}])
+		plan_in.append({"in": true, "how": "W across", "cell": c})
+	var plan_out: Array = []  # Made once I first stand inside, from that level's links.
+	var tally := {}  # "<zone> <cell>" -> {tries, good, SHELL, STAYED, ELSEWHERE, click, W, W across (good/tries)}
+	var tries: Array = []
+	var controls0: String = Net.controls
+	var n := 0
+	var i_in := 0
+	var i_out := 0
+	var safety := 0
+	while (i_in < plan_in.size() or plan_out.is_empty() or i_out < plan_out.size()) and safety < 80:
+		safety += 1
+		var going_in: bool = bot.zone() == "wilds"
+		if going_in and i_in >= plan_in.size():
+			bot.log_line("%s set up by the console (an out try owed): %s" % [tag, await bot.admin("move Tourbot 5 13 umbrage_tavern")])
+			await bot.settled()
+			await bot.seconds(1.0)
+			continue
+		if not going_in and plan_out.is_empty():
+			var outs := _md_links(bot, "wilds")
+			bot.log_line("%s umbrage_tavern's link cells back to the wilds in my client's level: %s" % [tag, outs])
+			for c: Vector2i in outs:
+				for k in MD_EACH:
+					plan_out.append_array([{"in": false, "how": "W", "cell": c}, {"in": false, "how": "click", "cell": c}])
+				plan_out.append({"in": false, "how": "W across", "cell": c})
+			if plan_out.is_empty():
+				bot.log_line("%s NO link back to the wilds in my client's level" % tag)
+				break
+		if not going_in and i_out >= plan_out.size():
+			bot.log_line("%s set up by the console (an in try owed): %s" % [tag, await bot.admin("move Tourbot %d %d wilds" % [MD_STARTS[0].x, MD_STARTS[0].y])])
+			await bot.settled()
+			await bot.seconds(1.0)
+			continue
+		var t: Dictionary = plan_in[i_in] if going_in else plan_out[i_out]
+		if going_in:
+			i_in += 1
+		else:
+			i_out += 1
+		n += 1
+		var cells: Array[Vector2i] = ins if going_in else _md_links(bot, "wilds")
+		var cell: Vector2i = t["cell"]
+		var how: String = t["how"]
+		var zone0: String = bot.zone()
+		var other := cell
+		for o: Vector2i in cells:
+			if o != cell:
+				other = o
+		var start := Vector2i(-1, -1)
+		if how == "click":
+			if going_in:
+				start = MD_STARTS[(n / 2) % MD_STARTS.size()]
+				await _lp_walk(bot, start, 0, 20.0)
+		else:
+			start = _md_before(cell if how == "W" else other, cells, going_in)
+			if start.x >= 0 and bot.cell() != start:
+				await _lp_walk(bot, start, 0, 20.0)
+			if start.x >= 0 and bot.cell() != start:
+				# The click did not bring me there. 12-09's runs: a click on the Mughouse's doorstep ((179, 208), (179, 209)) left me
+				# on (181, 208), and the console's move there lands on (181, 208) too ("nearest walkable"), though my client draws me
+				# over (179, 208) walking in. So the cell before is the first along the door's normal, outward, that the console puts me
+				# on exactly; each named in the log.
+				var on: Variant = World.get_entity_at(start)
+				var step := start - (cell if how == "W" else other)
+				var first := start
+				for k in 4:
+					var cand: Vector2i = first + step * k
+					var said: String = str(await bot.admin("move Tourbot %d %d %s" % [cand.x, cand.y, zone0])).strip_edges()
+					await bot.until(func() -> bool: return bot.cell() == cand, 3.0)
+					bot.log_line("%s %d: the click to the cell before %s left me on %s (on it: %s); console to %s: %s; I stand on %s" % [tag, n,
+						first, bot.cell(), bot.label(on) if on != null else "nobody", cand, said, bot.cell()])
+					if bot.cell() == cand:
+						start = cand
+						break
+		await bot.seconds(0.5)
+		var from: Vector2i = bot.cell()
+		if how != "click" and from != start:
+			bot.log_line("%s %d: NOT at the cell before (%s), I stand on %s" % [tag, n + 0, start, from])
+		var t0: int = bot.now_msec()
+		var keys := ""
+		var seen := {"last": from, "done": false}
+		_md_track(bot, zone0, seen)
+		if how == "click":
+			await _lp_walk(bot, cell, 0, MD_MOST)
+		else:
+			keys = _ch_keys_away(view, Vector2(cell - bot.cell()))
+			Net.controls = "wasd"
+			bot.main.set("test_keys_held", keys)
+		await bot.until(func() -> bool: return bot.zone() != zone0, MD_MOST)
+		seen["done"] = true
+		var took: float = (bot.now_msec() - t0) / 1000.0
+		bot.main.set("test_keys_held", "")
+		Net.controls = controls0
+		await bot.settled()
+		await bot.seconds(0.8)
+		var after := _md_after(bot, zone0, "umbrage_tavern" if going_in else "wilds")
+		var good: bool = after[0] == ("IN" if going_in else "OUT")
+		var key := "%s %s" % [zone0, cell]
+		var row: Dictionary = tally.get(key, {"tries": 0, "good": 0, "SHELL": 0, "STAYED": 0, "ELSEWHERE": 0, "click": [0, 0], "W": [0, 0], "W across": [0, 0]})
+		row["tries"] = int(row["tries"]) + 1
+		row["good"] = int(row["good"]) + (1 if good else 0)
+		if after[0] in ["SHELL", "STAYED", "ELSEWHERE"]:
+			row[after[0]] = int(row[after[0]]) + 1
+		row[how] = [int(row[how][0]) + (1 if good else 0), int(row[how][1]) + 1]
+		tally[key] = row
+		bot.log_line("%s %d %s %s onto %s %s: from %s%s; left by %s: %s after %.1f s, %s" % [tag, n, "in" if going_in else "out", how, zone0, cell, from,
+			(", keys \"%s\"" % keys) if keys != "" else "", seen["last"], after[0], took, after[1]])
+		await _lk_snap(bot, "mugdoor_%02d_%s_%s_%d_%d" % [n, "in" if going_in else "out", how.replace(" ", "_"), cell.x, cell.y],
+			"%s %d %s %s onto %s: left by %s, %s, %s" % [tag, n, "in" if going_in else "out", how, cell, seen["last"], after[0], after[1]])
+		tries.append("%d %s %s %s %s" % [n, "in" if going_in else "out", how, cell, after[0]])
+		if after[0] == "SHELL" or after[0] == "STAYED" or after[0] == "ELSEWHERE":
+			# Back to a known start by the console, named, so the next try is a player's again.
+			var back := "move Tourbot %d %d wilds" % [MD_STARTS[0].x, MD_STARTS[0].y] if going_in or after[0] == "SHELL" else "move Tourbot 5 13 umbrage_tavern"
+			bot.log_line("%s %d: back by the console: %s" % [tag, n, await bot.admin(back)])
+			await bot.settled()
+			await bot.seconds(1.0)
+	# The door as a player sees it (the coordinator, 12-09): per link cell into umbrage_tavern, MD_AIM presses at the door leaf's drawn
+	# centre, on its doorstep cell and on the footprint cell behind it, each from two starts (straight on, and from the side along the
+	# wall). Each: the cell the pick resolved to (Client3D.mouse_grid through the press's point), the walk's target (Main's
+	# _click_ground_cell), where I end and after how long, IN, SHELL, STAYED or ELSEWHERE, and a still. Back by the console, named.
+	await _md_level_line(bot, tag)
+	if bot.zone() != "wilds":
+		bot.log_line("%s aimed: set up by the console: %s" % [tag, await bot.admin("move Tourbot %d %d wilds" % [MD_STARTS[0].x, MD_STARTS[0].y])])
+		await bot.settled()
+	var aimed := {}
+	var an := 0
+	# Each cell's starts and aims read here, in the wilds (12-09's first run read the second cell's inside the tavern, off the map).
+	var plans := {}
+	for c: Vector2i in ins:
+		var other := c
+		for o: Vector2i in ins:
+			if o != c:
+				other = o
+		var axis := Vector2i(signi(other.x - c.x), signi(other.y - c.y))
+		var out_n := _md_before(c, ins, true) - c
+		plans[c] = {"starts": {"straight": c + out_n * 4, "side": c + out_n * 2 - axis * 4}, "targets": {"doorstep": c + out_n, "behind": c - out_n}}
+		bot.log_line("%s aimed: link cell %s, outward %s: starts %s, aims %s" % [tag, c, out_n, plans[c]["starts"], plans[c]["targets"]])
+	for c: Vector2i in ins:
+		var starts: Dictionary = plans[c]["starts"]
+		var targets: Dictionary = plans[c]["targets"]
+		for what: String in ["leaf", "doorstep", "behind"]:
+			for from_name: String in ["straight", "side"]:
+				for k in MD_AIM:
+					an += 1
+					var start: Vector2i = starts[from_name]
+					var said: String = str(await bot.admin("move Tourbot %d %d wilds" % [start.x, start.y])).strip_edges()
+					await bot.settled()
+					await bot.seconds(0.6)
+					var label := "%s aimed %d %s of %s from %s (%s)" % [tag, an, what, c, from_name, bot.cell()]
+					var point := Vector2(NAN, NAN)
+					var cell_aim := Vector2i(-1, -1)
+					if what == "leaf":
+						point = _md_leaf_point(view, c)
+					else:
+						cell_aim = targets[what]
+						point = bot.screen_point(cell_aim) if DisplayServer.get_name() != "headless" else Vector2(NAN, NAN)
+					if what == "leaf" and is_nan(point.x):
+						bot.log_line("%s: NOT RUN: no door leaf drawn on the screen over %s (%s); console: %s" % [label, c,
+							"headless: no camera" if DisplayServer.get_name() == "headless" else "none within 1 of it, or off the screen", said])
+						var row0: Dictionary = aimed.get("%s %s" % [c, what], {})
+						row0["NOT RUN"] = int(row0.get("NOT RUN", 0)) + 1
+						aimed["%s %s" % [c, what]] = row0
+						continue
+					# What the game makes of the press, read the way Main reads it (press_at, then mouse_grid; _click_ground_cell).
+					var grid := Vector2(cell_aim)
+					if not is_nan(point.x):
+						view.set("press_at", point)
+						grid = view.call("mouse_grid")
+						view.set("press_at", Vector2(INF, INF))
+					var picked := Vector2i(roundi(grid.x), roundi(grid.y)) if not is_nan(grid.x) else Vector2i(-1, -1)
+					var goal: Vector2i = bot.main.call("_click_ground_cell", grid)
+					var zone0: String = bot.zone()
+					var t0: int = bot.now_msec()
+					var seen := {"last": bot.cell(), "done": false}
+					_md_track(bot, zone0, seen)
+					if what == "leaf":
+						await _md_press_point(bot, point, grid)
+					else:
+						await bot.click(cell_aim)
+					await bot.until(func() -> bool: return bot.zone() != zone0, MD_MOST)
+					seen["done"] = true
+					var took: float = (bot.now_msec() - t0) / 1000.0
+					await bot.settled()
+					await bot.seconds(0.8)
+					var after := _md_after(bot, zone0, "umbrage_tavern")
+					var row: Dictionary = aimed.get("%s %s" % [c, what], {})
+					row[after[0]] = int(row.get(after[0], 0)) + 1
+					aimed["%s %s" % [c, what]] = row
+					bot.log_line("%s: pressed at %s; the pick %s (grid %s); the walk's target %s; left by %s: %s after %.1f s, %s" % [label,
+						"(%.0f, %.0f)" % [point.x, point.y] if not is_nan(point.x) else "the cell (headless)", picked, grid, goal, seen["last"], after[0], took, after[1]])
+					await _lk_snap(bot, "mugdoor_aim_%02d_%s_%d_%d_%s" % [an, what, c.x, c.y, from_name], "%s: %s, %s" % [label, after[0], after[1]])
+	# The drift (the coordinator, 12-09): W held along the wall line across the doorstep row, from the north and from the south, on the
+	# column just outside the footprint and on the doorstep column itself, MD_DRIFT_S at most or until the zone changes. Each: every
+	# cell my client drew me on (footprint cells marked *), where I end, IN, SHELL, STAYED or ELSEWHERE, and a still.
+	var drifts := {}
+	if ins.size() == 2:
+		var c0: Vector2i = ins[0]
+		var c1: Vector2i = ins[1]
+		var along := Vector2i(signi(c1.x - c0.x), signi(c1.y - c0.y))
+		var out_n: Vector2i = (plans[c0]["targets"]["doorstep"] as Vector2i) - c0  # Read in the wilds, before the aims (I may stand inside now).
+		for col: int in [2, 1]:
+			for from_end: String in ["north", "south"]:
+				var lead: Vector2i = c0 if from_end == "north" else c1
+				var dir: Vector2i = -along if from_end == "north" else along
+				var start: Vector2i = lead + out_n * col + dir * 4
+				var going: Vector2i = -dir
+				if bot.zone() != "wilds":
+					await bot.admin("move Tourbot %d %d wilds" % [MD_STARTS[0].x, MD_STARTS[0].y])
+					await bot.settled()
+				var said: String = str(await bot.admin("move Tourbot %d %d wilds" % [start.x, start.y])).strip_edges()
+				await bot.settled()
+				await bot.seconds(0.6)
+				var label := "%s drift from the %s along %s (aimed start %s, I stand on %s)" % [tag, from_end, "the doorstep column" if col == 1 else "the column outside",
+					start, bot.cell()]
+				var zone0: String = bot.zone()
+				var cells: Array = []
+				var keys := _ch_keys_away(view, Vector2(going))
+				Net.controls = "wasd"
+				bot.main.set("test_keys_held", keys)
+				var t0: int = bot.now_msec()
+				while bot.now_msec() - t0 < int(MD_DRIFT_S * 1000.0) and bot.zone() == zone0:
+					await bot.frames(1)
+					if bot.zone() == zone0 and bot.me() != null and (cells.is_empty() or cells[-1] != str(bot.cell()) and cells[-1] != str(bot.cell()) + "*"):
+						cells.append(str(bot.cell()) + ("*" if not Companion.building_at(bot.cell()).is_empty() else ""))
+				var took: float = (bot.now_msec() - t0) / 1000.0
+				bot.main.set("test_keys_held", "")
+				Net.controls = controls0
+				await bot.settled()
+				await bot.seconds(0.8)
+				var after := _md_after(bot, zone0, "umbrage_tavern")
+				drifts["%s %s" % [from_end, "doorstep column" if col == 1 else "outside column"]] = after[0]
+				bot.log_line("%s: console %s; keys \"%s\" held toward %s for %.1f s: cells %s; %s, %s" % [label, said, keys, going, took, cells, after[0], after[1]])
+				await _lk_snap(bot, "mugdoor_drift_%s_col%d" % [from_end, col], "%s: %s, %s" % [label, after[0], after[1]])
+	bot.log_line("%s drift verdict: %s" % [tag, drifts])
+	var aim_lines: Array = []
+	for key: String in aimed:
+		aim_lines.append("%s: %s" % [key, aimed[key]])
+	bot.log_line("%s aimed verdict: per link cell and aim (counts of IN, SHELL, STAYED, ELSEWHERE, NOT RUN): %s" % [tag, "; ".join(aim_lines)])
+	var shell := 0
+	var per: Array = []
+	for key: String in tally:
+		var r: Dictionary = tally[key]
+		shell += int(r["SHELL"])
+		per.append("%s: %d tries, %s %d, SHELL %d, STAYED %d, ELSEWHERE %d (click %d/%d, W %d/%d, W across %d/%d)" % [key, r["tries"],
+			"IN" if key.begins_with("wilds") else "OUT", r["good"], r["SHELL"], r["STAYED"], r["ELSEWHERE"], r["click"][0], r["click"][1], r["W"][0], r["W"][1],
+			r["W across"][0], r["W across"][1]])
+	bot.log_line("%s verdict (joined, one client): server script errors %d; per link cell: %s; tries %s" % [tag, bot.server_lines("SCRIPT ERROR").size(),
+		"; ".join(per), tries])
+	bot.expect(ins.size() == 2, tag + ": the Mughouse has two link cells into umbrage_tavern in my client's level (%s)" % [ins])
+	for key: String in aimed:
+		shell += int((aimed[key] as Dictionary).get("SHELL", 0))
+	for key: String in drifts:
+		shell += 1 if drifts[key] == "SHELL" else 0
+	bot.expect(shell == 0, tag + ": never in the Mughouse's empty shell (%d of %d tries, %d aimed)" % [shell, n, an])
+
+
+# --- crypt666 (TASK 24, 12-08: the coordinator's ask for 666 amended (2)'s held bullet), joined, TWO clients ------------------------
+# remote_shot.sh --tour verify --tour-only crypt666 --tour-bots 2 --server-args "--test-hp" (tour.sh here joins one client: bot 1 then
+# says so and ends). The fallen knight's three party lines name another player by the name their plate shows (666 amended (2),
+# World.shown_name): bot 2 (Tourbot2) takes up his task, its band is struck down by the console's "strike Tourbot2 <name>" (test-only,
+# the game's own end and quest credit, as the circle's), it turns the quest in at him and lays his remains (the console's "relic
+# Tourbot2", test-only, a stand-in for the fight's) on the bier by his row; bot 1 (Tourbot) stands in the First Hall beside him and,
+# after each step (bot 2's marks k6_take, k6_turn, k6_lay), reads the lines told to it since that name the test player Tourbot2, and
+# nothing else, beside the plate my client draws over bot 2's body; a still each. GOOD when each of the three lines came and begins
+# with that plate's name.
+const K6_HALL := Vector2i(39, 13)
+const K6_LINES: Array = [["k6_take", "takes up the fallen knight's task"], ["k6_turn", "has proven their strength to the fallen knight"],
+	["k6_lay", "remains on the bier"]]
+
+
+## Bot 2's own name (--name), as the console names it.
+func _k6_me(bot: Node) -> String:
+	return "Tourbot2" if _vb_bot(bot) == 2 else "Tourbot"
+
+
+## Into the First Hall by the console (my own name), then walked beside the knight.
+func _k6_hall(bot: Node, tag: String, off: Vector2i) -> GridEntity:
+	bot.log_line("%s console: %s" % [tag, await bot.admin("move %s %d %d barrow" % [_k6_me(bot), K6_HALL.x + off.x, K6_HALL.y + off.y])])
+	await bot.until(func() -> bool: return bot.zone() == "barrow" and bot.me() != null, 30.0)
+	await bot.settled()
+	await bot.seconds(2.0)
+	var knight: GridEntity = bot.find("AstralKnight")
+	if knight != null:
+		await bot.walk_to(knight.tile + off, 1, 30.0)
+	bot.log_line("%s in %s at %s; the knight %s" % [tag, bot.zone(), bot.cell(), knight.tile if knight != null else "NOT SEEN"])
+	return knight
+
+
+## The knight clicked as a player clicks him (bot.click), then the first of [param rows] pressed; what was up logged.
+func _k6_row(bot: Node, tag: String, knight: GridEntity, rows: Array) -> bool:
+	await bot.walk_to(knight.tile, 2, 30.0)
+	await bot.click(knight.tile)
+	await bot.seconds(2.0)
+	var up: Array = bot.buttons().map(func(b: Dictionary) -> String: return str(b["text"]))
+	var pressed := false
+	for r: String in rows:
+		if not pressed:
+			pressed = bot.press(r)
+	await bot.seconds(2.0)
+	bot.log_line("%s the knight's rows %s: pressed %s (%s)" % [tag, up, pressed, rows])
+	bot.press("close")
+	return pressed
+
+
+func _crypt666(bot: Node) -> void:
+	var n := _vb_bot(bot)
+	var tag := "VERIFY crypt666 bot%d" % n
+	if not bot.has_method("tour_bot") or not bool(bot.get("_two_bots")):
+		bot.log_line("%s verdict: NOT RUN: one client (tour.sh joins one; remote_shot.sh --tour-bots 2 joins Tourbot2)" % tag)
+		bot.expect(false, tag + ": a second client joined (remote_shot.sh --tour-bots 2)")
+		return
+	await bot.admin("hour 11")
+	if n == 2:
+		bot.mark("k6_joined2")
+		if not await bot.wait_mark("k6_watching", 240.0):
+			bot.expect(false, tag + ": bot 1 watching in the First Hall")
+			return
+		var knight := await _k6_hall(bot, tag, Vector2i(0, 1))
+		if knight == null:
+			bot.expect(false, tag + ": the knight in the First Hall")
+			return
+		await bot.wait_mark("k6_near", 60.0)
+		# 1. The task taken.
+		await _k6_row(bot, tag + " take", knight, ["Prove"])
+		bot.mark("k6_take")
+		# The band struck down by the console for me (test-only), as the circle's.
+		for round in 3:
+			var left: Array = []
+			for item: Dictionary in ((bot.me().get("quest") if bot.me() != null else {}) as Dictionary).get("items", []):
+				if not bool(item.get("done", false)):
+					left.append(str(item.get("name", "")))
+			if left.is_empty():
+				break
+			for who: String in left:
+				bot.log_line("%s strike %s: %s" % [tag, who, await bot.admin("strike Tourbot2 %s" % who)])
+				await bot.seconds(1.0)
+			await bot.seconds(2.0)
+		await bot.wait_mark("k6_read_take", 60.0)
+		# 2. The quest turned in.
+		await _k6_row(bot, tag + " turn in", knight, ["put down", "robbers"])
+		bot.mark("k6_turn")
+		await bot.wait_mark("k6_read_turn", 60.0)
+		# 3. His remains laid.
+		bot.log_line("%s relic: %s" % [tag, await bot.admin("relic Tourbot2")])
+		await bot.seconds(2.0)
+		await _k6_row(bot, tag + " lay", knight, ["remains", "Lay", "lay"])
+		bot.mark("k6_lay")
+		await bot.wait_mark("k6_read_lay", 60.0)
+		bot.log_line("%s verdict (joined, two clients): server script errors %d; the quest after %s" % [tag, bot.server_lines("SCRIPT ERROR").size(),
+			JSON.stringify(bot.me().get("quest") if bot.me() != null else {}).left(200)])
+		return
+	# Bot 1: beside the knight, reading what is told to me of Tourbot2.
+	if not await bot.wait_mark("k6_joined2", 180.0):
+		bot.expect(false, tag + ": bot 2 joined")
+		return
+	var knight1 := await _k6_hall(bot, tag, Vector2i(2, 0))
+	await _lk_cam(bot, NAN, true)
+	var view: Node = bot.main.get("_client3d")
+	bot.mark("k6_watching")
+	await bot.until(func() -> bool: return bot.seen().any(func(e: GridEntity) -> bool: return e is Player and e != bot.me() and e.spawned), 60.0)
+	var other: GridEntity = null
+	for e: GridEntity in bot.seen():
+		if e is Player and e != bot.me() and e.spawned:
+			other = e
+	var pup: Variant = _fl_puppet(view, other) if view != null and other != null else null
+	var label3d: Variant = (pup as Node).get_node_or_null("Name") if pup is Node else null
+	var plate: String = (label3d as Label3D).text if label3d is Label3D else (bot.label(other) if other != null else "")
+	bot.log_line("%s: Tourbot2 at %s, %d from me; the plate my client draws over it \"%s\"" % [tag, other.tile if other != null else "NOT SEEN",
+		World.distance(other.tile, bot.cell()) if other != null else -1, plate])
+	bot.mark("k6_near")
+	var got := 0
+	for row: Array in K6_LINES:
+		var since: int = bot.now_msec()
+		var marked: bool = await bot.wait_mark(row[0], 240.0)
+		await bot.until(func() -> bool: return bot.told_since(since).any(func(l: Dictionary) -> bool: return "Tourbot2" in str(l["text"]) and str(row[1]) in str(l["text"])), 6.0)
+		var lines: Array = bot.told_since(since).filter(func(l: Dictionary) -> bool: return "Tourbot2" in str(l["text"])).map(func(l: Dictionary) -> String: return str(l["text"]))
+		var hit: Array = lines.filter(func(t: String) -> bool: return str(row[1]) in t)
+		var ok: bool = not hit.is_empty() and not plate.is_empty() and (hit[0] as String).begins_with(plate)
+		got += 1 if ok else 0
+		bot.log_line("%s %s (bot 2 marked %s): the lines told to me naming Tourbot2 %s; \"...%s\" %s" % [tag, row[0], marked, lines, row[1],
+			"CAME, beginning with the plate's name" if ok else ("came but NOT beginning with the plate \"%s\"" % plate if not hit.is_empty() else "did NOT come")])
+		await _lk_snap(bot, "crypt666_%s" % row[0], "%s %s: %s" % [tag, row[0], hit[0] if not hit.is_empty() else "no line"])
+		bot.mark("k6_read_%s" % str(row[0]).trim_prefix("k6_"))
+	bot.log_line("%s verdict (joined, two clients): server script errors %d; %d of 3 of the knight's lines named Tourbot2 by its plate; the knight %s" % [tag,
+		bot.server_lines("SCRIPT ERROR").size(), got, knight1.tile if knight1 != null else "NOT SEEN"])
+	bot.expect(got == 3, tag + ": each of the knight's three lines names the other player by their plate (%d of 3)" % got)
+
+
+# --- mugside (TASK 24, 12-10: the coordinator's ask after mugdoor_aim) ---------------------------------------------------------
+# From each stand north of the Mughouse door along its wall, with the low camera at zoom 1.0 and the yaw the game sets:
+# (a) every drawn door pick within MS_NEAR of the door's link cells, its screen point (or why none), and a press at that point the
+# way the bot clicks (Main's own handler, the event at the point), with the cell it picks; (b) the route Main made for it (its
+# _free path) and every cell walked, where I end; (c) the same by keys: toward the door, and along the wall to the door's row
+# then in. One still at each end. Lines only; no cause from code. TOUR_SERVER_ARGS="--test-hp"; about 8 tour minutes.
+const MS_STANDS: Array = [Vector2i(180, 204), Vector2i(180, 205), Vector2i(180, 206), Vector2i(179, 206), Vector2i(180, 207)]
+const MS_NEAR := 3.0
+const MS_I1_RECT := Rect2i(170, 205, 10, 8)  # I1's rect in the level (mugdoor's LEVEL line).
+
+
+func _ms_where(bot: Node) -> String:
+	var c: Vector2i = bot.cell()
+	var b: Dictionary = Companion.building_at(c) if bot.zone() == "wilds" else {}
+	return "%s at %s%s%s" % [bot.zone(), c, " (in I1's level footprint)" if bot.zone() == "wilds" and MS_I1_RECT.has_point(c) else "",
+		(" (Companion.building_at: %s)" % b.get("slot", "?")) if not b.is_empty() else ""]
+
+
+func _ms_kind(body: Variant) -> String:
+	if not body is GridEntity:
+		return "-"
+	var script: Script = (body as GridEntity).get_script()
+	var kind: String = String(script.get_global_name()) if script != null else ""
+	return kind if kind != "" else (body as GridEntity).get_class()
+
+
+func _ms_stand(bot: Node, s: Vector2i) -> String:
+	if bot.zone() != "wilds":
+		await bot.admin("move Tourbot 183 207 wilds")
+		await bot.settled()
+		await bot.seconds(0.8)
+	var said: String = str(await bot.admin("move Tourbot %d %d wilds" % [s.x, s.y])).strip_edges()
+	await bot.settled()
+	await bot.seconds(1.0)
+	return "console \"%s\"; I stand %s" % [said, _ms_where(bot)]
+
+
+## Every drawn door pick near the link cells: [door key, its centre's nearest cell, world centre, the screen point or NaN, why not].
+func _ms_doors(view: Node, links: Array[Vector2i]) -> Array:
+	var out: Array = []
+	if view == null:
+		return out
+	var cam: Variant = view.get("_camera")
+	var doorways: Dictionary = view.get("_doorways")
+	var grounds := {}
+	for x in range(166, 186):
+		for y in range(200, 218):
+			grounds[Vector2i(x, y)] = view.to_global(view.call("_tile_position", Vector2i(x, y)))
+	for key: Vector3i in doorways:
+		var node := doorways[key] as Node3D
+		for area: Node in node.find_children("Pick*", "Area3D", true, false):
+			if area.get_meta("door", null) != key or area.get_child_count() == 0:
+				continue
+			var at: Vector3 = (area.get_child(0) as Node3D).global_position
+			var near_link := INF
+			for c: Vector2i in links:
+				var g: Vector3 = grounds[c]
+				near_link = minf(near_link, Vector2(at.x - g.x, at.z - g.z).length())
+			if near_link > MS_NEAR:
+				continue
+			var nearest := Vector2i(-1, -1)
+			var best := INF
+			for c: Vector2i in grounds:
+				var g: Vector3 = grounds[c]
+				var d := Vector2(at.x - g.x, at.z - g.z).length()
+				if d < best:
+					best = d
+					nearest = c
+			var point := Vector2(NAN, NAN)
+			var why := ""
+			if not cam is Camera3D:
+				why = "no camera (headless)"
+			elif not node.is_visible_in_tree():
+				why = "its doorway is not drawn (hidden)"
+			elif (cam as Camera3D).is_position_behind(at):
+				why = "behind the lens"
+			else:
+				var p: Vector2 = (cam as Camera3D).unproject_position(at)
+				if view.get_viewport().get_visible_rect().has_point(p):
+					point = p
+				else:
+					why = "off the screen at (%.0f, %.0f)" % [p.x, p.y]
+			out.append([key, nearest, at, point, why, near_link])
+	return out
+
+
+## Cells walked until the zone changes or [param most] s pass, from now; [cells, seconds].
+func _ms_walk(bot: Node, most: float, stop: Callable = Callable()) -> Array:
+	var zone0: String = bot.zone()
+	var cells: Array = [str(bot.cell())]
+	var t0: int = bot.now_msec()
+	while bot.now_msec() - t0 < int(most * 1000.0) and bot.zone() == zone0:
+		await bot.frames(1)
+		if bot.zone() == zone0 and bot.me() != null and cells[-1] != str(bot.cell()):
+			cells.append(str(bot.cell()))
+		if stop.is_valid() and bool(stop.call()):
+			break
+	return [cells, (bot.now_msec() - t0) / 1000.0]
+
+
+func _mugside(bot: Node) -> void:
+	var tag := "VERIFY mugside"
+	bot.log_line("%s console: %s" % [tag, await bot.admin("hour 12")])
+	await _pl_go(bot, Vector2i(183, 207))
+	await bot.settled()
+	await _lk_cam(bot, NAN, true)
+	var view: Node = bot.main.get("_client3d")
+	if view != null:
+		view.set("_zoom_to", 1.0)
+		view.set("zoom", 1.0)
+	var links := _md_links(bot, "umbrage_tavern")
+	bot.log_line("%s the Mughouse's link cells into umbrage_tavern: %s; the low camera %s, zoom 1.0, yaw %s (the game's)" % [tag, links,
+		Net.get("camera_low"), view.get("yaw") if view != null else "-"])
+	var controls0: String = Net.controls
+	Net.test_click_log = true  # Main's own "[click]" line per press: what it picked (935 amended (8)).
+	var rows: Array = []
+	for s: Vector2i in MS_STANDS:
+		var here := "%s from %s" % [tag, s]
+		# (a) and (b): the door as drawn, pressed.
+		var stood := await _ms_stand(bot, s)
+		var doors := _ms_doors(view, links)
+		var lines: Array = []
+		for d: Array in doors:
+			lines.append("door %s (nearest cell %s, %.2f from a link cell's ground): %s" % [d[0], d[1], d[5],
+				"on the screen at (%.0f, %.0f)" % [(d[3] as Vector2).x, (d[3] as Vector2).y] if not is_nan((d[3] as Vector2).x) else "NOT on the screen: " + str(d[4])])
+		bot.log_line("%s: %s; the drawn door picks within %.0f of the link cells: %s" % [here, stood, MS_NEAR, lines if not lines.is_empty() else "NONE"])
+		var on_screen: Array = doors.filter(func(d: Array) -> bool: return not is_nan((d[3] as Vector2).x))
+		var presses: Array = []
+		for d: Array in on_screen:
+			presses.append(["door %s" % d[0], d[3]])
+		if presses.is_empty():
+			# No door on the screen: the link cells' own ground points, if a player could press them (else NOT RUN).
+			for c: Vector2i in links:
+				var p: Vector2 = bot.screen_point(c) if DisplayServer.get_name() != "headless" else Vector2(NAN, NAN)
+				presses.append(["link cell %s's ground" % c, p, c])
+		for pr: Array in presses:
+			if bot.zone() != "wilds" or bot.cell() != s:
+				stood = await _ms_stand(bot, s)
+			var what: String = pr[0]
+			var point: Vector2 = pr[1]
+			var grid := Vector2(NAN, NAN)
+			if not is_nan(point.x):
+				view.set("press_at", point)
+				grid = view.call("mouse_grid")
+				view.set("press_at", Vector2(INF, INF))
+			elif DisplayServer.get_name() == "headless" and pr.size() > 2:
+				grid = Vector2(pr[2] as Vector2i)
+			else:
+				bot.log_line("%s: click on %s NOT RUN: it has no point on the screen" % [here, what])
+				rows.append("%s %s: NOT RUN" % [s, what])
+				continue
+			# What the press picks, read as Main reads it (a body under the press's point, else the body on the picked cell, else the
+			# cell), and where every companion stands at the press (by kind; never a name).
+			var under: Variant = null
+			if not is_nan(point.x):
+				view.set("press_at", point)
+				under = bot.main.call("_entity_under_mouse")
+				view.set("press_at", Vector2(INF, INF))
+			var pick_cell := Vector2i(roundi(grid.x), roundi(grid.y))
+			var on_cell: Variant = World.get_entity_at(pick_cell)
+			var picked_what := ("a %s at %s, under the press's point" % [_ms_kind(under), (under as GridEntity).tile]) if under is GridEntity else 				("a %s on the picked cell %s" % [_ms_kind(on_cell), pick_cell]) if on_cell is GridEntity else "the cell %s (no body)" % pick_cell
+			var comps: Array = []
+			for b: GridEntity in bot.seen(""):
+				if b is Companion:
+					comps.append("a Companion at %s (%d from %s)" % [b.tile, World.distance(b.tile, links[0]), links[0]])
+			bot.log_line("%s: the press on %s picks %s; companions at the press: %s" % [here, what, picked_what, comps if not comps.is_empty() else "none seen"])
+			var zone0: String = bot.zone()
+			if not is_nan(point.x):
+				await _md_press_point(bot, point, grid)
+			else:
+				await bot.click(pr[2] as Vector2i)
+			await bot.frames(2)
+			var free: Dictionary = bot.main.get("_free")
+			var path: Variant = free.get("path")
+			var route: String = str((path as Array).slice(0, 24)) + (" (%d cells)" % (path as Array).size()) if path is Array else str(path)
+			var walked := await _ms_walk(bot, MD_MOST)
+			await bot.settled()
+			await bot.seconds(0.8)
+			var after := _md_after(bot, zone0, "umbrage_tavern")
+			bot.log_line("%s: click on %s, pressed at %s; Main's _pick_grid after it %s (the press's pick, mouse_grid %s); its route %s; walked %s in %.1f s; %s, %s" % [here, what,
+				"(%.0f, %.0f)" % [point.x, point.y] if not is_nan(point.x) else "the cell (headless)", bot.main.get("_pick_grid"), grid, route,
+				walked[0], walked[1], after[0], _ms_where(bot)])
+			rows.append("%s click %s: %s" % [s, what, after[0]])
+			await _lk_snap(bot, "mugside_%d_%d_click_%s" % [s.x, s.y, what.replace(" ", "_").replace("(", "").replace(")", "").replace(",", "")],
+				"%s: click on %s: %s, %s" % [here, what, after[0], _ms_where(bot)])
+		# (c) keys: toward the door's nearer link cell; then along the wall to its row, then in.
+		for how: String in ["toward the door", "along the wall, then in"]:
+			stood = await _ms_stand(bot, s)
+			var link: Vector2i = links[0] if links.size() < 2 or Vector2(s).distance_to(Vector2(links[0])) <= Vector2(s).distance_to(Vector2(links[1])) else links[1]
+			var zone0: String = bot.zone()
+			Net.controls = "wasd"
+			var legs: Array = []
+			var cells: Array = []
+			var took := 0.0
+			if how == "toward the door":
+				var keys := _ch_keys_away(view, Vector2(link - s))
+				bot.main.set("test_keys_held", keys)
+				legs.append("\"%s\" toward %s" % [keys, Vector2(link - s).normalized()])
+				var w := await _ms_walk(bot, 4.0)
+				cells = w[0]
+				took = w[1]
+			else:
+				var down := Vector2(0, signf(link.y - s.y)) if link.y != s.y else Vector2(0, 1)
+				var keys1 := _ch_keys_away(view, down)
+				bot.main.set("test_keys_held", keys1)
+				var w1 := await _ms_walk(bot, 3.0, func() -> bool: return bot.cell().y == link.y)
+				var keys2 := _ch_keys_away(view, Vector2(-1, 0))
+				bot.main.set("test_keys_held", keys2)
+				var w2: Array = [[], 0.0]
+				if bot.zone() == zone0:
+					w2 = await _ms_walk(bot, 3.0)
+				legs.append("\"%s\" toward %s for %.1f s to row %d, then \"%s\" toward (-1, 0) for %.1f s" % [keys1, down, w1[1], link.y, keys2, w2[1]])
+				cells = (w1[0] as Array) + (w2[0] as Array)
+				took = float(w1[1]) + float(w2[1])
+			bot.main.set("test_keys_held", "")
+			Net.controls = controls0
+			await bot.settled()
+			await bot.seconds(0.8)
+			var after := _md_after(bot, zone0, "umbrage_tavern")
+			bot.log_line("%s: keys %s (%s): walked %s in %.1f s; %s, %s" % [here, how, legs, cells, took, after[0], _ms_where(bot)])
+			rows.append("%s keys %s: %s" % [s, how, after[0]])
+			await _lk_snap(bot, "mugside_%d_%d_keys_%s" % [s.x, s.y, "toward" if how == "toward the door" else "along"], "%s: keys %s: %s, %s" % [here, how, after[0], _ms_where(bot)])
+	Net.test_click_log = false
+	bot.log_line("%s verdict (joined, one client): server script errors %d; %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), rows])
+	bot.expect(bot.server_lines("SCRIPT ERROR").is_empty(), tag + ": no server script error")
+

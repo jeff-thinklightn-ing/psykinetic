@@ -242,6 +242,13 @@ func _test_console() -> void:
 	_check(not marked or host.hp == 3 and reply.begins_with("hp "), "'hp' with --test-hp and the marker sets it (%s)" % reply)
 	reply = _main.admin_command("hp %s 999" % host.name)
 	_check(not marked or host.hp == host.max_hp, "'hp' holds it to max_hp at most (%s)" % reply)
+	var max_was: int = host.max_hp
+	reply = _main.admin_command("hp %s 60 max" % host.name)
+	_check(not marked or host.max_hp == 60 and host.hp == 60, "'hp <n> max' sets her most hp, then her hp (786 amended (3)) (%s)" % reply)
+	reply = _main.admin_command("hp %s 5 most" % host.name)
+	_check(not marked or reply.begins_with("hp <player>") and host.max_hp == 60, "'hp' with any other fourth word: its usage, nothing set (%s)" % reply)
+	host.max_hp = max_was
+	host.hp = mini(host.hp, max_was)
 	reply = _main.admin_command("quick %s 0.6 5" % host.name)
 	_check(not marked or reply.begins_with("quick: ") and World.buff(host, "speed") == 0.6, "'quick' with --test-hp and the marker gives the speed buff (%s)" % reply)
 	reply = _main.admin_command("quick %s -0.9 5" % host.name)
