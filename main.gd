@@ -10606,7 +10606,8 @@ func _join_companion(record: PlayerRecord, player: Player) -> void:
 		record.companion["first_steps"] = {}
 	# 945: her first steps live on across her joins (a travel respawns her):
 	# the Mughouse and back keeps "came back out", her rate and a no's quiet.
-	# A travel ends her walk, its stray and her standing offer. Her card is her
+	# A travel ends her walk, its stray and her standing offer, the offer
+	# counted as its lapse (_first_joined, 945 amended (6)). Her card is her
 	# record's, kept as it changes.
 	var steps: FirstSteps = _first_steps_live.get(record.player_id)
 	if steps == null:
@@ -10614,8 +10615,8 @@ func _join_companion(record: PlayerRecord, player: Player) -> void:
 		_first_steps_live[record.player_id] = steps
 	steps.card = record.companion["first_steps"]
 	steps.stray = {}
-	steps.offer = {}
 	pet.first_steps = steps
+	_first_joined(pet, player)
 	pet.party_log = party_log
 	pet.home = record.companion.get("home", {})
 	# The draugr's blessing (decision 544): she brings her downed player back.
@@ -11753,8 +11754,9 @@ func _first_log(text: String) -> void:
 ## (the Mughouse's: the pond next; the pond's or the catch's: the chain
 ## ends); the rod's and the pond's are made once more first, at her next
 ## lull (FirstSteps.AGAIN_STEPS, 945 amended (4)); two in a row hold her
-## unasked offers till her player moves or speaks.
-func _first_lapsed(pet: Companion, player: Player) -> void:
+## unasked offers till her player moves or speaks. [param at_join]: dropped by
+## a join (_first_joined), its log line saying so.
+func _first_lapsed(pet: Companion, player: Player, at_join := false) -> void:
 	var fs := pet.first_steps
 	var step := str(fs.offer.get("chain", ""))
 	fs.offer = {}
@@ -11771,7 +11773,34 @@ func _first_lapsed(pet: Companion, player: Player) -> void:
 		fs.again_tick = World.tick + FirstSteps.ticks("next_offer_s", 30)
 	elif not step.is_empty():
 		fs.end_chain()
-	print("[firststeps] lapse %s %s t%d" % [step if not step.is_empty() else "unasked", str(player.tile), World.tick])
+	print("[firststeps] lapse %s %s t%d%s" % [step if not step.is_empty() else "unasked", str(player.tile), World.tick,
+		" at a join" if at_join else ""])
+
+
+## [param pet]'s first steps at her join (945 amended (6)): a travel, the
+## Mughouse's link and an admin move each respawn her, and her standing offer
+## went with the old body. Dropped so, it counts as its lapse (_first_lapsed):
+## the Mughouse's passes, the rod's and the pond's are made once more, then
+## pass; an unasked one counts toward her two-lapse hold. So however a player
+## comes and goes, a chain step is heard at most twice (on main, before this,
+## it came again a second after every join: playtest's mugdoor_aim, 30 times in
+## 232 s). The Mughouse's offer standing as they come into the Mughouse passes
+## as it did (there already, not a lapse); her dig offer (950) is dropped
+## uncounted, its own tellings its bound. Her once-more still to come waits
+## next_offer_s from this join, on the clock of the zone she joins (each
+## zone keeps its own World.tick, so a wait set in another means nothing here).
+func _first_joined(pet: Companion, player: Player) -> void:
+	var fs := pet.first_steps
+	if not fs.offer.is_empty():
+		var kind := str(fs.offer.get("kind", ""))
+		if kind == "dig" or str(fs.offer.get("chain", "")) == "mughouse" and _first_inside(player.zone):
+			fs.offer = {}
+			_guide_offers.erase(pet.keeper_id)
+		else:
+			_first_lapsed(pet, player, true)
+	var again: Array = fs.card.get("again", []) if fs.card.get("again") is Array else []
+	if fs.chain_running() and fs.next_step() in again:
+		fs.again_tick = World.tick + FirstSteps.ticks("next_offer_s", 30)
 
 
 ## Her player's line to her, for her first steps (945): an ask where to go

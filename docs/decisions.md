@@ -61705,6 +61705,30 @@ _test_guide_reads covers three things. First, two guide refreshes plus every pla
 at most. Second, a level changed but not reloaded keeps its door, and after reload_zone the next ask reads it again and
 gives the moved door (guide_inn on from_tavern's cell). Third, unregistered and reloaded, the door is as it was. Server
 only; protocol unchanged; no new class_name.
+945 amended (6): a standing offer of hers dropped by a join counts as its lapse (the script's label; the coordinator's
+approval of companions' design, 12-10). Playtest's mugdoor_aim run on the Lenovo heard her rod offer 30 times in 232 s,
+1 to 3 s apart at the end, and never ended. Measured on main 970814d23 (a solo scene on saturn): every join (a travel,
+the Mughouse's link, an admin move, each of which respawns her) cleared her standing offer in _join_companion with no
+lapse counted, and her chain's rod step, never lapsed, was made again at her next lull about a second later. Four walks
+in and out of the Mughouse, never answering her, then two minutes outside: 6 rod offers in 4 minutes, one more for each
+walk out. An admin move every 3 s for 60 s: 21. Now Main._first_joined, at each join, takes a standing offer dropped so
+through _first_lapsed, as a lapse at 90 s would be: the Mughouse's step passes, the rod's and the pond's are made once
+more and then pass, the catch's ends the chain, and an unasked one counts toward her two-lapse hold. Its log line is
+the lapse's, "at a join" after the tick (a cell and a tick, no name or id). A once-more still to come is put off
+next_offer_s (30 s) from each join, on the clock of the zone she joins: each zone keeps its own World.tick, so a wait set
+in another zone means nothing there. However a player comes and goes, a chain step is heard at most twice, the second
+never within next_offer_s of a join, then her end is told as before. A yes'd walk, a no, and a join with no offer
+standing are unchanged. Only one call is made per join: a session's first join, like a travel, goes through
+_join_player once, so a standing offer is counted once. The Mughouse's offer standing as the
+player comes into the Mughouse is dropped uncounted and passes there as it did (they are there already). Her dig offer
+(950, off with the package "a first fight") is dropped uncounted, as before, while the package is on too: its own
+tellings (two) bound it. first_steps_walk_test _test_rod_joins covers six things. First, four walks in and out unanswered,
+then outside: the stall is offered twice in all, the second at least next_offer_s after the drop and the last join, then
+the step passes and her end is told. Second, a travel every 3 s for 60 s: once during the moves and once more
+next_offer_s after the last. Third, a join with none standing counts nothing. Fourth, a join seen twice counts its offer
+once. Fifth, the Mughouse's offer standing into the Mughouse is not a lapse. Sixth, a dig offer at a join is dropped
+uncounted. Server only; protocol unchanged; no new class_name; no levels/ file; no bullet (the coordinator lists it in the
+cut's checklist as a mend without a line).
 ## 940. A town's people heard idle: a cleared throat, a sniff, a shifted foot
 
 (sound; the label from tools/decision_number.sh; the coordinator's approval 11-15 after sound's look at

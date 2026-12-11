@@ -3,7 +3,8 @@ extends "res://tests/first_steps_test_base.gd"
 ## Mughouse, a yes, its door, in and out by the link, the pond, the catch's taker, her end
 ## told, then 300 s over known ground), and the rod step (945 amended (4)): a player with no
 ## rod led to Rolf's stall before the pond, at night told once that it opens in the morning,
-## a lapse offered once more, and asked "Where to?" the stall in the pond's place. Split from
+## a lapse offered once more, and asked "Where to?" the stall in the pond's place; an offer
+## dropped by a join counted as its lapse (945 amended (6)). Split from
 ## first_steps_test (the coordinator, 11-18), whose other rows it leaves there; the shared part
 ## is tests/first_steps_test_base.gd. Prints PASS/FAIL per assertion and quits with exit code 1
 ## if any assertion failed, 0 otherwise.
@@ -17,6 +18,7 @@ func _ready() -> void:
 	_test_no_rod()
 	_test_rod_night()
 	_test_rod_lapse()
+	_test_rod_joins()
 	_test_rod_asked()
 	_test_plea_holds_chain()
 	_finish()
@@ -482,3 +484,118 @@ func _test_plea_holds_chain() -> void:
 	for i in lists.size():
 		lists[i].clear()
 		lists[i].append_array(lists_was[i])
+
+
+## The rod offers counted through a run of joins (945 amended (6)): each new offer of the rod's (a new standing
+## offer, by identity: each zone keeps its own World.tick), at the server's step count it came.
+var _rod_offers: Array[int] = []
+var _offer_was: Dictionary = {}
+var _steps_run := 0
+
+
+func _rod_count(fs: FirstSteps) -> bool:
+	_steps_run += 1
+	if not fs.offer.is_empty() and not is_same(fs.offer, _offer_was):
+		_offer_was = fs.offer
+		if str(fs.offer.get("chain", "")) == "rod":
+			_rod_offers.append(_steps_run)
+	return false
+
+
+func _rod_play(fs: FirstSteps, seconds: float) -> void:
+	_play(seconds, func() -> bool: return _rod_count(fs))
+
+
+## A join as play has it (Main.travel: the Mughouse's link, an admin move), by day; the step count it came at.
+func _rod_join(to: String, at := World.NO_CELL) -> int:
+	_main.travel(Net.local_id, to, "", {}, at)
+	DayNight.set_hour(12.0)
+	return _steps_run
+
+
+## 945 amended (6), the coordinator's rows (12-10; playtest's mugdoor_aim on main: her rod offer heard 30 times in
+## 232 s, each a second after an admin move): a standing offer a join drops counts as its lapse. However a player
+## comes and goes the stall's offer is heard at most twice, the second never within next_offer_s of a join, then
+## her end told; a join with none standing counts nothing; a join counts its offer once; the Mughouse's offer as
+## they come into it passes as before; her dig offer (950) is dropped uncounted.
+func _test_rod_joins() -> void:
+	print("\n== the stall's offer and joins: an offer a join drops is its lapse; heard at most twice however they come and go ==")
+	var pet := _companion()
+	var player := _player()
+	var record: PlayerRecord = _main._record_of(pet) if pet != null else null
+	if pet == null or player == null or record == null:
+		_check(false, "(a player and their companion)")
+		return
+	var keep := pet.first_steps
+	var wait := FirstSteps.ticks("next_offer_s", 30)
+	_check(_rolf_keeps(), "by day Rolf keeps his stall")
+	# In and out of the Mughouse by its link four times (8 s in, 20 s out), never answering her; then outside.
+	var fs := _at_rod_step(record)
+	fs.was_inside = false
+	_lull(_companion(), _player(), Vector2i(180, 204))
+	_rod_offers.clear()
+	_offer_was = {}
+	_steps_run = 0
+	_rod_play(fs, 10)
+	var first_drop := -1
+	var last_join := 0
+	for i in 4:
+		var had := not fs.offer.is_empty()
+		last_join = _rod_join("umbrage_tavern")
+		if had and first_drop < 0:
+			first_drop = last_join
+		_rod_play(fs, 8)
+		last_join = _rod_join("wilds")
+		_rod_play(fs, 20)
+	var walks := _rod_offers.duplicate()
+	_rod_play(fs, 150)
+	_check(_rod_offers.size() == 2 and first_drop >= 0 and _rod_offers[1] - first_drop >= wait and _rod_offers[1] - last_join >= wait,
+		"four walks in and out unanswered, then outside: the stall offered twice in all, the second at least next_offer_s after the drop and the last join (offers at steps %s, %s during the walks; the first dropped at %d, the last join %d)" % [
+			_rod_offers, walks, first_drop, last_join])
+	_check(not fs.chain_running() and fs.end_told(), "then the step passes and her end is told (card %s)" % [fs.card])
+	# An admin move's own call every 3 s for 60 s, then outside.
+	fs = _at_rod_step(record)
+	fs.was_inside = false
+	_lull(_companion(), _player(), Vector2i(180, 204))
+	_rod_offers.clear()
+	_offer_was = {}
+	_steps_run = 0
+	_rod_play(fs, 3)
+	for i in 20:
+		last_join = _rod_join("wilds", Vector2i(180, 204))
+		_rod_play(fs, 3)
+	var moved := _rod_offers.duplicate()
+	_rod_play(fs, 150)
+	_check(moved.size() == 1 and _rod_offers.size() == 2 and _rod_offers[1] - last_join >= wait,
+		"moved every 3 s for 60 s: the stall offered once while the moves went on, once more next_offer_s after the last (offers at steps %s; the last move %d)" % [
+			_rod_offers, last_join])
+	_check(not fs.chain_running() and fs.end_told(), "then her end told (card %s)" % [fs.card])
+	# A join with no offer standing counts nothing; a join counts its offer once.
+	fs = _at_rod_step(record)
+	fs.offer = {}
+	_rod_join("wilds", Vector2i(180, 204))
+	_check(fs.lapses == 0 and not fs.card.has("again") and fs.next_step() == "rod", "a join with no offer standing counts nothing (lapses %d, card %s)" % [fs.lapses, fs.card])
+	_lull(_companion(), _player(), Vector2i(180, 204))
+	_tick()
+	_check(str(fs.offer.get("chain", "")) == "rod", "the stall offered (%s)" % [fs.offer])
+	_rod_join("wilds", Vector2i(180, 204))
+	_main._first_joined(_companion(), _player())  # The same join seen twice: nothing more to count.
+	_check(fs.lapses == 1 and fs.card.get("again", []) == ["rod"] and fs.chain_running() and fs.offer.is_empty(),
+		"a join counts its standing offer once: one lapse, the step's once-more kept (lapses %d, card %s)" % [fs.lapses, fs.card])
+	# The Mughouse's offer standing as they come into the Mughouse: passed as before, not a lapse.
+	fs = _at_rod_step(record)
+	fs.card["done"] = []
+	fs.offer = {"kind": "mughouse", "tick": World.tick, "chain": "mughouse", "unasked": false}
+	_rod_join("umbrage_tavern")
+	_check(fs.lapses == 0 and fs.offer.is_empty() and not fs.card.has("again") and fs.chain_running(),
+		"into the Mughouse with its offer standing: dropped uncounted, its step left to pass there as before (lapses %d, card %s)" % [fs.lapses, fs.card])
+	_rod_join("wilds")
+	# Her dig offer (950) standing at a join: dropped, not counted (its tellings bound it).
+	fs = _at_rod_step(record)
+	fs.offer = {"kind": "dig", "tick": World.tick, "chain": "", "unasked": false}
+	_rod_join("wilds", Vector2i(180, 204))
+	_check(fs.offer.is_empty() and fs.lapses == 0 and fs.next_step() == "rod", "her dig offer standing at a join: dropped, not counted (lapses %d)" % fs.lapses)
+	_main._guide_offers.erase(_companion().keeper_id)
+	_hear()  # Her body after the joins, heard by the rows after.
+	_restore_run_a(keep, record, [], [])
+	_a_rod(_player())
