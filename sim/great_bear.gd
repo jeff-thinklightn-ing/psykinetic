@@ -78,6 +78,9 @@ const WALK_SEARCH_TILES := 6000
 const SWIPE := {"windup": 6, "length": 2.0, "half_angle": 60.0, "damage": 6, "impulse": 140.0, "every": 15}
 const SLAM := {"windup": 12, "length": 1.5, "damage": 9, "impulse": 100.0, "down": 15, "every": 50}
 const CHARGE := {"roar": 8, "cells": 6, "from": 3, "damage": 8, "impulse": 140.0, "every": 80}
+## A charge it held for a mate in its line (898; World.telegraph answered 0):
+## it comes on as any monster that tick and asks again this many ticks on.
+const CHARGE_HELD_TICKS := 10
 ## The moves as this bear has them: the defaults with its row's "moves" over them.
 ## Its party's numbers, the defaults under the row's "party" block.
 const PARTY := {"hp_per_player": 0.0, "companion_share": 0.0, "most": 3}
@@ -451,7 +454,11 @@ func _special_tick() -> bool:
 		var toward := Vector2(World.struck_cell(target) - tile).normalized()
 		var shape := Telegraph.line(tile, toward, float(charge["cells"]), 1)
 		if toward != Vector2.ZERO and World.struck_cell(target) in World.telegraph_cells(shape):  # Aimed at where it is (decision 810).
-			_begin("charge", shape, int(charge["roar"]))
+			if not _begin("charge", shape, int(charge["roar"])):
+				# A mate in its line (898): nothing told, no move under way; it
+				# comes on instead (Monster's walk, round the mate or up to her).
+				_next_charge = World.tick + CHARGE_HELD_TICKS
+				return false
 			_move["toward"] = toward
 			_next_charge = World.tick + int(charge["every"])
 			return true
@@ -466,14 +473,18 @@ func _foes_beside() -> int:
 	return count
 
 
-func _begin(move: String, shape: Dictionary, ticks: int) -> void:
+## Tells [param move] and holds it under way: false, nothing begun and _move
+## left empty, when World.telegraph answers 0 (a shape that does not read, or
+## 898's mate in its cells); a caller writes to _move only on true.
+func _begin(move: String, shape: Dictionary, ticks: int) -> bool:
 	var id := World.telegraph(self, move, shape, ticks, true)  # Flank-marked (combat's 780 side): a blow from behind staggers it.
 	if id == 0:
-		return
+		return false
 	_join(target)
 	_move = {"move": move, "telegraph": id, "lands": World.tick + ticks, "shape": shape, "toward": Vector2(facing), "from": World.tick}
 	_cry(StringName(move), TELL_REACH)
 	print("[apex] %s %s tell at %s, lands in %d ticks (%d/%d)" % [_kind(), move, tile, ticks, hp, max_hp])
+	return true
 
 
 ## The move under way, if any: true while it holds the bear (its tell, its

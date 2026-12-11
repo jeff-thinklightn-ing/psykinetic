@@ -197,9 +197,12 @@ func _special_tick() -> bool:
 		var cells := World.telegraph_cells(shape)
 		if World.struck_cell(target) in cells and not mates.any(func(m: Monster) -> bool: return m.tile in cells):
 			_next_spring = World.tick + int(spring["every"])
-			_begin("lunge", shape, int(spring["windup"]))
-			_move["toward"] = toward
-			return true
+			if _begin("lunge", shape, int(spring["windup"])):
+				_move["toward"] = toward
+				return true
+			# A mate in its line by 898's guard (any wolf, read at its centre's
+			# cell; his own check, his pack's tiles): nothing told; he goes on
+			# below as if he had no spring.
 	if mates.is_empty() or _opening():
 		return false  # Alone, or his target open: in he comes (a wolf's dart).
 	_hang_back(d)
@@ -256,13 +259,17 @@ func _begin_howl() -> void:
 	_log_move("howl", "begins, lands in %d ticks" % int(howl["windup"]))
 
 
-func _begin(move: String, shape: Dictionary, ticks: int) -> void:
+## Tells [param move] and holds it under way: false, nothing begun and _move
+## left empty, when World.telegraph answers 0 (a shape that does not read, or
+## 898's mate in its cells); a caller writes to _move only on true.
+func _begin(move: String, shape: Dictionary, ticks: int) -> bool:
 	var id := World.telegraph(self, move, shape, ticks, true)  # Flank-marked: a blow from behind staggers him.
 	if id == 0:
-		return
+		return false
 	_move = {"move": move, "telegraph": id, "lands": World.tick + ticks, "shape": shape, "toward": Vector2(facing), "from": World.tick}
 	_cry(StringName(move), TELL_REACH)
 	_log_move(move, "tell, lands in %d ticks" % ticks)
+	return true
 
 
 ## The move under way: true while it holds him (a tell, a rush, the pant).

@@ -59797,6 +59797,27 @@ struck for 3; a robber spares his mate, the draugr nobody.
 Server only, protocol unchanged, no new class_name. No bullet until playtest has seen it joined.
 
 
+898 amended (1) (TASK 39, the coordinator's call 12-10 on playtest's headless run on 16ee68c6b,
+C:/dev/review/playtest/t24_bent1_server.log): a told run held for a mate writes no half-made move.
+World.telegraph answers 0 for a mate in the cells, and GreatBear._begin then returned with _move
+left empty; its charge branch went on to write _move["toward"] into that empty record, so every
+later tick _tend_move read a move with no "move" and the bear's tick stopped (94 script errors over
+two bears laid by --test-foe: a great bear's mate is another great bear, its herd). OldWolf's spring
+wrote the same way. Now each _begin answers whether it began, and its caller writes only on true.
+Held, the bear comes on as any monster that tick (Monster's walk, round the mate or up to her) and
+asks again GreatBear.CHARGE_HELD_TICKS (10) on; the grey goes on as if he had no spring (hang back
+or come in), his spring's wait spent as before. Its swipe and slam held stand its ground as they
+did, with nothing written. Looked for and safe: the boar king's charge (_begin_charge writes
+nothing on 0; a held charge in his back-off leaves its whole "back" record), the hill cat's pounce,
+Monster's ambush and lunge (false, nothing written), World's told bite (told > 0); World.try_spin,
+try_axe_throw and try_axe_charge write their record with the id unchecked, but only the draugr uses
+them and he spares nobody, so the guard never answers 0 there. On the box a great bear never has a
+mate: Apex lays one body a kind from its record (a den's layout bear is not laid, main.gd), bear_yard
+is a dev level, and it has no escort; the grey's own check covers his wolves. monster_test
+_test_charge_held_for_mate: a second of its kind in the line, held still, 20 ticks: held and logged,
+no move half-made, never told through the mate, the mate unhurt, and the beast comes on. Server
+only, protocol unchanged, no new class_name, no bullet.
+
 ## 899. The robber she cuts fights her from the front; a dagger's double counts in his opening (enemy-ai)
 
 Taken from the decision-number script; the coordinator's ruling 11-12 on enemy-ai's pair rows

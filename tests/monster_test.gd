@@ -87,6 +87,7 @@ func _ready() -> void:
 	_test_raid_march()
 	_test_raid_beaten()
 	_test_great_bear()
+	_test_charge_held_for_mate()
 	_test_bear_party()
 	_test_apex_lair()
 	_test_bandit_rows()
@@ -2997,6 +2998,67 @@ func _test_bear_party() -> void:
 
 
 ## The great bear (decision 780): its den at (4, 3), a long room.
+## 898, TASK 39: a told run held for a mate in its line. World.telegraph
+## answers 0 for a mate in the cells, and the great bear's charge then wrote
+## its "toward" into an empty move, so every later tick its _tend_move failed
+## on a move with no "move" (playtest's t24_bent1 on 16ee68c6b, two bears laid
+## by --test-foe, 94 script errors). The old grey's spring wrote the same way.
+## Now nothing is begun and no move is written; the beast comes on instead.
+## Its mate a second of its kind (a mate by herd, Animal._same_side), held still.
+func _test_charge_held_for_mate() -> void:
+	print("
+== a told run held for a mate in its line (898): nothing begun, no half-made move, the beast comes on ==")
+	Monster.idling = false
+	DayNight.set_hour(12.0)
+	for case: Array in [["B", "the great bear", "charge", 8, 10], ["G", "the old grey", "lunge", 7, 9]]:
+		var letter: String = case[0]
+		var move: String = case[2]
+		var rows: Array[String] = ["#".repeat(24)]
+		for y in 7:
+			rows.append("#" + ".".repeat(22) + "#")
+		rows.append("#".repeat(24))
+		var line := rows[4]
+		line = line.substr(0, 6) + letter + line.substr(7)
+		line = line.substr(0, int(case[3])) + letter + line.substr(int(case[3]) + 1)
+		line = line.substr(0, int(case[4])) + "P" + line.substr(int(case[4]) + 1)
+		rows[4] = line
+		var e := _build(rows)
+		var beast: Monster = null
+		var mate: Monster = null
+		for each: Monster in e[letter]:
+			if each.tile.x == 6:
+				beast = each
+			else:
+				mate = each
+		var hunter: GridEntity = e["P"][0]
+		mate.acts = false
+		beast.sight_range = 14
+		beast.target = hunter
+		beast.set("_next_swipe", World.tick + 1000)
+		var since := World.logged
+		var start := beast.tile
+		var half_made := 0
+		var told := 0
+		var through_mate := 0
+		var mate_hp := mate.hp
+		for i in 20:
+			World.step()
+			var m: Dictionary = beast.get("_move")
+			if not m.is_empty() and not m.has("move"):
+				half_made += 1
+			for id: int in World._telegraphs:
+				if World._telegraphs[id]["source"] == beast:
+					told += 1
+					if World.told_cells(id).has(mate.tile):
+						through_mate += 1
+		var held := _logged_since(since).any(func(l: String) -> bool: return l.contains("holds its %s, a mate in its line" % move))
+		_check(held and half_made == 0 and through_mate == 0 and mate.hp == mate_hp,
+				"%s, its mate in its %s line: held (logged %s), no move half-made (%d ticks), never told through the mate (%d), the mate unhurt" % [case[1], move, held, half_made, through_mate])
+		_check(beast.tile != start or told > 0,
+				"%s comes on instead over 20 ticks (from %s to %s, told %d ticks)" % [case[1], start, beast.tile, told])
+	DayNight.reset()
+
+
 func _test_great_bear() -> void:
 	print("\n== the great bear: asleep by night at its den, woken by a blow; swipe, slam and charge on their tells; a broken tell; off its ground it breaks off ==")
 	Monster.idling = true
