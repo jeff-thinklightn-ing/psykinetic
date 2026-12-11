@@ -2967,7 +2967,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | v%s protocol %s | `main.gd` admin_command() |
 |  | %s rtt %d ms | `main.gd` admin_command() |
 |  | unknown command %s (try help) | `main.gd` admin_command() |
-|  | hp <player> <n>: the player by name as "players" lists them | `main.gd` _hp_command() |
+|  | hp <player> <n> [max]: the player by name as "players" lists them | `main.gd` _hp_command() |
 |  | hp: %d players online are called %s; not set | `main.gd` _hp_command() |
 |  | hp %s: struck to 0 | `main.gd` _hp_command() |
 |  | hp %s: %d/%d | `main.gd` _hp_command() |
