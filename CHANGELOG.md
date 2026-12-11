@@ -8,6 +8,7 @@ notes (decision 324).
 ## Unreleased
 
 - Knocked away from a foe you clicked to strike, you go back in and strike once you're steady on your feet, unless a key or click of yours comes first (697 amended (1)).
+- Click a foe to strike and you swing once you reach it, even if your way bent round someone or it stepped aside as you came in (697 amended (1)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 - Click a foe to attack and your walk to it stops at the edge of the red marked on the ground, facing the foe, until the blow has passed, then carries on to your swing (699 amended (3)).
