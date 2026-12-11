@@ -10655,7 +10655,7 @@ func _join_companion(record: PlayerRecord, player: Player) -> void:
 			# town): she comes with him, beside him (decision 705; Jeff came
 			# back 130 cells from Pip, and she walked it alone).
 			var was := existing.tile
-			World._relocate(existing, _free_beside(player.tile))  # On his side of a door (705 amended (2)).
+			World._relocate(existing, _free_beside(player.tile, Heel.arrival_kept(player.tile)))  # On his side of a door (705 amended (2)); off the way he came by (972).
 			# 705 amended (1): far, a fresh spawn on each client, not a slide across the map.
 			var resent := resend(existing)
 			print("[spawn] a player's companion %s waited at %s, %d from where they came back; beside them%s" % [
@@ -10701,7 +10701,7 @@ func _join_companion(record: PlayerRecord, player: Player) -> void:
 		else:
 			print("[spawn] a player's companion %s: hostile within %d of its saved tile %s; beside its owner instead" % [
 				pet_tag(record.player_id), SPAWN_SAFE_DISTANCE, saved])
-	var tile := _free_beside(wanted) if wanted == player.tile else _nearest_free(wanted)
+	var tile := _free_beside(wanted, Heel.arrival_kept(wanted)) if wanted == player.tile else _nearest_free(wanted)  # Off the way he came by (972).
 	if not World.is_free(tile):
 		print("[net] no free tile for a player's companion %s near %s" % [pet_tag(record.player_id), wanted])
 		return
@@ -23290,21 +23290,31 @@ func _nearest_free(wanted: Vector2i) -> Vector2i:
 ## with him or outside with him (environment's read of playtest's
 ## compreturn4: back on the wilds temple's doorstep (189, 201) she was put at
 ## (190, 201), one cell in, and its roof came off). _nearest_free when there
-## is none within 2000 cells (he stands in a shut closet).
-func _free_beside(at: Vector2i) -> Vector2i:
+## is none within 2000 cells (he stands in a shut closet). 972: never a
+## cell of [param kept] (Heel.arrival_kept: the way he came by, its mouth and
+## ring) while a free one beyond them is near; the first free one of them else.
+func _free_beside(at: Vector2i, kept := {}) -> Vector2i:
 	var queue: Array[Vector2i] = [at]
 	var seen: Dictionary[Vector2i, bool] = {at: true}
 	var i := 0
+	var first := Vector2i(-1, -1)
 	while i < queue.size() and seen.size() <= 2000:
 		var tile := queue[i]
 		i += 1
 		if World.is_free(tile) and not World.is_burning(tile):
-			return tile
+			if not kept.has(tile):
+				return tile
+			if first == Vector2i(-1, -1):
+				first = tile
+		if first != Vector2i(-1, -1) and World.distance(tile, at) > Heel.STOP + 2:
+			return first  # Nothing free beyond his way near him (a 1-wide stair foot): its ring, stepped off later.
 		for direction in World.DIRECTIONS:
 			var next := tile + direction
 			if not seen.has(next) and not crosses_door(tile, direction) and World.terrain_step_open(tile, direction):
 				seen[next] = true
 				queue.append(next)
+	if first != Vector2i(-1, -1):
+		return first
 	return _nearest_free(at)
 
 
