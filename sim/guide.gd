@@ -323,16 +323,73 @@ static func asks_resume(text: String) -> bool:
 # --- Kept-off ground (980) ---------------------------------------------------------
 
 ## Level [param area] as Level.load_level gives it (Companion.know_level
-## hands it on): its grounds (_grounds) made once.
+## hands it on): its grounds (_grounds) made once. None where one of the
+## level's own ways lies inside a ground (ways_held, 980 amended (1)).
 static func know_level(area: String, level: Dictionary) -> void:
+	var grounds := _placed_grounds(level)
+	if not grounds.is_empty() and not ways_held(level).is_empty():
+		grounds = []
+	_grounds[area] = grounds
+
+
+## The grounds [param level]'s placed fighters keep (980), before the ways'
+## rule: out of doors, a square round each fighter's home, its ground_reach.
+static func _placed_grounds(level: Dictionary) -> Array[Dictionary]:
 	var grounds: Array[Dictionary] = []
 	if outdoor(level):
 		for spec: Variant in level.get("entities", []):
 			if spec is Dictionary and spec.get("home") is Vector2i:
 				var reach := ground_reach(spec)
 				if reach > 0:
-					grounds.append({"at": spec["home"], "reach": reach})
-	_grounds[area] = grounds
+					grounds.append({"at": spec["home"], "reach": reach, "kind": str(spec.get("kind", ""))})
+	return grounds
+
+
+## [param level]'s own ways that lie inside a placed fighter's ground (980
+## amended (1), the coordinator's approval 12-10), each "<its way> <cell> in
+## <kind>'s ground at <home> (reach n)": its starts, its arrivals (spawn
+## points) and its links' cells. A level a player is set down in among its
+## fighters, or leaves by a way among them, is entered on purpose, as a laid
+## dungeon is: it keeps no ground, her walks there are plain and her danger
+## stop is its guard (on main 12-10, the castle: every way of its seven).
+static func ways_held(level: Dictionary) -> Array[String]:
+	var grounds := _placed_grounds(level)
+	var out: Array[String] = []
+	if grounds.is_empty():
+		return out
+	var ways := {}  # Cell -> what it is.
+	for start: Variant in level.get("starts", []):
+		var cell := _cell_of(start)
+		if cell != NONE:
+			ways[cell] = "start"
+	var arrivals: Variant = level.get("spawn_points", {})
+	if arrivals is Dictionary:
+		for key: Variant in arrivals:
+			var cell := _cell_of(arrivals[key])
+			if cell != NONE:
+				ways[cell] = "arrival %s" % key
+	for link: Variant in level.get("links", []):
+		if link is Dictionary:
+			var cell := _cell_of(link.get("tile"))
+			if cell != NONE:
+				ways[cell] = "the way to %s" % link.get("to_map", "?")
+	for cell: Vector2i in ways:
+		for ground: Dictionary in grounds:
+			var at: Vector2i = ground["at"]
+			if maxi(absi(cell.x - at.x), absi(cell.y - at.y)) <= int(ground["reach"]):
+				out.append("%s %s in %s's ground at %s (reach %d)" % [ways[cell], cell, ground["kind"], at, int(ground["reach"])])
+	return out
+
+
+## A level's cell as a Vector2i (a Vector2i, a Vector2 or an [x, y]), else NONE.
+static func _cell_of(value: Variant) -> Vector2i:
+	if value is Vector2i:
+		return value
+	if value is Vector2:
+		return Vector2i(value)
+	if value is Array and (value as Array).size() >= 2:
+		return Vector2i(int(value[0]), int(value[1]))
+	return NONE
 
 
 ## Whether [param level] (Level.load_level's, or a level.json's own) is out

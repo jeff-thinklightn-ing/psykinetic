@@ -863,6 +863,8 @@ func _test_guide_keep_off() -> void:
 	var no_round: Array[String] = []
 	var on_walls: Array[String] = []
 	var indoor: Array[String] = []
+	var dropped := {}  # A level any of whose own ways lies inside a ground (980 amended (1)) -> the ways so held.
+	var kept_anyway: Array[String] = []
 	var walked := 0
 	for level_name: String in Level.names():
 		var level := Level.load_level(level_name)
@@ -873,6 +875,12 @@ func _test_guide_keep_off() -> void:
 		if not Guide.outdoor(level):
 			if not grounds.is_empty():
 				indoor.append(level_name)
+			continue
+		var held := Guide.ways_held(level)
+		if not held.is_empty():
+			dropped[level_name] = held
+			if not grounds.is_empty():
+				kept_anyway.append(level_name)
 			continue
 		if grounds.is_empty():
 			continue
@@ -921,6 +929,11 @@ func _test_guide_keep_off() -> void:
 					break
 	print("  walked %d destinations round the grounds; inside a ground %s; no way round %s" % [walked, inside, no_round])
 	_check(indoor.is_empty(), "no level that is not outdoor keeps a ground (%s)" % [indoor])
+	# 980 amended (1): a level a player is set down in among its fighters keeps none. On main 12-10 the castle alone
+	# (every way of its seven); a take that places a fighter over another level's way fails here, its ways named.
+	_check(dropped.keys() == ["castle"] and kept_anyway.is_empty(),
+		"an outdoor level any of whose own ways (start, arrival, link) lies inside a placed fighter's ground keeps none: the castle alone (dropped: %s; kept a ground anyway: %s)" % [
+			dropped, kept_anyway])
 	_check(walked > 0, "outdoor levels with placed fighters' ground found and walked (%d destinations)" % walked)
 	_check(no_round.is_empty(), "every destination walked today has a way round every ground, and none inside one a walk (%s)" % [no_round])
 	_check(on_walls.is_empty(), "no walk round sets foot on a kept-off ground (%s)" % [on_walls])

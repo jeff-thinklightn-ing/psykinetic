@@ -5566,6 +5566,25 @@ func _test_guide_keep_off() -> void:
 			Guide.grounds_in("t980_out")])
 	Guide._grounds.erase("t980_in")
 	Guide._grounds.erase("t980_out")
+	# 980 amended (1): a level with one of its own ways (a start, a link) inside a fighter's ground keeps none, entered
+	# on purpose as a laid dungeon; the same level with the way outside keeps its ground.
+	for way: String in ["start", "link"]:
+		var inside := {"outdoor": true, "entities": [{"kind": "robber", "home": c}]}
+		var outside := inside.duplicate(true)
+		if way == "start":
+			inside["starts"] = [c + Vector2i(3, 0)]
+			outside["starts"] = [c + Vector2i(30, 0)]
+		else:
+			inside["links"] = [{"tile": c + Vector2i(0, 5), "to_map": "t980_beyond"}]
+			outside["links"] = [{"tile": c + Vector2i(0, 30), "to_map": "t980_beyond"}]
+		Guide.know_level("t980_way_in", inside)
+		Guide.know_level("t980_way_out", outside)
+		var held := Guide.ways_held(inside)
+		_check(Guide.grounds_in("t980_way_in").is_empty() and Guide.grounds_in("t980_way_out").size() == 1 and held.size() == 1
+				and "robber's ground at %s" % [c] in held[0] and Guide.ways_held(outside).is_empty(),
+			"a %s inside the robber's ground: the level keeps none (%s); outside it, its ground kept (%s)" % [way, held, Guide.grounds_in("t980_way_out")])
+		Guide._grounds.erase("t980_way_in")
+		Guide._grounds.erase("t980_way_out")
 	var sent_routes: Array[Array] = []
 	var send_was: Callable = _main._world_news.send
 	_main._world_news.send = func(peer: int, data: Dictionary) -> void:

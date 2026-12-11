@@ -63460,3 +63460,19 @@ only; protocol unchanged; no new class_name; no bullet.
   settle917 section (917's held line read joined, TASK 32: her flank shout once in a three-robber fight, no idle
   line in it, her first idle line 10 s or more after the last fall), ticks read on the client.
 - Server only, protocol unchanged, no new class_name, no levels/ file; no bullet (the dens' package carries it).
+
+980 amended (1): an outdoor level any of whose own ways lies inside a placed fighter's ground keeps none (the
+coordinator's question of 12-10, maps' level_test run with the dens on: castle 1 of 7 walked; approved the same
+day). Its ways are its starts, its arrivals (spawn_points) and its links' cells; Guide.ways_held(level) names each
+held one ("<way> <cell> in <kind>'s ground at <home> (reach n)") and Guide.know_level keeps no ground where it
+names any. A place a player is set down in among its fighters, or leaves by a way among them, is entered on
+purpose, as a laid dungeon is: her walks there are plain and her danger stop is its guard, as before 980. Ruling
+(b) of 980 (a walk to somewhere else never leads through a den) stands wherever a level's ways are clear. Read from
+the level's own specs (a scratch scene on saturn, main 4416a9cdd): the castle's 16 fighters (imps and sneaks reach
+11, brutes 8) cover all 7 of its ways, its start (16, 7) in six grounds; forest 8 of 28 destinations inside, its
+camps' places only, none a way; wilds 0 of 40; bear_yard 0 of 2. So on main the castle alone keeps none. Rows:
+level_test _test_guide_keep_off checks the levels so dropped are ["castle"] and that none keeps a ground anyway, its
+failing line naming each held way and its ground, so a tree that places a fighter over a level's way reads it there
+(the coordinator's term); companion_test _test_guide_keep_off, a level with a start and one with a link inside a
+robber's ground keeps none, the same level with them outside keeps its ground. Server only, protocol unchanged, no
+new class_name, no levels/ file; no bullet.
