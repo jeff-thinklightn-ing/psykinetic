@@ -7,11 +7,14 @@ notes (decision 324).
 
 ## Unreleased
 
-- Out of a fight, your companion keeps clear of the doorway or stair you came through or stand facing: they arrive a step off it, and while you stand at a door they stand to one side, clear of your way in (972).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 - In the crypt, when another player takes up the fallen knight's task, lays remains on his bier or proves their strength to him, you're told so by their name (666 amended (2)).
 - Towns: a house's door lantern is dark by day and lights with its windows in the evening, and the temple's burns low by day and full after dark (489 amended (9)).
+
+## v0.1.251
+
+- Out of a fight, your companion keeps clear of the doorway or stair you came through or stand facing: they arrive a step off it, and while you stand at a door they stand to one side, clear of your way in (972).
 
 ## v0.1.250
 
