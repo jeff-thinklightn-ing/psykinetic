@@ -63549,3 +63549,34 @@ Lore (lore's piece, the coordinator's yes 12-08): levels/lore/factions.json "kob
 Her line (companions' 950, 68ce29663, landed off: "first_fight" in levels/companion_traits.json): this commit is the package's switch-on (the coordinator's term), so it sets "on": true there, and her first default dig_heard line is voice's "Hear that? Someone's digging, not far off. Shall we have a look?" ("out past the trees" is not true of den 1). A level_test row fails if any level places a digger (its legend's monster_digger or its "monsters" digger) while FirstSteps.fight_on() is false, so the package cannot go half on.
 
 Rows: level_test _test_dens (two diggers on their dens with burrow, patrol and facing; off every road beyond a resident's sight plus patrol, their patrol on no road cell; 25 from the fire; a heap turned to each track; two ways each from a road to within 1.5 of a den; 600 and 14; no square cell, fire seat, start, post-rect cell or building door within a den's ring; each den's ground in the low camera's plain view, as above; each burrow in her keep-off ground (980's Guide.in_ground) and no road cell in one, so a guided walk on the road never meets her wall); _test_trodden_blind compares the wilds with and without its ways; monster_test _test_quieter respawn_clear by kind, never under 6; respawn_test a ring of d holds a spawn back with the player d off, d - 1 lets it. Server and levels; protocol unchanged; no new class_name.
+
+## 972. Her heel off a way's mouth: the mouth, its ring and his line to it kept clear for her player (companions; the coordinator's approval 11-17, TASK 38 called 12-10)
+
+A following companion kept no way clear: settled within reach of her player she stood where the heel put her, and by
+a door, a stair or a niche that was often the cell before it. The first figures on main (companion_test, 972's rows):
+in the barrow, the slab opened and her player 2 back facing it, she stood on the slab's ring 120 ticks of 120
+(settled at (51, 15), diagonal to its floor cell (51, 16)); set down beside the Mughouse's door (181, 209), her player
+2 before it at (180, 208), she stayed there, and a press through the door's opening over her body was a talk to her
+(Main.way_in_over_person: a person within 1 of the way in is talked to, 935 amended (12)).
+
+Now (sim/heel.gd) her player's way is kept: a door within WAY_NEAR (5) of him whose state changes, or one he crosses,
+or the link beside a jump's arrival, is "his way" for WAY_KEPT_S (30 s), and a door straight ahead of him within
+WAY_AHEAD (4) while he faces it. Its mouth is the door's edge cell on his side (nearest by squared distance), or the
+walkable cell beside a link. Kept clear of her: the mouth and its ring of WAY_RING (1), and while he stands, the line
+from him to the mouth; for a door, the cells within STOP + 1 of him across it, so his heel on the far side is still
+reached through it. Heel.way_cells names them. She settles on a free cell off them; standing on them she moves off at
+once (catching up). In a 1-wide corridor, where every cell is a pinch, she waits on the nearest cell off them, and
+closes in again as soon as he walks on (the coordinator's term 2: never left a room behind). In a fight
+(Companion.fight_roused) the rule gives way wholly (term 1). A companion set down beside her player after a link
+(Main._free_beside, its kept cells from Heel.arrival_kept) passes over the link cells and the ring round his arrival's
+way back (the barrow_deep arrival, (49, 2) on its way back (49, 1)). No log line is added (term 4).
+
+Rows (companion_test, companion_b_test's half): the slab, opened beside her, turning to face it, in a fight; the 1-wide
+corridor ending in a door, he through it; a town door, she on his heel 6 off it; the barrow_deep arrival; the barrow's
+real niche (on the floor cell 0 ticks, its ring 0, settled at (51, 14)); the Mughouse's door from the lane (never on
+its cells or links; a press over her body goes in to (178, 209)) and set down beside it (she steps to (182, 208); the
+press goes in). The 30 s, 5, 4 and the ring of 1 are first figures, settled by ui-design's joined look at the three
+places, main beside the take (term 3). Server only: protocol unchanged, no new class_name, no levels/ file. Where every
+companion stands by a door changes at the deploy. The speech floor's wish row (_test_speech_floor) now gives her record
+its want: a world tick in its wait wrote her words again from a record with none, and passed only while no world tick
+fell in it.

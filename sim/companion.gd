@@ -8726,6 +8726,9 @@ func _follow() -> void:
 		if _catching_up:
 			_approach(keeper, STALK_CLOSE)
 		return
+	if not heel.keeps_ways:
+		heel.keeps_ways = true  # Her player's way kept clear, but in a fight (972).
+		heel.fighting = fight_roused
 	heel.follow(self, keeper)
 
 

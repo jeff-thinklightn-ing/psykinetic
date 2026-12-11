@@ -125,6 +125,33 @@ var _rejoin_way := Vector2i.ZERO
 var _no_way: Dictionary[Vector2i, int] = {}
 var _no_way_until := -1
 ## Ways asked for (step's searches), for tests and benches.
+## Her player's way kept clear (972, heelway; the coordinator's approval of
+## 11-17 and its call of 12-10, TASK 38). A way is a door (a niche's slab
+## among them) or a level link; its mouth the cell in front of it on his side
+## (a door's edge cell on his side, the cell beside a link he steps from).
+## A way is his for WAY_KEPT_S after he opens or closes it, walks through it
+## or arrives by it, while he stays within WAY_NEAR of its mouth; and while
+## he stands, the first way within WAY_AHEAD cells ahead along his facing.
+## She stops on neither the mouth, nor the ring of WAY_RING round it, nor
+## (while he stands) the line from him to it: she may cross them, never stand
+## there (the press at a way finds the way, not her). First figures (term 3):
+## the joined look through ui-design settles them.
+const WAY_KEPT_S := 30.0
+const WAY_NEAR := 5
+const WAY_AHEAD := 4
+const WAY_RING := 1
+## Whether this follower keeps her player's way clear (a companion's; npc's
+## escorted residents walk as before).
+var keeps_ways := false
+## Whether she is in a fight (Companion.fight_roused: a roused foe within
+## COMBAT_RANGE of either of them): the way rule gives way wholly then
+## (972's term 1), and she stands where the fight puts her.
+var fighting := Callable()
+## His way: {"door": edge key} or {"link": cell}, and "until", a tick.
+var _way := {}
+## The open state of each door within WAY_NEAR + 2 of him last tick.
+var _doors_seen: Dictionary[Vector3i, bool] = {}
+
 static var searches := 0
 ## A goal this far or farther is walked on a kept route (step): the box
 ## spent 55 to 507 ms a tick searching the whole way afresh each step as
@@ -171,6 +198,8 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 		catching_up = true
 	if paces:
 		paced_tick = World.tick
+	if keeps_ways:
+		_note_way(leader, _leader_at)
 	if leader.tile != _leader_at:
 		if _leader_at != NONE and World.distance(_leader_at, leader.tile) == 1:
 			_trail.push_front(_leader_at)
@@ -196,11 +225,17 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 		# aside at once, else stays and his step swaps them (678, companions'
 		# side, amended; ui's bench: his straight line fell to a route round her).
 		var clear := keep_clear(leader)
+		var off_ways := _with_ways(clear, leader)
 		if clear.has(body.tile):
 			# Setting off through her, a cell within 90 degrees of his way (678
 			# amended (3)): stepped aside behind him she walked back to the cell he
 			# set off from to rejoin; walled round, any cell out of his way.
-			var aside := _aside(body, leader, clear, walking_on(leader))
+			# Off his way's mouth too where she can (972).
+			var aside := _aside(body, leader, off_ways, walking_on(leader))
+			if aside == NONE:
+				aside = _aside(body, leader, off_ways)
+			if aside == NONE:
+				aside = _aside(body, leader, clear, walking_on(leader))
 			if aside == NONE:
 				aside = _aside(body, leader, clear)
 			if aside != NONE:
@@ -217,16 +252,24 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 					_leader_moved = World.tick
 					_rejoin = true
 					_rejoin_way = travel(leader)
-		return
+			return
+		# Settled on his way's mouth, its ring or his line to it (972): he opened
+		# a door beside her, turned to face one, came through one by her. She
+		# sets off for a heel cell off it at once (below), not a stand there.
+		if off_ways.size() == clear.size() or not off_ways.has(body.tile):
+			return
+		catching_up = true
 	var walking := World.tick - _leader_moved <= WALKING_TICKS
 	if _rejoin and (not walking_on(leader) or _trail.has(body.tile) or Vector2(travel(leader)).dot(Vector2(_rejoin_way)) < 0.0):
 		_rejoin = false
 	var way := travel(leader)
 	var clear := keep_clear(leader)
-	# Cells found with no way lately are passed over as goals (685 amended).
-	var avoid := clear
+	var ways := way_cells(leader)
+	# Cells found with no way lately are passed over as goals (685 amended),
+	# and his way's (972): never a goal, though she may cross them.
+	var avoid := _with_ways(clear, leader)
 	if not _no_way.is_empty():
-		avoid = clear.duplicate()
+		avoid = avoid.duplicate()
 		for at: Vector2i in _no_way.keys():
 			if World.tick >= _no_way[at]:
 				_no_way.erase(at)
@@ -237,7 +280,7 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 	# and straight back again (678, companions' side). Only while they come
 	# toward or past her (485 amended (2)): one walking away from her she
 	# follows on their footsteps.
-	if walking and not astray and distance <= CLOSE and not clear.has(body.tile) and ahead_of(body.tile - leader.tile, way) >= 0:
+	if walking and not astray and distance <= CLOSE and not clear.has(body.tile) and not ways.has(body.tile) and ahead_of(body.tile - leader.tile, way) >= 0:
 		return
 	# Walking on, she makes for their footsteps, so she goes along the line
 	# they walk (Jeff on v0.1.179: "Pip now does zig zag run behind me");
@@ -263,6 +306,10 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 	elif _on_trail or not _serves(_goal, body, leader, way, avoid):
 		# They stopped (or a footstep went): their heel, a cell nearer.
 		_goal = cell(body, leader, avoid, way)
+		if _goal == NONE and not ways.is_empty():
+			_goal = cell(body, leader, avoid, way, STOP + 1)  # His way's ring fills his heel: a cell further (972).
+		if _goal == NONE and ways.has(body.tile) and not walking_on(leader):
+			_goal = _off_ways(body, leader, avoid)  # A 1-wide passage (every cell a gap): the nearest off it.
 		_on_trail = false
 		# Rejoining, no heel cell back toward where he set off from (678 amended
 		# (3)): she waits for a footstep of his ahead of her. Nor a cell he has
@@ -277,7 +324,7 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 		if not walking:
 			catching_up = false
 		return
-	if not walking and not astray and (distance <= STOP and not ahead or heel == NONE and distance <= STOP):
+	if not walking and not astray and not ways.has(body.tile) and (distance <= STOP and not ahead or heel == NONE and distance <= STOP):
 		catching_up = false
 		return
 	if World.tick < _no_way_until:
@@ -286,8 +333,10 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 	var went := true
 	if heel != NONE:
 		went = step(body, heel, false, leader, true)
-	elif distance > CLOSE:
+	elif distance > CLOSE and (ways.is_empty() or ways.has(body.tile) or walking_on(leader)):
 		# None free: as close as she can get; one that cannot get closer waits.
+		# Off his way's cells with none free while he stands, she waits where
+		# she is (972); he walking on, she follows as ever (its term 2).
 		went = step(body, leader.tile, true, leader, true)
 	if not went and heel != NONE and distance > CLOSE:
 		# No way to that cell (one in the house he stands in the door of):
@@ -592,6 +641,203 @@ static func keep_clear(leader: GridEntity) -> Dictionary:
 	return clear
 
 
+## [param clear] with his way's cells (way_cells) beside it, a copy; [param
+## clear] itself when there are none.
+func _with_ways(clear: Dictionary, leader: GridEntity) -> Dictionary:
+	var ways := way_cells(leader)
+	if ways.is_empty():
+		return clear
+	var out := clear.duplicate()
+	out.merge(ways)
+	return out
+
+
+## The cells of [param leader]'s way she does not stop on (972): its mouth
+## and the ring of WAY_RING round it, and while he stands the line from him
+## to it. Empty for a follower that keeps no way (keeps_ways), in a fight
+## (fighting), and with no way of his (his_way).
+func way_cells(leader: GridEntity) -> Dictionary:
+	var out := {}
+	if not keeps_ways:
+		return out
+	var mouth := his_way(leader)
+	if mouth == NONE or fighting.is_valid() and bool(fighting.call()):
+		return out
+	for dy in range(-WAY_RING, WAY_RING + 1):
+		for dx in range(-WAY_RING, WAY_RING + 1):
+			out[mouth + Vector2i(dx, dy)] = true
+	if not walking_on(leader):
+		var at := leader.tile
+		while at != mouth:
+			at += Vector2i(signi(mouth.x - at.x), signi(mouth.y - at.y))
+			out[at] = true
+	# A door his way: no heel cell across a door from him (the room behind
+	# the shut door he faces at a corridor's end: no way there, a search for
+	# each). Through it, he is on its other side, and she follows him there.
+	if Companion.door_cells().has(mouth):
+		var reach := STOP + 1
+		var near := {leader.tile: true}
+		var queue: Array[Vector2i] = [leader.tile]
+		var i := 0
+		while i < queue.size():
+			var from := queue[i]
+			i += 1
+			for direction: Vector2i in World.DIRECTIONS:
+				var next := from + direction
+				if near.has(next) or World.distance(next, leader.tile) > reach or _crosses_door(from, direction) 						or World._terrain_blocks_step(from, direction, true):
+					continue
+				near[next] = true
+				queue.append(next)
+		for dy in range(-reach, reach + 1):
+			for dx in range(-reach, reach + 1):
+				var spot := leader.tile + Vector2i(dx, dy)
+				if not near.has(spot):
+					out[spot] = true
+	return out
+
+
+## Whether a step from [param from] the way [param direction] points crosses
+## a door edge, open or shut: straight across one, or a diagonal past a
+## corner of one (Main.crosses_door's, 705 amended (2)).
+static func _crosses_door(from: Vector2i, direction: Vector2i) -> bool:
+	if direction.x == 0 or direction.y == 0:
+		return World.edge_kind(from, direction) == Terrain.Edge.DOOR
+	var via_x := Vector2i(direction.x, 0)
+	var via_y := Vector2i(0, direction.y)
+	return [World.edge_kind(from, via_x), World.edge_kind(from + via_x, via_y), World.edge_kind(from, via_y),
+		World.edge_kind(from + via_y, via_x)].has(Terrain.Edge.DOOR)
+
+
+## The mouth of [param leader]'s way (972), NONE if he has none: the way he
+## last used (_way) while WAY_KEPT_S has not run out and he is within
+## WAY_NEAR of its mouth; else, while he stands, the first door's or link's
+## cell within WAY_AHEAD along his facing.
+func his_way(leader: GridEntity) -> Vector2i:
+	if not _way.is_empty():
+		var mouth := _mouth_of(_way, leader.tile)
+		if World.tick < int(_way["until"]) and mouth != NONE and World.distance(mouth, leader.tile) <= WAY_NEAR:
+			return mouth
+	if walking_on(leader) or leader.facing == Vector2i.ZERO:
+		return NONE
+	var doors := Companion.door_cells()
+	var before := leader.tile
+	var straight := leader.facing.x == 0 or leader.facing.y == 0
+	for k in range(1, WAY_AHEAD + 1):
+		var at := leader.tile + leader.facing * k
+		if straight and World.edge_kind(before, leader.facing) == Terrain.Edge.DOOR:
+			return before  # A door's edge cell on his side (his own, on it).
+		if not straight and doors.has(at):
+			return at
+		if World.is_link_cell(at):
+			return before  # The cell he steps from onto it.
+		if not World.is_walkable(at) or World._terrain_blocks_step(before, at - before, true):
+			return NONE  # A wall first: no way ahead of him.
+		before = at
+	return NONE
+
+
+## The mouth of [param way] ({"door": key} or {"link": cell}) on the side of
+## [param from]: a door's edge cell nearer it, as the crow flies (the one on its side of a
+## building's walls when both are as near); the walkable cell beside a link,
+## not a link's own, nearest it. NONE if the way is gone.
+static func _mouth_of(way: Dictionary, from: Vector2i) -> Vector2i:
+	if way.has("door"):
+		var cells := Terrain.edge_cells(way["door"])
+		var a: Vector2i = cells[0]
+		var b: Vector2i = cells[1]
+		var da := Vector2(a).distance_squared_to(Vector2(from))
+		var db := Vector2(b).distance_squared_to(Vector2(from))
+		if absf(da - db) > 0.001:
+			return a if da < db else b
+		return b if Companion._inside_of(b) == Companion._inside_of(from) and Companion._inside_of(a) != Companion._inside_of(from) else a
+	var link: Vector2i = way.get("link", NONE)
+	if link == NONE or not World.is_link_cell(link):
+		return NONE
+	var best := NONE
+	for direction: Vector2i in World.DIRECTIONS:
+		var at := link + direction
+		if World.is_link_cell(at) or not World.is_walkable(at):
+			continue
+		if best == NONE or World.distance(at, from) < World.distance(best, from):
+			best = at
+	return best
+
+
+## Each tick (follow), before his footsteps are taken: what makes a way his
+## (972). A door within 2 of him opened or shut since last tick (by him, or
+## by anyone with him standing by it: who swung it is not asked); a door he
+## stepped across ([param was], his cell last tick); a link beside the cell
+## he arrived on by a jump (a link, a stair: no step from [param was]).
+func _note_way(leader: GridEntity, was: Vector2i) -> void:
+	var until := World.tick + int(WAY_KEPT_S * World.TICK_RATE)
+	var seen: Dictionary[Vector3i, bool] = {}
+	for door: Door in World.get_doors():
+		var cells := Terrain.edge_cells(door.key)
+		var near := mini(World.distance(cells[0], leader.tile), World.distance(cells[1], leader.tile))
+		if near > WAY_NEAR + 2:
+			continue
+		var open := door.is_open()
+		if near <= 2 and _doors_seen.has(door.key) and _doors_seen[door.key] != open:
+			_way = {"door": door.key, "until": until}
+		seen[door.key] = open
+	_doors_seen = seen
+	if leader.tile == was:
+		return
+	var step := leader.tile - was
+	if was != NONE and World.distance(was, leader.tile) == 1:
+		if (step.x == 0 or step.y == 0) and World.edge_kind(was, step) == Terrain.Edge.DOOR:
+			_way = {"door": Terrain.edge_key(was, step), "until": until}
+		return
+	for direction: Vector2i in World.DIRECTIONS:
+		if World.is_link_cell(leader.tile + direction):
+			_way = {"link": leader.tile + direction, "until": until}
+			return
+
+
+## The cell nearest [param leader] within START of him, then nearest her, off
+## [param avoid] (his way's cells among them, 972) and off doors' cells: free
+## and walkable (or hers), on his side of a building's walls, a gap's cell
+## allowed (cell's pinch is not asked: in a 1-wide passage every cell is
+## one). NONE if none.
+static func _off_ways(body: GridEntity, leader: GridEntity, avoid: Dictionary) -> Vector2i:
+	var best := NONE
+	var best_key := Vector2i(1 << 20, 1 << 20)
+	var doors := Companion.door_cells()
+	var theirs := Companion._inside_of(leader.tile)
+	for dy in range(-START, START + 1):
+		for dx in range(-START, START + 1):
+			var at := leader.tile + Vector2i(dx, dy)
+			if at == leader.tile or avoid.has(at) or doors.has(at) or Companion._inside_of(at) != theirs or World.is_burning(at):
+				continue
+			if at != body.tile and not (World.is_walkable(at) and World.is_free(at)):
+				continue
+			var key := Vector2i(World.distance(at, leader.tile), World.distance(at, body.tile))
+			if key.x < best_key.x or key.x == best_key.x and key.y < best_key.y:
+				best_key = key
+				best = at
+	return best
+
+
+## Where a companion is not set down beside her player arriving at [param at]
+## (972; the barrow_deep arrival): when a level link lies beside his cell
+## (he came by it, its way back), the links' cells within 2 and the ring of
+## WAY_RING round his cell, its mouth. Empty when no link is beside him.
+static func arrival_kept(at: Vector2i) -> Dictionary:
+	var out := {}
+	var by_link := false
+	for direction: Vector2i in World.DIRECTIONS:
+		if World.is_link_cell(at + direction):
+			by_link = true
+	if not by_link:
+		return out
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			var spot := at + Vector2i(dx, dy)
+			if World.is_link_cell(spot) or World.distance(spot, at) <= WAY_RING:
+				out[spot] = true
+	return out
+
+
 ## The cell at [param leader]'s heel for [param body]: of the free walkable
 ## cells within STOP of them (hers among them), never a door's
 ## (Companion.door_cells) nor a one-cell gap (pinch) nor one of [param clear] (keep_clear) nor one
@@ -599,17 +845,17 @@ static func keep_clear(leader: GridEntity) -> Dictionary:
 ## their side of a building's walls (inside with them, or outside), then one
 ## behind [param way] (their facing by default; not ahead, nor beside if any
 ## behind is free), the nearest to them, then to her; NONE if none.
-static func cell(body: GridEntity, leader: GridEntity, clear := {}, way := NONE) -> Vector2i:
+static func cell(body: GridEntity, leader: GridEntity, clear := {}, way := NONE, reach := STOP) -> Vector2i:
 	if way == NONE:
 		way = leader.facing
 	var best := NONE
 	var best_key := Vector2i(1 << 20, 1 << 20)
 	var doors := Companion.door_cells()
 	var theirs := Companion._inside_of(leader.tile)
-	for dy in range(-STOP, STOP + 1):
-		for dx in range(-STOP, STOP + 1):
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
 			var at := leader.tile + Vector2i(dx, dy)
-			if at == leader.tile or World.distance(at, leader.tile) > STOP or doors.has(at) or clear.has(at) or pinch(at):
+			if at == leader.tile or World.distance(at, leader.tile) > reach or doors.has(at) or clear.has(at) or pinch(at):
 				continue
 			if at != body.tile and not (World.is_walkable(at) and World.is_free(at)) or World.is_burning(at):
 				continue  # (Never a burning one, hers or not: 707.)

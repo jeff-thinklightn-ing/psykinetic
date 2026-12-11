@@ -223,6 +223,7 @@ func _second_half() -> void:
 	_test_set_off_through_her()  # Loads the wilds and back.
 	_test_tap_back_past_her()  # Loads the wilds and back.
 	_test_greets_once_across_zones()  # Moves by the console to sample and back.
+	_test_heelway()  # Late (972): travels to barrow_deep and back; ahead of the great bear it moved the draws its told bite reads.
 	_test_plain_orders()  # Late: its many lines fill the capped party log and Tab panel.
 	_test_speech_floor()  # Late: its five calm quarter hours move the clock on (917).
 	_test_last_words()  # She dies in it: keep it last of those that need her.
@@ -7738,6 +7739,418 @@ func _test_one_cell_door() -> void:
 	_settle(pet)
 
 
+# --- 972, heelway: her player's way kept clear ----------------------------------
+
+## A field for 972's rows: [param floor_cells] as the zone's floor, [param doors] (edge keys) each a shut door, every
+## other body moved off; {"moved", "doors"} for _heelway_end.
+func _heelway_field(floor_cells: Array[Vector2i], doors: Array[Vector3i], owner: Player, pet: Companion) -> Dictionary:
+	var moved := {}
+	for entity in World.get_entities():
+		if entity != owner and entity != pet and entity.spawned and floor_cells.has(entity.tile):
+			moved[entity] = entity.tile
+			World._relocate(entity, Vector2i(90 + moved.size(), 90))
+	var edges := {}
+	for key: Vector3i in doors:
+		edges[key] = Terrain.Edge.DOOR
+	World._set_terrain({"floor": floor_cells, "fire": [], "edges": edges, "torches": []})
+	var made: Array[Door] = []
+	for key: Vector3i in doors:
+		var door: Door = load("res://sim/door.gd").new()
+		door.key = key
+		World.register_door(door)
+		made.append(door)
+	pet.heel._way = {}
+	pet.heel._doors_seen = {}
+	return {"moved": moved, "doors": made, "facing": owner.facing}
+
+
+func _heelway_end(field: Dictionary, owner: Player, pet: Companion, owner_was: Vector2i, pet_was: Vector2i) -> void:
+	for door: Door in field["doors"]:
+		World.unregister_door(door)
+		door.free()
+	World._set_terrain(_main._terrain)
+	for entity: GridEntity in field["moved"]:
+		World._relocate(entity, field["moved"][entity])
+	pet.heel._way = {}
+	pet.heel._doors_seen = {}
+	pet.heel._no_way.clear()
+	pet.heel._trail.clear()
+	pet.heel._goal = Heel.NONE
+	pet.heel._on_trail = false
+	pet.heel._rejoin = false
+	pet.heel.catching_up = false
+	_put(owner, owner_was)
+	World.face(owner, field["facing"])
+	_put(pet, pet_was)
+	_settle(pet)
+
+
+## The cells round [param mouth] within the ring, and the line from [param from] to it: where she is not to stand.
+func _heelway_kept(mouth: Vector2i, from: Vector2i, standing: bool) -> Dictionary:
+	var out := {}
+	for dy in range(-Heel.WAY_RING, Heel.WAY_RING + 1):
+		for dx in range(-Heel.WAY_RING, Heel.WAY_RING + 1):
+			out[mouth + Vector2i(dx, dy)] = true
+	var at := from
+	while standing and at != mouth:
+		at += Vector2i(signi(mouth.x - at.x), signi(mouth.y - at.y))
+		out[at] = true
+	return out
+
+
+## What her heel makes of his way now, for a failing row's line.
+func _heelway_state(pet: Companion, owner: Player) -> String:
+	return "intent %s, keeps ways %s, fighting %s, his way %s (kept %s), mouth %s, %d cells kept, catching up %s, he at %s facing %s, walking on %s" % [
+		Companion.Intent.keys()[pet.current_intent], pet.heel.keeps_ways, pet.fight_roused(), pet.heel._way, pet.heel._doors_seen,
+		pet.heel.his_way(owner), pet.heel.way_cells(owner).size(), pet.heel.catching_up, owner.tile, owner.facing, Heel.walking_on(owner)] 		+ "; goal %s, off ways %s, no way %s till %d, rejoin %s, on trail %s, tick %d, her next move %d" % [pet.heel._goal,
+		Heel._off_ways(pet, owner, pet.heel._with_ways(Heel.keep_clear(owner), owner)), pet.heel._no_way, pet.heel._no_way_until, pet.heel._rejoin,
+		pet.heel._on_trail, World.tick, pet.next_move_tick]
+
+
+## _walk_own, with [param watch] called after each tick.
+func _heelway_walk(owner: Player, cell: Vector2i, most_ticks: int, watch: Callable) -> bool:
+	for i in most_ticks:
+		if Walk.arrived(owner, cell):
+			return true
+		var path: Array[Vector2i] = []
+		if owner.tile != cell:
+			path = World.walk_path(owner.tile, cell, owner)
+		while path.size() > 1 and owner.free_pos.distance_to(Vector2(path[0])) < 0.45:
+			path.pop_front()
+		var next: Vector2i = path[0] if not path.is_empty() else cell
+		var way := Vector2(next) - owner.free_pos
+		if way.length() > 0.0001:
+			var speed := 1.0 / World.step_ticks(owner, World._free_axis(way))
+			World.free_input(owner, way / maxf(way.length(), speed), World.TICK_DT)
+		World.step()
+		watch.call()
+	return Walk.arrived(owner, cell)
+
+
+## [param ticks] steps; how many of the last [param late] she stood on [param kept].
+func _heelway_wait(pet: Companion, kept: Dictionary, ticks: int, late: int) -> int:
+	var on := 0
+	for i in ticks:
+		World.step()
+		if i >= ticks - late and kept.has(pet.tile):
+			on += 1
+	return on
+
+
+func _test_heelway() -> void:
+	print("\n== 972, heelway: a way's mouth, its ring and his line to it kept clear for her player; given way in a fight; off the way he came by ==")
+	_kill_monsters()
+	var owner := _player()
+	var pet := _companion()
+	_settle(pet)
+	var owner_was := owner.tile
+	var pet_was := pet.tile
+	# A hall rows 3..12 by 15, a niche cell (7, 2) behind a slab (the door edge north of (7, 3)), its mouth (7, 3).
+	var hall: Array[Vector2i] = [Vector2i(7, 2)]
+	for y in range(3, 13):
+		for x in 15:
+			hall.append(Vector2i(x, y))
+	var slab_key := Terrain.edge_key(Vector2i(7, 3), Vector2i(0, -1))
+	var field := _heelway_field(hall, [slab_key], owner, pet)
+	var slab: Door = field["doors"][0]
+	var mouth := Vector2i(7, 3)
+	# The slab: opened from its mouth, he steps back 3 and stands; then faces it.
+	_put(owner, mouth)
+	World.face(owner, Vector2i(0, -1))
+	_put(pet, Vector2i(7, 5))
+	_settle(pet)
+	World._set_door(slab, true, owner)
+	_check(_walk_own(owner, Vector2i(7, 6), 200), "he steps back 3 from the opened slab (at %s)" % [owner.tile])
+	var on := _heelway_wait(pet, _heelway_kept(mouth, owner.tile, true), 60, 30)
+	var back := pet.tile
+	World.face(owner, Vector2i(0, -1))
+	var on_facing := _heelway_wait(pet, _heelway_kept(mouth, owner.tile, true), 40, 20)
+	_check(on == 0 and on_facing == 0 and not _heelway_kept(mouth, owner.tile, true).has(pet.tile) and World.distance(pet.tile, owner.tile) <= 3,
+		"the slab opened and he 3 back: once settled she stands on neither its ring nor his line to it, facing away or facing it, within 3 of him (at %s, then %s; he at %s; late ticks on them %d, %d)" % [
+			back, pet.tile, owner.tile, on, on_facing])
+	# Opened beside her: she stands on its ring behind him, he opens it; she is off within 2 ticks.
+	slab.open = false
+	pet.heel._way = {}
+	pet.heel._doors_seen = {}
+	_put(owner, Vector2i(9, 3))
+	World.face(owner, Vector2i(1, 0))
+	_put(pet, Vector2i(8, 4))
+	_settle(pet)
+	pet.heel.catching_up = false
+	World.step()
+	var was_on := pet.tile
+	World._set_door(slab, true, owner)
+	var off_at := -1
+	for i in 6:
+		World.step()
+		if off_at < 0 and not _heelway_kept(mouth, owner.tile, false).has(pet.tile):
+			off_at = i + 1
+	_check(_heelway_kept(mouth, owner.tile, false).has(was_on) and off_at > 0 and off_at <= 2,
+		"the slab opened by him with her on its ring (%s): she steps off on tick %d (now %s; %s)" % [was_on, off_at, pet.tile, _heelway_state(pet, owner)])
+	# Turning to face: he stands facing away, she on the line between him and the shut slab 3 off; he turns to it, she steps off.
+	slab.open = false
+	pet.heel._way = {}
+	pet.heel._doors_seen = {}
+	_put(owner, Vector2i(7, 6))
+	World.face(owner, Vector2i(0, 1))
+	_put(pet, Vector2i(7, 5))
+	_settle(pet)
+	pet.heel._way = {}
+	pet.heel._doors_seen = {}
+	for i in 4:
+		World.step()
+	var before_turn := pet.tile
+	World.face(owner, Vector2i(0, -1))
+	var turned := Heel.NONE
+	off_at = -1
+	for i in 30:
+		World.step()
+		if off_at < 0 and not _heelway_kept(mouth, owner.tile, true).has(pet.tile):
+			off_at = i + 1
+	turned = pet.tile
+	_check(before_turn == Vector2i(7, 5) and pet.heel.his_way(owner) == mouth and off_at > 0 and off_at <= 3
+			and not _heelway_kept(mouth, owner.tile, true).has(turned) and World.distance(turned, owner.tile) <= 3,
+		"he turns to face the slab 3 off with her on his line to it (%s): its mouth is his way (%s) and she steps off on tick %d, to %s" % [
+			before_turn, pet.heel.his_way(owner), off_at, turned])
+	# In a fight the rule gives way wholly (term 1): a roused foe near, no cell of his way is kept.
+	var kept_now := pet.heel.way_cells(owner).size()
+	var foe := _spawn_imp(Vector2i(10, 7))
+	foe.alert = Monster.Alert.HUNTING
+	foe.target = owner
+	var fighting := pet.fight_roused()
+	var kept_in_fight := pet.heel.way_cells(owner).size()
+	World.damage(foe, 999)
+	_check(kept_now > 0 and fighting and kept_in_fight == 0 and pet.heel.way_cells(owner).size() == kept_now,
+		"in a fight (a roused foe within reach, fight_roused) none of his way's cells is kept: %d, then %d with the foe, %d after" % [
+			kept_now, kept_in_fight, pet.heel.way_cells(owner).size()])
+	_heelway_end(field, owner, pet, owner_was, pet_was)
+	_test_heelway_corridor()
+	_test_heelway_town_door()
+	_test_heelway_arrival()
+	_test_heelway_niche()
+	_test_heelway_mughouse()
+
+
+## A 1-wide corridor (x 7, rows 3..14) ending in a door (north of (7, 3)) to a room (rows 0..2 by 15, behind the door): he walks up to
+## it and stands facing it, she waits off its ring, not closer; the door opened, he walks through and on into the room, and she follows
+## at once, never a room behind (972's term 2).
+func _test_heelway_corridor() -> void:
+	var owner := _player()
+	var pet := _companion()
+	var owner_was := owner.tile
+	var pet_was := pet.tile
+	var cells: Array[Vector2i] = []
+	for y in range(3, 15):
+		cells.append(Vector2i(7, y))
+	for y in range(-6, 3):
+		for x in 15:
+			cells.append(Vector2i(x, y))
+	var key := Terrain.edge_key(Vector2i(7, 3), Vector2i(0, -1))
+	var field := _heelway_field(cells, [key], owner, pet)
+	var door: Door = field["doors"][0]
+	_put(owner, Vector2i(7, 12))
+	_put(pet, Vector2i(7, 14))
+	_settle(pet)
+	_check(_walk_own(owner, Vector2i(7, 3), 300), "he walks up the corridor to the door (at %s)" % [owner.tile])
+	World.face(owner, Vector2i(0, -1))
+	var kept := _heelway_kept(Vector2i(7, 3), owner.tile, true)
+	var on := _heelway_wait(pet, kept, 60, 30)
+	var waited := pet.tile
+	_check(on == 0 and not kept.has(waited) and World.distance(waited, owner.tile) <= 3,
+		"before the shut door at the corridor's end he stands at its mouth: she waits off its ring, %d off (at %s; %s)" % [World.distance(waited, owner.tile), waited, _heelway_state(pet, owner)])
+	World._set_door(door, true, owner)
+	var seen := {"worst": 0, "through": -1, "tick": 0}
+	var goal := Vector2i(7, -5)
+	var walked := _heelway_walk(owner, goal, 300, func() -> void:
+		seen["tick"] += 1
+		seen["worst"] = maxi(seen["worst"], World.distance(pet.tile, owner.tile))
+		if seen["through"] < 0 and pet.tile.y <= 2:
+			seen["through"] = seen["tick"])
+	var worst: int = seen["worst"]
+	var through: int = seen["through"]
+	for i in 30:
+		World.step()
+	_check(walked and through >= 0 and worst <= Heel.START + 2 and pet.tile.y <= 2 and World.distance(pet.tile, owner.tile) <= Heel.STOP + 1,
+		"the door opened, he walks through it and 8 on: she follows at once, through it on tick %d, at most %d behind, at %s at the end (he at %s)" % [
+			through, worst, pet.tile, owner.tile])
+	_heelway_end(field, owner, pet, owner_was, pet_was)
+
+
+## A town door: a hut (rows 6..9) behind a door (south of its one-cell entry (7, 5)), open ground rows -8..4; he walks out and 6 off: she is back on his heel
+## with no gap (the way kept only near it).
+func _test_heelway_town_door() -> void:
+	var owner := _player()
+	var pet := _companion()
+	var owner_was := owner.tile
+	var pet_was := pet.tile
+	var cells: Array[Vector2i] = [Vector2i(7, 5)]
+	for y in range(-8, 5):
+		for x in 15:
+			cells.append(Vector2i(x, y))
+	for y in range(6, 10):
+		for x in range(4, 11):
+			cells.append(Vector2i(x, y))
+	var key := Terrain.edge_key(Vector2i(7, 5), Vector2i(0, 1))
+	var field := _heelway_field(cells, [key], owner, pet)
+	var door: Door = field["doors"][0]
+	door.open = true
+	_put(owner, Vector2i(7, 7))
+	_put(pet, Vector2i(7, 9))
+	_settle(pet)
+	_check(_walk_own(owner, Vector2i(7, -1), 300), "he walks out of the hut and 6 off its door (at %s)" % [owner.tile])
+	var settled := -1
+	for i in 60:
+		World.step()
+		if settled < 0 and World.distance(pet.tile, owner.tile) <= Heel.STOP and not pet.heel.catching_up:
+			settled = i
+	_check(settled >= 0 and settled <= 25 and World.distance(pet.tile, owner.tile) <= Heel.STOP,
+		"6 off the door he came out by, she is on his heel (settled on tick %d, at %s, he at %s; his way %s)" % [settled, pet.tile, owner.tile, pet.heel.his_way(owner)])
+	_heelway_end(field, owner, pet, owner_was, pet_was)
+
+
+## The barrow_deep arrival (972): a player taken down its stair onto the way back's mouth (49, 2), its link (49, 1): she is set down on
+## neither, nor within 1 of the mouth, and within 3 of him.
+func _test_heelway_arrival() -> void:
+	var here := String(World.zone.name)
+	var came_from := _player().tile
+	_main.travel(Net.local_id, "barrow_deep", "from_above", {}, Vector2i(49, 2))
+	World.enter_named("barrow_deep")
+	var owner := _player()
+	var pet := _companion()
+	var links: Array[Vector2i] = []
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			if World.is_link_cell(Vector2i(49, 2) + Vector2i(dx, dy)):
+				links.append(Vector2i(49, 2) + Vector2i(dx, dy))
+	var at := pet.tile if pet != null else Heel.NONE
+	_check(owner != null and owner.tile == Vector2i(49, 2) and links.has(Vector2i(49, 1)) and pet != null and not links.has(at)
+			and World.distance(at, Vector2i(49, 2)) > Heel.WAY_RING and World.distance(at, owner.tile) <= 3,
+		"down into barrow_deep on its way back's mouth %s (links %s): she is set down at %s, off the link, its mouth and its ring, within 3 of him" % [
+			owner.tile if owner != null else Heel.NONE, links, at])
+	_main.travel(Net.local_id, here, "", {}, came_from)
+	World.enter_named(here)
+	_settle(_companion())
+
+
+## Jeff's crypt niche (972, the coordinator's (a)): in the barrow, the slab opened by her player on its floor cell, he
+## steps 2 back and faces it: she is never on the floor cell before it, and settles off its ring. Main's own (her heel
+## kept no way) is the same row's figures run on main.
+func _test_heelway_niche() -> void:
+	var here := String(World.zone.name)
+	var came_from := _player().tile
+	_main.travel(Net.local_id, "barrow", "", {}, Vector2i(-1, -1))
+	World.enter_named("barrow")
+	var owner := _player()
+	var pet := _companion()
+	var niche := World.hidden_niche()
+	var figures := ""
+	var on_front := -1
+	var on_ring := -1
+	var at := Vector2i(-1, -1)
+	var back := Vector2i(-1, -1)
+	if not niche.is_empty() and owner != null and pet != null:
+		var cells: Array[Vector2i] = Terrain.edge_cells(niche["edge"])
+		var front: Vector2i = niche["cell"]
+		var into: Vector2i = (cells[1] if cells[0] == front else cells[0]) - front
+		back = front - into * 2
+		_put(owner, front)
+		_put(pet, _main._nearest_free(front - into * 3))
+		_settle(pet)
+		var door := World.door_on(niche["edge"])
+		var door_was := door.open
+		door.open = true  # The slab gives way (608), its finder held while it does.
+		World.halt(owner, World.tick + Main.NICHE_FOUND_HOLD)
+		for i in Main.NICHE_FOUND_HOLD + 20:
+			World.step()
+		_walk_own(owner, back, 200)
+		owner.facing = into  # Facing the opened slab, as a player looks down the stair.
+		on_front = 0
+		on_ring = 0
+		for i in 120:
+			World.step()
+			if pet.tile == front:
+				on_front += 1
+			if maxi(absi(pet.tile.x - front.x), absi(pet.tile.y - front.y)) <= 1:
+				on_ring += 1
+		at = pet.tile
+		figures = "niche floor cell %s, slab %s, he at %s facing %s; over 120 ticks she stood on the floor cell %d, on its ring %d; settled at %s, %d off him" % [
+			front, into, owner.tile, owner.facing, on_front, on_ring, at, World.distance(at, owner.tile)]
+		door.open = door_was
+	_check(on_front == 0 and on_ring == 0 and owner != null and owner.tile == back and World.distance(at, owner.tile) <= 3,
+		"the barrow's slab opened, he 2 back facing it: she never on the floor cell before it nor its ring (%s)" % [figures if not figures.is_empty() else "no niche: %s" % [niche]])
+	_main.travel(Net.local_id, here, "", {}, came_from)
+	World.enter_named(here)
+	_settle(_companion())
+
+
+## The Mughouse's door from the lane (972, the coordinator's (b)): her player walks up the lane to 2 before its door and
+## stands facing it; where she settles a press through the door's opening over her body goes in (way_in_over_person),
+## never a talk, and she never stands on the door's cells or its links. Main's own is the same row's figures on main.
+func _test_heelway_mughouse() -> void:
+	var here := String(World.zone.name)
+	var came_from := _player().tile
+	_main.travel(Net.local_id, "wilds", "", {}, Vector2i(188, 208))
+	World.enter_named("wilds")
+	var owner := _player()
+	var pet := _companion()
+	var wilds: Dictionary = Level.load_level("wilds")
+	var inn := {}
+	for building: Dictionary in wilds.get("buildings", []):
+		if Level.building_rect(building).has_point(Vector2i(174, 208)):
+			inn = building
+	var doors: Array = Level.entrances(inn) if not inn.is_empty() else []
+	var links: Array[Vector2i] = []
+	for link: Dictionary in wilds.get("links", []):
+		if str(link.get("to_map", "")) == "umbrage_tavern":
+			links.append(link["tile"])
+	var figures := ""
+	var pressed := Vector2i(-1, -1)
+	var on_way := -1
+	var at := Vector2i(-1, -1)
+	if not doors.is_empty() and doors[0] is Vector3i and owner != null and pet != null:
+		var door: Vector3i = doors[0]
+		var way: Array[Vector2i] = Terrain.edge_cells(door)
+		way.append_array(links)
+		_put(owner, Vector2i(186, 208))
+		_put(pet, _main._nearest_free(Vector2i(188, 208)))
+		_settle(pet)
+		_walk_own(owner, Vector2i(180, 208), 300)
+		owner.facing = Vector2i(-1, 0)
+		on_way = 0
+		for i in 120:
+			World.step()
+			if way.has(pet.tile):
+				on_way += 1
+		at = pet.tile
+		var near := false
+		for cell: Vector2i in way:
+			near = near or maxi(absi(at.x - cell.x), absi(at.y - cell.y)) <= 1
+		pressed = Main.way_in_over_person(wilds, door, Vector2i(177, 209), at)
+		figures = "door %s, links %s, he at %s; over 120 ticks she stood on the door's cells or links %d; settled at %s (%d off him, within 1 of the way in %s): a press through the door's opening over her body %s" % [
+			door, links, owner.tile, on_way, at, World.distance(at, owner.tile), near, "goes in to %s" % [pressed] if pressed != Main.NONE else "is a talk to her"]
+	_check(on_way == 0 and links.has(pressed) and owner != null and owner.tile == Vector2i(180, 208),
+		"the Mughouse's door from the lane, he 2 before it: she never on its way, and a press over her body goes in (%s)" % [figures if not figures.is_empty() else "no door: %s" % [doors]])
+	# As playtest's stills have her: set down beside the door's outer cell, he standing 2 before it facing it.
+	var beside_figures := ""
+	var beside_pressed := Vector2i(-1, -1)
+	var beside_at := Vector2i(-1, -1)
+	if not doors.is_empty() and doors[0] is Vector3i and owner != null and pet != null:
+		var door: Vector3i = doors[0]
+		var beside := Vector2i(181, 209)
+		var set_at: Vector2i = beside if World.is_free(beside) else _main._nearest_free(beside)
+		_put(pet, set_at)
+		for i in 120:
+			World.step()
+		beside_at = pet.tile
+		beside_pressed = Main.way_in_over_person(wilds, door, Vector2i(177, 209), beside_at)
+		beside_figures = "set down at %s beside the door's cells %s, he at %s facing %s; after 120 ticks she stands at %s: a press through the door's opening over her body %s" % [
+			set_at, Terrain.edge_cells(door), owner.tile, owner.facing, beside_at, "goes in to %s" % [beside_pressed] if beside_pressed != Main.NONE else "is a talk to her"]
+	_check(links.has(beside_pressed), "set down beside the Mughouse's door, he 2 before it: she steps off its ring and a press over her body goes in (%s)" % [beside_figures])
+	_main.travel(Net.local_id, here, "", {}, came_from)
+	World.enter_named(here)
+	_settle(_companion())
+
+
 func _test_articles() -> void:
 	print("
 == her articles: every item's name as voice picked it, own-word names kept, a measure's \"a\" (294 amended (1)) ==")
@@ -9743,8 +10156,13 @@ func _test_speech_floor() -> void:
 	var told_was := pet.told_tending
 	pet.told_tending = false
 	var want := {"words": pet.want_words, "says": pet.want_says, "told": pet.want_told}
-	pet.want_words = "to go fishing with you"
-	pet.want_says = "I've a mind to go fishing. Will you come with me?"
+	# Her record's own want, not her words alone: a world tick in the wait (_tend_bonds' _tend_want) writes her words
+	# again from her record, and a record with none emptied them (the row passed only while no world tick fell in its
+	# wait; 972's rows moved the zone's tick into it). The fire: answerable anywhere (929 holds only the pond).
+	var want_record: PlayerRecord = _main._record_of(pet)
+	var record_want_was: Variant = want_record.companion.get("want")
+	want_record.companion["want"] = {"key": "fire", "since": int(World.steps / maxi(DayNight.day_steps, 1)), "told": false}
+	_main._set_want_words(want_record)
 	pet.want_told = false
 	pet._keeper_spoke_tick = -100000
 	for i in Companion.FLOOR_TICKS:
@@ -9828,6 +10246,10 @@ func _test_speech_floor() -> void:
 	World.set_slots(pet, kit_was)
 	pet.mind = mind_was
 	owner.hp = hp_was
+	if record_want_was == null:
+		want_record.companion.erase("want")
+	else:
+		want_record.companion["want"] = record_want_was
 	pet.want_words = str(want["words"])
 	pet.want_says = str(want["says"])
 	pet.want_told = bool(want["told"])
