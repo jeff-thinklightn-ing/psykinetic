@@ -2375,8 +2375,8 @@
 			"bus": "sfx",
 			"noise": null,
 			"range": 18,
-			"volume_db": -6.0,
-			"uses": "a kobold digger at work by its burrow, its pick on earth and stone, a slow chink every 3 to 5 s heard from the road (952, package \"a first fight\": Client3D._dig_beat, only while Monster.at_work; the range is Monster.DIG_REACH, held equal by a test); set by its strike, each take's loudest 125 ms: about 6 dB over the forest's day bed at each den's track start, where its worn track leaves the road, by day in clear weather, under a fist's hit at 1 cell (952 amended (2))"
+			"volume_db": -5.0,
+			"uses": "a kobold digger at work by its burrow, its pick on earth and stone, a slow chink every 3 to 5 s heard from the road (952, package \"a first fight\": Client3D._dig_beat, only while Monster.at_work; the range is Monster.DIG_REACH, held equal by a test); set by its strike, each take's loudest 125 ms: the weaker den about 6 dB over the loudest standing bed at its track start, where its worn track leaves the road, by day in settled clear weather, under a fist's hit at 1 cell (952 amended (2), (3))"
 		},
 		"sfx.chop_wood": {
 			"category": "world",

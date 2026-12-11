@@ -781,18 +781,24 @@ func _test_biters() -> void:
 
 ## 952 amended (2): each pick take's strike, its loudest 125 ms window's RMS in
 ## dBFS (C:/dev/review/sound/task31/strike.py, 12-08); sfx.digger_pick.5 (-18.7)
-## re-cut as .6. The fist's hit by the same measure (its one take). The read at
-## each den's track start, the road cell its worn track leaves (the ears tour's
-## dens leg on maps' re-placed dens, noon, clear, 12-10, at the slot's +4): its
-## strikes' median heard there, less that +4 (so at a gain of 0), and the
-## forest's day bed heard there (gain + the take's mean).
+## re-cut as .6. The fist's hit by the same measure (its one take). 952 amended
+## (3): the settled read at each den's track start, the road cell its worn track
+## leaves (the ears tour's dens leg on maps' re-placed dens, noon, clear weather
+## held at its own amounts, rain 0 in every window, 12-10, at the slot's -6):
+## its strikes' median heard there, less that -6 (so at a gain of 0), and the
+## loudest standing bed there (heard in every snapshot, gain + the take's mean),
+## by name. The weaker stand sits DENS_OVER_DB over its bed, the other at most
+## DENS_OVER_MAX_DB (the coordinator's rule, 12-10).
 const DIG_STRIKES_DB := {"sfx.digger_pick.ogg": -27.0, "sfx.digger_pick.2.ogg": -27.0, "sfx.digger_pick.3.ogg": -27.9,
 	"sfx.digger_pick.4.ogg": -25.3, "sfx.digger_pick.6.ogg": -26.7}
 const DIG_STRIKE_SPREAD_DB := 3.0
-const DIG_GAIN_DB := -6.0
+const DIG_GAIN_DB := -5.0
 const FIST_STRIKE_DB := -5.8
 const FIST_GAIN_DB := -2.0
-const DENS_TRACKS_DB := {"den 1 (156, 204)": [-45.1, -57.6], "den 2 (132, 201)": [-38.8, -50.7]}
+const DENS_TRACKS_DB := {"den 1 (156, 204)": [-43.6, -54.8, "the town's day bed"],
+	"den 2 (132, 201)": [-37.9, -50.1, "the forest's day bed"]}
+const DENS_OVER_DB := 6.0
+const DENS_OVER_MAX_DB := 9.0
 
 
 ## 952: the digger's pick, one slot heard as far as Monster.DIG_REACH (the one number a
@@ -855,11 +861,16 @@ func _test_digger() -> void:
 	var close := DIG_GAIN_DB + strikes[-1]
 	_check(close < FIST_GAIN_DB + FIST_STRIKE_DB,
 			"at 1 cell its loudest strike %.1f, under a fist's hit %.1f" % [close, FIST_GAIN_DB + FIST_STRIKE_DB])
+	var overs: Array[float] = []
 	for stand: String in DENS_TRACKS_DB:
 		var at_track: float = DIG_GAIN_DB + float(DENS_TRACKS_DB[stand][0])
 		var bed: float = DENS_TRACKS_DB[stand][1]
-		_check(absf(at_track - (bed + 6.0)) <= 1.0,
-				"at %s's track start by day in clear weather its strike %.1f, about 6 dB over the forest's day bed %.1f" % [stand, at_track, bed])
+		overs.append(at_track - bed)
+		_check(at_track - bed <= DENS_OVER_MAX_DB,
+				"at %s's track start by day in settled clear weather its strike %.1f, %+.1f over its loudest standing bed, %s %.1f (at most %+.0f)"
+				% [stand, at_track, at_track - bed, DENS_TRACKS_DB[stand][2], bed, DENS_OVER_MAX_DB])
+	_check(absf(overs.min() - DENS_OVER_DB) <= 1.0,
+			"the weaker den's strike %+.1f over its loudest standing bed, about %+.0f" % [overs.min(), DENS_OVER_DB])
 
 
 func _test_idle_people() -> void:
