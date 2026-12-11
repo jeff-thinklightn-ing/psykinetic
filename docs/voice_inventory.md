@@ -47,7 +47,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3174)
+## Lines in the code (3175)
 
 ### companions (Pip, Wren, Nix) (721)
 
@@ -2243,7 +2243,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (854)
+### server and windows (855)
 
 | | Line | Where |
 |---|---|---|
@@ -2400,6 +2400,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | the old mound | `main.gd` _first_dest() |
 |  | %s at the stall | `main.gd` _first_taker() |
 |  | %s %s %s t%d | `main.gd` _first_say() |
+|  | at a join | `main.gd` _first_lapsed() |
 | U | %s has brought %s to %s. | `main.gd` _first_walk_done() |
 |  | arrived_unsaid %s %s t%d | `main.gd` _first_walk_done() |
 |  | (?i)\\b(to\|towards?)\\b | `main.gd` _guide_said() |
