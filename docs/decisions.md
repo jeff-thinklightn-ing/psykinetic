@@ -63387,6 +63387,17 @@ that offers to lead there. Voice's words (C:/dev/review/voice/first_fight_lines.
 - No bullet until then. Server and client (offer_said arms Y on the client), protocol unchanged, no new
   class_name; no bullet (it lands off; the package's bullet comes with its switch).
 
+950 amended (1): her dig_heard line is heard by a player on a road cell or within DIG_ROAD_NEAR (2) of one, under
+the sky; 3 off is not (Main._near_road; the coordinator's ruling of 12-10). The first fight's joined look (maps' dens
+take 2c1f1a1cc, C:/dev/review/ff6b_2c1f1a1cc) stood a fresh newcomer a minute at den 1's track start (156, 204), 12
+from a digger at work, and no line came: road 7 runs on row 203 there, and (156, 204) is a cell off it. A probe on
+that take (C:/dev/review/companions/k981/ffprobe_2c1f1a1cc.txt) found every other condition holding each second,
+with her Mughouse offer standing or none, _dig_may false on the road alone; one cell up, on (156, 203), her line came
+at second 1 to 2, the chain's offer set aside as 950 has it. A verge walked or a track's mouth stepped onto to look
+down it is still the road to her. companion_test _test_dig_heard: 1 and 2 cells off the road she hears it, 3 off
+not, and on the road cell as before. Server only, protocol unchanged, no new class_name, no levels/ file; no bullet
+(it lands off with the first fight's package).
+
 ## 981. No area flooded on the tick: each place's walk read from a field made on the pool (maps; the coordinator's TASK 34, 2026-12-09)
 
 Companions' measure on saturn (C:/dev/review/companions/task34/): when a companion started leading a player to

@@ -12206,7 +12206,8 @@ func _dig_heard_tick() -> void:
 ## unblooded; never walked to a dig nor said no; told fewer than "tellings"
 ## times, the last at least "again_days" game days ago; no offer of hers
 ## standing but one of her chain's (set aside for it: _dig_offer), no walk;
-## on a road cell under the sky; a lull (_first_lull).
+## on a road cell or within DIG_ROAD_NEAR of one, under the sky; a lull
+## (_first_lull).
 func _dig_may(pet: Companion, player: Player, record: PlayerRecord) -> bool:
 	if not UNBLOODED in record.marks:
 		return false
@@ -12220,7 +12221,7 @@ func _dig_may(pet: Companion, player: Player, record: PlayerRecord) -> bool:
 		return false  # A dig offer of hers standing, or an unasked one: untouched.
 	if not fs.stray.is_empty() or _guides.has(pet.keeper_id):
 		return false
-	return _on_road(player.tile) and World.fields != null and World.fields.under_sky(player.tile) and _first_lull(pet, player)
+	return _near_road(player.tile, DIG_ROAD_NEAR) and World.fields != null and World.fields.under_sky(player.tile) and _first_lull(pet, player)
 
 
 ## Her dig_heard line (950), kept as her offer (kind "dig") and as one her
@@ -23858,6 +23859,25 @@ func _bond_played(won: bool, pet: Companion) -> void:
 ## 621, her days on the roads): its terrain's "roads" curves' cells.
 func _on_road(cell: Vector2i) -> bool:
 	return _zone_road_cells().has(cell)
+
+
+## How far off a road her player may stand and still be on it to her dig line
+## (950 amended (1), the coordinator's ruling of 12-10 on the first fight's look:
+## den 1's track leaves road 7 at (156, 204), one cell off the road, and the
+## tour stood there a minute unheard): a verge walked, a track's mouth stepped
+## onto. 3 off is not.
+const DIG_ROAD_NEAR := 2
+
+
+## Whether [param cell] is a road cell of the zone ticking now or within
+## [param reach] cells of one (_on_road).
+func _near_road(cell: Vector2i, reach: int) -> bool:
+	var roads := _zone_road_cells()
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			if roads.has(cell + Vector2i(dx, dy)):
+				return true
+	return false
 
 
 ## The road cells of the zone ticking now ({cell: true}), its terrain's "roads" curves' (621), read once.

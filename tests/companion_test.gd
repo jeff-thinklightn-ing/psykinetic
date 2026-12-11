@@ -2358,6 +2358,33 @@ func _test_dig_heard() -> void:
 			and goal.get("first") == "dig" and World.distance(goal.get("cell", World.NO_CELL), dig_at) == short,
 		"on the road, the pick 12 off: she says her line, an offer to lead to %d short of its burrow (%s; goal %s, burrow %s)" % [
 			short, pet._said.back() if not pet._said.is_empty() else "", goal.get("cell"), dig_at])
+	# Off the road (950 amended (1), the first fight's look: den 1's track starts a cell off road 7): 1 and 2 cells
+	# off it, she hears it as on it; 3 off, not. Each in plain hearing of the pick, under the sky.
+	var off_heard := {}
+	var off_cells := {}
+	for want in [1, 2, 3]:
+		var found := World.NO_CELL
+		for r in range(1, 8):
+			for dx in range(-r, r + 1):
+				for dy in range(-r, r + 1):
+					var c := road + Vector2i(dx, dy)
+					if found == World.NO_CELL and maxi(absi(dx), absi(dy)) == r and _main._near_road(c, want) and not _main._near_road(c, want - 1) 							and World.fields.under_sky(c) and World.is_free(c) and World.has_clear_line(dig_at, c) 							and World.heard(Monster.DIG_REACH, dig_at, c, true):
+						found = c
+		off_cells[want] = found
+		if found == World.NO_CELL:
+			continue
+		_dig_reset(pet)
+		_put(owner, found)
+		_put(pet, _main._nearest_free(found + Vector2i(1, 0)))
+		off_heard[want] = _dig_said(pet, 4)
+	_dig_reset(pet)
+	_put(owner, road)
+	_put(pet, _main._nearest_free(road + Vector2i(0, 1)))
+	_check(off_heard.get(1) == true and off_heard.get(2) == true and off_heard.get(3) == false and Main.DIG_ROAD_NEAR == 2,
+		"a cell off the road: 1 and 2 off she hears the pick as on it, 3 off not (cells %s, heard %s)" % [off_cells, off_heard])
+	_dig_reset(pet)
+	var again_on_road := _dig_said(pet, 4)
+	_check(again_on_road, "back on the road cell, as before")
 	# Unanswered: it lapses; not again that day; once more the next; never a third.
 	fs.offer["tick"] = World.tick - FirstSteps.ticks("lapse_s", 90) - 1
 	for i in World.TICK_RATE * 2:
