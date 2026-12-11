@@ -47,7 +47,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3175)
+## Lines in the code (3177)
 
 ### companions (Pip, Wren, Nix) (721)
 
@@ -1419,7 +1419,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (661)
+### other (sim) (663)
 
 | | Line | Where |
 |---|---|---|
@@ -1638,6 +1638,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | (?i)^\\W*(yes\|yeah\|yep\|yup\|aye\|sure\|ok\|okay\|alright\|all right\|please\|lead on\|lead the way\|go on\|let'?s go\|let'?s\|take me\|show me\|why not\|sounds good\|of course\|i'?d like that\|i'?d love that\|that would be (nice\|good\|great\|lovely))\\b | `sim/guide.gd` AGREES |
 |  | Anywhere else, you do not know the way; if it comes up, say so in your own words. | `sim/guide.gd` UNKNOWN_WAY |
 |  | You do not know the way to any place yet; if it comes up, say so in your own words. | `sim/guide.gd` NO_WAY_YET |
+|  | the way to %s | `sim/guide.gd` ways_held() |
+|  | %s %s in %s's ground at %s (reach %d) | `sim/guide.gd` ways_held() |
 |  | its grudge on %s to %s-bane | `sim/item_book.gd` drop_grudge() |
 |  | from %s by %s | `sim/item_book.gd` keep() |
 |  | %s into %s%s | `sim/item_book.gd` reforge() |
