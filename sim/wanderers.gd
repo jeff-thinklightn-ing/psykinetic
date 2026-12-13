@@ -165,17 +165,17 @@ func clear() -> void:
 # --- Inside -------------------------------------------------------------------------
 
 func _start(area: String, pond: String, kind: String, cast: Vector2i, fisher := NO_CELL, body: Player = null) -> String:
-	var at := _dry_by(cast, fisher)
+	var at := _dry_by(cast, fisher, body)
 	if at == NO_CELL:
 		print("[wanderer] none comes to %s: no dry cell she could walk to by the cast at %s" % [pond, cast])
 		return ""
-	var arrival := _arrival_cell(at)
+	var arrival := _arrival_cell(at, body)
 	if arrival == NO_CELL:
 		print("[wanderer] none comes to %s: no cell out of sight with a way to %s" % [pond, at])
 		return ""
 	_made += 1
 	var id := "wanderer:%s:%d" % [pond, _made]
-	var route := _route(arrival, at)
+	var route := _route(arrival, at, body)
 	var record := {"area": area, "pond": pond, "kind": kind, "beasts": [], "arrival": arrival, "at": at,
 		"start": World.tick, "leaving": false, "fought": {}, "bites": {}, "broke": {},
 		"fisher": body, "his_part": false, "heard": {}, "down": 0}
@@ -413,8 +413,8 @@ func _out_of_sight(cell: Vector2i) -> bool:
 ## else the walkable cell nearest it within DRY_TILES that the one fishing,
 ## at [param fisher], can walk to (her own cell counts), so a river's far
 ## bank is passed over for hers. Any water alike: pond, pool or river.
-## NO_CELL if none.
-func _dry_by(cast: Vector2i, fisher := NO_CELL) -> Vector2i:
+## NO_CELL if none. Searched as [param by], the one fishing (_arrival_cell's).
+func _dry_by(cast: Vector2i, fisher := NO_CELL, by: GridEntity = null) -> Vector2i:
 	if World.is_walkable(cast):
 		return cast
 	var dry: Array[Vector2i] = []
@@ -428,15 +428,18 @@ func _dry_by(cast: Vector2i, fisher := NO_CELL) -> Vector2i:
 		var db := (b - cast).length_squared()
 		return da < db or da == db and (a.y < b.y or a.y == b.y and a.x < b.x))
 	for cell in dry.slice(0, DRY_TRIES):
-		if fisher == NO_CELL or cell == fisher or not World.find_path(fisher, cell, true, null, ROUTE_SEARCH_TILES).is_empty():
+		if fisher == NO_CELL or cell == fisher or not World.find_path(fisher, cell, true, by, ROUTE_SEARCH_TILES).is_empty():
 			return cell
 	return NO_CELL
 
 
 ## A walkable free cell just past every player's sight with a way to
 ## [param at]: rings out from VIEW_TILES + 2, round from a direction drawn
-## by the pond; NO_CELL if none.
-func _arrival_cell(at: Vector2i) -> Vector2i:
+## by the pond; NO_CELL if none. Searched as [param by] (the one fishing):
+## his own companion beside him is no wall to his cell (World.find_path's
+## ignore), else every search ran its ROUTE_SEARCH_TILES bound out and
+## stalled economy's turn (805 amended (23)).
+func _arrival_cell(at: Vector2i, by: GridEntity = null) -> Vector2i:
 	var draw := RandomNumberGenerator.new()
 	draw.seed = hash("%s/%d" % [at, _made])
 	var turn := draw.randf() * TAU
@@ -447,7 +450,7 @@ func _arrival_cell(at: Vector2i) -> Vector2i:
 			var cell := at + Vector2i(roundi(cos(angle) * far), roundi(sin(angle) * far))
 			if not World.is_walkable(cell) or not World.is_free(cell) or World.is_burning(cell) or not _out_of_sight(cell):
 				continue
-			if World.find_path(cell, at, true, null, ROUTE_SEARCH_TILES, true).is_empty():
+			if World.find_path(cell, at, true, by, ROUTE_SEARCH_TILES, true).is_empty():
 				continue
 			return cell
 	return NO_CELL
@@ -464,10 +467,11 @@ func _free_near(near: Vector2i, taken: Array) -> Vector2i:
 	return NO_CELL
 
 
-## The march's waypoints from [param from] to [param to].
-func _route(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+## The march's waypoints from [param from] to [param to], searched as
+## [param by] (the one fishing, as _arrival_cell's).
+func _route(from: Vector2i, to: Vector2i, by: GridEntity = null) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var path := World.find_path(from, to, true, null, ROUTE_SEARCH_TILES, true)
+	var path := World.find_path(from, to, true, by, ROUTE_SEARCH_TILES, true)
 	for i in range(WAYPOINT_EVERY - 1, path.size() - 1, WAYPOINT_EVERY):
 		out.append(path[i])
 	out.append(to)

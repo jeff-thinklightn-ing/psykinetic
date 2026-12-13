@@ -3521,6 +3521,56 @@ func _test_wanderers() -> void:
 	World.spawn_spec = Callable()
 	wanderers.player_of = Callable()
 	World.despawn(fisher)
+	_wanderer_walled_in()
+
+
+## 805 amended (23): the one fishing walled in by his own companion, as at
+## Snagfin's Fishin' Hole (water round him, she on his one way in). A come
+## searches as him, so her body is no wall to his cell: before, each of its
+## searches (_arrival_cell's, _route's) ran ROUTE_SEARCH_TILES out and fell
+## back to the nearest cell, 40 to 125 ms of economy's turn on saturn.
+## Here a room of about 5200 cells, his pocket at the end of a corridor she
+## stands in.
+func _wanderer_walled_in() -> void:
+	var rows: Array[String] = ["#".repeat(100)]
+	for y in range(1, 60):
+		rows.append("#" + ".".repeat(88) + (".".repeat(7) + "####" if y == 30 else "#".repeat(11)))
+	rows.append("#".repeat(100))
+	_raid_room(rows, Vector2i(4, 3))
+	World.outdoor = true
+	var wanderers := World.wanderers
+	wanderers.clear()
+	var fisher := EntityFactory.build(SPECS["P"].merged({"name": "WalledFisher"})) as GridEntity
+	_room.add_child(fisher)
+	World.spawn(fisher, Vector2i(95, 30))
+	wanderers.player_of = func(id: String) -> Player: return fisher as Player if id == "p1" else null
+	var cast := Vector2i(96, 30)  # The wall past him: his own cell the dry one by it.
+	wanderers._made = 0
+	var away_id := wanderers.come("pond_w", "p1", "boar", cast)
+	var away_in: Variant = wanderers._in_play[away_id]["arrival"] if wanderers._in_play.has(away_id) else null
+	for each in wanderers.beasts(away_id):
+		World.despawn(each)
+	wanderers.clear()
+	var kin := EntityFactory.build({"script": "res://sim/companion.gd", "shape": "capsule", "name": "WalledKin"}) as Companion
+	_room.add_child(kin)
+	World.spawn(kin, Vector2i(94, 30))
+	kin.keeper = fisher
+	wanderers._made = 0
+	var closed := World.path_closed
+	var id := wanderers.come("pond_w", "p1", "boar", cast)
+	var searched := World.path_closed - closed
+	var came_in: Variant = wanderers._in_play[id]["arrival"] if wanderers._in_play.has(id) else null
+	_check(id != "" and searched < Wanderers.ROUTE_SEARCH_TILES and came_in != null and came_in == away_in,
+		"his companion on his one way in: a come searches %d tiles in all (one bound %d) and comes in at %s, as with her away (%s)"
+		% [searched, Wanderers.ROUTE_SEARCH_TILES, came_in, away_in])
+	for each in wanderers.beasts(id):
+		World.despawn(each)
+	wanderers.clear()
+	World.despawn(kin)
+	World.despawn(fisher)
+	World.outdoor = false
+	World.spawn_spec = Callable()
+	wanderers.player_of = Callable()
 
 
 ## Decision 983, the bank boar (TASK 51; Wanderers.BANK_BOAR, on here
