@@ -10804,7 +10804,7 @@ func _join_companion(record: PlayerRecord, player: Player) -> void:
 			# town): she comes with him, beside him (decision 705; Jeff came
 			# back 130 cells from Pip, and she walked it alone).
 			var was := existing.tile
-			World._relocate(existing, _free_beside(player.tile, Heel.arrival_kept(player.tile)))  # On his side of a door (705 amended (2)); off the way he came by (972).
+			World._relocate(existing, _free_beside(player.tile, Heel.arrival_kept(player.tile), player.facing))  # On his side of a door (705 amended (2)); off the way he came by (972); behind him first (705 amended (3)).
 			# 705 amended (1): far, a fresh spawn on each client, not a slide across the map.
 			var resent := resend(existing)
 			print("[spawn] a player's companion %s waited at %s, %d from where they came back; beside them%s" % [
@@ -10850,7 +10850,7 @@ func _join_companion(record: PlayerRecord, player: Player) -> void:
 		else:
 			print("[spawn] a player's companion %s: hostile within %d of its saved tile %s; beside its owner instead" % [
 				pet_tag(record.player_id), SPAWN_SAFE_DISTANCE, saved])
-	var tile := _free_beside(wanted, Heel.arrival_kept(wanted)) if wanted == player.tile else _nearest_free(wanted)  # Off the way he came by (972).
+	var tile := _free_beside(wanted, Heel.arrival_kept(wanted), player.facing) if wanted == player.tile else _nearest_free(wanted)  # Off the way he came by (972); behind him first (705 amended (3)).
 	if not World.is_free(tile):
 		print("[net] no free tile for a player's companion %s near %s" % [pet_tag(record.player_id), wanted])
 		return
@@ -23466,29 +23466,51 @@ func _nearest_free(wanted: Vector2i) -> Vector2i:
 ## is none within 2000 cells (he stands in a shut closet). 972: never a
 ## cell of [param kept] (Heel.arrival_kept: the way he came by, its mouth and
 ## ring) while a free one beyond them is near; the first free one of them else.
-func _free_beside(at: Vector2i, kept := {}) -> Vector2i:
+## 705 amended (3) (TASK 41): of the free cells the search first reaches (its nearest ring), the one behind
+## [param facing] first (the most behind: facing (1, 1), the cell at (-1, -1) before (-1, 0)), then his sides,
+## the one ahead last; the search's own order (World.DIRECTIONS, east first) between equals. Without a facing (ZERO), the first found, as before: she was set down east of him
+## whatever his facing, and an arrival walked east began with her on his first cell (playtest's tour
+## set-downs; Heel.keep_clear stepped her aside as he set off).
+func _free_beside(at: Vector2i, kept := {}, facing := Vector2i.ZERO) -> Vector2i:
 	var queue: Array[Vector2i] = [at]
-	var seen: Dictionary[Vector2i, bool] = {at: true}
+	var depth: Dictionary[Vector2i, int] = {at: 0}
 	var i := 0
 	var first := Vector2i(-1, -1)
-	while i < queue.size() and seen.size() <= 2000:
+	var best := Vector2i(-1, -1)
+	var best_along := 0
+	while i < queue.size() and depth.size() <= 2000:
 		var tile := queue[i]
 		i += 1
+		if best != Vector2i(-1, -1) and depth[tile] > depth[best]:
+			return best  # The nearest ring's cells all weighed.
 		if World.is_free(tile) and not World.is_burning(tile):
 			if not kept.has(tile):
-				return tile
-			if first == Vector2i(-1, -1):
+				if facing == Vector2i.ZERO:
+					return tile
+				var along := (tile - at).x * facing.x + (tile - at).y * facing.y
+				if best == Vector2i(-1, -1) or along < best_along:
+					best = tile
+					best_along = along
+			elif first == Vector2i(-1, -1):
 				first = tile
-		if first != Vector2i(-1, -1) and World.distance(tile, at) > Heel.STOP + 2:
+		if best == Vector2i(-1, -1) and first != Vector2i(-1, -1) and World.distance(tile, at) > Heel.STOP + 2:
 			return first  # Nothing free beyond his way near him (a 1-wide stair foot): its ring, stepped off later.
 		for direction in World.DIRECTIONS:
 			var next := tile + direction
-			if not seen.has(next) and not crosses_door(tile, direction) and World.terrain_step_open(tile, direction):
-				seen[next] = true
+			if not depth.has(next) and not crosses_door(tile, direction) and World.terrain_step_open(tile, direction):
+				depth[next] = depth[tile] + 1
 				queue.append(next)
+	if best != Vector2i(-1, -1):
+		return best
 	if first != Vector2i(-1, -1):
 		return first
 	return _nearest_free(at)
+
+
+## 705 amended (3): where [param offset] from him lies for [param facing]: 0 behind him, 1 at his side, 2 ahead.
+static func beside_rank(offset: Vector2i, facing: Vector2i) -> int:
+	var along := offset.x * facing.x + offset.y * facing.y
+	return 0 if along < 0 else (1 if along == 0 else 2)
 
 
 ## Whether a step from [param from] the way [param direction] points crosses

@@ -12,6 +12,14 @@ var _failures := 0
 var _main: Node
 
 
+## 705 amended (3) sets her down behind him, (11, 1); this file's rows' timings and ways were written with her on (12, 2) (the arrival's own rows are companion_test's).
+func _pin_companion(cell: Vector2i) -> void:
+	var pet: Companion = _main._companions.get(Net.player_id)
+	if pet != null and is_instance_valid(pet) and pet.spawned and pet.tile != cell and World.is_free(cell):
+		World._relocate(pet, cell)
+	print("[ui_test] her first cell %s" % [pet.tile if pet != null and is_instance_valid(pet) else "none"])
+
+
 func _ready() -> void:
 	World.set_process(false)
 	Net.port = preload("res://tests/test_ports.gd").of(17840)  # Its own, beside the other tests'.
@@ -21,6 +29,7 @@ func _ready() -> void:
 	_test_game_menu()
 	_main = preload("res://main.tscn").instantiate()
 	add_child(_main)
+	_pin_companion(Vector2i(12, 2))
 	await _test_escape()
 	_test_options_choices()
 	_test_look_rows()

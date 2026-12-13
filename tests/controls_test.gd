@@ -1909,6 +1909,7 @@ func _test_free_route_held() -> void:
 	for entity in World.get_entities():
 		if entity.spawned and (entity is Monster or entity is Companion) and World.distance(entity.tile, Vector2i(7, 3)) <= 10:
 			World.despawn(entity)
+	var pets_out := _own_companion_out(Vector2i(7, 3))  # 705 amended (3): out for the whole row, wherever she is, put back after.
 	var player := _place_player(Vector2i(3, 3))
 	var holder := _held_body("talker", Vector2i(8, 3))
 	_check(_main._free_body_ahead(player, Vector2(7.2, 3.0), Vector2(1, 0)) == holder
@@ -1954,6 +1955,7 @@ func _test_free_route_held() -> void:
 		_free_start(player)
 		_main._free_route(player, Vector2i(8, 3))
 		holder = _held_body(kind, Vector2i(8, 3))
+		_own_companion_out(Vector2i(7, 3), pets_out)
 		var walk := _held_walk(player, 240)
 		_check(not _walking() and World.distance(player.tile, Vector2i(8, 3)) == 1 and walk["stall"] <= 0.3,
 				"%s on the cell clicked (8, 3): the walk ends beside it at %s, stood against it %.1f s (at most 0.3)" % [kind, player.free_pos, walk["stall"]])
@@ -1966,12 +1968,14 @@ func _test_free_route_held() -> void:
 		var planned: Array = (_main._free["path"] as Array).duplicate()
 		var on_it: Vector2i = planned[3] if planned.size() > 4 else Main.NONE
 		holder = _held_body(kind, on_it)
+		_own_companion_out(Vector2i(7, 3), pets_out)
 		walk = _held_walk(player, 600, Vector2i(11, 3))
 		var most := Main.FREE_BLOCKED_SECONDS + 0.15 if kind == "player" else 0.3
 		_check(walk["arrived"] and walk["stall"] <= most and walk["jog"] <= 0.1,
 				"%s on %s, the 4th cell of the route %s to (11, 3): gone round, at %s, stood against it %.1f s (at most %.2f), on the spot %.1f s (at most 0.1)" % [kind, on_it, planned, player.free_pos, walk["stall"], most, walk["jog"]])
 		World.despawn(holder)
 		holder.queue_free()
+	_own_companion_back(pets_out)
 	_stop_walk()
 	Net.controls = saved
 
@@ -2091,6 +2095,7 @@ func _test_free_beside_again() -> void:
 	for entity in World.get_entities():
 		if entity.spawned and (entity is Monster or entity is Companion) and World.distance(entity.tile, Vector2i(9, 3)) <= 10:
 			World.despawn(entity)
+	var pets_out := _own_companion_out(Vector2i(9, 3))  # 705 amended (3): out for the whole row, wherever she is, put back after.
 	var player := _place_player(Vector2i(3, 3))
 	_free_start(player)
 	var occupant := World.get_entity_at(Vector2i(10, 3))
@@ -2101,6 +2106,7 @@ func _test_free_beside_again() -> void:
 	var planned: Array = (_main._free["path"] as Array).duplicate()
 	var end: Vector2i = planned.back() if not planned.is_empty() else Main.NONE
 	var holder := _held_body("talker", end)
+	_own_companion_out(Vector2i(9, 3), pets_out)
 	var walk := _held_walk(player, 480)
 	_check(_main._pack_wanted == chest and not _walking() and player.tile != end and World.reaches(player, chest)
 			and walk["stall"] <= 0.3 and walk["jog"] <= 0.1,
@@ -2119,6 +2125,7 @@ func _test_free_beside_again() -> void:
 		if cell != end and World.is_free(cell):
 			others.append(_held_body("talker", cell))
 	holder = _held_body("talker", end)
+	_own_companion_out(Vector2i(9, 3), pets_out)
 	walk = _held_walk(player, 480)
 	_check(not _walking() and World.distance(player.tile, end) == 1 and walk["stall"] <= 0.3 and walk["jog"] <= 0.1,
 			"the chest's every side held (%d): the walk ends beside the one on %s at %s, stood %.1f s, on the spot %.1f s" % [others.size() + 1, end, player.free_pos, walk["stall"], walk["jog"]])
@@ -2128,6 +2135,7 @@ func _test_free_beside_again() -> void:
 	World.despawn(chest)
 	chest.queue_free()
 	_main._pack_wanted = null
+	_own_companion_back(pets_out)
 	_stop_walk()
 	Net.controls = saved
 
@@ -2178,6 +2186,43 @@ func _held_body(kind: String, cell: Vector2i) -> GridEntity:
 	_main.add_child(body)
 	World.spawn(body, cell)
 	return body
+
+
+## 705 amended (3) (the coordinator's ruling): the players' companions (Main's own) taken out of a row that walks as
+## if none were near, wherever they are: moved 12 cells or more off its walk and held there, not acting, till the row
+## ends ([companion, cell, acted] added to [param out], for _own_companion_back). Called again before each of the row's
+## walks: one brought back meanwhile (downed in an earlier row, brought back by the healer, set down behind him) is taken
+## out too. The rows' own clearing takes one only within 10 cells of their walk at their start; she came back in during
+## the row (since she is set down behind him, she came back on his way round). Moved, not despawned: a despawn drops her
+## from Main's own records, which later rows read.
+func _own_companion_out(walk: Vector2i, out := []) -> Array:
+	for value: Variant in _main._companions.values():
+		if not value is Companion or not is_instance_valid(value) or not (value as Companion).spawned:
+			continue
+		var pet: Companion = value
+		if out.any(func(each: Array) -> bool: return each[0] == pet):
+			continue
+		var away := Main.NONE
+		for y in range(0, 40):
+			for x in range(0, 40):
+				var at := Vector2i(x, y)
+				if away == Main.NONE and World.distance(at, walk) >= 12 and World.is_walkable(at) and World.is_free(at):
+					away = at
+		out.append([pet, pet.tile, pet.acts])
+		pet.acts = false
+		if away != Main.NONE:
+			World._relocate(pet, away)
+	return out
+
+
+## The companions _own_companion_out moved, back on their cells (the nearest free if taken) and acting as they did.
+func _own_companion_back(out: Array) -> void:
+	for each: Array in out:
+		var pet: Companion = each[0]
+		var cell: Vector2i = each[1]
+		if is_instance_valid(pet) and pet.spawned:
+			World._relocate(pet, cell if World.is_free(cell) else _main._nearest_free(cell))
+			pet.acts = each[2]
 
 
 ## The click route walked up to [param frames] frames (to [param cell], if

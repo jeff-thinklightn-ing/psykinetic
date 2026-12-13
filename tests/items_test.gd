@@ -1144,9 +1144,24 @@ func _test_bash() -> void:
 	World.shield_bashed.connect(bashed)
 	# Lowered, the left button is the sword's.
 	var hp := imp.hp
+	# 705 amended (3) (the coordinator's ruling): the row passed on his companion's blow, never his (she stood beside
+	# the imp and struck it; his sword winds up 2 ticks). She is out of reach for the row (moved off and held, not
+	# despawned: Main's own records of her are read by later rows), put back after; inside its one step his sword winds
+	# up at the imp, no bash is made, and the imp is as it was.
+	var pet_out: Companion = _main._companions.get(Net.player_id)
+	var pet_cell := pet_out.tile if pet_out != null and pet_out.spawned else World.NO_CELL
+	var pet_acted := pet_out != null and pet_out.acts
+	if pet_cell != World.NO_CELL:
+		pet_out.acts = false
+		World._relocate(pet_out, _main._nearest_free(host.tile - d * 6))
 	World.command_attack(host, imp)
 	_steps(1)
-	_check(imp.hp < hp and bashes.is_empty() and host.next_bash_tick == 0, "the shield lowered: the left button strikes with the sword (%d -> %d)" % [hp, imp.hp])
+	var aimed: Variant = host.wind_up.get("target")
+	_check(aimed == imp and imp.hp == hp and bashes.is_empty() and host.next_bash_tick == 0,
+			"the shield lowered: the left button strikes with the sword (wound up at %s, %d -> %d, %d bashes)" % [aimed.name if aimed is Node else "nothing", hp, imp.hp, bashes.size()])
+	if pet_cell != World.NO_CELL:
+		World._relocate(pet_out, pet_cell if World.is_free(pet_cell) else _main._nearest_free(pet_cell))
+		pet_out.acts = pet_acted
 	# Raised, it bashes.
 	put_back.call()
 	World.try_stance(host, "block")

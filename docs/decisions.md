@@ -41223,6 +41223,40 @@ aside give it up, nothing struck, the body walking; pressing on and a lean
 of 0.42 aside keep it, and it lands. Server only, protocol unchanged, no
 new class_name.
 
+705 amended (3) (decision_number.sh's label; the coordinator's TASK 41, 2026-12-13): set down beside him on an
+arrival, she takes the cell behind him first, then his sides, the one ahead last. Main._free_beside searched out from his
+cell in World.DIRECTIONS' order and took the first free cell, so she went on his east cell whatever his facing; an
+arrival walked east began with her on his first cell, and as he set off Heel.keep_clear stepped her aside (playtest's
+tour set-downs by the console's move, C:/dev/review/look/v0.1.251/pause251f: him at (218, 202), her at (219, 202), his
+first step east). Now _free_beside(at, kept, facing) searches as before (no door edge crossed, 705 amended (2); no
+wall; 972's kept cells passed over while a free one beyond is near) and, of the free cells at the depth it first finds
+one, takes the most behind [param facing] (the least offset . facing: facing (1, 1), the cell at (-1, -1) first), the
+search's order between equals; facing ZERO as before. _join_companion passes his facing at the arrival: on a join the
+facing his record kept (PlayerRecord.capture), put back by World.restore in _join_player before her join; a zone
+entry by stair, link or travel and the near-death return carry the facing he went with (out of a building, facing out
+of it); a recruit, her freeing and her rejoin from over REJOIN_NEAR, his facing then. Her saved tile, where fit, still
+wins. Rows (companion_test _test_arrival_behind): in the open each of the 8 facings sets her straight behind him, no
+facing east as before; in the test room, walled behind, a side, and walled behind and at his sides, ahead; a travel back
+to the wilds facing east sets her behind him and a click walk east never takes her off his line (with the old order she
+was on his first cell, 4 ticks off his line); the console's move across the wilds facing east sets her behind him. The
+row puts his facing back before its travel home: the guide row after it (708) settles her where the arrival put her.
+Three rows of other scenes had passed on where she happened to stand, and with her set down a cell off they failed
+(the coordinator's ruling: mended in this take, their owners told): items_test's "the shield lowered: the left button
+strikes with the sword" (379) passed on her blow, never his (his sword winds up 2 ticks, the row steps 1); she is now
+moved off and held for it, and it checks inside its one step that his sword winds up at the imp with no bash and the
+imp unharmed. controls_test's held-route "player" case and "the chest's every side held" cleared companions within 10
+cells at their start only, and she walked back in; the players' companions are now moved 12 cells off and held before
+each of their walks, put back after. Each row fails when its subject is made wrong by hand (the bash made in place of
+the blow; the held cell's way round, or the cells beside the one in the way, held too).
+A row goes up the crypt's stair (the barrow's link on (40, 1) to the wilds' from_crypt) facing north and north-west:
+the server holds the facing he stepped onto the stair with as he is set down (travel keeps it), every cell round him
+is the temple's wall, a shut step or kept (972), and she takes the least ahead of the free cells at the first depth that
+has one, (-2, 1) from him at both facings, where the east-first search took (-2, 0).
+Watched joined on the Lenovo (main 66953b568 beside this take's dd9b19a2e; C:/dev/review/look/v0.1.251/arrive254m2
+and arrive254t2): the console's move and the temple's stair down into the barrow; the stair up is shown by the row
+above, not by a look; a first join and a far rejoin were not watched.
+Server only; no message changes (the wire question is release's); no new class_name; no levels/ file.
+
 ## 706. Minimum holds on a companion's orders
 
 The box journal of Jeff's v0.1.187 play (09:03-09:31) shows her orders

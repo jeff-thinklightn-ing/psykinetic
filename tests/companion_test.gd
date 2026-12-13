@@ -200,6 +200,7 @@ func _second_half() -> void:
 	_test_heel_free_leader()
 	_test_heel_paced()
 	_test_heel_client_stops()
+	_test_arrival_behind()
 	_test_guide_free()
 	_test_look_asked()
 	_test_reset_free()
@@ -9904,7 +9905,209 @@ func _test_heel_client_stops() -> void:
 	World.enter_named(here)
 
 
+## 705 amended (3) (TASK 41): set down beside him on an arrival, she takes the cell behind him first, then his sides,
+## the one ahead last, of the free cells nearest him (_free_beside, its door and wall rules and 972's kept cells as
+## ever). Before it she went on his east cell whatever his facing, and an arrival walked east began with her on his
+## first cell: as he set off she stepped aside (playtest's tour set-downs by the console's move). (a) The open, each of
+## the 8 facings: the cell straight behind him; no facing: east, as before. (b) The test room: behind him walled, a side; behind
+## and his sides walled, ahead. (c) A travel back to the wilds facing east: she is set behind him, and a click walk east
+## at once never takes her off his line. (e) The console's move far across the wilds, facing east: behind him (west).
+func _test_arrival_behind() -> void:
+	print("\n== set down beside him on an arrival: behind him first, then a side, ahead last (705 amended (3)) ==")
+	var here := String(World.zone.name)
+	var came_from := _player().tile
+	var facing_was := _player().facing  # Put back before the travel home: the later rows' set-down goes by it now.
+	var controls_was: String = Net.controls
+	var steps_were := World.steps
+	Net.controls = "click"
+	# (b) first, in the test room's walls.
+	var owner := _player()
+	var pet := _companion()
+	var cases := {1: "", 2: ""}
+	var owner_was := owner.tile
+	for y in range(0, 24):
+		for x in range(0, 24):
+			var at := Vector2i(x, y)
+			if not World.is_walkable(at) or (cases[1] != "" and cases[2] != ""):
+				continue
+			for f: Vector2i in World.DIRECTIONS:
+				var least := 3
+				for d: Vector2i in World.DIRECTIONS:
+					var cell := at + d
+					if World.is_free(cell) and not World.is_burning(cell) and World.terrain_step_open(at, d) and not _main.crosses_door(at, d) and cell != pet.tile:
+						least = mini(least, Main.beside_rank(d, f))
+				if least not in [1, 2] or cases[least] != "":
+					continue
+				if World.get_entity_at(at) != null and World.get_entity_at(at) != owner:
+					continue
+				_put(owner, at)
+				var pick: Vector2i = _main._free_beside(at, {}, f)
+				cases[least] = "at %s facing %s: %s (rank %d)" % [at, f, pick - at, Main.beside_rank(pick - at, f)]
+				_check(World.distance(pick, at) == 1 and Main.beside_rank(pick - at, f) == least,
+					"%s: %s" % ["behind him walled, a side" if least == 1 else "behind him and his sides walled, ahead", cases[least]])
+				break
+	_check(cases[1] != "" and cases[2] != "", "the room has a cell walled behind and one walled behind and beside (%s)" % [cases])
+	_put(owner, owner_was)
+	# (a) the open, each facing.
+	_main.travel(Net.local_id, "wilds", "", {}, Vector2i(188, 208))
+	World.enter_named("wilds")
+	owner = _player()
+	pet = _companion()
+	var start := _open_stretch(owner)
+	var picks: Array[String] = []
+	var behind := 0
+	var old := NONE_CELL
+	if start != NONE_CELL and pet != null:
+		var at := start + Vector2i(10, 0)
+		_put(owner, at)
+		_put(pet, start + Vector2i(26, 0))
+		for f: Vector2i in World.DIRECTIONS:
+			var pick: Vector2i = _main._free_beside(at, {}, f)
+			picks.append("%s -> %s" % [f, pick - at])
+			if pick - at == -f:
+				behind += 1
+		old = _main._free_beside(at) - at
+	print("  (the open, by facing: %s; no facing: %s)" % [", ".join(picks), old])
+	_check(behind == 8 and old == Vector2i(1, 0), "in the open, each of the 8 facings: the cell straight behind him; no facing: east, as before (%s)" % [", ".join(picks)])
+	# (c) a travel back facing east, then a click walk east at once.
+	var travel_row := "no open stretch"
+	var off_line := 0
+	if start != NONE_CELL and pet != null:
+		var at := start + Vector2i(4, 0)
+		owner.facing = Vector2i(1, 0)
+		_main.travel(Net.local_id, here, "", {}, came_from)
+		World.enter_named(here)
+		_player().facing = Vector2i(1, 0)
+		_main.travel(Net.local_id, "wilds", "", {}, at)
+		World.enter_named("wilds")
+		owner = _player()
+		pet = _companion()
+		var set_down := pet.tile - owner.tile if pet != null else Vector2i.ZERO
+		var row := owner.tile.y
+		if pet != null:
+			var own: Variant = _main._free_own(owner)
+			_main._free_route(owner, owner.tile + Vector2i(4, 0))
+			_main._free["held"] = false
+			var clock := 0.0
+			var next_tick := World.TICK_DT
+			for i in 600:
+				if (_main._free["path"] as Array).is_empty() and own.pending.is_empty():
+					break
+				owner.free_allowance = World.FREE_COMMANDS_PER_SECOND
+				var intent: Vector2 = _main._wind_up_held(owner, _main._free_intent(owner, own, 0.012))
+				var commands: Array[Dictionary] = own.hold(owner, intent, 0.012)
+				if not commands.is_empty():
+					World.take_free(owner, commands)
+				clock += 0.012
+				while clock >= next_tick:
+					World.step()
+					next_tick += World.TICK_DT
+					if pet.tile.y != row:
+						off_line += 1
+			for i in 10:
+				World.step()
+				if pet.tile.y != row:
+					off_line += 1
+			owner.free_view = null
+		travel_row = "facing %s, set down at %s from him (rank %d), %d ticks off his line on the walk east" % [owner.facing, set_down, Main.beside_rank(set_down, Vector2i(1, 0)), off_line]
+	print("  (a travel back facing east: %s)" % travel_row)
+	_check(start != NONE_CELL and pet != null and travel_row.contains("(rank 0)") and off_line == 0,
+		"a travel back facing east: set down behind him, and the click walk east never takes her off his line (%s)" % travel_row)
+	# (e) the console's move, far across the wilds, facing east (as the tours' set-downs are).
+	var move_row := "no open stretch"
+	if start != NONE_CELL and owner != null:
+		owner.facing = Vector2i(1, 0)
+		var to := start + Vector2i(24, 0)
+		var reply: String = _main._move_command(PackedStringArray(["move", String(owner.name), str(to.x), str(to.y)]))
+		owner = _player()
+		pet = _companion()
+		var set_down := pet.tile - owner.tile if pet != null else Vector2i.ZERO
+		move_row = "%s; facing %s, set down at %s from him (rank %d)" % [reply, owner.facing, set_down, Main.beside_rank(set_down, owner.facing)]
+		_check(pet != null and owner.facing == Vector2i(1, 0) and set_down == Vector2i(-1, 0),
+			"the console's move (the tours' set-down), facing east: she is set down behind him, not on his first cell east (%s)" % move_row)
+	print("  (the console's move: %s)" % move_row)
+	# (f) up the crypt's stair (the barrow's link on (40, 1) to the wilds' from_crypt), walls round the set-down: at
+	# each facing he can step onto the stair with (north, as from (40, 2); north-west, as from (41, 2)) the server holds
+	# that facing as he is set down, and her cell is the least ahead of the free cells at the first depth that has one.
+	for f: Vector2i in [Vector2i(0, -1), Vector2i(-1, -1)]:
+		_main.travel(Net.local_id, "barrow")
+		World.enter_named("barrow")
+		_player().facing = f
+		_main.travel(Net.local_id, "wilds", "from_crypt")
+		World.enter_named("wilds")
+		owner = _player()
+		pet = _companion()
+		var stair_row := _stair_up_row(owner, pet)
+		print("  (up the crypt's stair facing %s: %s)" % [f, stair_row["text"]])
+		_check(pet != null and owner.facing == f and stair_row["least"],
+			"up the crypt's stair facing %s: held as he is set down, her cell the least ahead of the first free depth (%s)" % [f, stair_row["text"]])
+	if owner != null:
+		owner.free_view = null
+	Net.controls = controls_was
+	World.steps = steps_were
+	_player().facing = facing_was
+	_main.travel(Net.local_id, here, "", {}, came_from)
+	World.enter_named(here)
+
+
 const NONE_CELL := Vector2i(-1, -1)
+
+
+## (f)'s reading of a set-down: [param owner]'s cell, facing and the cells round him (each free, kept, a wall, a
+## shut step, a door, or held by whom), the free cells (hers counted free) not kept at the first depth that has one
+## (by steps open from his cell, as _free_beside searches), and whether hers is at that depth and the least ahead of
+## them ({"text", "least"}).
+func _stair_up_row(owner: Player, pet: Companion) -> Dictionary:
+	if owner == null or pet == null:
+		return {"text": "no player or no companion", "least": false}
+	var at := owner.tile
+	var kept: Dictionary = Heel.arrival_kept(at)
+	var ring: Array[String] = []
+	for d: Vector2i in World.DIRECTIONS:
+		var cell := at + d
+		var why := "free"
+		if not World.terrain_step_open(at, d):
+			why = "step shut" if World.is_walkable(cell) else "wall"
+		elif _main.crosses_door(at, d):
+			why = "a door"
+		elif cell == pet.tile:
+			why = "her"
+		elif not World.is_free(cell):
+			var by := World.get_entity_at(cell)
+			why = "held by %s" % (by.name if by != null else "?")
+		elif kept.has(cell):
+			why = "kept"
+		ring.append("%s %s" % [d, why])
+	var depth: Dictionary[Vector2i, int] = {at: 0}
+	var queue: Array[Vector2i] = [at]
+	var i := 0
+	var first := -1
+	var found: Array[Vector2i] = []
+	while i < queue.size() and depth.size() <= 2000:
+		var tile := queue[i]
+		i += 1
+		if first != -1 and depth[tile] > first:
+			break
+		if tile != at and (World.is_free(tile) or tile == pet.tile) and not World.is_burning(tile) and not kept.has(tile):
+			first = depth[tile]
+			found.append(tile)
+		for d: Vector2i in World.DIRECTIONS:
+			var next := tile + d
+			if not depth.has(next) and not _main.crosses_door(tile, d) and World.terrain_step_open(tile, d):
+				depth[next] = depth[tile] + 1
+				queue.append(next)
+	var f := owner.facing
+	var least_along := 99
+	for cell in found:
+		least_along = mini(least_along, (cell - at).x * f.x + (cell - at).y * f.y)
+	var hers := pet.tile - at
+	var her_along := hers.x * f.x + hers.y * f.y
+	var listed: Array[String] = []
+	for cell in found:
+		listed.append("%s %d" % [cell - at, (cell - at).x * f.x + (cell - at).y * f.y])
+	return {"least": found.has(pet.tile) and her_along == least_along,
+		"text": "him at %s facing %s, her at %s (%s, %d ahead); round him: %s; kept %s; free at depth %d (offset, ahead): %s" % [
+			at, f, pet.tile, hers, her_along, ", ".join(ring), kept.keys(), first, ", ".join(listed)]}
 
 
 ## A straight stretch 31 by 5 near [param owner]: walkable, free (but for him and her), no door's cell, no gap,
