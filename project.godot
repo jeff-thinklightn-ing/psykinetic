@@ -103,3 +103,7 @@ plane_origin={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+
+[threading]
+
+worker_pool/max_threads=4
