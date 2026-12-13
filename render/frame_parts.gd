@@ -159,6 +159,13 @@ static func add(name: StringName, usec: int) -> void:
 	_notes[name] = int(_notes.get(name, 0)) + usec
 
 
+## TASK 49 (4a): [param since]'s usec to now added to [param name]; returns now.
+static func lap(name: StringName, since: int) -> int:
+	var now := Time.get_ticks_usec()
+	add(name, now - since)
+	return now
+
+
 ## A note on this frame: [param value] kept (the last wins).
 static func note(name: StringName, value: Variant) -> void:
 	_notes[name] = value
@@ -254,7 +261,8 @@ static func describe(frame_msec: float, parts: Dictionary, messages: Dictionary,
 
 
 ## The parts named inside the cut (notes' usec), in this order.
-const WITHIN: Array[StringName] = [&"bot", &"world_process", &"net_process", &"net_tick", &"input", &"settings_save", &"status_query"]
+const WITHIN: Array[StringName] = [&"bot", &"world_process", &"net_process", &"net_tick", &"input", &"settings_save", &"status_query",
+		&"mk_bodies", &"mk_vary", &"mk_instance", &"mk_materials", &"mk_look", &"mk_rig", &"mk_sockets", &"mk_puppet_rest", &"mk_add", &"mk_gear"]
 
 
 static func _described_cut(cuts: Dictionary, notes: Dictionary) -> String:

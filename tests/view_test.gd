@@ -23196,6 +23196,11 @@ func _test_frame_parts() -> void:
 	# Step 4: the floor is 50 ms, and each line ends with its frame's number.
 	_check(FrameParts.LONG_MSEC == 50.0, "the probe prints frames over 50 ms (LONG_MSEC %.0f)" % FrameParts.LONG_MSEC)
 	_check(FrameParts.frame_words(1234) == "; frame 1234", "the frame's number on the line: %s" % FrameParts.frame_words(1234))
+	# TASK 49 (4a): a body's making split, named after the frame's own parts.
+	notes[&"mk_bodies"] = 2000
+	notes[&"mk_rig"] = 3500
+	var make_line := FrameParts.describe(450.0, parts, messages, notes, engine, [42, 300, 0, 2097152], cuts)
+	_check(make_line.ends_with("within: bot 2.5, net_tick 400.0, mk_bodies 2.0, mk_rig 3.5"), "a body's making on the line: %s" % make_line.substr(want.length()))
 
 
 func _check(ok: bool, label: String) -> void:

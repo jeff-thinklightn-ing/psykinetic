@@ -24624,10 +24624,12 @@ func _sync_puppets() -> void:
 				facing.rotation.y = yaw
 		if entity is Resident and not Net.is_authority():
 			_mirror_hands(entity as Resident)  # Before anything reads its hands: a guard's spear.
+		var t_gear := Time.get_ticks_usec() if FrameParts.on and made else 0  # TASK 49 (4a) probe: a made body's first gear.
 		_sync_held(entity, puppet)
 		_slide_reach(puppet)
 		_sync_worn(entity, puppet)
 		_sync_worn_gear(entity, puppet)  # After the armour: a cloak over it, the cape under it.
+		if t_gear > 0: FrameParts.lap(&"mk_gear", t_gear)
 		if entity is Resident:
 			_sync_carried(entity as Resident, puppet, id)
 			_sync_addressing(entity as Resident, puppet)
@@ -26220,6 +26222,7 @@ func _light_vigil(puppet: Node3D, model: Dictionary) -> void:
 ## kept as the puppet's "rig"; its fight's clips (a model's "moves") as its
 ## "moves".
 static func _make_model(model: Dictionary, puppet: Node3D) -> Node3D:
+	var t := Time.get_ticks_usec() if FrameParts.on else 0  # TASK 49 (4a) probe.
 	var body := Node3D.new()
 	body.name = "Body"
 	var scene := (load(model["scene"]) as PackedScene).instantiate() as Node3D
@@ -26227,6 +26230,7 @@ static func _make_model(model: Dictionary, puppet: Node3D) -> Node3D:
 	scene.rotation.y = float(model.get("faces", 0.0))
 	body.add_child(scene)
 	scene.scale = Vector3.ONE * float(puppet.get_meta("model_scale", 1.0))
+	if FrameParts.on: t = FrameParts.lap(&"mk_instance", t)
 	# A body's fixed parts (belt, boots) on art-kit's palette, as its pieces are.
 	for mesh: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		for surface in mesh.mesh.get_surface_count():
@@ -26237,6 +26241,7 @@ static func _make_model(model: Dictionary, puppet: Node3D) -> Node3D:
 				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				if model.get("one_shell", false):
 					mesh.set_surface_override_material(surface, one_shell(own))
+	if FrameParts.on: t = FrameParts.lap(&"mk_materials", t)
 	if model.get("parts", false):
 		# A person's tunic in their colour; an ally's in its look's, and a monster drawn as a person's
 		# (793, pc-character's side: its sprite's tint is its mass's shade, not its clothes, and drew
@@ -26277,6 +26282,7 @@ static func _make_model(model: Dictionary, puppet: Node3D) -> Node3D:
 					mesh.set_blend_shape_value(index, maxf(ears, 0.0) if key == "Ears_Big" else maxf(-ears, 0.0))
 	if model.has("tint"):
 		_tint(scene, str(model["tint"]), puppet.get_meta("tint", Color.WHITE))
+	if FrameParts.on: t = FrameParts.lap(&"mk_look", t)
 	puppet.set_meta("gaits", model.get("gaits", GAITS))
 	puppet.set_meta("backpedal", float(model.get("backpedal", ArtKit.feel("client3d.backpedal_clip_speed", BACKPEDAL_CLIP_SPEED))))
 	puppet.set_meta("fidgets", model.get("fidgets", FIDGETS))
@@ -26292,6 +26298,7 @@ static func _make_model(model: Dictionary, puppet: Node3D) -> Node3D:
 	rig.kind = str(model["scene"]).get_file().get_basename()  # vary_log's kind (977 amended (2)).
 	rig.gaits = PackedStringArray((model.get("gaits", GAITS) as Array).map(func(gait: Array) -> String: return str(gait[0])))
 	rig.loop(_idle_clip(puppet))
+	if FrameParts.on: t = FrameParts.lap(&"mk_rig", t)
 	if model.has("sockets"):
 		_attach_sockets(scene, model["sockets"], float(puppet.get_meta("model_scale", 1.0)), puppet)
 		_wear_hat(scene, puppet)
@@ -26305,6 +26312,7 @@ static func _make_model(model: Dictionary, puppet: Node3D) -> Node3D:
 			rig.posture(pose, 1.0)
 			puppet.set_meta("posture", pose)  # Faded off lying (_posture_lying).
 	puppet.set_meta("rig", rig)
+	if FrameParts.on: t = FrameParts.lap(&"mk_sockets", t)
 	return body
 
 
@@ -30458,6 +30466,9 @@ static func body_of(entity: GridEntity) -> StringName:
 
 func _make_puppet(entity: GridEntity) -> Node3D:
 	if FrameParts.on: FrameParts.count(&"body")  # TASK 48 probe step 3.
+	var t := Time.get_ticks_usec() if FrameParts.on else 0  # TASK 49 (4a) probe: the rest is the whole less the named parts.
+	var t_whole := t
+	var t_model := 0
 	_free_name_for(entity)
 	var puppet := Node3D.new()
 	puppet.name = entity.name
@@ -30477,7 +30488,9 @@ func _make_puppet(entity: GridEntity) -> Node3D:
 	var shape := EntityFactory.shape_name_for(entity.spawn_spec)
 	var model := model_for(entity)
 	if not model.is_empty():
+		if FrameParts.on: t = Time.get_ticks_usec()
 		_vary(entity, puppet, model)
+		if FrameParts.on: t_model += FrameParts.lap(&"mk_vary", t) - t
 	var art := art_slot_for(entity)
 	var creature := creature_slot_for(entity) if model.is_empty() else ""
 	if creature != "":
@@ -30549,7 +30562,9 @@ func _make_puppet(entity: GridEntity) -> Node3D:
 		# The pick shape: the body's own.
 		collision.shape = _pick_shape(shape, body.mesh)
 	else:
+		if FrameParts.on: t = Time.get_ticks_usec()
 		puppet.add_child(_make_model(model, puppet))
+		if FrameParts.on: t_model += Time.get_ticks_usec() - t
 		_light_vigil(puppet, model)
 		var capsule := CapsuleShape3D.new()
 		capsule.radius = MODEL_RADIUS
@@ -30636,7 +30651,12 @@ func _make_puppet(entity: GridEntity) -> Node3D:
 		var belt: Node3D = (puppet.get_meta("sockets", {}) as Dictionary).get("belt_r")
 		if belt != null:
 			belt.add_child(_hanging_lantern(true))
+	if FrameParts.on: t = Time.get_ticks_usec()
 	add_child(puppet)
+	if FrameParts.on:
+		var t_added := FrameParts.lap(&"mk_add", t)
+		FrameParts.add(&"mk_puppet_rest", (t_added - t_whole) - t_model - (t_added - t))
+		FrameParts.add(&"mk_bodies", 1000)  # A count, printed as ms: 1.0 a body.
 	return puppet
 
 
