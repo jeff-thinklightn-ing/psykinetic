@@ -10,6 +10,10 @@
 # Exit: the client's (0 every check passed, 1 one failed, 2 never joined).
 set -u
 TOUR_SERVER_ARGS="${TOUR_SERVER_ARGS:-}"
+# TOUR_PROXY: the client joins through tools/net_proxy.gd with these arguments
+# (e.g. "--delay=80 --jitter=25 --loss=1 --burst=1": each way), on PORT + 2;
+# unset, it joins the server directly.
+TOUR_PROXY="${TOUR_PROXY:-}"
 # TOUR_MINUTES: the tour's own watchdog (tour.gd), the client's and server's limits after it.
 TOUR_MINUTES="${TOUR_MINUTES:-20}"
 CLIENT_SECONDS=$((TOUR_MINUTES * 60 + 250))
@@ -120,14 +124,30 @@ PY
 	fi
 	# Off-screen (--offscreen, a renderer for stills) or headless; silent either way.
 	DISPLAY_ARGS="--headless"; [ "$VIEW" = "--offscreen" ] && DISPLAY_ARGS="--position 4000,4000"
+	JOIN_PORT=$PORT
+	proxy=""
+	if [ -n "$TOUR_PROXY" ]; then
+		JOIN_PORT=$((PORT + 2))
+		# shellcheck disable=SC2086
+		APPDATA="$APPDATA_DIR" /usr/bin/timeout $((CLIENT_SECONDS + 60)) "$GODOT" --log-file "$(godot_log "tour_${TOUR}_proxy")" --headless --audio-driver Dummy \
+			--script res://tools/net_proxy.gd -- "--listen=$JOIN_PORT" "--server=$PORT" $TOUR_PROXY --seed=7 "--seconds=$((CLIENT_SECONDS + 55))" \
+			</dev/null >"$DIR/proxy.log" 2>&1 &
+		proxy=$!
+		echo "tour: the client joins through the proxy on $JOIN_PORT: $TOUR_PROXY"
+		sleep 1
+	fi
 	# shellcheck disable=SC2086
 	APPDATA="$APPDATA_DIR" /usr/bin/timeout $((CLIENT_SECONDS + 50)) "$GODOT" --log-file "$(godot_log "tour_${TOUR}_client")" $DISPLAY_ARGS --audio-driver Dummy --path . --scene res://tests/tour/tour.tscn -- \
-		--client --address=127.0.0.1 "--port=$PORT" "--token=$TOKEN" --name=Tourbot "--player-id=$PLAYER" \
+		--client --address=127.0.0.1 "--port=$JOIN_PORT" "--token=$TOKEN" --name=Tourbot "--player-id=$PLAYER" \
 		"--tour=$TOUR" "--tour-admin=$ADMIN" "--tour-out=$WIN_DIR" "--tour-minutes=$TOUR_MINUTES" "--test-exit-after=$CLIENT_SECONDS" \
 		"--tour-phase=$phase" </dev/null >"$DIR/client.log" 2>&1
 	phase_code=$?
 	[ "$phase_code" -ne 0 ] && code=$phase_code
 	touch "$STOP"
+	if [ -n "$proxy" ]; then
+		kill "$proxy" 2>/dev/null
+		wait "$proxy" 2>/dev/null
+	fi
 	wait "$server"
 	phase=$((phase + 1))
 done
