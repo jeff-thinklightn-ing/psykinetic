@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3191)
+## Lines in the code (3196)
 
 ### companions (Pip, Wren, Nix) (721)
 
@@ -1425,7 +1425,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (665)
+### other (sim) (670)
 
 | | Line | Where |
 |---|---|---|
@@ -1809,6 +1809,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s goes adventuring; its work waits | `sim/towns.gd` note_companion_out() |
 |  | what the town owed: %s's own purse, settling | `sim/towns.gd` settle_companion() |
 |  | %s settles in the town for good | `sim/towns.gd` settle_companion() |
+|  | towns: fields and water | `sim/towns.gd` _town_turn() |
+|  | towns: stand-ins and benches | `sim/towns.gd` _town_turn() |
 |  | %s comes to be the town's %s | `sim/towns.gd` _appoint() |
 |  | %s comes to be the town's %s | `sim/towns.gd` _appoint() |
 |  | the town sets about building a %s | `sim/towns.gd` unlock() |
@@ -1930,6 +1932,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | its zone sleeps | `sim/wanderers.gd` step() |
 |  | under half its hp | `sim/wanderers.gd` _on_damaged() |
 |  | bitten %d times, never struck back | `sim/wanderers.gd` _on_damaged() |
+|  | towns, production, economy | `sim/world.gd` TOWNS_PART |
+|  | a wanderer comes | `sim/world.gd` WANDERER_COMES |
 |  | no pieces timed | `sim/world.gd` _residents_said() |
 |  | ; %d path searches, %.1f ms | `sim/world.gd` _residents_said() |
 |  | , the longest %.1f ms to (%d, %d) | `sim/world.gd` _residents_said() |
@@ -1938,10 +1942,11 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | , the longest %.1f ms to (%d, %d) | `sim/world.gd` _residents_said() |
 |  | %d tick%s over %d ms, the worst %.1f ms (tick %d): %s | `sim/world.gd` _note_slow() |
 |  | (companion turns: %s) | `sim/world.gd` _note_slow() |
+|  | (towns turn: %s) | `sim/world.gd` _note_slow() |
 |  | %s %d frame%s over %d ms outside the sim, the worst %.1f ms | `sim/world.gd` _note_slow() |
 |  | far and sleeping monsters | `sim/world.gd` step() |
 |  | after the tick (snapshot, sky) | `sim/world.gd` step() |
-|  | towns, production, economy | `sim/world.gd` world_tick() |
+|  | towns: stages told | `sim/world.gd` world_tick() |
 |  | stamina, wounds, buffs | `sim/world.gd` _step_zone() |
 |  | on each tick, the rest | `sim/world.gd` _step_zone() |
 |  | on each tick, the rest | `sim/world.gd` _step_zone() |
