@@ -28,7 +28,8 @@ extends RefCounted
 ## server-status question, and the tour bot's own work (its per-frame
 ## sampler and its clicks), so a stall in the bot reads as the bot's.
 
-const LONG_MSEC := 100.0
+## 50 since step 4 (the coordinator, 12-13): a frame of 50 to 100 ms is seen too.
+const LONG_MSEC := 50.0
 ## A message whose handler took longer than this has its size counted
 ## (var_to_bytes, only then: the count is itself work).
 const SIZE_USEC := 5000
@@ -81,6 +82,12 @@ static func described_render(render_was: Array, render_now: Array, resources: in
 	return "; video memory %+.1f MB (texture %+.1f, buffer %+.1f), resources %+d, draw calls %d, objects drawn %d; built: %s, the two frames before: %s" % [
 			mb.call(0), mb.call(1), mb.call(2), resources, int(render_now[3]), int(render_now[4]), _built_words(built),
 			_built_words(before[0]) + " | " + _built_words(before[1])]
+
+
+## Step 4: the frame's number (Engine.get_frames_drawn), so the gap between
+## two long frames is counted in frames, not in log lines.
+static func frame_words(frames: int) -> String:
+	return "; frame %d" % frames
 
 
 static func _built_words(built: Dictionary) -> String:
@@ -194,6 +201,7 @@ static func close(frame_msec: float, compiles: int, viewport: RID) -> String:
 		}
 		line = describe(frame_msec, _parts, _messages, _notes, engine, made, cut(_view_start, _stamps, now_usec))
 		line += described_render(_render_was if not _render_was.is_empty() else render_now, render_now, int(made[4]), _built, _built_before)
+		line += frame_words(Engine.get_frames_drawn())
 		print(line)
 		lines += 1
 	_parts = {}
