@@ -8,7 +8,7 @@ who says it (by file, a best guess), where it lives, and **L** when lore's pages
 (`docs/lore/`) quote it word for word, usually a line Jeff passed. The guide is
 `docs/voice.md`; Jeff's own words in it are never reworded without asking him.
 
-## Only in the party log (15)
+## Only in the party log (16)
 
 Lines whose only delivery is `party_log.add`, the server's own list that her mind reads and no
 client is ever sent (748 amended (7)): a player never sees them. Give each a delivery that
@@ -33,6 +33,7 @@ A line Main builds from another file's text (an offer's result line) isn't caugh
 | %s said: "%s" | `main.gd` _on_companion_said() |
 | %s's camp%s falls. | `main.gd` _check_camps() |
 | %s %s at knucklebones (%d games to %d). | `main.gd` _bond_played() |
+| %s gives %s %s. | `main.gd` _beggar_fed() |
 
 ## Chest titles (4)
 
@@ -47,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3181)
+## Lines in the code (3186)
 
 ### companions (Pip, Wren, Nix) (721)
 
@@ -803,7 +804,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | Her card: %s%s Already true of her: %s She believes: %s What was just said: %s | `sim/companion_facts.gd` extract_prompt() |
 |  | - nothing more yet | `sim/companion_facts.gd` extract_prompt() |
 
-### deal and quest windows (212)
+### deal and quest windows (214)
 
 | | Line | Where |
 |---|---|---|
@@ -837,6 +838,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | the next building | `sim/offers.gd` _build_words() |
 |  | Give %s the remains of %s | `sim/offers.gd` _relic_offers() |
 |  | %s's remains, brought up from the crypt, for the altar. | `sim/offers.gd` _relic_offers() |
+|  | %s, from your pack. | `sim/offers.gd` _feed_offer() |
+|  | Give %s some food | `sim/offers.gd` _feed_offer() |
 |  | %s, %d gold | `sim/offers.gd` _vendor_offers() |
 |  | %s for %d gold, for the road. Mind, no one will buy it back off you. | `sim/offers.gd` _vendor_offers() |
 |  | %s, %d gold | `sim/offers.gd` _camp_offers() |
@@ -2248,7 +2251,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (856)
+### server and windows (859)
 
 | | Line | Where |
 |---|---|---|
@@ -2740,6 +2743,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | sold to a camp trader | `main.gd` _camp_bought() |
 |  | I've enough of that for now. | `main.gd` _camp_bought() |
 |  | There's %d gold for it. | `main.gd` _camp_bought() |
+|  | shared food when the store was bare | `main.gd` _beggar_fed() |
+| U | %s gives %s %s. | `main.gd` _beggar_fed() |
+|  | by %s at %s, a gift | `main.gd` _beg_eat() |
 |  | Your amulet holds all the blessing it can. Keep %s safe, and bring the remains to me when it has room. | `main.gd` _relic_returned() |
 |  | You carry no blessing from below yet. Keep %s safe until you have stood before what waits there, then bring the remains to me. | `main.gd` _relic_returned() |
 |  | laid on the altar | `main.gd` _relic_returned() |
@@ -3320,7 +3326,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1159)
+## Lines in the data (1165)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3868,7 +3874,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | over a share of a harvest | `grudge.causes[5]` |
 |  | over a promise broken | `grudge.causes[6]` |
 
-### levels/residents.json (158)
+### levels/residents.json (164)
 
 | | Line | Key |
 |---|---|---|
@@ -3971,6 +3977,12 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | Thanks. Back to it. | `guard_fight.raised[1]` |
 |  | I'll not forget that. | `guard_fight.raised[2]` |
 |  | You were carried to the temple hurt in last night's fighting, and are off duty until tomorrow. | `guard_fight.laid_up` |
+|  | shared food when the store was bare | `beggars.why` |
+|  | Store's bare again. If you've a bite to spare, I'd not say no. | `beggars.ask[0]` |
+|  | Spare a bite, friend? | `beggars.bark[0]` |
+|  | Give %s some food | `beggars.row` |
+|  | %s, from your pack. | `beggars.row_words` |
+|  | Bless you for {count} {item}. That'll see me through the day. | `beggars.thanks[0]` |
 |  | anything i can do | `asked.kinds.work[7]` |
 |  | what do you do | `asked.kinds.self[4]` |
 |  | who might you be | `asked.kinds.self[5]` |
