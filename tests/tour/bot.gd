@@ -312,9 +312,6 @@ func click(at: Vector2i, button := MOUSE_BUTTON_LEFT) -> void:
 		# point on the screen, never a clamped one: a cell off the screen or behind the lens fails here, in the tour's log.
 		point = screen_point(at)
 		if is_nan(point.x):
-			await face_toward(at)  # Off the screen or behind the lens: a player turns the camera first.
-			point = screen_point(at)
-		if is_nan(point.x):
 			expect(false, "a click at %s has a point on the screen" % at, "off the screen or behind the lens: not pressed")
 			return
 	for pressed: bool in [true, false]:
@@ -442,7 +439,7 @@ func _leg_toward(at: Vector2i, most := CLICK_LEG) -> Vector2i:
 		return leg
 	# A player clicks what he sees: under the low camera at the playing zoom fewer than CLICK_LEG cells show ahead (the
 	# Lenovo's t50loop1c and t50bank, 12-13: 24-cell legs off the screen). The farthest route cell well inside the
-	# screen; none (the way runs behind the lens): a near one, which click() turns the camera to.
+	# screen; none (the way runs behind the lens): a near one.
 	for i in range(mini(route.size(), most) - 1, -1, -1):
 		if _clear_on_screen(route[i]):
 			return route[i]
@@ -456,30 +453,6 @@ func _clear_on_screen(at: Vector2i) -> bool:
 		return false
 	var rect: Rect2 = main.get_viewport().get_visible_rect()
 	return point.y >= rect.position.y + rect.size.y * 0.15 and point.x >= rect.position.x + rect.size.x * 0.05 and point.x <= rect.end.x - rect.size.x * 0.05
-
-
-## The camera turned, as a player turns it, to the resting view (of the eight) that puts [param at] most up the screen
-## (the yaw set and held as a hand's turn, as verify.gd's _lk_cam does).
-func face_toward(at: Vector2i) -> void:
-	var view: Node = main.get("_client3d")
-	if view == null or at == cell():
-		return
-	var walk := Vector2(at - cell()).normalized()
-	var best := 0.0
-	var best_dot := -2.0
-	for k in 8:
-		var y := 45.0 * k
-		var d := Main.wasd_vector(Vector2(0, -1), y).normalized().dot(walk)
-		if d > best_dot:
-			best_dot = d
-			best = y
-	for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to", "_hand_yaw"]:
-		view.set(key, best)
-	view.set("_ease_t", 1.0)
-	if view.has_method("_turned_by_hand"):
-		view.call("_turned_by_hand")
-	log_line("  the camera turned to yaw %s, %s up the screen" % [best, at])
-	await frames(3)
 
 
 ## Fights [param foe] as a player does: a left click on it (Main's click:

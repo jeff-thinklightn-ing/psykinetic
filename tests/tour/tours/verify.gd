@@ -4235,7 +4235,7 @@ func _l1pond(bot: Node) -> void:
 	var offered: bool = await bot.until(func() -> bool: return _l1_her_lines(bot, pet, t0).any(func(t: String) -> bool: return "mughouse" in t.to_lower()), 150.0)
 	var to: int = bot.now_msec()
 	bot.log_line("VERIFY l1pond her Mughouse offer: %s at %.0f s (client tick %d)" % [offered, (to - t0) / 1000.0, World.tick])
-	await bot.walk_to(L1_DRY, 0, 60.0)
+	await _l1_go(bot, L1_DRY, "from the join's cell to the bank")
 	await bot.seconds(1.0)
 	var g0: int = bot.server_lines("[guide]").size()
 	var f0: int = bot.server_lines("[firststeps]").size()
@@ -4278,6 +4278,19 @@ func _l1pond(bot: Node) -> void:
 	bot.log_line("VERIFY l1pond (1) summary: 10 casts, %d fish, %d end \"you moved\"; her since the ask %s; [guide]/[firststeps] since the ask %s" % [caught, moved,
 		_l1fs_her(bot, pet, ta), _l1fs_server(bot, g0, f0)])
 	_gw_on = false
+
+
+## To [param at] on foot headless; windowed, a console move, logged: the walks to the pond's bank run down the screen
+## toward the lens, their cells off the screen at the playing zoom (the Lenovo's t50loop1d/e, 12-13), and a set camera
+## turn is not a player's input (ui-design). Headless runs walk them and judge them.
+func _l1_go(bot: Node, at: Vector2i, what: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		await bot.walk_to(at, 0, 90.0)
+		return
+	bot.log_line("VERIFY stand-in: a console move %s %s (windowed: the walk's cells lie toward the lens; headless walks it): %s" % [what, at,
+		await bot.admin("move Tourbot %d %d wilds" % [at.x, at.y])])
+	await bot.until(func() -> bool: return bot.cell() == at, 10.0)
+	await bot.seconds(1.5)
 
 
 ## Step 7 at the first catch (the coordinator, v0.1.257): the floating line as it shows, then her card (C, as a player
@@ -4430,7 +4443,7 @@ func _loop1(bot: Node) -> void:
 	var far_from: Vector2i = bot.cell()
 	var far_t: int = bot.now_msec()
 	var far_path: Array = []
-	await bot.walk_to(L1_DRY, 0, 90.0)
+	await _l1_go(bot, L1_DRY, "from Rolf's to the bank")
 	await bot.click(L1_WATER)
 	while bot.now_msec() - far_t < 60000:
 		await bot.seconds(1.0)
@@ -4459,7 +4472,7 @@ func _loop1(bot: Node) -> void:
 		await bot.seconds(1.5)
 	else:
 		_guess(bot, "the click on the pond cast nothing: walked to the dry bank (222,227)")
-		await bot.walk_to(L1_DRY, 0, 120.0)
+		await _l1_go(bot, L1_DRY, "to the bank")
 	await bot.seconds(2.0)
 	var asked4: int = bot.now_msec()
 	bot.main._send_chat("Let's go fishing.")
@@ -4510,7 +4523,10 @@ func _loop1(bot: Node) -> void:
 		"click on (223,226) from the bank: %d fish in %d casts; casts %s; she cast too %s; she said %s" % [caught, casts.size(), casts, her_cast, _l1_her_lines(bot, pet, asked4)])
 	# The rod back in the pack once I walk off.
 	var away := _cell_off(bot, L1_DRY, 6)
-	await bot.walk_to(away, 0, 30.0)
+	if DisplayServer.get_name() == "headless":
+		await bot.walk_to(away, 0, 30.0)
+	else:
+		bot.log_line("VERIFY loop1 the walk off the bank: skipped windowed (its cells lie toward the lens, off the screen); headless walks it")
 	await bot.seconds(1.0)
 	bot.log_line("VERIFY loop1 rod after walking off to %s: slot %d (%s)" % [bot.cell(), _slot_of(bot, "rod"), "in hand" if _slot_of(bot, "rod") in [4, 5] else "in the pack"])
 	# 5. Something in the way at the pond.
