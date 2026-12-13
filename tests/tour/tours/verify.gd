@@ -4237,6 +4237,7 @@ func _l1pond(bot: Node) -> void:
 	bot.log_line("VERIFY l1pond her Mughouse offer: %s at %.0f s (client tick %d)" % [offered, (to - t0) / 1000.0, World.tick])
 	await _l1_go(bot, L1_DRY, "from the join's cell to the bank")
 	await bot.seconds(1.0)
+	pet = bot.companion()
 	var g0: int = bot.server_lines("[guide]").size()
 	var f0: int = bot.server_lines("[firststeps]").size()
 	var ta: int = bot.now_msec()
@@ -4290,6 +4291,7 @@ func _l1_go(bot: Node, at: Vector2i, what: String) -> void:
 	bot.log_line("VERIFY stand-in: a console move %s %s (windowed: the walk's cells lie toward the lens; headless walks it): %s" % [what, at,
 		await bot.admin("move Tourbot %d %d wilds" % [at.x, at.y])])
 	await bot.until(func() -> bool: return bot.cell() == at, 10.0)
+	await bot.until(func() -> bool: return bot.companion() != null, 10.0)
 	await bot.seconds(1.5)
 
 
@@ -4298,9 +4300,10 @@ func _l1_go(bot: Node, at: Vector2i, what: String) -> void:
 var _l1_rewarded := false
 
 
-func _l1_reward(bot: Node, pet: GridEntity) -> void:
+func _l1_reward(bot: Node) -> void:
 	if _l1_rewarded:
 		return
+	var pet: GridEntity = bot.companion()  # Her body as drawn now (a console move gives the client a new one: t57loop1).
 	_l1_rewarded = true
 	await _snap(bot, "loop1_7_reward")
 	bot.log_line("VERIFY loop1 step 7 at the first catch: on screen %s" % [_l1_screen(bot, ["leisure", "company", "bond", "ease", "went fishing"])])
@@ -4444,6 +4447,7 @@ func _loop1(bot: Node) -> void:
 	var far_t: int = bot.now_msec()
 	var far_path: Array = []
 	await _l1_go(bot, L1_DRY, "from Rolf's to the bank")
+	pet = bot.companion()
 	await bot.click(L1_WATER)
 	while bot.now_msec() - far_t < 60000:
 		await bot.seconds(1.0)
@@ -4468,11 +4472,12 @@ func _loop1(bot: Node) -> void:
 			await bot.frames(2)
 		bot.log_line("VERIFY loop1 far cast: %s; fish on me %d" % [" -> ".join(far_states), _l1_fish(bot)])
 		if _l1_fish(bot) > 0:
-			await _l1_reward(bot, pet)
+			await _l1_reward(bot)
 		await bot.seconds(1.5)
 	else:
 		_guess(bot, "the click on the pond cast nothing: walked to the dry bank (222,227)")
 		await _l1_go(bot, L1_DRY, "to the bank")
+		pet = bot.companion()
 	await bot.seconds(2.0)
 	var asked4: int = bot.now_msec()
 	bot.main._send_chat("Let's go fishing.")
@@ -4512,7 +4517,7 @@ func _loop1(bot: Node) -> void:
 				first_catch = true
 				await bot.seconds(2.0)
 				bot.log_line("VERIFY loop1 first catch in the casts: on screen %s; her %s" % [_l1_screen(bot, ["leisure", "company", "bond", "regard"]), _l1_her_lines(bot, pet, asked4)])
-				await _l1_reward(bot, pet)
+				await _l1_reward(bot)
 		var told: Array = _l1_told(bot, told0)
 		casts.append("%d: %s%s; told %s" % [c, " -> ".join(states) if not states.is_empty() else "NO CAST", " (CAUGHT)" if got else "", told])
 		bot.log_line("VERIFY loop1 cast %s; rod in slot %d; server %s" % [casts.back(), _slot_of(bot, "rod"), bot.server_lines("fish: ").slice(-2)])
