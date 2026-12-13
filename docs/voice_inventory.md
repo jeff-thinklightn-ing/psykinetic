@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3186)
+## Lines in the code (3188)
 
 ### companions (Pip, Wren, Nix) (721)
 
@@ -1425,7 +1425,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (663)
+### other (sim) (665)
 
 | | Line | Where |
 |---|---|---|
@@ -1928,6 +1928,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | Telegraphs and boss moves | `sim/tuning.gd` fields() |
 |  | Knockback and mass | `sim/tuning.gd` fields() |
 |  | its zone sleeps | `sim/wanderers.gd` step() |
+|  | under half its hp | `sim/wanderers.gd` _on_damaged() |
+|  | bitten %d times, never struck back | `sim/wanderers.gd` _on_damaged() |
 |  | no pieces timed | `sim/world.gd` _residents_said() |
 |  | ; %d path searches, %.1f ms | `sim/world.gd` _residents_said() |
 |  | , the longest %.1f ms to (%d, %d) | `sim/world.gd` _residents_said() |
