@@ -4186,6 +4186,7 @@ func _loop1(bot: Node) -> void:
 	var far_from: Vector2i = bot.cell()
 	var far_t: int = bot.now_msec()
 	var far_path: Array = []
+	await bot.walk_to(L1_DRY, 0, 90.0)
 	await bot.click(L1_WATER)
 	while bot.now_msec() - far_t < 60000:
 		await bot.seconds(1.0)
@@ -4193,7 +4194,7 @@ func _loop1(bot: Node) -> void:
 		if bot.me().fishing is Dictionary and not str(bot.me().fishing.get("state", "")).is_empty():
 			break
 	var far_state := str(bot.me().fishing.get("state", "")) if bot.me().fishing is Dictionary else ""
-	bot.log_line("VERIFY loop1 far click on the pond %s from %s (%d off): after %.1f s at %s, cast state \"%s\"; my cells each 1 s %s; told %s" % [L1_WATER, far_from, World.distance(far_from, L1_WATER),
+	bot.log_line("VERIFY loop1 walked south-east to the dry bank (222,227) (the pond is off the screen from Rolf's at the playing zoom), then a click on the pond %s; from %s (%d off): after %.1f s at %s, cast state \"%s\"; my cells each 1 s %s; told %s" % [L1_WATER, far_from, World.distance(far_from, L1_WATER),
 		(bot.now_msec() - far_t) / 1000.0, bot.cell(), far_state, far_path, _l1_told(bot, far_t)])
 	if not far_state.is_empty():
 		var far_states: Array = [far_state]
@@ -4211,8 +4212,8 @@ func _loop1(bot: Node) -> void:
 		bot.log_line("VERIFY loop1 far cast: %s; fish on me %d" % [" -> ".join(far_states), _l1_fish(bot)])
 		await bot.seconds(1.5)
 	else:
-		_guess(bot, "the far click cast nothing: walked to the bank (225,228)")
-		await bot.walk_to(L1_BANK, 0, 120.0)
+		_guess(bot, "the click on the pond cast nothing: walked to the dry bank (222,227)")
+		await bot.walk_to(L1_DRY, 0, 120.0)
 	await bot.seconds(2.0)
 	var asked4: int = bot.now_msec()
 	bot.main._send_chat("Let's go fishing.")
@@ -4262,7 +4263,7 @@ func _loop1(bot: Node) -> void:
 	_l1_step(bot, 4, "you find the water and fish", "SEEN" if caught > 0 and not str(casts[0]).contains("NO CAST") else "NOT SEEN",
 		"click on (223,226) from the bank: %d fish in %d casts; casts %s; she cast too %s; she said %s" % [caught, casts.size(), casts, her_cast, _l1_her_lines(bot, pet, asked4)])
 	# The rod back in the pack once I walk off.
-	var away := _cell_off(bot, L1_BANK, 6)
+	var away := _cell_off(bot, L1_DRY, 6)
 	await bot.walk_to(away, 0, 30.0)
 	await bot.seconds(1.0)
 	bot.log_line("VERIFY loop1 rod after walking off to %s: slot %d (%s)" % [bot.cell(), _slot_of(bot, "rod"), "in hand" if _slot_of(bot, "rod") in [4, 5] else "in the pack"])
