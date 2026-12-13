@@ -7,9 +7,12 @@ notes (decision 324).
 
 ## Unreleased
 
-- Deer and rabbits graze a good way out past a town's outer houses, and a herd whose home lies nearer walks off to grazing farther out, never running (740 amended (2)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+
+## v0.1.259
+
+- Deer and rabbits graze a good way out past a town's outer houses, and a herd whose home lies nearer walks off to grazing farther out, never running (740 amended (2)).
 
 ## v0.1.258
 
