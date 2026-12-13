@@ -10366,16 +10366,14 @@ func _wake_workings(list: Array, here: Zone, place: String) -> int:
 		var db := int(depth.get(b.tile, -1))
 		return da > db if da != db else (a.tile.x < b.tile.x if a.tile.x != b.tile.x else a.tile.y < b.tile.y))
 	var want := clampi(int(plan["quota"]) - int(plan["mined"]), 0, seams.size())
-	var deeper := clampi(ceili(seams.size() * float(economy.workings_rule().get("deep_share", 0.5))), want, seams.size())
-	var pool := seams.slice(0, deeper)
+	# 835 amended (2): near_share of the sacks (rounded down) from the nearer seams, the rest from the deeper
+	# deep_share: fewer monsters by the way to the near ones (TASK 63's measure).
+	var deep_pool := clampi(ceili(seams.size() * float(economy.workings_rule().get("deep_share", 0.5))), 0, seams.size())
+	var near := clampi(floori(want * float(economy.workings_rule().get("near_share", 0.0))), 0, seams.size() - deep_pool)
+	var deeper := clampi(deep_pool, want - near, seams.size())
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash("%s:%d" % [place, period])
-	for i in range(pool.size() - 1, 0, -1):
-		var j := dice.randi_range(0, i)
-		var swap: Seam = pool[i]
-		pool[i] = pool[j]
-		pool[j] = swap
-	var chosen := pool.slice(0, want)
+	var chosen := _drawn(seams.slice(0, deeper), want - near, dice) + _drawn(seams.slice(deeper), near, dice)
 	var filled := 0
 	for seam: Seam in seams:
 		var full := seam in chosen
@@ -10392,6 +10390,16 @@ func _wake_workings(list: Array, here: Zone, place: String) -> int:
 		seam.keep()
 	_log("workings: %s laid for period %d, %d of %d seams full" % [place, period, chosen.size(), seams.size()])
 	return filled
+
+
+## [param count] of [param pool] in an order [param dice] shuffles (835's period draw).
+func _drawn(pool: Array[Seam], count: int, dice: RandomNumberGenerator) -> Array[Seam]:
+	for i in range(pool.size() - 1, 0, -1):
+		var j := dice.randi_range(0, i)
+		var swap: Seam = pool[i]
+		pool[i] = pool[j]
+		pool[j] = swap
+	return pool.slice(0, count)
 
 
 ## Steps over [param here]'s floor from [param from] (835): a spawn point's

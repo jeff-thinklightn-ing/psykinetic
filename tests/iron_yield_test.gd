@@ -5,7 +5,8 @@ extends Node
 ## sacks each period wakes against it; what one newcomer's trip can carry (his load band for each sack
 ## beside the pick); and where the full sacks lie against Hollowfell's guards: each seam's steps from the
 ## way in and the monsters within GUARD_CELLS of its shortest way, for the near half and the deep half,
-## and the pools deep_share 0.25 to 1 would draw from. Figures are printed; the rows check the yield's
+## and the pools deep_share 0.25 to 1 would draw from (near_share's sacks among the nearer seams, 835
+## amended (2)). Figures are printed; the rows check the yield's
 ## rule on the laid world (never 45 of 10). SHOW true prints the figures as FAIL lines and fails the run,
 ## so a run on saturn (which returns only FAIL lines) brings them back; false for the suite.
 
@@ -25,7 +26,7 @@ func _ready() -> void:
 
 
 func _check(ok: bool, what: String) -> void:
-	print("  %s  %s" % ["PASS" if ok else "FAIL", what])
+	print("  %s  %s" % ["PASS" if ok and not SHOW else "FAIL" if not ok else "FAIL  ROW PASSED", what])
 	if not ok:
 		_failed += 1
 
@@ -201,9 +202,17 @@ func _guards(hf: Zone, rule: Dictionary, generation: int) -> void:
 		_say("g%d deep_share %.2f: the pool %d seams, steps %s, guards between %s" % [generation, share, pool.size(), _spread(pool, 0), _spread(pool, 2)])
 	_say("g%d the near half (%d seams): steps %s, guards between %s" % [generation, rows.size() - half, _spread(rows.slice(half), 0), _spread(rows.slice(half), 2)])
 	_check(rows.all(func(row: Array) -> bool: return row[2] >= 0), "generation %d: every seam reached from the way in" % generation)
+	# 835 amended (2): near_share of the period's sacks among the nearer seams (outside the deep_share pool), the rest in it.
+	var pool := ceili(rows.size() * float(rule.get("deep_share", 0.5)))
 	var full_rows := rows.filter(func(row: Array) -> bool: return row.size() > 4 and row[4])
-	_check(not full_rows.is_empty() and full_rows.all(func(row: Array) -> bool: return rows.find(row) < half),
-		"generation %d: the period's full seams (%d) all in the deeper half (deep_share %.2f)" % [generation, full_rows.size(), float(rule.get("deep_share", 0.5))])
+	var near_full := full_rows.filter(func(row: Array) -> bool: return rows.find(row) >= pool)
+	var deep_full := full_rows.filter(func(row: Array) -> bool: return rows.find(row) < pool)
+	var near_want := floori(full_rows.size() * float(rule.get("near_share", 0.0)))
+	var near_guards := near_full.map(func(row: Array) -> int: return int(row[2]))
+	var deep_guards := deep_full.map(func(row: Array) -> int: return int(row[2]))
+	_check(not full_rows.is_empty() and near_full.size() == near_want and deep_full.size() == full_rows.size() - near_want,
+		"generation %d: of the period's %d full seams, %d among the nearer seams (guards by the way %s) and %d past them in the deep_share %.2f pool (%s)" % [
+			generation, full_rows.size(), near_full.size(), near_guards, deep_full.size(), float(rule.get("deep_share", 0.5)), deep_guards])
 	World.enter(was)
 
 

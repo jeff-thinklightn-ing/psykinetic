@@ -175,6 +175,19 @@ func _test_workings() -> void:
 		if now_full.size() != 2:
 			_check(false, "period %d: 2 full (%s)" % [period + 1, now_full])
 	_check(sets.size() >= 2, "over 6 periods the full ones vary, always 2 (%s)" % [sets.keys()])
+	# 835 amended (2): near_share 0.5 of the period's 2 sacks (1) among the nearer three, the other among the deeper three.
+	rules["workings"]["near_share"] = 0.5
+	var split := true
+	var near_sets := {}
+	for period in range(6, 12):
+		World.steps = (period + 1) * roundi(3 * DayNight.day_steps)
+		World.refill_seams()
+		var now_full: Array = seams.filter(func(seam: Seam) -> bool: return not seam.spent).map(func(seam: Seam) -> Vector2i: return seam.tile)
+		var deep_ones := now_full.filter(func(cell: Vector2i) -> bool: return cell in deepest)
+		split = split and now_full.size() == 2 and deep_ones.size() == 1
+		near_sets[str(now_full.filter(func(cell: Vector2i) -> bool: return not cell in deepest))] = true
+	_check(split and near_sets.size() >= 2, "near_share 0.5: of 2 sacks, 1 among the nearer half and 1 among the deeper, each period; the near one varies (%s)" % [near_sets.keys()])
+	rules["workings"].erase("near_share")
 	rules["workings"]["on"] = false
 	for seam: Seam in seams:
 		seam.sacks = 0

@@ -56506,6 +56506,20 @@ use them (none seated or sought in 7 days). Economy.ore_noted(town, player_id, s
 World.counter_order refuses a reforge for the ore the town lacks: companions' hook for her dig want (the interface agreed
 with companions, TASK 63 (b)); economy_test _test_workings_wanted: each note told as made, none for nothing short. Server
 only; protocol unchanged; no class_name; no bullet; the package stays off.
+835 amended (2) (economy, TASK 63, the coordinator's approval of step (a)'s pick; label from tools/decision_number.sh):
+near_share, a share of a period's sacks among the nearer seams. 835 amended (1)'s measure put every full sack in the deeper
+half, past 4 to 9 of Hollowfell's 14 monsters by the way, where a 20 hp newcomer with a 5-gold pick carries 2 sacks
+burdened. economy.json workings "near_share": 0.5: World._wake_workings draws floor(near_share x the sacks wanted) from the
+seams outside the deep_share pool and the rest from it (the pool widened only if it must hold them), each part shuffled by
+the period's dice (World._drawn); 0 is as before, the same draw. For Umbrage's 20 ore, 2 sacks near and 2 deep: the 2 he
+carries alone near, the other 2 deeper (with Wren the whole 20). What the run showed, on saturn over generations 1 to 4
+(iron_yield_test): the near full seams lay past [3, 2], [4, 1], [4, 0], [6, 0] monsters by the way, so one near sack was free
+or nearly so in each generation and the other was not always; the deep ones past [9, 6], [5, 6], [6, 4], [6, 6]. Whether
+that is right for a 20 hp newcomer is playtest's whole-loop run to say; if it is not, the next step is economy's to propose
+(the near sacks drawn from the nearest third), not built here. mine_test _test_workings: near_share 0.5 of 2 sacks, 1 among the nearer three and 1 among the deeper, each period,
+the near one varying; iron_yield_test: each generation's full seams split so, their monsters by the way printed (its SHOW
+prints the rows too). Nothing changes while the workings are off. Server only; protocol unchanged; no class_name; no
+bullet; the package stays off.
 
 ## 838. Layout sense in every generated map: the hold and Hollowfell laid to every rule
 
