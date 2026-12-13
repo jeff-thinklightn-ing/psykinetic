@@ -17201,6 +17201,7 @@ func _crypt666(bot: Node) -> void:
 		await bot.wait_mark("k6_read_lay", 60.0)
 		bot.log_line("%s verdict (joined, two clients): server script errors %d; the quest after %s" % [tag, bot.server_lines("SCRIPT ERROR").size(),
 			JSON.stringify(bot.me().get("quest") if bot.me() != null else {}).left(200)])
+		_k6_once(bot, tag)
 		return
 	# The watcher (TASK 41, 12-12: bot 2, the second joined client): beside the knight, reading what is told to me of the other.
 	var knight1 := await _k6_hall(bot, tag, Vector2i(2, 0))
@@ -17238,6 +17239,30 @@ func _crypt666(bot: Node) -> void:
 	bot.log_line("%s verdict (joined, two clients): server script errors %d; %d of 3 of the knight's lines named %s by its plate; the knight %s" % [tag,
 		bot.server_lines("SCRIPT ERROR").size(), got, other_name, knight1.tile if knight1 != null else "NOT SEEN"])
 	bot.expect(got == 3, tag + ": each of the knight's three lines names the other player by their plate (%d of 3)" % got)
+	_k6_once(bot, tag)
+
+
+## Each of the knight's lines heard by this client, with how many times within K6_TWICE_MS of the first (12-12's Lenovo run: his
+## opening, "put down" and "carry my bones" came twice within 0.1 s on both clients; dungeon's 629 amended (4), 3d3e2a201, on main):
+## each heard once.
+const K6_TWICE_MS := 2000
+func _k6_once(bot: Node, tag: String) -> void:
+	var rows: Array = []
+	var twice := 0
+	var seen_at: Dictionary = {}  # text -> msec of its first hearing in the current window
+	for h: Dictionary in bot.heard:
+		if not "Leofric" in str(h["speaker"]):
+			continue
+		var t := str(h["text"])
+		var ms: int = h["msec"]
+		if seen_at.has(t) and ms - int(seen_at[t]) <= K6_TWICE_MS:
+			twice += 1
+			rows.append("AGAIN after %.2f s: \"%s\"" % [(ms - int(seen_at[t])) / 1000.0, t.left(60)])
+		else:
+			seen_at[t] = ms
+			rows.append("once: \"%s\"" % t.left(60))
+	bot.log_line("%s: the knight's lines heard here: %d, %d of them again within %.1f s: %s" % [tag, rows.size(), twice, K6_TWICE_MS / 1000.0, rows])
+	bot.expect(twice == 0, tag + ": each of the knight's lines heard once (%d heard again)" % twice)
 
 
 ## The name plate my client draws over [param who] (its puppet's Name label, as name_plates reads it), "" while none is drawn: never the
@@ -17808,6 +17833,8 @@ const PZ_ZOOM := 0.4
 const PZ_STAND_MS := 500
 ## How long after I walk on her return to my line is looked for.
 const PZ_BACK_MS := 3000
+## A long frame (companions' finding, 12-12: one over about 67 ms in my last quarter cell carries me past the centre).
+const PZ_LONG_MS := 67
 
 ## The pause run (the coordinator, 12-12, on trail41b's reading "every sideways step of hers comes when I start, pause or stop"): trail41's
 ## road (_tr_walks), at the low camera's zoom 0.4, my own camera turned as trail41 turns it, walked five ways (pause_<case>_NN stills, a
@@ -17840,14 +17867,16 @@ func _pause41(bot: Node) -> void:
 	for p: float in PZ_PAUSES:
 		rows.append(await _pz_walk(bot, view, tag, road, "p%02d" % roundi(p * 10), p, 0))
 	rows.append(await _pz_walk(bot, view, tag, road, "short", 0.0, PZ_SHORT))
+	# The coordinator, 12-12: how long a frame is at 0.4 on this road when no still is taken (a player's own frames).
+	rows.append(await _pz_walk(bot, view, tag, road, "p03_nostill", 0.3, 0, false))
 	bot.log_line("%s verdict (joined, one client): server script errors %d; %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), " | ".join(rows)])
-	bot.expect(not rows.any(func(r: String) -> bool: return "NOT WALKED" in r or "NOT AT ITS END" in r), tag + ": all five walks walked to their end")
+	bot.expect(not rows.any(func(r: String) -> bool: return "NOT WALKED" in r or "NOT AT ITS END" in r), tag + ": all six walks walked to their end")
 	bot.expect(bot.server_lines("SCRIPT ERROR").is_empty(), tag + ": no server script error")
 
 
 ## One of _pause41's walks: [param pause] s at each PZ_LEG leg's end (0: one click to the end), or with [param short] > 0 a click every
 ## [param short] cells placed before I arrive. Its row for the verdict.
-func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, pause: float, short: int) -> String:
+func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, pause: float, short: int, take_stills := true) -> String:
 	var from: Vector2i = w["from"]
 	var to: Vector2i = w["to"]
 	var way := Vector2i(signi(to.x - from.x), signi(to.y - from.y))
@@ -17888,6 +17917,20 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 	var hers: Array = [[0, World.tick, pet.tile]]
 	var grabs: Array = []
 	var drawn := DisplayServer.get_name() != "headless" and view != null
+	# Each frame: [ms from the first click, its length ms, my drawn point along my line (cells from the start; FreeNet.Own.shown), my
+	# facing along it (+ the walk's way, - back)]: the coordinator's check of companions' cause (a long frame in my last quarter cell
+	# carries my drawn body past the cell's centre, and the step back reads as my way through her cell).
+	var frames: Array = []
+	var along := func() -> float:
+		var me: GridEntity = bot.me()
+		if me == null:
+			return NAN
+		var own: Variant = me.get("free_view")
+		var p: Vector2 = own.shown(me) if own is Main.FreeNet.Own else Vector2(me.tile)
+		return (p - Vector2(from)).dot(line)
+	var facing := func() -> float:
+		var me: GridEntity = bot.me()
+		return me.shown_facing().normalized().dot(line) if me != null else NAN
 	var idx := 0
 	await _pz_click(bot, view, targets[0], label)
 	var arrived := -1
@@ -17903,12 +17946,13 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 			await bot.frames(1)
 		var now: int = bot.now_msec()
 		longest = maxi(longest, now - last_frame)
+		frames.append([now - t0, now - last_frame, snappedf(along.call(), 0.001), snappedf(facing.call(), 0.01)])
 		last_frame = now
 		if bot.cell() != mine[-1][2]:
 			mine.append([now - t0, World.tick, bot.cell()])
 		if pet.tile != hers[-1][2]:
 			hers.append([now - t0, World.tick, pet.tile])
-		if now - t0 >= TR_SNAP_MS * n:
+		if take_stills and now - t0 >= TR_SNAP_MS * n:
 			n += 1
 			var lf := _lens_faults(bot, view, pet, yaw)
 			var note := "%s: %.2f s from the first click, tick %d, %s; me at %s, her at %s, her sideways %+.2f from my line, %d cells from me%s" % [label,
@@ -17971,6 +18015,9 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 	if stood_at >= 0:
 		stands.append([int(mine[-1][0]), -1, mine[-1][2]])
 	var aside_at := 0
+	var long_arrivals := 0
+	var aside_after_long := 0
+	var aside_after_short := 0
 	var in_stands: Array = []
 	for s: Array in stands:
 		var stop: int = s[0]
@@ -17995,10 +18042,17 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 				back_ms = ms
 		aside_at += 1 if off_ms >= 0 else 0
 		in_stands.append([stop, go])
-		bot.log_line("%s: my %s at %s from %.2f s%s: her steps in it %d; her first step off my line %s; her return %s" % [label,
+		var arr := _pz_arrival(frames, (Vector2(s[2] as Vector2i) - Vector2(from)).dot(line), stop, go)
+		if arr["long"]:
+			long_arrivals += 1
+			aside_after_long += 1 if off_ms >= 0 else 0
+		else:
+			aside_after_short += 1 if off_ms >= 0 else 0
+		bot.log_line("%s: my %s at %s from %.2f s%s: her steps in it %d; her first step off my line %s; her return %s; %s" % [label,
 			"stand" if go >= 0 else "stop at the end", s[2], stop / 1000.0, " to %.2f s (%.2f s)" % [go / 1000.0, (go - stop) / 1000.0] if go >= 0 else "",
 			steps, "%.2f s after my stop, to %s (%+.2f)" % [(off_ms - stop) / 1000.0, off_cell, side.call(off_cell)] if off_ms >= 0 else "none",
-			("%.2f s after my next step" % ((back_ms - go) / 1000.0)) if back_ms >= 0 else ("none within %.1f s" % (PZ_BACK_MS / 1000.0) if off_ms >= 0 and go >= 0 else "-")])
+			("%.2f s after my next step" % ((back_ms - go) / 1000.0)) if back_ms >= 0 else ("none within %.1f s" % (PZ_BACK_MS / 1000.0) if off_ms >= 0 and go >= 0 else "-"),
+			arr["line"]])
 	# Her steps off my line while I walk (outside every stand, and after my first TR_LEAD cells).
 	var lead_ms: int = int(mine[TR_LEAD][0]) if mine.size() > TR_LEAD else 1 << 30
 	var off_walking := 0
@@ -18010,11 +18064,56 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 		if absf(o) >= 0.5 and not was_off and not standing and ms >= lead_ms:
 			off_walking += 1
 		was_off = absf(o) >= 0.5
-	var row := "%s: %s, my stands %d (the end's included), her steps off my line at %d of them, off my line while I walked %d (after my first %d cells), my turns %d, her turns %d, the longest frame %d ms, %d stills" % [
-		case, "stood at its end" if stood_at >= 0 else "NOT AT ITS END", stands.size(), aside_at, off_walking, TR_LEAD,
-		_tr_turns(mine.map(func(m: Array) -> Array: return [m[1], m[2]])), _tr_turns(hers.map(func(h: Array) -> Array: return [h[1], h[2]])), longest, stills]
+	var dts: Array = frames.map(func(f: Array) -> int: return int(f[1]))
+	dts.sort()
+	var over := dts.filter(func(d: int) -> bool: return d > PZ_LONG_MS).size()
+	var row := "%s: %s, my stands %d (the end's included), her steps off my line at %d of them; arrivals with a frame over %d ms in my last quarter cell %d, her aside at %d of them, at %d of the %d others; off my line while I walked %d (after my first %d cells), my turns %d, her turns %d; frames %d, median %d ms, 90th %d ms, longest %d ms, over %d ms %d; %d stills" % [
+		case, "stood at its end" if stood_at >= 0 else "NOT AT ITS END", stands.size(), aside_at, PZ_LONG_MS, long_arrivals, aside_after_long,
+		aside_after_short, stands.size() - long_arrivals, off_walking, TR_LEAD,
+		_tr_turns(mine.map(func(m: Array) -> Array: return [m[1], m[2]])), _tr_turns(hers.map(func(h: Array) -> Array: return [h[1], h[2]])),
+		dts.size(), dts[dts.size() / 2] if not dts.is_empty() else -1, dts[int(dts.size() * 0.9)] if not dts.is_empty() else -1, longest, PZ_LONG_MS, over, stills]
 	bot.log_line("%s: %s" % [label, row])
 	return row
+
+
+## My arrival at a stand whose cell's centre is [param centre] along my line, from _pz_walk's frames ([ms, length, along, facing]):
+## the frames from my entering its last quarter cell (along >= centre - 0.25, from [param stop] - 800 ms) to the first that drew me no
+## farther, their lengths; my drawn point's peak past the centre; whether it then came back (by over 0.02 before [param go]); whether my
+## facing turned back (along my line under 0) in the stand. {line, long}: long when one of those frames was over PZ_LONG_MS.
+func _pz_arrival(frames: Array, centre: float, stop: int, go: int) -> Dictionary:
+	var end: int = go if go >= 0 else stop + 1500
+	var i0 := -1
+	for i in frames.size():
+		if int(frames[i][0]) >= stop - 800 and float(frames[i][2]) >= centre - 0.25:
+			i0 = i
+			break
+	if i0 < 0:
+		return {"line": "my arrival: no frame drew me in its last quarter cell", "long": false}
+	var quarter: Array = [int(frames[i0][1])]
+	var i := i0 + 1
+	while i < frames.size() and int(frames[i][0]) <= end and float(frames[i][2]) - float(frames[i - 1][2]) >= 0.005:
+		quarter.append(int(frames[i][1]))
+		i += 1
+	var peak := -INF
+	var peak_i := i0
+	for k in range(i0, frames.size()):
+		if int(frames[k][0]) > end:
+			break
+		if float(frames[k][2]) > peak:
+			peak = float(frames[k][2])
+			peak_i = k
+	var back := 0.0
+	var flipped := false
+	for k in range(i0, frames.size()):
+		if int(frames[k][0]) > end:
+			break
+		if k > peak_i:
+			back = maxf(back, peak - float(frames[k][2]))
+		if int(frames[k][0]) >= stop - 200 and float(frames[k][3]) < 0.0:
+			flipped = true
+	var longest: int = quarter.max()
+	return {"long": longest > PZ_LONG_MS, "line": "my arrival: the frames in my last quarter cell %s ms (the longest %d), my drawn point's peak %+.3f past the cell's centre, %s, my facing %s" % [
+		quarter, longest, peak - centre, "it came back %.3f after" % back if back > 0.02 else "no step back", "turned back in the stand" if flipped else "never turned back"]}
 
 
 ## A click on cell [param c] itself at its own point on the screen; at zoom 1.0 when it is off the screen at the zoom drawn, the zoom put
