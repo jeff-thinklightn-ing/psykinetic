@@ -15,6 +15,18 @@ extends RefCounted
 ## was handled, and the pipeline compiles, nodes, objects and static memory
 ## the frame made. Kinds only: no player's or companion's name or id.
 ## Off, the cost is one bool read per timed call.
+## Step 2 (the coordinator's go, 12-13): the frame cut whole by its own
+## timestamps (the "cut"): the view's _process; the view's children till
+## Main starts (the puppets' own process); Main; Main's end till the draw
+## (timers, tweens, the deleted); the draw; the draw's end till the next
+## SceneTree.process_frame (the input's events, the physics steps and the
+## multiplayer poll: the sim's RPCs and the synchronizers); process_frame
+## till the next view (process_frame's resumed awaits, call_deferred's
+## queue, the autoloads' _process). Named inside them ("within"): World's
+## and Net's _process, the server's tick RPC (World._net_tick, with every
+## World.ticked handler), Main's input, the settings file's write, the
+## server-status question, and the tour bot's own work (its per-frame
+## sampler and its clicks), so a stall in the bot reads as the bot's.
 
 const LONG_MSEC := 100.0
 ## A message whose handler took longer than this has its size counted
@@ -32,6 +44,57 @@ static var _notes: Dictionary = {}
 static var _mark := 0
 static var _before: Array = []
 static var _measuring := false
+## This window's timestamps (usec): view_end, main_start, main_end,
+## pre_draw, post_draw, frame (process_frame); view_start the window's
+## start.
+static var _stamps: Dictionary = {}
+static var _view_start := 0
+static var _hooked := false
+
+
+## The stamp [param name] taken now (the last wins).
+static func stamp(name: StringName) -> void:
+	_stamps[name] = Time.get_ticks_usec()
+
+
+## The frame's signals hooked once (from Client3D's first close): connected
+## first, so the cut's process_frame is taken before any await resumed on it.
+static func _hook() -> void:
+	if _hooked:
+		return
+	_hooked = true
+	var tree := Engine.get_main_loop() as SceneTree
+	# Static funcs' Callables, never lambdas (a lambda held past its script has crashed Godot at exit: Client3D.warm_ups).
+	if tree != null:
+		tree.process_frame.connect(Callable(FrameParts, "_on_process_frame"))
+	RenderingServer.frame_pre_draw.connect(Callable(FrameParts, "_on_pre_draw"))
+	RenderingServer.frame_post_draw.connect(Callable(FrameParts, "_on_post_draw"))
+
+
+static func _on_process_frame() -> void:
+	stamp(&"frame")
+
+
+static func _on_pre_draw() -> void:
+	stamp(&"pre_draw")
+
+
+static func _on_post_draw() -> void:
+	stamp(&"post_draw")
+
+
+## The window's cut (ms) from its stamps, [param now] its end: a part is
+## -1 when a stamp is missing or out of order.
+static func cut(start: int, stamps: Dictionary, now: int) -> Dictionary:
+	var order: Array[StringName] = [&"view_end", &"main_start", &"main_end", &"pre_draw", &"post_draw", &"frame"]
+	var names: Array[String] = ["view", "children", "main", "after_main", "draw", "poll", "before_view"]
+	var out := {}
+	var at := start
+	for i in names.size():
+		var next: int = now if i == order.size() else int(stamps.get(order[i], -1))
+		out[names[i]] = (next - at) / 1000.0 if at >= 0 and next >= at else -1.0
+		at = next if next >= at else -1
+	return out
 
 
 ## The time since the last mark added to the view's part [param name]; the
@@ -67,6 +130,8 @@ static func message(kind: String, usec: int, data: Dictionary) -> void:
 ## [param compiles] the engine's pipeline compiles so far; [param viewport]
 ## the view's viewport, its render timed from the first call on.
 static func close(frame_msec: float, compiles: int, viewport: RID) -> String:
+	_hook()
+	var now_usec := Time.get_ticks_usec()
 	if not _measuring and viewport.is_valid():
 		RenderingServer.viewport_set_measure_render_time(viewport, true)
 		_measuring = true
@@ -84,13 +149,15 @@ static func close(frame_msec: float, compiles: int, viewport: RID) -> String:
 			"render_gpu": RenderingServer.viewport_get_measured_render_time_gpu(viewport) if viewport.is_valid() else 0.0,
 			"setup": RenderingServer.get_frame_setup_time_cpu(),
 		}
-		line = describe(frame_msec, _parts, _messages, _notes, engine, made)
+		line = describe(frame_msec, _parts, _messages, _notes, engine, made, cut(_view_start, _stamps, now_usec))
 		print(line)
 		lines += 1
 	_parts = {}
 	_messages = {}
 	_notes = {}
+	_stamps = {}
 	_before = counts
+	_view_start = now_usec
 	_mark = Time.get_ticks_usec()
 	return line
 
@@ -100,8 +167,9 @@ static func close(frame_msec: float, compiles: int, viewport: RID) -> String:
 ## [param notes] (main: usec; prints_drawn, prints_usec, marks,
 ## tracks_changed), [param engine] (process, physics, render_cpu,
 ## render_gpu, setup: ms), [param made] [nodes, objects, compiles, static
-## memory bytes].
-static func describe(frame_msec: float, parts: Dictionary, messages: Dictionary, notes: Dictionary, engine: Dictionary, made: Array) -> String:
+## memory bytes], [param cuts] the window cut (cut(); {} none), the named
+## parts within it from [param notes] (WITHIN).
+static func describe(frame_msec: float, parts: Dictionary, messages: Dictionary, notes: Dictionary, engine: Dictionary, made: Array, cuts := {}) -> String:
 	var view := 0
 	var names: Array = parts.keys()
 	for name: StringName in names:
@@ -127,4 +195,21 @@ static func describe(frame_msec: float, parts: Dictionary, messages: Dictionary,
 			", ".join(heard) if not heard.is_empty() else "none", float(engine.get("process", 0.0)), float(engine.get("physics", 0.0)), render,
 			float(engine.get("render_gpu", 0.0)), float(engine.get("setup", 0.0)), rest, int(notes.get(&"prints_drawn", 0)),
 			int(notes.get(&"prints_usec", 0)) / 1000.0, int(notes.get(&"marks", -1)), "handled" if notes.get(&"tracks_changed", false) else "no",
-			int(made[2]), int(made[0]), int(made[1]), int(made[3]) / 1048576.0]
+			int(made[2]), int(made[0]), int(made[1]), int(made[3]) / 1048576.0] + _described_cut(cuts, notes)
+
+
+## The parts named inside the cut (notes' usec), in this order.
+const WITHIN: Array[StringName] = [&"bot", &"world_process", &"net_process", &"net_tick", &"input", &"settings_save", &"status_query"]
+
+
+static func _described_cut(cuts: Dictionary, notes: Dictionary) -> String:
+	if cuts.is_empty():
+		return ""
+	var pieces: Array[String] = []
+	for name: String in cuts:
+		pieces.append("%s %s" % [name, "%.1f" % float(cuts[name]) if float(cuts[name]) >= 0.0 else "-"])
+	var within: Array[String] = []
+	for name: StringName in WITHIN:
+		if notes.has(name):
+			within.append("%s %.1f" % [name, int(notes[name]) / 1000.0])
+	return "; cut: %s ms; within: %s" % [", ".join(pieces), ", ".join(within) if not within.is_empty() else "none"]

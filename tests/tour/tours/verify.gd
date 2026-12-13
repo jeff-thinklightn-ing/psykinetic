@@ -17899,7 +17899,12 @@ func _pause41(bot: Node, walks: Array = [], named := "") -> void:
 	if not walks.is_empty():
 		for w: Array in walks:
 			var back := w.size() > 3 and str(w[3]) == "back"
-			var way: Dictionary = road if not back else {"name": road["name"], "from": road["to"], "to": road["from"]}
+			# The back walk ends one leg short of the road's start (pause48's first run: its last click, the start itself, was behind the
+			# lens at yaw 180 even at zoom 1.0 and turned round; its other three legs walked).
+			var r_from: Vector2i = road["from"]
+			var r_to: Vector2i = road["to"]
+			var short_of: Vector2i = r_from + Vector2i(signi(r_to.x - r_from.x), signi(r_to.y - r_from.y)) * PZ_LEG
+			var way: Dictionary = road if not back else {"name": road["name"], "from": road["to"], "to": short_of}
 			rows.append(await _pz_walk(bot, view, tag, way, str(w[0]), float(w[1]), 0, bool(w[2]), not back))
 	else:
 		for p: float in PZ_PAUSES:
@@ -17982,11 +17987,16 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 	var last_stall := 0
 	var short_at := Vector2i(-1, -1)
 	var clicked_ms := 0  # ms from the first click of the last click pressed
+	var bot_began := 0  # TASK 48 probe: the bot's own work each frame (FrameParts' "bot"), from a resumed await to the next await.
 	while bot.now_msec() - t0 < 40000 and is_instance_valid(pet):
+		if bot_began > 0:
+			FrameParts.add(&"bot", Time.get_ticks_usec() - bot_began)
+			bot_began = 0
 		if drawn:
 			await RenderingServer.frame_post_draw
 		else:
 			await bot.frames(1)
+		bot_began = Time.get_ticks_usec() if FrameParts.on else 0
 		var now: int = bot.now_msec()
 		longest = maxi(longest, now - last_frame)
 		frames.append([now - t0, now - last_frame, snappedf(along.call(), 0.001), snappedf(facing.call(), 0.01)])
@@ -18026,12 +18036,18 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 				short_at = bot.cell()
 				stood_at = now
 				continue
+			if bot_began > 0:  # The bot's frame work ends at the click's own awaits.
+				FrameParts.add(&"bot", Time.get_ticks_usec() - bot_began)
+				bot_began = 0
 			await _pz_click(bot, view, targets[idx], label)
 			clicked_ms = bot.now_msec() - t0
 		if idx < targets.size() - 1:
 			if short > 0:
 				if World.distance(bot.cell(), targets[idx]) <= 1:
 					idx += 1
+					if bot_began > 0:  # The bot's frame work ends at the click's own awaits.
+						FrameParts.add(&"bot", Time.get_ticks_usec() - bot_began)
+						bot_began = 0
 					await _pz_click(bot, view, targets[idx], label)
 					clicked_ms = bot.now_msec() - t0
 			# At its end or past it (the Lenovo's pause251b: my cell went from a leg's end's neighbour to the cell past it, never on it).
@@ -18042,6 +18058,9 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 				if now - arrived >= int(pause * 1000.0):
 					idx += 1
 					arrived = -1
+					if bot_began > 0:  # The bot's frame work ends at the click's own awaits.
+						FrameParts.add(&"bot", Time.get_ticks_usec() - bot_began)
+						bot_began = 0
 					await _pz_click(bot, view, targets[idx], label)
 					clicked_ms = bot.now_msec() - t0
 	var stills := 0

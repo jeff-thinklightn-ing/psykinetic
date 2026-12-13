@@ -1781,6 +1781,16 @@ func set_window_size(size: Vector2i) -> void:
 ## False if it cannot.
 func save_settings(new_address: String, new_port: int, new_token: String,
 		new_name: String) -> bool:
+	if not FrameParts.on:
+		return _save_settings_now(new_address, new_port, new_token, new_name)
+	var began := Time.get_ticks_usec()  # TASK 48 probe: the settings file's write, timed.
+	var saved := _save_settings_now(new_address, new_port, new_token, new_name)
+	FrameParts.add(&"settings_save", Time.get_ticks_usec() - began)
+	return saved
+
+
+func _save_settings_now(new_address: String, new_port: int, new_token: String,
+		new_name: String) -> bool:
 	var path := settings_path()
 	if path == "":
 		return false
@@ -1882,7 +1892,16 @@ func rtt_ticks() -> float:
 ## sends nothing, then the multiplayer's poll (packets, replication).
 ## Net's _process runs before every other node's, so the RPCs sent this
 ## frame never see the peer either.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not FrameParts.on:
+		_process_now(delta)
+		return
+	var began := Time.get_ticks_usec()  # TASK 48 probe: Net's own process, timed.
+	_process_now(delta)
+	FrameParts.add(&"net_process", Time.get_ticks_usec() - began)
+
+
+func _process_now(_delta: float) -> void:
 	_poll_status()
 	if online and mode == Mode.CLIENT and stats.log_due():
 		print("[net] client: rtt %d ms, %s" % [roundi(rtt_ms()), stats.client_text()])

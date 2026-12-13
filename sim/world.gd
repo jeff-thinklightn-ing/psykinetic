@@ -1264,6 +1264,15 @@ func _note_slow(usec: int, frame_usec: int) -> String:
 
 
 func _process(delta: float) -> void:
+	if not FrameParts.on:
+		_process_now(delta)
+		return
+	var began := Time.get_ticks_usec()  # TASK 48 probe: World's own process, timed.
+	_process_now(delta)
+	FrameParts.add(&"world_process", Time.get_ticks_usec() - began)
+
+
+func _process_now(delta: float) -> void:
 	if not Net.is_authority():
 		# Mirror: no sim, only the display clock, running on smoothly.
 		var advance := delta * TICK_RATE
@@ -10724,6 +10733,15 @@ func _entity_owned_by_sender(path: NodePath) -> GridEntity:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _net_tick(server_tick: int) -> void:
+	if not FrameParts.on:
+		_net_tick_now(server_tick)
+		return
+	var began := Time.get_ticks_usec()  # TASK 48 probe: the tick RPC with its World.ticked handlers, timed.
+	_net_tick_now(server_tick)
+	FrameParts.add(&"net_tick", Time.get_ticks_usec() - began)
+
+
+func _net_tick_now(server_tick: int) -> void:
 	if Net.is_authority():
 		return
 	tick = server_tick

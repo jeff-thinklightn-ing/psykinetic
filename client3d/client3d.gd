@@ -4039,6 +4039,7 @@ func _process(delta: float) -> void:
 	GoldHeap.tick()  # Gold's glints' clock, every drawn frame (TASK 35), before any early return.
 	if FrameParts.on: FrameParts.at(&"gold_heap")
 	if building_room:
+		if FrameParts.on: FrameParts.stamp(&"view_end")
 		return  # Half a room (decision 660): nothing to ease, fade or grow yet.
 	_end_warm_ups()
 	if FrameParts.on: FrameParts.at(&"end_warm_ups")
@@ -4110,6 +4111,7 @@ func _process(delta: float) -> void:
 	if FrameParts.on: FrameParts.at(&"light_houses")
 	_light_skylights(delta)
 	if FrameParts.on: FrameParts.at(&"light_skylights")
+	if FrameParts.on: FrameParts.stamp(&"view_end")
 
 
 # --- Rig ---------------------------------------------------------------------

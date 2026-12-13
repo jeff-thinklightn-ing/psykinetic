@@ -1351,6 +1351,7 @@ func _go_online() -> void:
 ## its camera, so the pick below is made against the frame as drawn.
 func _process(delta: float) -> void:
 	var fp_began := Time.get_ticks_usec() if FrameParts.on else 0  # TASK 48 probe.
+	if FrameParts.on: FrameParts.stamp(&"main_start")
 	UiCost.frame()
 	_measure_smoothness(delta)
 	_show_home_zone()
@@ -1510,9 +1511,19 @@ func _process(delta: float) -> void:
 	_count_down_restart()
 	if FrameParts.on:
 		FrameParts.add(&"main", Time.get_ticks_usec() - fp_began)
+		FrameParts.stamp(&"main_end")
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not FrameParts.on:
+		_unhandled_input_now(event)
+		return
+	var began := Time.get_ticks_usec()  # TASK 48 probe: Main's input, timed.
+	_unhandled_input_now(event)
+	FrameParts.add(&"input", Time.get_ticks_usec() - began)
+
+
+func _unhandled_input_now(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if barter_panel != null and barter_panel.is_typing() and event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		barter_panel.release_line()  # 802: a click on the world takes the keys back from the typing line, and goes on as a click.

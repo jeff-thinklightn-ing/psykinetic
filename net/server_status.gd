@@ -124,7 +124,10 @@ class Query:
 		address = with_address
 		port = status_port
 		_deadline = Time.get_ticks_msec() + roundi(ANSWER_SEC * 1000.0)
+		var began := Time.get_ticks_usec()
 		var ip := with_address if with_address.is_valid_ip_address() else IP.resolve_hostname(with_address)
+		if FrameParts.on:
+			FrameParts.add(&"status_query", Time.get_ticks_usec() - began)  # TASK 48 probe: a name looked up blocks.
 		if ip.is_empty():
 			_result = {"ok": false, "why": "no such server: %s" % with_address}
 			return

@@ -23178,6 +23178,17 @@ func _test_frame_parts() -> void:
 			+ "engine process 405.0, physics 0.4, render cpu 5.0 gpu 6.0, setup 0.1 ms; the rest 37.1 ms; prints redrawn 1 in 1.2 ms, marks 120, tracks_changed handled; "
 			+ "compiles +0, nodes +42, objects +300, static memory +2.0 MB")
 	_check(line == want, "a long frame's line: %s" % line)
+	# Step 2: the frame cut whole by its stamps, and the parts named within it.
+	var cuts := FrameParts.cut(1000, {&"view_end": 2000, &"main_start": 2500, &"main_end": 3000, &"pre_draw": 3500, &"post_draw": 13500, &"frame": 14000}, 15000)
+	_check(cuts == {"view": 1.0, "children": 0.5, "main": 0.5, "after_main": 0.5, "draw": 10.0, "poll": 0.5, "before_view": 1.0},
+		"the cut from its stamps, in order: %s" % cuts)
+	var gap := FrameParts.cut(1000, {&"view_end": 2000, &"main_end": 3000, &"pre_draw": 3500, &"post_draw": 13500, &"frame": 14000}, 15000)
+	_check(gap["children"] == -1.0 and gap["main"] == -1.0 and gap["after_main"] == 0.5, "a missing stamp: its two parts unknown, the rest kept: %s" % gap)
+	notes[&"bot"] = 2500
+	notes[&"net_tick"] = 400000
+	var cut_line := FrameParts.describe(450.0, parts, messages, notes, engine, [42, 300, 0, 2097152], cuts)
+	_check(cut_line.ends_with("; cut: view 1.0, children 0.5, main 0.5, after_main 0.5, draw 10.0, poll 0.5, before_view 1.0 ms; within: bot 2.5, net_tick 400.0"),
+		"the cut and the named parts on the line: %s" % cut_line.substr(want.length()))
 
 
 func _check(ok: bool, label: String) -> void:
