@@ -63161,6 +63161,31 @@ walk or protocol change, so a client release carries it. level_test _test_tavern
 tests/tour/tours/mug_windows.gd (inside_ground's stills at the two rooms, 12:00 and 18:00, paired with task43's g60;
 each window's patch close; the street north of the Mughouse).
 
+946 amended (6): an inside's own windows stand open at every hour (environment; TASK 46, the coordinator's yes of
+2026-12-12 to environment's design; Jeff's report of 11-15, "no natural light"; label from tools/decision_number.sh).
+Maps found building 946 amended (5) that an inside's window drew its shutters by Client3D._dress_window's roll by
+edge (SHUTTERS_OPEN 0.66), as an outside wall's does. A tour (tests/tour/tours/inside_windows.gd, a joined client on
+the Lenovo, C:/dev/review/environment/task46/win46_1495bb9ec) logged every inside window: of the Mughouse's ten, (0, 1)
+west and (11, 0) north on the ground floor and upstairs (the same cells, so the same rolls, 0.9476 and 0.9086) drew
+both leaves shut; (17, 9) and both floors' (11, 0) have a leaf with no room to swing (489 amended (8)); the attic has
+none. The leaves hang on the wall's outside face, so from the room's side a shut window showed its sky pane as an
+open one does; its boards showed on a near wall's outside face in the low view, from a few cells off, and the
+inside's sun patches (inside_patches, which never read window_open_share) lay under shut leaves as under open ones.
+Now _dress_window skips the roll for a window in Client3D._inside_windows: its leaves open (their 90 to 108 degrees by
+the edge as before) wherever they have room; a leaf with none stays shut, so (17, 9) and (11, 0) stand half open. An
+outside wall's windows keep the roll (a building's outside is the wilds' drawing, its own edges and rolls; nothing
+need match). No shutting at dusk or night: the pane is painted by the clock (946), dark blue by night. The smithy
+(umbrage_smithy, shelved till its package's switch-on, sim/level.gd) takes the rule when switched on; not run.
+view_world_test _test_inside_shutters: on the Mughouse's ground floor as drawn, each window's leaf open where it has
+room and shut where it has none, two of them rolled shut; the same edge dressed as an outside wall's window keeps both
+leaves shut. The after-run (inside_windows' section "after", main 4415aa79a beside the build 548c6ea58, the Lenovo,
+C:/dev/review/environment/task46/win46a_*): from 3 cells in at (11, 0) and (0, 1) on both floors and the keeper's room,
+yaw 0 and 180 at noon, the boards on the near walls' outside faces now open leaves and the pane (after_pairs_*.png);
+the four ground-floor rooms' floors at 12:00, 18:00 and 21:00, cell by cell (pair_cells.py): the median cell moved
+by 0.9 or less in every still; a room's mean moved by over 1.0 in 12 of 32 stills (the most +7.4, the kitchen's noon low
+view), each from the few cells a body or a faded near wall covered in one run and not the other. Client only: no
+levels/ file, no protocol change, no new class_name.
+
 ## 977. The people's run as a body: the lean from the feet, the arms in, the pelvis and the chest (animation; the coordinator's approval, 2026-11-17)
 
 Jeff on v0.1.230, 11-17: "running animation is better but not done yet, the alternating arms is good, but body the arms
