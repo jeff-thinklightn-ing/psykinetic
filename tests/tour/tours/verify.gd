@@ -235,6 +235,8 @@ func run(bot: Node) -> void:
 			await _trail41(bot)
 		"pause41":
 			await _pause41(bot)
+		"pause41b":
+			await _pause41(bot, PZ_B_WALKS)
 		"dig41":
 			await _dig41(bot)
 		"lamp41":
@@ -17839,6 +17841,10 @@ const PZ_BACK_MS := 3000
 const PZ_LONG_MS := 67
 ## No new cell of mine for this long (and not at the end): a stall.
 const PZ_STALL_MS := 3000
+## pause41b's walks (the coordinator, 12-12, part 6's (3): with a player's own frames, does she step aside at a longer stand at all):
+## [case, stand s at each leg's end, stills taken]. Four leg ends each on trail41's road.
+const PZ_B_WALKS := [["p03_nostill", 0.3, false], ["p06_nostill", 0.6, false], ["p10_nostill", 1.0, false], ["p20_nostill", 2.0, false],
+	["p06", 0.6, true]]
 
 
 ## Cell [param c]'s distance along my line from [param from].
@@ -17854,8 +17860,9 @@ func _pz_along(c: Vector2i, from: Vector2i, line: Vector2) -> float:
 ## the screen (bot.click); a cell off the screen at 0.4 is pressed at zoom 1.0, the zoom put back at once, and logged. Per walk: my
 ## stands (a gap of over PZ_STAND_MS between my cells), at each her steps in it, the time from my stop to her first step off my line and
 ## from my next step to her return to it (within PZ_BACK_MS), and her steps off my line outside my stands.
-func _pause41(bot: Node) -> void:
-	var tag := "VERIFY pause41"
+## pause41b: [param walks] only ([case, stand s, stills taken] each), as PZ_B_WALKS.
+func _pause41(bot: Node, walks: Array = []) -> void:
+	var tag := "VERIFY pause41" if walks.is_empty() else "VERIFY pause41b"
 	await bot.admin("hour 12")
 	await bot.settled()
 	await bot.until(func() -> bool: return bot.companion() != null, 30.0)
@@ -17873,13 +17880,17 @@ func _pause41(bot: Node) -> void:
 		bot.expect(false, tag + ": the road walk")
 		return
 	var rows: Array = []
-	for p: float in PZ_PAUSES:
-		rows.append(await _pz_walk(bot, view, tag, road, "p%02d" % roundi(p * 10), p, 0))
-	rows.append(await _pz_walk(bot, view, tag, road, "short", 0.0, PZ_SHORT))
-	# The coordinator, 12-12: how long a frame is at 0.4 on this road when no still is taken (a player's own frames).
-	rows.append(await _pz_walk(bot, view, tag, road, "p03_nostill", 0.3, 0, false))
+	if not walks.is_empty():
+		for w: Array in walks:
+			rows.append(await _pz_walk(bot, view, tag, road, str(w[0]), float(w[1]), 0, bool(w[2])))
+	else:
+		for p: float in PZ_PAUSES:
+			rows.append(await _pz_walk(bot, view, tag, road, "p%02d" % roundi(p * 10), p, 0))
+		rows.append(await _pz_walk(bot, view, tag, road, "short", 0.0, PZ_SHORT))
+		# The coordinator, 12-12: how long a frame is at 0.4 on this road when no still is taken (a player's own frames).
+		rows.append(await _pz_walk(bot, view, tag, road, "p03_nostill", 0.3, 0, false))
 	bot.log_line("%s verdict (joined, one client): server script errors %d; %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), " | ".join(rows)])
-	bot.expect(not rows.any(func(r: String) -> bool: return "NOT WALKED" in r or "NOT AT ITS END" in r), tag + ": all six walks walked to their end")
+	bot.expect(not rows.any(func(r: String) -> bool: return "NOT WALKED" in r or "NOT AT ITS END" in r), tag + ": all %d walks walked to their end" % rows.size())
 	bot.expect(bot.server_lines("SCRIPT ERROR").is_empty(), tag + ": no server script error")
 
 
@@ -17951,6 +17962,7 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 	var stalls := 0
 	var last_stall := 0
 	var short_at := Vector2i(-1, -1)
+	var clicked_ms := 0  # ms from the first click of the last click pressed
 	while bot.now_msec() - t0 < 40000 and is_instance_valid(pet):
 		if drawn:
 			await RenderingServer.frame_post_draw
@@ -17983,7 +17995,7 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 			continue
 		# Stalled (12-12 headless: one cell short of the end for 36 s): what stands on the cell clicked logged, the click pressed again
 		# (twice at most); at the third stall within a cell of the end, the walk ends there, one short.
-		var moved_ms: int = int(mine[-1][0])
+		var moved_ms: int = maxi(int(mine[-1][0]), clicked_ms)
 		if now - t0 - moved_ms > PZ_STALL_MS and now - t0 - last_stall > PZ_STALL_MS:
 			last_stall = now - t0
 			stalls += 1
@@ -17996,11 +18008,13 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 				stood_at = now
 				continue
 			await _pz_click(bot, view, targets[idx], label)
+			clicked_ms = bot.now_msec() - t0
 		if idx < targets.size() - 1:
 			if short > 0:
 				if World.distance(bot.cell(), targets[idx]) <= 1:
 					idx += 1
 					await _pz_click(bot, view, targets[idx], label)
+					clicked_ms = bot.now_msec() - t0
 			# At its end or past it (the Lenovo's pause251b: my cell went from a leg's end's neighbour to the cell past it, never on it).
 			elif _pz_along(bot.cell(), from, line) >= _pz_along(targets[idx], from, line) - 0.01:
 				if arrived < 0:
@@ -18010,6 +18024,7 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 					idx += 1
 					arrived = -1
 					await _pz_click(bot, view, targets[idx], label)
+					clicked_ms = bot.now_msec() - t0
 	var stills := 0
 	for g: Array in grabs:
 		var path: String = str(bot.out_dir).path_join("%s.png" % g[0])
@@ -18591,21 +18606,23 @@ func _temple41(bot: Node) -> void:
 func _tl_state(view: Node, lamp: Node3D) -> String:
 	var now := DayNight.now()
 	var share := Flames.day_share(float(view.get("_look_daylight")), bool(view.get("_outdoor")), World.fields.canopy_shade if World.fields != null else 0.0)
+	# The lantern's own light: a Light3D under it (_door_lamp_piece and the iron arm both add it as the lamp's child), its base from its
+	# _fire_lights row (temple251: the nearest row was another fire's, 6.73 m off, so the figure was not the lantern's).
 	var light: Light3D = null
-	var base := 0.0
-	for f: Array in (view.get("_fire_lights") as Array):
-		var l: Variant = f[0]
-		if l is Light3D and is_instance_valid(l) and (light == null or (l as Light3D).global_position.distance_to(lamp.global_position)
-				< light.global_position.distance_to(lamp.global_position)):
-			light = l
-			base = float(f[1])
+	var base := -1.0
+	var own: Array[Node] = lamp.find_children("*", "Light3D", true, false)
+	if not own.is_empty():
+		light = own[0] as Light3D
+		for f: Array in (view.get("_fire_lights") as Array):
+			if f[0] == light:
+				base = float(f[1])
 	var pane: StandardMaterial3D = null
 	for p: Array in (view.get("_fire_panes") as Array):
 		if p[1] == lamp:
 			pane = p[0]
-	return "clock %.2f h, sun %.2f; the day share %.2f; its light %s, energy %.2f of %.2f (%.2f m off the lantern); its pane %s" % [DayNight.hour(now),
-		DayNight.elevation(now), share, "shown" if light != null and light.visible else "hidden", light.light_energy if light != null else -1.0, base,
-		light.global_position.distance_to(lamp.global_position) if light != null else -1.0,
+	return "clock %.2f h, sun %.2f; the day share %.2f; its own light %s, energy %.2f of %.2f (its _fire_lights row %s); its pane %s" % [
+		DayNight.hour(now), DayNight.elevation(now), share, ("shown" if light.is_visible_in_tree() else "hidden") if light != null else "NONE under it",
+		light.light_energy if light != null else -1.0, base, "found" if base >= 0.0 else "NOT FOUND",
 		("emission %s x%.2f" % [pane.emission_enabled, pane.emission_energy_multiplier]) if pane != null else "none found"]
 
 
