@@ -315,6 +315,8 @@ func run(bot: Node) -> void:
 			await _chest_open(bot)
 		"digy", "digno", "diglapse":
 			await _dig950(bot, OS.get_environment("TOUR_ONLY").substr(3))
+		"cut54":
+			await _cut54(bot)
 		_:
 			bot.log_line("VERIFY: no section named (TOUR_ONLY=folk_day|deed|rolf|fish)")
 
@@ -17447,3 +17449,108 @@ func _mugside(bot: Node) -> void:
 	bot.log_line("%s verdict (joined, one client): server script errors %d; %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), rows])
 	bot.expect(bot.server_lines("SCRIPT ERROR").is_empty(), tag + ": no server script error")
 
+
+# --- cut54 (TASK 54, perf; measure only, never lands): the ground after a cut under the low camera at zoom 1.0. Client3D prints a
+# "[cut54]" line for each shown room's build (the join's own first, then each crossing): the card's lift, the ground in the
+# view whole, the fill's end. Crossings: an edge link from the forest into the wilds, a door out of Umbrage's tavern, and a
+# travel (the admin's move is the server's own travel) into the square; stills at that last cut.
+func _cut54(bot: Node) -> void:
+	var view: Node = bot.main.get("_client3d")
+	bot.log_line("CUT54 joined in %s at %s (the join's own line is above)" % [bot.zone(), bot.cell()])
+	_cut54_low(view)
+	await bot.admin("move Tourbot 222 52 forest")
+	await _cut54_settled(bot, view, "travel into the forest")
+	await bot.seconds(8.0)  # The wilds, its neighbour, built meanwhile (822).
+	await _cut54_cross(bot, view, Vector2i(222, 48), "the forest's edge link into the wilds")
+	await bot.admin("move Tourbot 5 12 umbrage_tavern")
+	await _cut54_settled(bot, view, "travel into the tavern")
+	await bot.seconds(2.0)
+	await _cut54_cross(bot, view, Vector2i(5, 14), "the tavern's door into the wilds", "cut54door")
+	await bot.admin("move Tourbot 222 52 forest")
+	await _cut54_settled(bot, view, "travel into the forest again")
+	await bot.seconds(2.0)
+	var square := Vector2i(218, 202)
+	bot.admin("move Tourbot %d %d wilds" % [square.x, square.y])
+	await _cut54_lift_stills(bot, view, "cut54sq")
+	await _cut54_settled(bot, view, "travel into the square")
+
+
+## The coordinator's look (984): when the card lifts (as drawn, and with the cliff chunks hidden), +0.2 s, +1 s and +3 s.
+func _cut54_lift_stills(bot: Node, view: Node, prefix: String) -> void:
+	var waited := 0
+	while waited < 300 and not bool(view.get("building_room")):
+		await bot.frames(1)
+		waited += 1
+	waited = 0
+	while waited < 1800 and bool(view.get("building_room")):
+		await bot.frames(1)
+		waited += 1
+	if not bot.expect(not bool(view.get("building_room")), "cut54: %s's card lifted" % prefix, "after %d frames" % waited):
+		return
+	var lift := Time.get_ticks_msec()
+	bot.log_line("CUT54 %s: the card lifted at frame %d" % [prefix, Engine.get_frames_drawn()])
+	await _cut54_pair(bot, view, prefix + "_lift")
+	for at: Array in [[200, "_0_2s"], [1000, "_1s"], [3000, "_3s"]]:
+		while Time.get_ticks_msec() < lift + int(at[0]):
+			await bot.frames(1)
+		await _cut54_still(bot, view, prefix + str(at[1]))
+
+
+## Two stills a frame apart: as drawn, then with the cliff chunks hidden (the grey columns: cliff faces if they go with them).
+func _cut54_pair(bot: Node, view: Node, still_name: String) -> void:
+	await _cut54_still(bot, view, still_name)
+	var cliffs: Dictionary = view.get("_cliffs_drawn")
+	for chunk: Variant in cliffs:
+		(cliffs[chunk] as Node3D).visible = false
+	await _cut54_still(bot, view, still_name + "_no_cliffs")
+	for chunk: Variant in cliffs:
+		if is_instance_valid(cliffs[chunk]):
+			(cliffs[chunk] as Node3D).visible = true
+
+
+func _cut54_low(view: Node) -> void:
+	Net.set_camera_low(true, false)
+	if view != null:
+		view.set("zoom", 1.0)
+		view.set("_zoom_to", 1.0)
+
+
+## Waits for the shown room's build and fill to end (most 60 s), then 1 s.
+func _cut54_settled(bot: Node, view: Node, what: String) -> void:
+	var waited := 0.0
+	await bot.frames(2)
+	while waited < 60.0 and view != null and (bool(view.get("building_room")) or bool(view.get("ground_filling"))):
+		await bot.seconds(0.25)
+		waited += 0.25
+	bot.log_line("CUT54 %s: settled after %.2f s, in %s at %s" % [what, waited, bot.zone(), bot.cell()])
+	await bot.seconds(1.0)
+
+
+## Clicks [param link] under the high camera (a click a few cells ahead is behind the low camera's lens, t49d), puts the low camera
+## back at once, and waits for the crossing under it.
+func _cut54_cross(bot: Node, view: Node, link: Vector2i, what: String, stills := "") -> void:
+	var from_zone: String = bot.zone()
+	Net.set_camera_low(false, false)
+	await bot.frames(3)
+	await bot.click(link)
+	_cut54_low(view)
+	var waited := 0.0
+	while waited < 20.0 and bot.zone() == from_zone:
+		await bot.frames(1)
+		waited += 1.0 / maxf(Engine.get_frames_per_second(), 1.0)
+	bot.expect(bot.zone() != from_zone, "cut54: %s crossed" % what, "still in %s at %s" % [bot.zone(), bot.cell()])
+	if stills != "":
+		await _cut54_lift_stills(bot, view, stills)
+	await _cut54_settled(bot, view, what)
+
+
+func _cut54_still(bot: Node, view: Node, still_name: String) -> void:
+	RenderingServer.force_draw()
+	await RenderingServer.frame_post_draw
+	var image := bot.get_viewport().get_texture().get_image()
+	var path: String = str(bot.own_dir()).path_join("%s.png" % still_name)
+	DirAccess.make_dir_recursive_absolute(str(bot.own_dir()))
+	var error := image.save_png(path) if image != null and not image.is_empty() else ERR_UNAVAILABLE
+	bot.log_line("still %s: %s (frame %d, at %s, low %s, zoom %.2f, card %s, filling %s)" % [still_name, path if error == OK else "FAILED %d" % error,
+			Engine.get_frames_drawn(), bot.cell(), Net.camera_low, float(view.get("zoom")) if view != null else 0.0,
+			view.get("building_room") if view != null else "-", view.get("ground_filling") if view != null else "-"])

@@ -2686,6 +2686,8 @@ var _room: Node3D
 ## The room is being built over frames (decision 660): the view's _process
 ## waits, and Main holds the player's input and shows the arrival card.
 var building_room := false
+## TASK 54 (d) probe (measure only, never lands): the shown room's ground chunks' build by part, over a fill.
+var _chunk54 := {}
 ## Set by Main before a crossing's rebuild (984): the card waits for the player's own body and builds the ground in his
 ## view within World.NEAR_TILES of him, so it is whole when the card lifts. Taken (and cleared) at the card's step.
 var arrival_awaited := false
@@ -9400,6 +9402,10 @@ func _exit_tree() -> void:
 ## [param near_only] (984): only chunks touching World.NEAR_TILES of the camera's aim.
 func _fill_step(budget: int, seen_only: bool, near_only := false) -> bool:
 	var started := Time.get_ticks_usec()
+	if not _neighbour and not seen_only and not _fill_jobs.is_empty():  # TASK 54 (d) probe: the fill's frames after the lift.
+		_chunk54["fill_frames"] = int(_chunk54.get("fill_frames", 0)) + 1
+		_chunk54.get_or_add("fill_first", started)
+		_chunk54["fill_last"] = started
 	if _fill_jobs.is_empty():
 		return _free_old_rooms(started, budget)
 	var frustum: Array[Plane] = []
@@ -9423,10 +9429,14 @@ func _fill_step(budget: int, seen_only: bool, near_only := false) -> bool:
 			break
 		var job: Array = each[2]
 		_fill_jobs.erase(job)
+		var job54 := Time.get_ticks_usec()
 		if job[0] == "ground":
 			_ground_mesh_chunk(_fill_ground, job[1])
 		else:
 			_cliff_chunk(_fill_cliffs, job[1])
+			if not _neighbour:
+				_lap54(&"cliff", job54)
+				_chunk54["cliffs"] = int(_chunk54.get("cliffs", 0)) + 1
 		if each[3] and not building_room:
 			_appear(job[0], job[1])
 	return true
@@ -9477,6 +9487,35 @@ func _add_meadow_floor() -> void:
 	_meadow_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_meadow_floor.position.y = -FOREST_FLOOR_DEPTH + MEADOW_FLOOR_LIFT
 	_room.add_child(_meadow_floor)
+
+
+## TASK 54 (d) probe (measure only, never lands): a part of a ground chunk's build, µs, summed over the fill.
+func _lap54(part: StringName, since: int) -> void:
+	var parts: Dictionary = _chunk54.get_or_add("parts", {})
+	parts[part] = int(parts.get(part, 0)) + Time.get_ticks_usec() - since
+
+
+## The fill's line: each part's mean a ground chunk, the counts, the fill's frames after the lift, the slowest chunks.
+func _print_chunk54() -> void:
+	var c := _chunk54
+	_chunk54 = {}
+	var n := maxi(int(c.get("n", 0)), 1)
+	var parts: Dictionary = c.get("parts", {})
+	var each := PackedStringArray()
+	var total := 0
+	for part: StringName in [&"cells", &"bytes", &"shade", &"normals", &"mesh", &"node"]:
+		each.append("%s %.2f" % [part, int(parts.get(part, 0)) / 1000.0 / n])
+		total += int(parts.get(part, 0))
+	var slow: Array = c.get("slow", [])
+	slow.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var slowest := PackedStringArray()
+	for row: Array in slow.slice(0, 6):
+		slowest.append("%s %.1f ms (cells %d, verts %d, shore %d, ledge %d)" % [row[1], row[0] / 1000.0, row[2], row[3], row[4], row[5]])
+	var fill_ms := (int(c.get("fill_last", 0)) - int(c.get("fill_first", 0))) / 1000.0
+	print("[chunk54] zone %s: %d ground chunks, %.2f ms each (%s); %.0f cells, %.0f vertices, %.0f triangles, %.1f shore cells, %.1f ledge cells a chunk; cliff chunks %d at %.2f ms; the fill after the lift %d frames over %.0f ms (%.1f ms a frame); slowest: %s" % [
+			str(get_tree().current_scene.get("map_name")), int(c.get("n", 0)), total / 1000.0 / n, ", ".join(each), float(c.get("cells", 0)) / n, float(c.get("verts", 0)) / n,
+			float(c.get("tris", 0)) / n, float(c.get("shore", 0)) / n, float(c.get("ledge", 0)) / n, int(c.get("cliffs", 0)),
+			int(parts.get(&"cliff", 0)) / 1000.0 / maxi(int(c.get("cliffs", 0)), 1), int(c.get("fill_frames", 0)), fill_ms, fill_ms / maxi(int(c.get("fill_frames", 0)) - 1, 1), "; ".join(slowest)])
 
 
 ## Whether the camera sees [param chunk] (its column CHUNK_LOW to CHUNK_HIGH
@@ -9568,6 +9607,8 @@ func _fill_finished() -> void:
 	if is_instance_valid(_meadow_floor):
 		_meadow_floor.queue_free()  # Every chunk built: nothing left for it to stand in for (984).
 	_meadow_floor = null
+	if not _neighbour and not _chunk54.is_empty():
+		_print_chunk54()
 	# 660 amended (14): a seeded fill's cells are shaded already and their
 	# shades kept (_seed_shades): only what the light touched since is done.
 	# Carried heat is in no touched set, so with a carrier in the zone the
@@ -17082,6 +17123,8 @@ func _ground_meshes_start(fields: Dictionary) -> Dictionary:
 ## The ground's [param chunk] built and drawn (its index the next in
 ## _ground_meshes, its bytes the next in _ground_bytes).
 func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
+	var t54 := Time.get_ticks_usec()
+	var whole54 := t54
 	var fields: Dictionary = state["fields"]
 	var cells: Array = fields["cells"]
 	var floor_count: int = fields["floor_count"]
@@ -17158,6 +17201,8 @@ func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
 				tops.append(255 if top else roundi(_crest(corner, level) * 255.0))
 			ends[c] = vertex
 		indices.append_array([ends[0], ends[1], ends[2], ends[1], ends[3], ends[2]])
+	if not _neighbour: _lap54(&"cells", t54)
+	t54 = Time.get_ticks_usec()
 	var custom := PackedByteArray()
 	custom.resize(positions.size() * 4)
 	_ground_bytes.resize(byte_start + positions.size() * _ground_stride)
@@ -17170,6 +17215,8 @@ func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
 		_ground_bytes[byte] = 0 if _glimpse else 255
 		_ground_bytes[byte + 2] = feet[v]
 		_ground_bytes[byte + 3] = tops[v]
+	if not _neighbour: _lap54(&"bytes", t54)
+	t54 = Time.get_ticks_usec()
 	if _shades_seeded and not _glimpse:
 		# Each corner as _shade_floor will shade it: its cells' average.
 		for vertex in range(first_vertex, _vertex_chunk.size()):
@@ -17190,6 +17237,8 @@ func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
 			custom[v * 4 + 1] = roundi(warm / float(count))
 			_ground_bytes[byte] = custom[v * 4]
 			_ground_bytes[byte + 1] = custom[v * 4 + 1]
+	if not _neighbour: _lap54(&"shade", t54)
+	t54 = Time.get_ticks_usec()
 	# Up, but tilted on and beside a ramp: each corner the sum of the
 	# faces round it. A shore cell's finer triangle counts as the whole
 	# cell's it stands for (SHORE_RES squared its area), so a corner it
@@ -17208,6 +17257,8 @@ func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
 			normals[indices[t + k]] += face
 	for v in normals.size():
 		normals[v] = normals[v].normalized()
+	if not _neighbour: _lap54(&"normals", t54)
+	t54 = Time.get_ticks_usec()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = positions
@@ -17217,6 +17268,8 @@ func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
 			Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	if not _neighbour: _lap54(&"mesh", t54)
+	t54 = Time.get_ticks_usec()
 	_ground_meshes.append(mesh)
 	var drawn := MeshInstance3D.new()
 	drawn.name = "Ground_%d_%d" % [chunk.x, chunk.y]
@@ -17229,6 +17282,22 @@ func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_room.add_child(drawn)
 	_ground_drawn[chunk] = drawn
+	if not _neighbour: _lap54(&"node", t54)
+	t54 = Time.get_ticks_usec()
+	if not _neighbour:  # TASK 54 (d) probe: the chunk's own counts, and the slowest kept.
+		var shore54 := 0
+		var ledge54 := 0
+		for i in chunks[chunk]:
+			shore54 += 1 if _shore_heights.has(cells[i]) else 0
+			ledge54 += 1 if _ledge_split.has(cells[i]) else 0
+		_chunk54["n"] = int(_chunk54.get("n", 0)) + 1
+		_chunk54["verts"] = int(_chunk54.get("verts", 0)) + positions.size()
+		_chunk54["tris"] = int(_chunk54.get("tris", 0)) + indices.size() / 3
+		_chunk54["cells"] = int(_chunk54.get("cells", 0)) + chunks[chunk].size()
+		_chunk54["shore"] = int(_chunk54.get("shore", 0)) + shore54
+		_chunk54["ledge"] = int(_chunk54.get("ledge", 0)) + ledge54
+		var slow: Array = _chunk54.get_or_add("slow", [])
+		slow.append([t54 - whole54, chunk, chunks[chunk].size(), positions.size(), shore54, ledge54])
 	# The packed arrays are values: written back for the next chunk.
 	state["pair_cell"] = pair_cell
 	state["pair_vertex"] = pair_vertex
