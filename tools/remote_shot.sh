@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A shot or clip run on the laptop runner (lenovo-tethys; the coordinator's
 # design, 2026-11-08), so a windowed run never takes this machine's screen:
-#   tools/remote_shot.sh [--runner lenovo|atlas] [--with <local file>]... [--timeout MIN] [--repeat N] [--vsync off|default]
+#   tools/remote_shot.sh [--runner lenovo|atlas] [--with <local file>]... [--timeout MIN] [--repeat N] [--vsync off|default] [--driver vulkan|d3d12]
 #     [--keep-cache] [--warm-from RUN] [--gpu-sample] [--joined [--server-args "ARGS"]] <sha> <name> -- <godot args>
 # --keep-cache, --warm-from RUN (828 amended (12); the coordinator's approval, 2026-11-15): a run's
 # own APPDATA starts with an empty pipeline cache (Godot's user://vulkan), so every run is a
@@ -101,6 +101,7 @@ REPEAT=1
 TIMEOUT=""
 WITH=()
 VSYNC=off
+DRIVER=""
 KEEP_CACHE=0
 WARM_FROM=""
 GPU_SAMPLE=0
@@ -118,6 +119,7 @@ while [ $# -gt 0 ]; do
 		--runner) RUNNER="$2"; shift 2 ;;
 		--repeat) REPEAT="$2"; shift 2 ;;
 		--vsync) VSYNC="$2"; shift 2 ;;
+		--driver) DRIVER="$2"; shift 2 ;;
 		--keep-cache) KEEP_CACHE=1; shift ;;
 		--warm-from) WARM_FROM="$2"; shift 2 ;;
 		--gpu-sample) GPU_SAMPLE=1; shift ;;
@@ -154,6 +156,8 @@ TIMEOUT="${TIMEOUT:-15}"
 # shell its ssh server starts (atlas's is PowerShell; every line here is cmd's).
 case "$REPEAT" in [1-5]) ;; *) echo "repeat: 1 to 5"; exit 2 ;; esac
 case "$VSYNC" in off|default) ;; *) echo "vsync: off or default"; exit 2 ;; esac
+# --driver (TASK 48, branch only): the rendering driver, an engine arg put first; left out, nothing changes.
+case "$DRIVER" in ""|vulkan|d3d12) ;; *) echo "driver: vulkan or d3d12"; exit 2 ;; esac
 case "$RUNNER" in
 	lenovo) HOST=jequi@lenovo-tethys; DRIVE=D; SHELL_KIND=cmd ;;
 	atlas) HOST=jequi@asus-atlas; DRIVE=C; SHELL_KIND=powershell ;;
@@ -280,6 +284,7 @@ ARGS+=("--bind=127.0.0.1")
 # 828 amended (5): vsync off unless --vsync default, an engine arg (before the game's "--").
 [ "$VSYNC" = off ] && ARGS=("--disable-vsync" "${ARGS[@]}")
 echo "SHOT vsync: $VSYNC"
+[ -n "$DRIVER" ] && ARGS=("--rendering-driver" "$DRIVER" "${ARGS[@]}") && echo "SHOT driver: $DRIVER"
 printf '%s\n' "${ARGS[@]}" >"$TMP/args.txt"
 # The server's own args (828 amended (4)): the world it makes, nothing that reaches out
 # (no address, port, bind, state, token, admin, model or log): an allowlist, each --key=value.
@@ -496,6 +501,7 @@ else
 	exit 1
 fi
 printf 'SHOT vsync: %s\n' "$VSYNC" >>"$REVIEW/runner.log"
+[ -z "$DRIVER" ] || printf 'SHOT driver: %s\n' "$DRIVER" >>"$REVIEW/runner.log"
 # 828 amended (12): no figure read without its pipeline cache's state (the runner's "cache:" line).
 # (The BOM too: PowerShell's Add-Content opens runner.log with one, before its first line, "cache: ...".)
 cache_line="$(sed -e '1s/^\xEF\xBB\xBF//' -e 's/\r$//' "$REVIEW/runner.log" 2>/dev/null | grep "^cache: " | head -1 | sed 's/^cache: //')"
