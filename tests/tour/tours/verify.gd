@@ -237,6 +237,8 @@ func run(bot: Node) -> void:
 			await _pause41(bot)
 		"pause41b":
 			await _pause41(bot, PZ_B_WALKS)
+		"pause41c":
+			await _pause41(bot, PZ_C_WALKS, "VERIFY pause41c")
 		"dig41":
 			await _dig41(bot)
 		"lamp41":
@@ -17845,6 +17847,9 @@ const PZ_STALL_MS := 3000
 ## [case, stand s at each leg's end, stills taken]. Four leg ends each on trail41's road.
 const PZ_B_WALKS := [["p03_nostill", 0.3, false], ["p06_nostill", 0.6, false], ["p10_nostill", 1.0, false], ["p20_nostill", 2.0, false],
 	["p06", 0.6, true]]
+## pause41c's walks (the coordinator, 12-12, after the probe run: Jeff's frames are likely short but his link is not local): the no-still
+## p06 and p10 only, the link delayed and uneven by tour.sh's TOUR_PROXY (tools/net_proxy.gd).
+const PZ_C_WALKS := [["p06_nostill", 0.6, false], ["p10_nostill", 1.0, false]]
 
 
 ## Cell [param c]'s distance along my line from [param from].
@@ -17861,8 +17866,8 @@ func _pz_along(c: Vector2i, from: Vector2i, line: Vector2) -> float:
 ## stands (a gap of over PZ_STAND_MS between my cells), at each her steps in it, the time from my stop to her first step off my line and
 ## from my next step to her return to it (within PZ_BACK_MS), and her steps off my line outside my stands.
 ## pause41b: [param walks] only ([case, stand s, stills taken] each), as PZ_B_WALKS.
-func _pause41(bot: Node, walks: Array = []) -> void:
-	var tag := "VERIFY pause41" if walks.is_empty() else "VERIFY pause41b"
+func _pause41(bot: Node, walks: Array = [], named := "") -> void:
+	var tag := named if named != "" else ("VERIFY pause41" if walks.is_empty() else "VERIFY pause41b")
 	await bot.admin("hour 12")
 	await bot.settled()
 	await bot.until(func() -> bool: return bot.companion() != null, 30.0)
