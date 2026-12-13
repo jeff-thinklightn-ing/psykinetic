@@ -100,7 +100,10 @@ func _ready() -> void:
 	_test_old_wolf_lair()
 	_test_apex_heal_fighters()
 	_test_watch_wave()
+	var bank_boar_was := Wanderers.BANK_BOAR
+	Wanderers.BANK_BOAR = false  # 805 amended (12)'s rows, the flag off (983's own rows, _test_bank_boar, test it on).
 	_test_wanderers()
+	Wanderers.BANK_BOAR = bank_boar_was
 	_test_bank_boar()
 	_test_hill_cat()
 	_test_raid_takes()

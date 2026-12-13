@@ -64116,4 +64116,14 @@ off, no bullet (the package's, at the switch-on, a commit of its own on the coor
 The switch-on (companions, on the coordinator's call after playtest's joined look of three newcomer sessions at the
 pond): Wanderers.BANK_BOAR true, every piece of the package on with it (enemy-ai's first target, floor, heard and
 overcome; economy's due at the third catch and bite-sooner; companions' warning, line after and bond feed), and the
-package's bullet in voice's words. The rows that set the flag themselves keep it so and put it back.
+package's bullet in voice's words. The rows that set the flag themselves keep it so and put it back. Six rows of
+the older sections read the flag off as the default and change their answer with it on: economy_test's _test_ponds
+(805: a boar sent at 2.5 minutes of fishing with no catch, none again that visit or day, another the next day) and
+monster_test's _test_wanderers (805 amended (12): bitten twice unanswered, it breaks off and never comes back that
+visit). They test the off path, which stays (the flag), so each section runs with the flag off and puts it back; the
+on path is their files' _test_bank_boar. Watched before it went on: playtest's joined headless runs t983_s1 to s3 on
+f300b3f38 and its Lenovo run t983none (on the player's side, a newcomer at the pond), then t983_r1 and r2 on 75aced83d
+after 983 amended (1) (no hurt after "overcome: driven off"; his lowest 14 and 17 of 20; her line after with it 10 to
+13 cells off and running; the keener bite, 20 waits after it within 12.0 to 15.5 s against 15.6 to 25.2 before).
+Not seen on the mended build, so not in the bullet: him bitten past half (she drives it off first; the floor is
+enemy-ai's row's) and one brought down (it runs at 2 hp).

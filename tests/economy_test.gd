@@ -52,7 +52,10 @@ func _ready() -> void:
 	_test_vendor()
 	_test_workings_wanted()
 	_test_camp_traders()
+	var bank_boar_was := Wanderers.BANK_BOAR
+	Wanderers.BANK_BOAR = false  # 805's rows, the flag off (983's own rows, _test_bank_boar, test it on).
 	_test_ponds()
+	Wanderers.BANK_BOAR = bank_boar_was
 	_test_bank_boar()
 	_test_maker_barter()
 	_test_barrow_charges()
