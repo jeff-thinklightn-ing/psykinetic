@@ -18027,19 +18027,44 @@ func _pz_click(bot: Node, view: Node, c: Vector2i, label: String) -> bool:
 		view.set("zoom", 1.0)
 		await bot.frames(2)
 		widened = true
+	# The walk runs down the screen, toward the lens: its far end (p00's 16 cells) is behind the lens at any zoom (12-12's Lenovo run). The
+	# camera turned round for the click (held as a hand turn), then put back.
+	var yaw0: Variant = view.get("yaw") if view != null else null
+	var turned := false
 	if view != null and is_nan(_lw_screen(bot, c).x):
-		bot.log_line("%s: %s off the screen at zoom 1.0 too, from %s: NOT clicked" % [label, c, bot.cell()])
-		view.set("_zoom_to", zoom0)
-		view.set("zoom", zoom0)
+		for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to", "_hand_yaw"]:
+			view.set(key, fposmod(float(yaw0) + 180.0, 360.0))
+		view.set("_ease_t", 1.0)
+		if view.has_method("_turned_by_hand"):
+			view.call("_turned_by_hand")
+		await bot.frames(3)
+		turned = true
+	if view != null and is_nan(_lw_screen(bot, c).x):
+		bot.log_line("%s: %s off the screen at zoom 1.0 too, and with the camera turned round, from %s: NOT clicked" % [label, c, bot.cell()])
+		await _pz_view(bot, view, zoom0, yaw0)
 		return false
 	var pt: Vector2 = _lw_screen(bot, c)
 	await bot.click(c)
-	if widened:
-		view.set("_zoom_to", zoom0)
-		view.set("zoom", zoom0)
-	bot.log_line("%s: clicked %s at the screen's (%s, %s)%s, tick %d, me at %s" % [label, c, pt.x, pt.y, " at zoom 1.0 (off the screen at %s)" % zoom0
-		if widened else "", World.tick, bot.cell()])
+	if widened or turned:
+		await _pz_view(bot, view, zoom0, yaw0)
+	bot.log_line("%s: clicked %s at the screen's (%s, %s)%s%s, tick %d, me at %s" % [label, c, pt.x, pt.y, " at zoom 1.0 (off the screen at %s)" % zoom0
+		if widened else "", " with the camera turned round (yaw %s for %s), put back after" % [fposmod(float(yaw0) + 180.0, 360.0), yaw0] if turned else "",
+		World.tick, bot.cell()])
 	return true
+
+
+## The camera put back to [param zoom] and [param yaw] (held as a hand turn).
+func _pz_view(bot: Node, view: Node, zoom: Variant, yaw: Variant) -> void:
+	if view == null:
+		return
+	view.set("_zoom_to", zoom)
+	view.set("zoom", zoom)
+	for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to", "_hand_yaw"]:
+		view.set(key, yaw)
+	view.set("_ease_t", 1.0)
+	if view.has_method("_turned_by_hand"):
+		view.call("_turned_by_hand")
+	await bot.frames(1)
 
 
 # --- TASK 41, 12-12 (the coordinator's (4)): a kobold digger at its burrow beside me and a goblin, "does it read too small" ------------
