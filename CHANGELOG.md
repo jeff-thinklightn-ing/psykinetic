@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- The Mughouse's kitchen and keeper's room each have a window; by day the sky shows in it and a patch of daylight lies on the floor beneath it (946 amended (5)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 - Towns: a house's door lantern is dark by day and lights with its windows in the evening, and the temple's burns low by day and full after dark (489 amended (9)).

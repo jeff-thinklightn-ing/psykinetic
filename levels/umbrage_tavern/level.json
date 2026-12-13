@@ -528,6 +528,24 @@
 				]
 			],
 			"side": "west"
+		},
+		{
+			"cells": [
+				[
+					17,
+					2
+				]
+			],
+			"side": "east"
+		},
+		{
+			"cells": [
+				[
+					17,
+					9
+				]
+			],
+			"side": "east"
 		}
 	],
 	"building_codes": {

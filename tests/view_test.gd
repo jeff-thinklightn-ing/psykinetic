@@ -5396,7 +5396,8 @@ func _test_daylight_indoors() -> void:
 			"a window with the sun on its side its sky's pool and the sun's patch %.2f m long; the sun behind its wall the pool alone; none at night; the way out's warm pool then, outside its threshold" % [-(lit[1][1] as Color).a if lit.size() == 2 else 0.0])
 	# 946, the floors above: above the ground floor no ground round the walls, the background alone;
 	# its windows and patches as below. The ground floor's apron as before. Each floor's panes as maps
-	# marks them: four below and upstairs, none in the attic under the thatch (marked with none, never the rule's).
+	# marks them: six below (the kitchen's and the keeper's room's with the four, 946 amended (5)), four upstairs, none in
+	# the attic under the thatch (marked with none, never the rule's).
 	var storeys: Array[String] = []
 	var no_apron: Array[String] = []
 	var panes: Array[int] = []
@@ -5459,7 +5460,7 @@ func _test_daylight_indoors() -> void:
 	DayNight.update()
 	Client3D.lantern_by_day = lamp_by_day_was
 	_check(storeys == ["umbrage_tavern 0", "umbrage_tavern_up 1", "umbrage_tavern_attic 2"]
-			and no_apron == ["umbrage_tavern_up", "umbrage_tavern_attic"] and panes == [4, 4, 0],
+			and no_apron == ["umbrage_tavern_up", "umbrage_tavern_attic"] and panes == [6, 4, 0],
 			"the Mughouse's storeys %s: the ground floor's apron laid, none round the floors above (%s); panes %s, none in the attic" % [storeys, no_apron, panes])
 	var noon_darks := lantern_darks.map(func(pair: String) -> float: return float(pair.split("/")[0]) if not pair.begins_with("BAD") else -1.0)
 	_check(lantern_darks.size() == 3 and is_equal_approx(noon_darks[0], 0.125) and noon_darks[0] < noon_darks[1] and noon_darks[1] < noon_darks[2] and noon_darks[2] < 0.9

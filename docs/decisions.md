@@ -63137,6 +63137,29 @@ the ground floor's least at 12:00, 18:00, 21:00 and 03:00, its evening by the ha
 share as main's, and the floor knob at 0, 0.50 and cleared. The look's tour tests/tour/tours/inside_ground.gd (sections
 g_main, g50, g55, g60). Windows in the kitchen and the keeper's room are maps', put to them after this lands. The
 server goes out with the client that carries it.
+946 amended (5): the Mughouse kitchen's and keeper's room's windows (maps; TASK 44, the coordinator's yes of 2026-12-12
+to maps' lean; Jeff's report of 11-15, "the inside reminds me a of a dungeon, no natural light"; label from
+tools/decision_number.sh). After 946 amended (4) the two side rooms still had no window, candle or door light. The
+ground floor's "windows" take two more, both on the inside's east wall, each room's one outer wall but the kitchen's
+north: the kitchen's at (17, 2), between its two stores (16, 1) and (16, 4); the keeper's room's at (17, 9), two cells
+south of his bed's head (the bed lies on (17, 7) and (16, 7): environment's (17, 7) was on it), beside the stair room's
+wall and clear of its stair (16..17, 10). (17, 9), not the design's (17, 8): each window's shutters are
+Client3D's roll by its edge (_dress_window, SHUTTERS_OPEN 0.66), and on that wall (17, 6), (17, 7) and (17, 8) draw
+shut, so the first look's (17, 8) showed boarded leaves and no sky; (17, 9) rolls open (0.31), the kitchen's (17, 2)
+too (0.18). Not the kitchen's north wall (environment's (14, 0)): turned out it falls on the outside's back wall
+at its north-west corner, beside the window at y 207, where BuildingComposer.windows never lays one. The inside's east
+is the outside's north (I1, x 170..179, y 205..212), which shows one wall.wood.window_tall at x 178 (the composer
+unchanged since 946 amended (1)'s read), so the term holds, the inside's windows on its outside's sides, with no
+outside pane added; a shell's own listed window edges is a row for buildings, not this. Each window draws as the
+other four: the pane the sky's colour by day, the warm sky patch at its foot (INSIDE_SKY_REACH 1.3 m in), the sun's
+patch when the sun is on that side; the day floor 0.60 as it was. Upstairs and the attic unchanged. The spec
+(levels/interiors/umbrage_tavern.json) and levels/umbrage_tavern/level.json carry them, the level's file by hand as
+946 amended (4)'s (make_interior.py would drop the building codes and spots other tools laid); make_interior.py's
+check passes the spec. Only Client3D reads "windows" (Level.windows_from into the terrain's copy): no sim, sight,
+walk or protocol change, so a client release carries it. level_test _test_tavern_zone: six windows on the ground floor
+(the four and the two), four upstairs, none in the attic, and no ground-floor window over a bed. The look's tour
+tests/tour/tours/mug_windows.gd (inside_ground's stills at the two rooms, 12:00 and 18:00, paired with task43's g60;
+each window's patch close; the street north of the Mughouse).
 
 ## 977. The people's run as a body: the lean from the feet, the arms in, the pelvis and the chest (animation; the coordinator's approval, 2026-11-17)
 

@@ -33,7 +33,9 @@
 				{"cells": [[17, 12]], "side": "east"},
 				{"cells": [[11, 0]], "side": "north"},
 				{"cells": [[3, 13]], "side": "south"},
-				{"cells": [[0, 1]], "side": "west"}
+				{"cells": [[0, 1]], "side": "west"},
+				{"cells": [[17, 2]], "side": "east"},
+				{"cells": [[17, 9]], "side": "east"}
 			]
 		},
 		{

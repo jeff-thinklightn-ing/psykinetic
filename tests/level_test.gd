@@ -4600,9 +4600,21 @@ func _test_tavern_zone(wilds: Dictionary) -> void:
 				if not floor_cells.has(cell) or floor_cells.has(cell + sides.get(window["side"], Vector2i.ZERO)) or kept.has(cell):
 					bad.append("%s %s %s" % [name, cell, window["side"]])
 	var four := ["17,12 east", "11,0 north", "3,13 south", "0,1 west"]
-	_check(marked["umbrage_tavern"] == four and marked["umbrage_tavern_up"] == four
+	# 946 amended (5) (TASK 44, Jeff's "no natural light"): the ground floor's kitchen and keeper's room a window each,
+	# on the inside's east wall (the outside's north, which shows one already): the kitchen's between its two stores,
+	# the keeper's room's two cells south of his bed's head (the bed lies on (17, 7) and (16, 7)), the one edge of that
+	# wall whose shutters stand open (Client3D's roll: (17, 6), (17, 7) and (17, 8) draw shut).
+	var six := four + ["17,2 east", "17,9 east"]
+	_check(marked["umbrage_tavern"] == six and marked["umbrage_tavern_up"] == four
 		and (marked["umbrage_tavern_attic"] as Array).is_empty() and bad.is_empty(),
-		"the Mughouse's windows: four on each of its floors, on its outside's sides, each on an outer wall off its links, arrivals and hearth; none in the attic (%s)" % [bad])
+		"the Mughouse's windows: six on the ground floor (the kitchen's and the keeper's room's with the four), four upstairs, on its outside's sides, each on an outer wall off its links, arrivals and hearth; none in the attic (%s; ground %s)" % [bad, marked["umbrage_tavern"]])
+	var on_bed: Array[String] = []
+	for bed: Dictionary in (floors["umbrage_tavern"] as Dictionary).get("beds", []):
+		for cell: Vector2i in bed["cells"]:
+			if (marked["umbrage_tavern"] as Array).any(func(each: String) -> bool: return each.begins_with("%d,%d " % [cell.x, cell.y])):
+				on_bed.append(str(cell))
+	_check(on_bed.is_empty() and not (floors["umbrage_tavern"] as Dictionary).get("beds", []).is_empty(),
+		"no ground-floor window over a bed (%s)" % [on_bed])
 	# 946 amended (3): a floor's noon light ("day_ambient", "ambient"'s units) set upstairs and in the attic alone, each
 	# over its night and under the floor below's noon (the ground's Client3D's INSIDE_DAY_AMBIENT, 0.70); its terrain
 	# carries it as level.json has it; the sim's light ("ambient") as it was.
