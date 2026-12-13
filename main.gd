@@ -3543,8 +3543,12 @@ func _free_intent(player: Player, own: FreeNet.Own, frame_s := 0.0) -> Vector2:
 	while not path.is_empty():
 		var next := Vector2(path[0])
 		var near := 0.05 if path.size() == 1 else 0.45
-		if at.distance_to(next) > near:
-			var way := next - at
+		# 689 amended (16): the last cell judged where his commands put him, not where he is drawn: a hitch's lag
+		# (688 amended (15)) is drawing only, and judged at the drawn point the route walked on after the server's
+		# body was on the centre. A frame given only (a test's call without one: as before).
+		var here := at - own.lag if path.size() == 1 and frame_s > 0.0 else at
+		if here.distance_to(next) > near:
+			var way := next - here
 			# 688 amended (16): the touch judged where the body walks, not drawn: a hitch's lag (688 amended (15)) is drawing only.
 			if _free_press_waits(at - own.lag, path[0], not own.pending.is_empty()):
 				return Vector2.ZERO
@@ -3558,7 +3562,10 @@ func _free_intent(player: Player, own: FreeNet.Own, frame_s := 0.0) -> Vector2:
 			if path.size() > 1:
 				return way.normalized()
 			# The last cell: slower as it comes, so it stops on the centre, and never past it in one frame.
-			return _free_onto_centre(player, own, next, way.normalized() * clampf(way.length() * 4.0, 0.2, 1.0), frame_s)
+			var onto := _free_onto_centre(player, own, next, way.normalized() * clampf(way.length() * 4.0, 0.2, 1.0), frame_s)
+			if onto != Vector2.ZERO or frame_s <= 0.0:
+				return onto
+			# 689 amended (16): his commands have him on the centre, or the way left points back: the cell is reached.
 		if path.size() == 1 and not own.pending.is_empty():
 			# 689 amended (6): the last cell is kept till the server has every step: one
 			# it dropped (a stall past FREE_BANK_TICKS) puts the body back
@@ -3583,7 +3590,11 @@ func _free_intent(player: Player, own: FreeNet.Own, frame_s := 0.0) -> Vector2:
 ## intent (its walk, winded, the speed buff, its load, a crouch and the ground: what
 ## World._free_glide reads). Where the slowing does not reach past the centre (every frame
 ## under about 67 ms) the intent is the slowing's, number for number. [param frame_s] 0: as
-## before.
+## before. 689 amended (16): ZERO (the cell reached) when the way left from Own.base is
+## within the route's near (0.05) or points against [param intent]. Without it, after a
+## hitch, base a hair past the centre was cut to a back intent of 1/127 (quantise's least),
+## which the server walked and faced him round by (World._free_glide), and which put her cell
+## in his clear set (Heel.free_cells: any way of 0.001 a tick).
 func _free_onto_centre(player: Player, own: FreeNet.Own, centre: Vector2, intent: Vector2, frame_s: float) -> Vector2:
 	if frame_s <= 0.0 or intent == Vector2.ZERO:
 		return intent
@@ -3592,6 +3603,8 @@ func _free_onto_centre(player: Player, own: FreeNet.Own, centre: Vector2, intent
 	var seconds := frame_s + (own.open_seconds if own.open_intent != Vector2.ZERO else 0.0)
 	var reach := seconds * World.TICK_RATE / maxf(World.step_ticks(player, World._free_axis(intent), cell), 0.001)
 	var left := centre - from
+	if left.length() <= 0.05 or left.dot(intent) <= 0.0:
+		return Vector2.ZERO
 	if reach <= 0.0 or intent.length() * reach <= left.length():
 		return intent
 	return (left / reach).limit_length(1.0)

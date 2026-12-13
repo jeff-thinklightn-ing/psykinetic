@@ -9847,7 +9847,7 @@ func _test_heel_paced() -> void:
 ## she stays on his line. On the Lenovo's drawn client her asides were as many with the mend (docs/decisions.md):
 ## this row holds the headless way only.
 func _test_heel_client_stops() -> void:
-	print("\n== the client's click walk at any frame length: he stops on the centre, and she stays on his line at his stands (689 amended (15)) ==")
+	print("\n== the client's click walk at any frame length, and with a hitch at each arrival: he stops on the centre, and she stays on his line at his stands (689 amended (15), (16)) ==")
 	var here := String(World.zone.name)
 	var came_from := _player().tile
 	var controls_was: String = Net.controls
@@ -9879,6 +9879,24 @@ func _test_heel_client_stops() -> void:
 	print("  (main's slowing, uncapped: %s)" % ["; ".join(on_main)])
 	_check(start != NONE_CELL and int(worst["stands"]) == 160 and int(worst["asides"]) == 0 and int(worst["backs"]) == 0 and int(worst["turns"]) == 0,
 		"at 0.016 to 0.48 s frames, 32 stands each: she never steps off his line, and he never steps back nor turns (%s)" % ["; ".join(rows) if not rows.is_empty() else "no open stretch"])
+	# 689 amended (16): a player's own 12 ms frames with one long frame (a hitch, 688 amended (15)) as he comes to each
+	# leg's end, 0.15 to 0.9 of a cell from it by the leg: the drawn body lags his commanded one, and the route
+	# judged at the drawn point walked on with base on the centre (a 1/127 back intent: he turned, her cell came into
+	# his clear set by Heel.free_cells). On 689 amended (15) alone she stepped aside at 5, 9 and 17 of 32 stands.
+	var hitch_rows: Array[String] = []
+	var hitch_sum := {"asides": 0, "backs": 0, "turns": 0, "stands": 0}
+	if start != NONE_CELL and pet != null:
+		for hitch: float in [0.1, 0.25, 0.48]:
+			var sum := {"asides": 0, "backs": 0, "turns": 0, "stands": 0}
+			for way: int in [1, -1]:
+				for stand: float in [0.3, 0.6, 1.0, 1.5]:
+					_client_legs(owner, pet, start + Vector2i(3, 0) if way == 1 else start + Vector2i(25, 0), way, 0.012, stand, true, sum, hitch)
+			hitch_rows.append("one %.2f s frame at each arrival: asides %d of %d stands, his steps back %d, turns %d" % [hitch, sum["asides"], sum["stands"], sum["backs"], sum["turns"]])
+			for key: String in hitch_sum:
+				hitch_sum[key] = int(hitch_sum[key]) + int(sum[key])
+	print("  (12 ms frames, a hitch at each arrival: %s)" % ["; ".join(hitch_rows)])
+	_check(start != NONE_CELL and int(hitch_sum["stands"]) == 96 and int(hitch_sum["asides"]) == 0 and int(hitch_sum["backs"]) == 0 and int(hitch_sum["turns"]) == 0,
+		"12 ms frames with a hitch of 0.1, 0.25 or 0.48 s at each arrival, 32 stands each: she never steps off his line, and he never steps back nor turns (%s)" % ["; ".join(hitch_rows) if not hitch_rows.is_empty() else "no open stretch"])
 	owner.free_view = null
 	Net.controls = controls_was
 	World.steps = steps_were
@@ -9923,8 +9941,10 @@ func _open_stretch(owner: Player) -> Vector2i:
 ## (1 east, -1 west) by click, frames of [param dt] s (each command held min(dt, 0.1) s as Main._free_drive
 ## holds it; [param capped] false gives _free_intent no frame, main's slowing), a stand of [param stand] s after
 ## each of the first four. Into [param sum]: her stands off his row, his steps back (his centre going back
-## along [param way] between ticks) and his turns (his facing other than [param way] once he set off).
-func _client_legs(owner: Player, pet: Companion, from: Vector2i, way: int, dt: float, stand: float, capped: bool, sum: Dictionary) -> void:
+## along [param way] between ticks) and his turns (his facing other than [param way] once he set off). [param hitch]
+## over 0: one frame of that length as he comes to each leg's end, when he is drawn 0.15, 0.4, 0.65 or 0.9 of a cell
+## from it (by the leg and the stand).
+func _client_legs(owner: Player, pet: Companion, from: Vector2i, way: int, dt: float, stand: float, capped: bool, sum: Dictionary, hitch := 0.0) -> void:
 	_put(owner, from)
 	World.free_drop(owner)
 	owner.free_pos = Vector2(from)
@@ -9944,16 +9964,22 @@ func _client_legs(owner: Player, pet: Companion, from: Vector2i, way: int, dt: f
 		target += Vector2i(4 * way, 0)
 		_main._free_route(owner, target)
 		_main._free["held"] = false
+		var hitched := false
+		var hitch_at: float = [0.15, 0.4, 0.65, 0.9][(leg + int(stand * 10.0)) % 4]
 		for i in 600:
 			if (_main._free["path"] as Array).is_empty() and own.pending.is_empty():
 				break
-			var held := minf(dt, 0.1)
+			var frame := dt
+			if hitch > 0.0 and not hitched and (own.shown(owner) as Vector2).distance_to(Vector2(target)) <= hitch_at:
+				frame = hitch
+				hitched = true
+			var held := minf(frame, 0.1)
 			owner.free_allowance = World.FREE_COMMANDS_PER_SECOND
 			var intent: Vector2 = _main._wind_up_held(owner, _main._free_intent(owner, own, held if capped else 0.0))
 			var commands: Array[Dictionary] = own.hold(owner, intent, held)
 			if not commands.is_empty():
 				World.take_free(owner, commands)
-			clock += dt
+			clock += frame
 			while clock >= next_tick:
 				World.step()
 				next_tick += World.TICK_DT

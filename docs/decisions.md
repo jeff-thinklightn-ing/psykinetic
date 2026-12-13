@@ -41580,6 +41580,34 @@ length: with main's slowing she stepped aside at 12 of 32 at 0.1, 0.25 and 0.48 
 32 at every frame, none back, no turn: the headless way only). Client only; protocol unchanged; no new class_name; no
 levels/ file.
 
+689 amended (16) (decision_number.sh's label; the coordinator's TASK 41, 2026-12-13): a click route's last cell is judged
+where his commands put him, not where he is drawn, and its cut never makes a back intent. 689 amended (15) left one: after
+a hitch (a frame over twice the frames before it, FreeNet.Own.hold, 688 amended (15)) the drawn point (Own.shown) lags
+his commanded body by up to most of that frame's step (Own.lag, drawn out over 0.3 s), and the route, judged at the
+drawn point, walked on with Own.base already on the centre; base a hair past it (the cut intent rounds to 1/127 steps),
+the cut made a back intent of 1/127 (quantise's least). The server walks any intent of 0.001 or more and faces him by it
+(World._free_glide), and Heel.free_cells takes any free_way of 0.001 a tick, normalised, two cells along it: her cell
+behind him came into his clear set and she stepped aside (Heel.follow's settled branch, _aside). Its rows had even frames
+(no hitch: no lag) with the commands and states taken at once, so the drawn point was base and they never met it. And the
+Lenovo's pause251f (C:/dev/review/look/v0.1.251/pause251f) was shot on a probe made from main before 689 amended (15):
+its server body +0.64 past the centre was main's old slowing, steering from the drawn point. Main._free_intent now
+judges the last cell's distance at Own.shown less Own.lag (688 amended (16)'s touch reads it so), and
+Main._free_onto_centre returns none, the cell reached, when the way left from Own.base is within the route's near (0.05)
+or points against the slowing's intent; the route then ends on the cell (after its pending commands, 689 amended (6)).
+Without a frame (a test's call) both are as before. Rows: controls_test _test_free_hitch_arrival (12 ms frames through
+Main._free_drive with one long frame in 25, of 0.1, 0.25 and 0.48 s, at each of 25 places: back commands in 0 of 25
+walks, turned in 0, the server's body at most 0.002 past the centre, every walk ended; on 689 amended (15) alone back
+commands in 15, 11 and 15 of 25, turned in 15, 11 and 10) and companion_test _test_heel_client_stops's hitch rows (the
+wilds, 12 ms frames and one long frame as he comes to each leg's end, 0.15 to 0.9 of a cell from it: she stepped aside at
+0 of 32 stands at each length, none back, no turn; on 689 amended (15) alone at 5, 9 and 17 of 32, his steps back 6, 12
+and 14, turned 126, 140 and 194 ticks). Its even-frame rows are as they were, number for number. WASD and a click on his
+own cell never reach the last cell's slowing. The server's side (a nudge that neither turns him nor counts as his way)
+stays unbuilt. The joined look on the Lenovo (before C:/dev/review/look/v0.1.251/pause254b on main, after
+C:/dev/review/look/v0.1.251/pause254a on this take; all 9 stops stuttered in both, frames of 123 to 480 ms in his last
+cell): back intents of 1/127 and turns at 4 of 9 stops before, 0 of 9 after; her asides at those stops 1 of 9 before
+(her cell in his clear set by a free_way of (-0.00315, 0)), 0 of 9 after. Client only; protocol unchanged; no new
+class_name; no levels/ file.
+
 ## 703: removing the player's grid path
 
 Free walk has been the default since 693; a player's body is to walk only

@@ -72,6 +72,7 @@ func _ready() -> void:
 	_test_free_chase_thrown()  # After it: its throws step World some 250 ticks (an earlier row's downed companion is brought back in them).
 	_test_free_chase_wind_up()  # Last too, for the same reason.
 	_test_free_chase_bent()  # Last too.
+	_test_free_hitch_arrival()  # Last too: its 75 walks step World (the chase rows' imp came on to him in them).
 
 	print("")
 	print("RESULT: %s (%d failed)" % ["PASS" if _failures == 0 else "FAIL", _failures])
@@ -2978,6 +2979,83 @@ func _onto_centre_walk(pace: String, dt: float, capped: bool, drive := false) ->
 	out["off"] = player.free_pos.distance_to(Vector2(to))
 	player.crouched = false
 	player.buffs.erase("speed")
+	player.free_view = null
+	_stop_walk()
+	return out
+
+
+## 689 amended (16) (TASK 41): a click's last cell judged where his commands put him, not where he is drawn. A
+## player's own 12 ms frames with one long frame in 25 (0.1, 0.25 and 0.48 s, at each of 25 places in the walk, so one
+## falls at every point of it), four cells east by click on a clear strip, through Main._free_drive: the long frame is
+## a hitch (FreeNet.Own.hold, 688 amended (15)), drawn out behind his commanded body. On 689 amended (15) alone the route,
+## judged at the drawn point, walked on with base on the centre, and its cut made a back intent of 1/127: back commands
+## in 15, 11 and 15 of 25 walks, the server turning him in 15, 11 and 10. Now: no back command, no turn, the server's
+## body never past the centre, and every walk ends.
+func _test_free_hitch_arrival() -> void:
+	print("\n== a hitch as he comes onto a click's last cell: no command back, no turn, never past the centre (689 amended (16)) ==")
+	var saved: String = Net.controls
+	Net.controls = "click"
+	var rows: Array[String] = []
+	var bad := 0
+	for long_s: float in [0.1, 0.25, 0.48]:
+		var sum := {"back_cmds": 0, "turns": 0, "past": 0.0, "not_ended": 0, "walks": 0}
+		for phase in 25:
+			var r := _hitch_walk(long_s, phase)
+			sum["walks"] += 1
+			sum["back_cmds"] += 1 if int(r["back_cmds"]) > 0 else 0
+			sum["turns"] += 1 if int(r["turns"]) > 0 else 0
+			sum["past"] = maxf(float(sum["past"]), float(r["past"]))
+			sum["not_ended"] += 0 if r["ended"] else 1
+		rows.append("%.2f s: back commands in %d of %d walks, turned in %d, the server's body at most %.3f past the centre, %d not ended" % [
+			long_s, sum["back_cmds"], sum["walks"], sum["turns"], sum["past"], sum["not_ended"]])
+		if int(sum["back_cmds"]) > 0 or int(sum["turns"]) > 0 or float(sum["past"]) > 0.002 or int(sum["not_ended"]) > 0 or int(sum["walks"]) != 25:
+			bad += 1
+	print("  (%s)" % ["; ".join(rows)])
+	_check(bad == 0, "a hitch of 0.1, 0.25 or 0.48 s anywhere in a click walk: no command back, no turn, the server never past the centre, every walk ended (%s)" % ["; ".join(rows)])
+	Net.controls = saved
+
+
+## One walk of _test_free_hitch_arrival: 12 ms frames through Main._free_drive, frame [param phase] of every 25 lasting
+## [param long_s] s, the commands taken at once. {back_cmds, turns, past (the server's body past the centre), ended}.
+func _hitch_walk(long_s: float, phase: int) -> Dictionary:
+	var out := {"back_cmds": 0, "turns": 0, "past": 0.0, "ended": false}
+	var from := _onto_centre_from()
+	if from == Main.NONE:
+		return out
+	var to := from + Vector2i(4, 0)
+	var player := _place_player(from)
+	_kill_monsters()
+	_free_start(player)
+	player.free_view = null
+	player.facing = Vector2i(1, 0)
+	player.buffs.erase("speed")
+	var own: Variant = _main._free_own(player)
+	_main._free_route(player, to)
+	_main._free["held"] = false
+	var clock := 0.0
+	var next_tick := World.TICK_DT
+	for i in 2400:
+		if (_main._free["path"] as Array).is_empty() and own.pending.is_empty():
+			out["ended"] = true
+			break
+		var dt := long_s if i % 25 == phase else 0.012
+		player.free_allowance = World.FREE_COMMANDS_PER_SECOND
+		var before := player.free_inputs.size()
+		_main._free_drive(dt)
+		for k in range(before, player.free_inputs.size()):
+			if (player.free_inputs[k]["intent"] as Vector2).x < -0.001:
+				out["back_cmds"] += 1
+		clock += dt
+		while clock >= next_tick:
+			World.step()
+			next_tick += World.TICK_DT
+			if player.facing != Vector2i(1, 0):
+				out["turns"] += 1
+			out["past"] = maxf(float(out["past"]), player.free_pos.x - float(to.x))
+	for k in 5:
+		World.step()
+		if player.facing != Vector2i(1, 0):
+			out["turns"] += 1
 	player.free_view = null
 	_stop_walk()
 	return out
