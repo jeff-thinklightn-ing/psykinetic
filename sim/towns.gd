@@ -854,57 +854,75 @@ func settle_companion(companion_id: String, new_id: String) -> bool:
 ## when crowded, else the lowest building that houses a trade. Nothing if
 ## it can't afford it.
 func tick() -> void:
+	# Each piece timed into World.town_parts (785 amended (2)): a slow tick's line names the costliest.
+	var piece := Time.get_ticks_usec()
 	_retell()  # A count changed since boot (or the last tick): told once.
 	_tell_day()
+	piece = World.town_part("towns: told", piece)
 	_stock_camps()
+	piece = World.town_part("towns: camps", piece)
 	_herders_turn()
+	piece = World.town_part("towns: herders", piece)
 	_huts_turn()
+	piece = World.town_part("towns: huts", piece)
 	var towns: Array[String] = []
 	towns.assign(_towns.keys().filter(is_town))
 	towns.sort()
 	for town in towns:
-		_spread(town)
-		_appoint(town)
-		# Only the reseat (767 amended): the first seating stays Main's, at boot.
-		if bool(_towns[town].get("gatherers_seated", false)) and gatherers_here.is_valid() and bool(gatherers_here.call(town)):
-			var seated := seat_gatherers(town)
-			if not seated.is_empty():
-				print("[towns] %s seats its gatherers: %s" % [town, ", ".join(seated)])
-		thriving(town)  # Looked at each turn, so its hold is steady (768).
-		_water(town)
-		_crop(town)
-		_crop_shown(town)
-		_stages(town)
-		_farmer_comes(town)
-		_flock_turn(town)
-		_shepherd_comes(town)
-		_weaver_comes(town)
-		_butcher_comes(town)
-		_butcher(town)
-		_woodcut(town)
-		_woodcutter_comes(town)
-		_fish(town)
-		_stage_turn(town)
-		_decline(town)
-		_maker_comes(town)
-		_sought_turn(town)
-		_visitors_turn(town)
-		_stand_in(town)
-		_bench_audit(town)
-		_behind(town)
-		if _field_first(town):
-			continue
-		# One build at a time, unless the one in hand has stalled on its
-		# materials (decision 522).
-		if production.building_in(town) and not production.builds_stalled(town):
-			continue
-		if _repair(town):
-			continue
-		if _roof(town):
-			continue
-		var kind := choose(town)
-		if not kind.is_empty():
-			unlock(town, kind)
+		piece = _town_turn(town, piece)
+
+
+## [param town]'s own turn in tick, each piece timed from [param piece] (785 amended (2)); the time now.
+func _town_turn(town: String, piece: int) -> int:
+	_spread(town)
+	_appoint(town)
+	# Only the reseat (767 amended): the first seating stays Main's, at boot.
+	if bool(_towns[town].get("gatherers_seated", false)) and gatherers_here.is_valid() and bool(gatherers_here.call(town)):
+		var seated := seat_gatherers(town)
+		if not seated.is_empty():
+			print("[towns] %s seats its gatherers: %s" % [town, ", ".join(seated)])
+	thriving(town)  # Looked at each turn, so its hold is steady (768).
+	piece = World.town_part("towns: people", piece)
+	_water(town)
+	_crop(town)
+	_crop_shown(town)
+	_stages(town)
+	piece = World.town_part("towns: fields and water", piece)
+	_farmer_comes(town)
+	_flock_turn(town)
+	_shepherd_comes(town)
+	_weaver_comes(town)
+	_butcher_comes(town)
+	_butcher(town)
+	_woodcut(town)
+	_woodcutter_comes(town)
+	_fish(town)
+	piece = World.town_part("towns: trades", piece)
+	_stage_turn(town)
+	_decline(town)
+	piece = World.town_part("towns: stage", piece)
+	_maker_comes(town)
+	piece = World.town_part("towns: trades", piece)
+	_sought_turn(town)
+	piece = World.town_part("towns: sought", piece)
+	_visitors_turn(town)
+	piece = World.town_part("towns: visitors", piece)
+	_stand_in(town)
+	_bench_audit(town)
+	piece = World.town_part("towns: stand-ins and benches", piece)
+	_behind(town)
+	if _field_first(town):
+		return World.town_part("towns: builds", piece)
+	# One build at a time, unless the one in hand has stalled on its
+	# materials (decision 522).
+	if production.building_in(town) and not production.builds_stalled(town):
+		return World.town_part("towns: builds", piece)
+	if _repair(town) or _roof(town):
+		return World.town_part("towns: builds", piece)
+	var kind := choose(town)
+	if not kind.is_empty():
+		unlock(town, kind)
+	return World.town_part("towns: builds", piece)
 
 
 ## 522 amended (3): [param town]'s head build, short of its materials at the head for

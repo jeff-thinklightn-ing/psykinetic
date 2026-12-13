@@ -50759,6 +50759,24 @@ places: fire seats 370.9; 0 path searches": Main._seat_cells reads the zone's wh
 _test_slow_tick_line: residents at 600 ms gives the breakdown by trade and cell, at 499 ms none; a search while watched
 is counted for the tick and the body, none after; the costliest of three bodies is kept. Server only; protocol
 unchanged; no class_name; no bullet.
+785 amended (2) (economy, TASK 56 on the coordinator's ruling of 2026-12-13; label from tools/decision_number.sh): a slow
+tick's line names the "towns, production, economy" part's pieces, as 785 amended (1) names the residents'. The box's
+journal from 11-29, 14 days, release's read (counts only): 950 slow lines, 282 naming that part the worst, the worst
+1234.5 ms in a 1444.5 ms tick on 12-05 with nobody on; on the two days a player was on, 36, the worst 134.1 ms. A probe
+on saturn (the laid world fresh, 7 game days fast-forwarded) had the part at 3 to 30 ms, no piece over 10 ms; three
+local servers' spikes (124.7 to 255.9 ms) each sat on a wanderer's "come in" line: Wanderers.come, answering economy's
+wanderer_due inside economy's turn, runs a path search per candidate arrival cell (its search, one from the pond out,
+is enemy-ai's to change, by the coordinator's call). World.town_part(name, since) times the part's pieces into
+World.town_parts, cleared each tick with the others: production, towns: stages told, economy, townsfolk, gossip,
+offers, raid groups, trade; towns.tick by its own (towns: told, camps, herders, huts; each town's turn, Towns._town_turn,
+as people, fields and water, trades, stage, sought, visitors, stand-ins and benches, builds); and "a wanderer comes"
+(economy._wanderer_turn's wanderer_due, timed where it is sent), taken out of "economy". World._note_slow keeps them
+with the worst tick and, when that tick's part took TOWNS_SAY_USEC (25 ms) or more, adds " (towns turn: <the five
+largest, largest first>)". Piece names only, never a town's, resident's, companion's or player's. Nothing is moved,
+spread or bounded: the economy's figures are unchanged. zone_test _test_slow_tick_line: the part at 30 ms gives its
+pieces largest first, at 24.9 ms none; economy_test _test_towns_turn_timed: a world tick on its town fills each
+named piece, their sum within the part, no piece named by a town; _test_bank_boar: a 20 ms come is its own piece.
+Server only; protocol unchanged; no class_name; no bullet.
 774 amended (5): the square fire's seats on logs at the pit's diagonals (2026-11-15, maps; the coordinator's approval
 after economy's joined stills of its fire seats: the sitters sat a chair's sit on air, nothing under a seat, and at two
 cells out the evening sitter was outside the fire's light; package "the square's fire seats", one with economy's

@@ -1116,6 +1116,17 @@ var _res_body: Dictionary = {}
 var _paths_on := false
 var _paths: Dictionary = {"count": 0, "usec": 0, "longest": 0, "to": Vector2i(-1, -1)}
 var _body_paths: Dictionary = {}
+## Within the tick's "towns, production, economy" part (785 amended (2), economy's; TASK 56): microseconds by
+## piece (town_part()): the world tick's calls in that part, the towns' turn by its pieces ("towns: ..."), and a
+## wanderer's coming (its path searches, Wanderers.come, made in economy's turn) as its own, taken out of
+## "economy"; told after the parts in a slow tick's line only when the part took TOWNS_SAY_USEC or more. The
+## box's journal, 11-29 to 12-13: 282 slow lines named the part the worst, the worst 1234.5 ms in a 1444.5 ms
+## tick with nobody on, and nothing said which piece. Piece names only: never a town's, resident's or player's.
+const TOWNS_PART := "towns, production, economy"
+const TOWNS_SAY_USEC := 25000
+const WANDERER_COMES := "a wanderer comes"
+var town_parts: Dictionary[String, int] = {}
+var _slow_worst_town: Dictionary[String, int] = {}
 var _slow_count := 0
 var _slow_frames := 0
 var _slow_worst := 0
@@ -1157,6 +1168,13 @@ func turn_part(name: String, since: int) -> int:
 func resident_part(name: String, since: int) -> int:
 	var now := Time.get_ticks_usec()
 	resident_parts[name] = resident_parts.get(name, 0) + now - since
+	return now
+
+
+## Adds the time since [param since] to this tick's towns-turn piece [param name] (785 amended (2)); the time now.
+func town_part(name: String, since: int) -> int:
+	var now := Time.get_ticks_usec()
+	town_parts[name] = town_parts.get(name, 0) + now - since
 	return now
 
 
@@ -1225,6 +1243,7 @@ func _note_slow(usec: int, frame_usec: int) -> String:
 			_slow_worst_parts = tick_parts.duplicate()
 			_slow_worst_turn = turn_parts.duplicate()
 			_slow_worst_res = resident_parts.duplicate()
+			_slow_worst_town = town_parts.duplicate()
 			_slow_worst_body = _res_body.duplicate()
 			_slow_worst_paths = _paths.duplicate()
 	elif frame_usec > SLOW_FRAME_USEC:
@@ -1252,6 +1271,14 @@ func _note_slow(usec: int, frame_usec: int) -> String:
 			line += " (companion turns: %s)" % ", ".join(named)
 		if int(_slow_worst_parts.get("residents", 0)) >= RESIDENTS_SAY_USEC:
 			line += _residents_said()  # Which piece of the residents part, and which body (785 amended (1)).
+		if int(_slow_worst_parts.get(TOWNS_PART, 0)) >= TOWNS_SAY_USEC and not _slow_worst_town.is_empty():
+			# Which piece of the towns' turn (785 amended (2)).
+			var pieces := _slow_worst_town.keys()
+			pieces.sort_custom(func(a: String, b: String) -> bool: return _slow_worst_town[a] > _slow_worst_town[b])
+			var named: Array[String] = []
+			for piece: String in pieces.slice(0, 5):
+				named.append("%s %.1f" % [piece, _slow_worst_town[piece] / 1000.0])
+			line += " (towns turn: %s)" % ", ".join(named)
 	if _slow_frames > 0:
 		line += "%s %d frame%s over %d ms outside the sim, the worst %.1f ms" % ["" if _slow_count == 0 else ";",
 			_slow_frames, "" if _slow_frames == 1 else "s", SLOW_FRAME_USEC / 1000, _slow_worst_frame / 1000.0]
@@ -1298,6 +1325,7 @@ func _process(delta: float) -> void:
 			tick_parts.clear()
 			turn_parts.clear()
 			resident_parts.clear()
+			town_parts.clear()
 			_res_body = {}
 			_paths = {"count": 0, "usec": 0, "longest": 0, "to": Vector2i(-1, -1)}
 			step()
@@ -1391,24 +1419,38 @@ func world_tick(slice := -1) -> void:
 	if production != null and slice <= 0:
 		# The towns choose what to build first, so its build job is taken
 		# on the same tick.
+		# Each call a piece of the part (785 amended (2)); the towns' turn times its own pieces.
 		if towns != null:
 			towns.tick()
+		var piece := Time.get_ticks_usec()
 		production.tick()
+		piece = town_part("production", piece)
 		if towns != null:
 			towns.tell_stages()  # A build taken up this tick told this tick (566 amended (11)).
+		piece = town_part("towns: stages told", piece)
 		# Then its residents buy what they need (decision 353).
 		if economy != null:
+			var came := int(town_parts.get(WANDERER_COMES, 0))
 			economy.tick()
+			# A wanderer's coming in it is its own piece (economy._wanderer_turn), not economy's.
+			town_parts["economy"] = town_parts.get("economy", 0) + Time.get_ticks_usec() - piece \
+				- (int(town_parts.get(WANDERER_COMES, 0)) - came)
+			piece = Time.get_ticks_usec()
 		# Then what they do on the side (decision 393: the thief's lift) and
 		# what they tell each other (decision 422: gossip).
 		Townsfolk.tick(production, stockpile, economy)
+		piece = town_part("townsfolk", piece)
 		Townsfolk.gossip(production)
+		piece = town_part("gossip", piece)
 		Offers.tick()  # Promises to them that lapse (decision 435).
+		piece = town_part("offers", piece)
 		if raid_groups != null:
 			raid_groups.world_tick()
+		piece = town_part("raid groups", piece)
 		if trade != null:
 			trade.world_tick()
-		t = part("towns, production, economy", t)
+		town_part("trade", piece)
+		t = part(TOWNS_PART, t)
 	if herds != null and slice <= 0:
 		herds.tick()
 		t = part("herds", t)

@@ -639,6 +639,19 @@ func _test_bank_boar() -> void:
 	_check(sent.is_empty(), "flag on: fishing past the timer's latest (%d steps) with two catches of his and three of his companion's, none due" % int(after[-1]))
 	fish_on.call(economy, sent, 1, 1, 0)
 	_check(sent == [[POND, "p1", "boar"]], "his third catch: the boar is due (%s)" % [sent])
+	# 785 amended (2): its coming (Wanderers.come, answering wanderer_due) is timed as its own piece of the towns part.
+	economy = make.call()
+	sent = []
+	var slow_come := func(_pond: String, _player_id: String, _kind: String, _at: Vector2i) -> void:
+		sent.append(true)
+		OS.delay_usec(20000)
+	economy.wanderer_due.connect(slow_come)
+	World.town_parts.clear()
+	economy.pond_cast(POND, "p1", Vector2i(40, 40))
+	fish_on.call(economy, sent, int(after[-1]) / 300 + 4, 3, 0)
+	_check(sent.size() == 1 and int(World.town_parts.get(World.WANDERER_COMES, 0)) >= 20000,
+		"its coming timed as its own piece, \"%s\" (%.1f ms for a 20 ms come)" % [World.WANDERER_COMES, World.town_parts.get(World.WANDERER_COMES, 0) / 1000.0])
+	World.town_parts.clear()
 
 	# A missed one (Wanderers.come could bring none and tells economy, as it does while wanderer_due is answered).
 	economy = make.call()
@@ -1046,6 +1059,7 @@ func _test_in_town() -> void:
 	await _test_town_sheet(host)
 	_test_drove()
 	_test_makers_command()
+	_test_towns_turn_timed()
 	remove_child(_main)
 	_main.free()
 	World.clear_zones()
@@ -1054,6 +1068,28 @@ func _test_in_town() -> void:
 	Net.state_path = ""
 	Net.map_name = ""
 	Level.unregister(ZONE)
+
+
+## The world tick's towns part by its pieces (785 amended (2)): each call in it timed into World.town_parts by
+## a piece's name, the towns' turn by its own pieces, their sum within the part.
+func _test_towns_turn_timed() -> void:
+	print("\n== the towns part's pieces timed, by name (785 amended (2)) ==")
+	World.tick_parts.clear()
+	World.town_parts.clear()
+	World.world_tick(0)
+	var named := ["production", "towns: stages told", "economy", "townsfolk", "gossip", "offers", "raid groups", "trade",
+		"towns: told", "towns: camps", "towns: herders", "towns: huts", "towns: people", "towns: builds"]
+	var missing := named.filter(func(name: String) -> bool: return not World.town_parts.has(name))
+	var sum := 0
+	for name: String in World.town_parts:
+		sum += World.town_parts[name]
+	var whole := int(World.tick_parts.get(World.TOWNS_PART, 0))
+	_check(missing.is_empty() and whole > 0 and sum <= whole,
+		"each call a piece by name, the pieces within the part (%.1f of %.1f ms; missing %s)" % [sum / 1000.0, whole / 1000.0, missing])
+	_check(World.town_parts.keys().all(func(name: String) -> bool: return not name.contains("/")),
+		"piece names only, no town's (%s)" % [World.town_parts.keys()])
+	World.tick_parts.clear()
+	World.town_parts.clear()
 
 
 ## Barter at the counter (decision 560): the "barter" message, a trade all

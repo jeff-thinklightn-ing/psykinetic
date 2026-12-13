@@ -3372,7 +3372,9 @@ func _wanderer_turn() -> void:
 			if not _wandered.has(pond):
 				_wandered[pond] = {}
 			_wandered[pond][player_id] = {"count": count + 1, "day": day}
+			var coming := Time.get_ticks_usec()
 			wanderer_due.emit(pond, player_id, kind, visit.get("at", Vector2i.ZERO))
+			World.town_part(World.WANDERER_COMES, coming)  # Its coming timed as its own piece (785 amended (2)).
 		if by.is_empty():
 			_anglers.erase(pond)
 

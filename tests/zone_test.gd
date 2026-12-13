@@ -156,6 +156,23 @@ func _test_slow_tick_line() -> void:
 	World.tick_parts.clear()
 	World.resident_parts.clear()
 	World._res_body = {}
+	# 785 amended (2): a slow towns part names its pieces, biggest first, at TOWNS_SAY_USEC or more; piece names only.
+	World._slow_said = -World.SLOW_SAY_MSEC
+	World.tick_parts[World.TOWNS_PART] = 30000
+	World.tick_parts["herds"] = 25000
+	World.town_parts.clear()
+	World.town_parts["towns: visitors"] = 20000
+	World.town_parts["economy"] = 6000
+	World.town_parts[World.WANDERER_COMES] = 3000
+	line = World._note_slow(60000, 0)
+	_check(line.contains("towns, production, economy 30.0") and line.contains("(towns turn: towns: visitors 20.0, economy 6.0, a wanderer comes 3.0)"),
+			"the towns part at 30 ms: its pieces, biggest first (%s)" % line)
+	World._slow_said = -World.SLOW_SAY_MSEC
+	World.tick_parts[World.TOWNS_PART] = 24900
+	line = World._note_slow(55000, 0)
+	_check(line.contains("towns, production, economy 24.9") and not line.contains("(towns turn:"), "under 25 ms: the parts only (%s)" % line)
+	World.tick_parts.clear()
+	World.town_parts.clear()
 	# Path searches are counted only while watched (the residents part), the body's own beside the tick's.
 	World._paths = {"count": 0, "usec": 0, "longest": 0, "to": Vector2i(-1, -1)}
 	World.paths_watch(true)
