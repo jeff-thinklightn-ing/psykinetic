@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3189)
+## Lines in the code (3191)
 
 ### companions (Pip, Wren, Nix) (721)
 
@@ -2253,7 +2253,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (860)
+### server and windows (862)
 
 | | Line | Where |
 |---|---|---|
@@ -2407,6 +2407,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | You know the way to %s%s. %s | `main.gd` _roads_words() |
 |  | You would like to go fishing with them at %s, and could offer to take them there. | `main.gd` _roads_words() |
 |  | Except to %s: you would like to go fishing with them there, and you can take them there yourself. | `main.gd` _roads_words() |
+|  | stood with you at the water | `main.gd` BANK_BOAR_BOND_WHY |
+|  | dropped heard %s t%d | `main.gd` _bank_boar_heard() |
 |  | there pond %s t%d | `main.gd` _first_chain() |
 |  | the old mound | `main.gd` _first_dest() |
 |  | %s at the stall | `main.gd` _first_taker() |
@@ -3329,7 +3331,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1165)
+## Lines in the data (1190)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3367,7 +3369,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | took the dark elves' gift with you | `dark_gift.bond_why` |
 |  | fight: the first magic | `dark_gift.gates[0]` |
 
-### levels/companion_traits.json (306)
+### levels/companion_traits.json (331)
 
 | | Line | Key |
 |---|---|---|
@@ -3409,6 +3411,31 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | There. It's coming from just ahead. | `first_fight.decks.arrive.dig.default[2]` |
 |  | Just ahead. Slowly, now. | `first_fight.decks.arrive.dig.quick and wary[0]` |
 |  | Oh, it's just ahead! Can you hear it? | `first_fight.decks.arrive.dig.warm and talkative[0]` |
+|  | Hear that? Something's coming this way. Look up. | `first_fight.decks.bank_boar.heard.default[0]` |
+|  | Something's moving out there, and getting closer. Eyes up. | `first_fight.decks.bank_boar.heard.default[1]` |
+|  | Listen. Something's heading our way. Look up a moment. | `first_fight.decks.bank_boar.heard.default[2]` |
+|  | Something's coming. Look up; I'm right here. | `first_fight.decks.bank_boar.heard.steady and watchful[0]` |
+|  | Something's coming. Look up, now. | `first_fight.decks.bank_boar.heard.quick and wary[0]` |
+|  | Oh, do you hear that? Something's coming our way. Look up! | `first_fight.decks.bank_boar.heard.warm and talkative[0]` |
+|  | Something's out there, closer each moment. Look up. | `first_fight.decks.bank_boar.heard.careful and thoughtful[0]` |
+|  | Hear that? Something's coming. Look up, look! | `first_fight.decks.bank_boar.heard.restless and curious[0]` |
+|  | Something's coming. Get ready. | `first_fight.decks.bank_boar.heard.blunt and fearless[0]` |
+|  | Company coming, by the sound of it. Look up. | `first_fight.decks.bank_boar.heard.cheerful under pressure[0]` |
+|  | We saw that off between us. I'm glad it was you beside me. | `first_fight.decks.bank_boar.driven_off.default[0]` |
+|  | Sent running, and the two of us still standing. Good to have you with me. | `first_fight.decks.bank_boar.driven_off.default[1]` |
+|  | That's that seen off. I liked standing with you there. | `first_fight.decks.bank_boar.driven_off.default[2]` |
+|  | Sent running. My heart's still going. I'm glad it was you there. | `first_fight.decks.bank_boar.driven_off.quick and wary[0]` |
+|  | We saw that off, the two of us! I'm so glad we were in it together. | `first_fight.decks.bank_boar.driven_off.warm and talkative[0]` |
+|  | Sent running. Good to have you there. | `first_fight.decks.bank_boar.driven_off.quiet and patient[0]` |
+|  | Seen off. We stand well together. | `first_fight.decks.bank_boar.driven_off.blunt and fearless[0]` |
+|  | Well, that livened things up. Glad you were there. | `first_fight.decks.bank_boar.driven_off.cheerful under pressure[0]` |
+|  | Done. We held our ground together, you and I. | `first_fight.decks.bank_boar.brought_down.default[0]` |
+|  | That's the end of it. I'm glad I stood with you. | `first_fight.decks.bank_boar.brought_down.default[1]` |
+|  | We did that together. I'd stand at the water with you any day. | `first_fight.decks.bank_boar.brought_down.default[2]` |
+|  | It's over. I'm glad I didn't face that alone. | `first_fight.decks.bank_boar.brought_down.quick and wary[0]` |
+|  | We did it, together! Oh, I'm glad it was you with me. | `first_fight.decks.bank_boar.brought_down.warm and talkative[0]` |
+|  | Down. We make a fair pair, you and I. | `first_fight.decks.bank_boar.brought_down.blunt and fearless[0]` |
+|  | Not what I expected at the water. Glad we faced it together. | `first_fight.decks.bank_boar.brought_down.cheerful under pressure[0]` |
 |  | Shall we try the Mughouse? A hearth and a cup of ale would do us both good. | `first_steps.decks.offer.mughouse.default[0]` |
 |  | I could do with a sit by a fire. Shall we try the Mughouse? | `first_steps.decks.offer.mughouse.default[1]` |
 |  | Shall we look in at the Mughouse first? There's a hearth, and ale at the counter. | `first_steps.decks.offer.mughouse.default[2]` |
