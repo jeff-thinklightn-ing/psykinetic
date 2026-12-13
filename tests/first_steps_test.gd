@@ -37,6 +37,7 @@ func _ready() -> void:
 	_test_ways()
 	_test_in_use()
 	_test_lead_unasked()
+	_test_bank_boar()
 	_test_off()
 	FirstSteps.forced = -1
 	_test_switch()
@@ -752,6 +753,119 @@ func _test_lead_unasked() -> void:
 	for i in player.slots.size():
 		if i < pack_was.size() and pack_was[i].is_empty() and not player.slots[i].is_empty():
 			World._take_out(player, i)
+	_restore_run_a(keep, record, [], [])
+	_lull(pet, player)
+
+
+## 983, companions' side of package "the bank boar" (Wanderers.BANK_BOAR on in these rows alone, restored after):
+## her warning when a pond wanderer comes within her hearing, once a visit; a first-steps offer of hers standing
+## dropped uncounted at it; her line after and her bond fed when one is overcome with him in it.
+func _test_bank_boar() -> void:
+	print("\n== 983, the bank boar, her side: her warning, her offer set down uncounted, her line after and her bond ==")
+	var pet := _companion()
+	var player := _player()
+	var record: PlayerRecord = _main._record_of(pet) if pet != null else null
+	if pet == null or player == null or record == null:
+		_check(false, "(a player and their companion)")
+		return
+	var keep: FirstSteps = pet.first_steps
+	var was := Wanderers.BANK_BOAR
+	var wanderers := World.wanderers
+	var bank := Vector2i(221, 225)
+	var cast := Vector2i(223, 226)
+	var warnings := func() -> int: return _said.filter(func(line: String) -> bool: return _in_deck(line, "bank_boar.heard", pet)).size()
+	# A pond wanderer brought to him, stepped till a beast of it is within her hearing and 30 ticks more.
+	var bring := func(pond: String) -> String:
+		var id := wanderers.come(pond, player.player_id, "boar", cast)
+		var near := -1
+		for i in 900:
+			World.step()
+			for beast: Animal in wanderers.beasts(id):
+				if near < 0 and World.distance(beast.tile, pet.tile) <= Companion.HEARING_RANGE:
+					near = i
+			if near >= 0 and i >= near + 30:
+				break
+		return id if near >= 0 else ""
+	var send_off := func(id: String) -> void:
+		for beast: Animal in wanderers.beasts(id):
+			World.despawn(beast)
+		wanderers.clear()
+	# Off: today's game. A wanderer within her hearing: no word of hers.
+	Wanderers.BANK_BOAR = false
+	var fs := _mughouse_open(record, pet, player, bank)
+	_put(pet, _main._nearest_free(player.tile + Vector2i(-1, 0)))
+	_said.clear()
+	var id: String = bring.call("t983_off")
+	_check(not id.is_empty() and warnings.call() == 0 and str(fs.offer.get("chain", "")) == "mughouse",
+		"the flag off: a pond wanderer within her hearing, no warning of hers, her offer stands as today (wanderer %s; %s; offer %s)" % [id, _said, fs.offer])
+	send_off.call(id)
+	# On: her warning, once a visit; her Mughouse offer standing set down uncounted.
+	Wanderers.BANK_BOAR = true
+	fs = _mughouse_open(record, pet, player, bank)
+	_put(pet, _main._nearest_free(player.tile + Vector2i(-1, 0)))
+	var again_was: Array = (fs.card.get("again", []) as Array).duplicate()
+	_check(str(fs.offer.get("chain", "")) == "mughouse", "(her Mughouse offer stands, he at the bank: %s)" % [_why(pet, player)])
+	_said.clear()
+	id = bring.call("t983_on")
+	for i in 60:
+		World.step()
+	_check(not id.is_empty() and warnings.call() == 1,
+		"a pond wanderer within her hearing: her warning, voice's words, at once and once a visit (%s)" % [_said])
+	_check(fs.offer.is_empty() and not _main._guide_offers.has(pet.keeper_id) and fs.next_step() == "mughouse"
+			and (fs.card.get("again", []) as Array) == again_was and str(_main.first_logged).begins_with("dropped heard mughouse"),
+		"her Mughouse offer set down at it, uncounted: no step passed, no once more spent (next %s, again %s, logged %s)" % [
+			fs.next_step(), fs.card.get("again", []), _main.first_logged])
+	_says("yes")
+	_check(pet.guide == null or not pet.guide.going(), "and a yes under the charge walks him nowhere (walk %s)" % [pet.guide.goal.get("key") if pet.guide != null else "none"])
+	send_off.call(id)
+	for i in 40:
+		World.step()  # (Her intent off the beast gone, her fight's hush run out.)
+	player.step_until = -100000.0
+	pet._keeper_spoke_tick = -100000
+	pet._last_unasked_tick = -100000
+	fs.fought = -100000
+	pet._fight_tick = -100000  # (Her hush after the beast by her, QUIET_AFTER, run out.)
+	_lull(pet, player, bank)
+	_said.clear()
+	_tick()
+	_check(str(fs.offer.get("chain", "")) == "mughouse" and _said.size() == 1 and _in_deck(_said[0], "offer.mughouse", pet),
+		"it over, at a later lull she makes her Mughouse offer again, by the chain's own rule (%s; %s)" % [_said, _why(pet, player)])
+	fs.offer = {}
+	_main._guide_offers.erase(pet.keeper_id)
+	# Overcome with him in it: her bond fed (the trust deed "fought", once a game day) and her line after.
+	var after := func(key: String) -> int:
+		for i in 40:
+			World.step()
+			if _main.has_method("_bank_boar_tick"):
+				_main.call("_bank_boar_tick")
+		return _said.filter(func(line: String) -> bool: return _in_deck(line, key, pet)).size()
+	record.companion.erase("bond_today")
+	_main.last_bond_gain = {}
+	pet._last_unasked_tick = -100000
+	_said.clear()
+	World.wanderers.overcome.emit("t983_a", player, "driven off")
+	var fed := str(_main.last_bond_gain.get("words", ""))
+	_check(fed == "stood with you at the water" and int(_main.last_bond_gain.get("amount", 0)) > 0 or Standing.score(record.companion, record.player_id) >= Main.bond_cap(record.companion, record.player_id, "trust"),
+		"driven off, he in it: her bond fed, the trust deed (%s; score %d)" % [_main.last_bond_gain, Standing.score(record.companion, record.player_id)])
+	_check(after.call("bank_boar.driven_off") == 1 and _said.size() == 1, "and her driven-off line at her first lull (%s)" % [_said])
+	_main.last_bond_gain = {}
+	pet._last_unasked_tick = -100000
+	_said.clear()
+	World.wanderers.overcome.emit("t983_b", player, "brought down")
+	_check(_main.last_bond_gain.is_empty(), "brought down the same game day: her bond not fed twice (%s)" % [_main.last_bond_gain])
+	_check(after.call("bank_boar.brought_down") == 1 and _said.size() == 1, "and her brought-down line (%s)" % [_said])
+	# Out of her hearing as it ends: no feed, no line.
+	record.companion.erase("bond_today")
+	_main.last_bond_gain = {}
+	pet._last_unasked_tick = -100000
+	_said.clear()
+	_put(pet, _main._nearest_free(Vector2i(196, 214)))  # The square, 25 cells from the bank.
+	var gap := World.distance(pet.tile, player.tile)
+	World.wanderers.overcome.emit("t983_c", player, "driven off")
+	after.call("bank_boar.driven_off")
+	_check(gap > Companion.HEARING_RANGE and _main.last_bond_gain.is_empty() and _said.is_empty() and (_main.get("_bank_boar_after") as Dictionary).is_empty(),
+		"she out of his hearing as it ends: no feed, no line, nothing owed after (gap %d; %s; %s)" % [gap, _main.last_bond_gain, _said])
+	Wanderers.BANK_BOAR = was
 	_restore_run_a(keep, record, [], [])
 	_lull(pet, player)
 

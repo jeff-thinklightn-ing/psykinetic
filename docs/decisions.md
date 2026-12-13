@@ -64045,3 +64045,27 @@ roads and the cobbles from the lift; no grey stone standing in any still of eith
 forest, whose centre lay beside its arrival, the card now builds 12 chunks where it built 57 from that centre: its
 near ground whole at the lift as before, its farther ground (needles under the roof either way) whole about 2 s after
 the lift where it was 0.3 to 0.7 s; its card 7.5, 7.8 -> 7.5, 7.7 s.
+Companions' side, under this number (companions; the coordinator's approval, 2026-12-13, with its two changes). Off
+with the flag: Wanderers tells heard and overcome only with BANK_BOAR, so till the switch-on none of this runs and
+the game is as before. (1) Voice's three decks, word for word (C:/dev/review/voice/bank_boar_lines.md), in
+companion_traits.json's "first_fight" decks, read through FirstSteps.lines (950's fallback): bank_boar.heard,
+bank_boar.driven_off, bank_boar.brought_down, a temperament without a line taking the default's; never the line said
+last of a deck. Server lines alone: the client reads companion_traits.json for "focus" only. (2) Main connects
+Wanderers.heard to _bank_boar_heard: her warning at once, never held for a lull (a warning said late is false), past
+her rate limit and a fight's hush (DANGER), once a visit by Wanderers' own record; no caption, no marker, no lore fact.
+A first-steps offer of hers standing then is set down uncounted, as a dig's sets one aside (950): no chain step
+passed, no once more spent, the chain making it again at a later lull by its own rule; logged "[firststeps] dropped
+heard <kind>". A boar never costs him a step of her guide, and a yes under its charge walks him nowhere (945 amended
+(7)). (3) Main connects Wanderers.overcome to _bank_boar_overcome: for each companion of the fisher's, spawned and
+standing, her bond fed when she is within her hearing of him as it ends (the existing trust deed "fought", once a game
+day by _bond_raise, so one killed by both their blows, which _bond_won feeds already, is not fed twice; its words,
+BANK_BOAR_BOND_WHY "stood with you at the water", shown in the bond gain's float and kept in Standing's note), and her
+line after owed BANK_BOAR_AFTER_S (10 s): said at her first lull (no fight's hush, he busy with no one), with him within
+FIRST_HEARD, by the deck its how names; else not said, logged "[wanderer] <id> after: unsaid". No hostile check for it:
+voice's words are true with one fleeing in sight. Nothing for one he had no part in (Wanderers does not tell it).
+first_steps_test _test_bank_boar, the flag on in its rows alone: off, a wanderer within her hearing brings no word and
+her offer stands; on, one warning, her Mughouse offer set down uncounted, a yes walking him nowhere, the offer made
+again at a later lull; driven off, a feed and her line; brought down the same day, her line and no second feed; she out
+of his hearing as it ends, no feed, no line. Six fail on main, as there is nothing there to say or feed. Server only;
+protocol unchanged; no new class_name; levels/companion_traits.json the one levels/ file, its server lines only; lands
+off, no bullet (the package's, at the switch-on, a commit of its own on the coordinator's call after playtest's look).

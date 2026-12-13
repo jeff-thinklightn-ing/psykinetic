@@ -6019,6 +6019,11 @@ func _boot() -> void:
 		World.economy.connect("wanderer_due", World.wanderers.come)
 	if World.economy.has_method("wanderer_overcome") and not World.wanderers.overcome.is_connected(World.economy.wanderer_overcome):
 		World.wanderers.overcome.connect(World.economy.wanderer_overcome)  # 983: his bite-sooner for the rest of the visit.
+	# 983, companions' side: her warning, her line after and her bond feed (Wanderers tells them with BANK_BOAR only).
+	if not World.wanderers.heard.is_connected(_bank_boar_heard):
+		World.wanderers.heard.connect(_bank_boar_heard)
+	if not World.wanderers.overcome.is_connected(_bank_boar_overcome):
+		World.wanderers.overcome.connect(_bank_boar_overcome)
 	# A hill cat spotted lying up (814): the careful player's gain (ui's path, voice's words).
 	if not World.cat_spotted.is_connected(_on_cat_spotted):
 		World.cat_spotted.connect(_on_cat_spotted)
@@ -11386,6 +11391,84 @@ const FIRST_NEAR := 3
 ## The places her first steps count as reached, by Holdings kind.
 const FIRST_KINDS := {"tavern": "mughouse", "fishing": "pond", "healers_hut": "healer", "temple": "temple"}
 const FIRST_HEARD := 6
+
+
+## The bank boar (983, package "the bank boar", companions' side): her line owed after a pond wanderer overcome,
+## by her player's id: {key, until, id}. Wanderers tells heard and overcome with Wanderers.BANK_BOAR only, so
+## with the flag off none of this runs.
+var _bank_boar_after: Dictionary[String, Dictionary] = {}
+## Her line after is said at her first lull within this many seconds of the end, else not at all (983).
+const BANK_BOAR_AFTER_S := 10
+## The words of her bond's gain for standing with him against one (983): its float's words, Standing's note.
+const BANK_BOAR_BOND_WHY := "stood with you at the water"
+
+
+## Wanderers.heard (983): a pond wanderer within her hearing, the first time this visit. Her warning at once,
+## never held for a lull (a warning said late is false), past her rate limit and a fight's hush. A first-steps
+## offer of hers standing is dropped uncounted, as a dig's sets one aside (950): no step passed, no once more
+## spent, the chain making it again at a later lull by its own rule, so a yes under a charge walks him nowhere
+## (945 amended (7)).
+func _bank_boar_heard(pet: Companion, _beast: Animal, id: String) -> void:
+	if not is_instance_valid(pet) or not pet.spawned or World.is_downed(pet):
+		return
+	var fs := pet.first_steps
+	if fs != null and not fs.offer.is_empty():
+		_first_log("dropped heard %s t%d" % [str(fs.offer.get("kind", "")), World.tick])
+		fs.offer = {}
+		_guide_offers.erase(pet.keeper_id)
+	var line := _bank_boar_line(pet, "bank_boar.heard")
+	if not line.is_empty() and pet._say(line, true, true, Companion.Weight.DANGER):
+		print("[wanderer] %s heard: her warning t%d" % [id, World.tick])
+
+
+## Wanderers.overcome (983): wanderer [param id] driven off or brought down, [param fisher] a part in it. Each
+## companion of his, spawned and standing: her bond fed when she was within her hearing of him (the "fought"
+## deed, trust, once a game day: a beast killed by both their blows, fed by _bond_won, is not fed twice), and her
+## line after owed for BANK_BOAR_AFTER_S (_bank_boar_tick).
+func _bank_boar_overcome(id: String, fisher: Player, how: String) -> void:
+	if not is_instance_valid(fisher):
+		return
+	for who: String in _companions:
+		var pet: Companion = _companions[who]
+		if not is_instance_valid(pet) or pet.keeper != fisher or not pet.spawned or World.is_downed(pet):
+			continue
+		if pet.zone == fisher.zone and World.distance(pet.tile, fisher.tile) <= HEARING_RANGE:
+			_bond(_record_of(pet), "fought", BANK_BOAR_BOND_WHY)
+		_bank_boar_after[who] = {"key": "bank_boar.brought_down" if how == "brought down" else "bank_boar.driven_off",
+			"until": World.tick + BANK_BOAR_AFTER_S * World.TICK_RATE, "id": id}
+
+
+## Her line after a pond wanderer overcome (983), at her first lull (no fight's hush, he at nothing with anyone
+## else: no hostile check, voice's words being true with one fleeing in sight), with him within FIRST_HEARD;
+## not said, and logged so, when she is out of his hearing then or no lull came in BANK_BOAR_AFTER_S.
+func _bank_boar_tick() -> void:
+	for who: String in _bank_boar_after.keys():
+		var owed: Dictionary = _bank_boar_after[who]
+		var pet: Companion = _companions.get(who)
+		var player: Player = pet.keeper as Player if is_instance_valid(pet) else null
+		if not is_instance_valid(pet) or not pet.spawned or player == null or not is_instance_valid(player) or World.tick > int(owed["until"]):
+			_bank_boar_after.erase(who)
+			print("[wanderer] %s after: unsaid (no lull) t%d" % [owed["id"], World.tick])
+			continue
+		if World.is_downed(pet) or pet.quiet() or _keeper_busy(pet):
+			continue
+		_bank_boar_after.erase(who)
+		if pet.zone != player.zone or World.distance(pet.tile, player.tile) > FIRST_HEARD:
+			print("[wanderer] %s after: unsaid (out of his hearing) t%d" % [owed["id"], World.tick])
+			continue
+		var line := _bank_boar_line(pet, str(owed["key"]))
+		if not line.is_empty() and pet._say(line, true, false, Companion.Weight.NEEDED):
+			print("[wanderer] %s after: %s t%d" % [owed["id"], owed["key"], World.tick])
+
+
+## A line of her deck [param key] (983's decks sit in companion_traits.json's "first_fight", read through
+## FirstSteps.lines), never the one said last of it.
+func _bank_boar_line(pet: Companion, key: String) -> String:
+	var temperament := str(pet.traits.get("temperament", ""))
+	if pet.first_steps != null:
+		return pet.first_steps.line(key, temperament, World.tick)
+	var all := FirstSteps.lines(key, temperament)
+	return "" if all.is_empty() else str(all[posmod(World.tick, all.size())])
 
 
 ## Once a second (from _tell_world): each companion out with her player
@@ -23840,6 +23923,8 @@ func _tell_world(tick: int) -> void:
 	_tell_town_trades()
 	_observe_roads()  # Hers too (decision 551).
 	_first_steps_tick()  # Her first steps with a newcomer, a player at a loss (945).
+	if not _bank_boar_after.is_empty():
+		_bank_boar_tick()  # Her line after a pond wanderer overcome (983).
 	_world_news.update()
 
 
