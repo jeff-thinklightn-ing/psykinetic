@@ -18023,6 +18023,7 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 	bot.log_line("%s: my path %d cells, %d turns, %s at the end (%s), the longest frame %d ms; [ms, tick, cell] %s" % [label, mine.size() - 1,
 		_tr_turns(mine.map(func(m: Array) -> Array: return [m[1], m[2]])), bot.cell(), "stood %.2f s after the first click" % ((stood_at - t0) / 1000.0)
 		if stood_at >= 0 else "NEVER REACHED %s in 40 s" % to, longest, mine])
+	bot.log_line("%s: my frames [ms, length ms, my drawn point along my line, my facing along it] %s" % [label, frames])
 	bot.log_line("%s: her path %d cells; her steps %s; her sideways at each %s; [ms, tick, cell] %s" % [label, hers.size() - 1,
 		_tr_steps(hers.map(func(h: Array) -> Array: return [h[1], h[2]])), offs, hers])
 	# My stands: each leg's end, from my reaching it to my next cell (headless 12-12, a 0.3 s stand's gap passed under PZ_STAND_MS), and
@@ -18122,19 +18123,20 @@ func _pz_arrival(frames: Array, centre: float, stop: int, go: int) -> Dictionary
 	while i < frames.size() and int(frames[i][0]) <= end and float(frames[i][2]) - float(frames[i - 1][2]) >= 0.005:
 		quarter.append(int(frames[i][1]))
 		i += 1
+	# The stand as drawn: from the first frame that drew me no farther (i) to the first that drew me on again (over 0.01), at most
+	# [param go] (pause251c: read to [param go], when the server's cell left the stand, the peak took in the next leg's first cell).
+	var j := i
+	while j + 1 < frames.size() and int(frames[j + 1][0]) <= end and float(frames[j + 1][2]) - float(frames[j][2]) <= 0.01:
+		j += 1
 	var peak := -INF
 	var peak_i := i0
-	for k in range(i0, frames.size()):
-		if int(frames[k][0]) > end:
-			break
+	for k in range(i0, mini(j + 1, frames.size())):
 		if float(frames[k][2]) > peak:
 			peak = float(frames[k][2])
 			peak_i = k
 	var back := 0.0
 	var flipped := false
-	for k in range(i0, frames.size()):
-		if int(frames[k][0]) > end:
-			break
+	for k in range(i0, mini(j + 1, frames.size())):
 		if k > peak_i:
 			back = maxf(back, peak - float(frames[k][2]))
 		if int(frames[k][0]) >= stop - 200 and float(frames[k][3]) < 0.0:
