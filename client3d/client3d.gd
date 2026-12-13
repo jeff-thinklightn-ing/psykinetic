@@ -1323,6 +1323,14 @@ const SUN_SHADOW_SIZE := 8192
 const SUN_SHADOW_BLUR := 1.0
 ## Below the water's bed.
 const FOREST_FLOOR_DEPTH := 0.2
+## The meadow floor (984): while a room's ground fills in after the card, a plane over the map in the ground's own
+## material (_ground_look: its grass and far meadow, its roads, and needles under the woods' roof, flat) lies this far
+## over the forest floor, so the ground not built yet reads as the meadow it will be, not the needles' brown. Still
+## under the water's bed (WATER_BED_DEPTH), as the forest floor is.
+const MEADOW_FLOOR_LIFT := 0.02
+## How long a crossing's card waits for the player's own body before it builds the ground he arrives to (984); past it,
+## the ground the level's centre sees, as before.
+const ARRIVAL_WAIT_MSEC := 2000
 ## A piece fades when the line from the camera to the local player or
 ## their companion, at each of these heights (feet, middle, head), passes
 ## through its bounds, and the piece stands on the camera's side of them
@@ -2678,6 +2686,11 @@ var _room: Node3D
 ## The room is being built over frames (decision 660): the view's _process
 ## waits, and Main holds the player's input and shows the arrival card.
 var building_room := false
+## Set by Main before a crossing's rebuild (984): the card waits for the player's own body and builds the ground in his
+## view within World.NEAR_TILES of him, so it is whole when the card lifts. Taken (and cleared) at the card's step.
+var arrival_awaited := false
+## The meadow floor while the ground fills (984; MEADOW_FLOOR_LIFT), freed when the fill ends.
+var _meadow_floor: MeshInstance3D
 ## Told when a rebuild's room is whole.
 signal room_built
 ## The card mend (perf's side; the coordinator's approval, 11-15): the room's first draws
@@ -9042,8 +9055,19 @@ func _build_room_over_frames(generation: int) -> void:
 		await get_tree().process_frame
 		if generation != _build_generation or not is_inside_tree():
 			return
+	# The ground the player arrives to, under the card (984): from the view he will have, within NEAR_TILES of him.
+	# Without his body (a build no crossing asked for, or none within ARRIVAL_WAIT_MSEC), what the level's centre sees.
+	var near_only := false
+	if arrival_awaited and not _neighbour:
+		arrival_awaited = false
+		var arrived := await _aim_at_arrival(generation)
+		if generation != _build_generation or not is_inside_tree():
+			return
+		near_only = arrived
+	if not _neighbour:
+		_add_meadow_floor()
 	# Everything the camera sees, under the card.
-	while _fill_step(_card_budget(), true):
+	while _fill_step(_card_budget(), true, near_only):
 		await get_tree().process_frame
 		if generation != _build_generation or not is_inside_tree():
 			return
@@ -9373,7 +9397,8 @@ func _exit_tree() -> void:
 ## then the nearest; [param seen_only]: only those it sees (under the card).
 ## True while there is more to do this way. A chunk built in sight after the
 ## card has lifted dithers in; earlier rooms are freed a slice a frame after.
-func _fill_step(budget: int, seen_only: bool) -> bool:
+## [param near_only] (984): only chunks touching World.NEAR_TILES of the camera's aim.
+func _fill_step(budget: int, seen_only: bool, near_only := false) -> bool:
 	var started := Time.get_ticks_usec()
 	if _fill_jobs.is_empty():
 		return _free_old_rooms(started, budget)
@@ -9385,6 +9410,8 @@ func _fill_step(budget: int, seen_only: bool) -> bool:
 	for job: Array in _fill_jobs:
 		var seen := _chunk_seen(job[1], frustum)
 		if seen_only and not seen:
+			continue
+		if near_only and not _chunk_near(job[1], aim, World.NEAR_TILES):
 			continue
 		var middle := Vector2(job[1] * FLOOR_CHUNK) + Vector2.ONE * (FLOOR_CHUNK * 0.5)
 		order.append([0 if seen else 1, middle.distance_squared_to(aim), job, seen])
@@ -9403,6 +9430,53 @@ func _fill_step(budget: int, seen_only: bool) -> bool:
 		if each[3] and not building_room:
 			_appear(job[0], job[1])
 	return true
+
+
+## Whether any of [param chunk]'s square lies within [param reach] of [param aim] (984).
+static func _chunk_near(chunk: Vector2i, aim: Vector2, reach: float) -> bool:
+	var low := Vector2(chunk * FLOOR_CHUNK) - Vector2.ONE * 0.5
+	var nearest := aim.clamp(low, low + Vector2.ONE * FLOOR_CHUNK)
+	return nearest.distance_to(aim) <= reach
+
+
+## The card's aim moved to where the player arrives (984): his own body once it is in this room (most ARRIVAL_WAIT_MSEC),
+## the camera placed as it will be when the card lifts. False (the aim left at the level's centre) without him.
+func _aim_at_arrival(generation: int) -> bool:
+	var until := Time.get_ticks_msec() + ARRIVAL_WAIT_MSEC
+	var own := _local_player()
+	while own == null:
+		if Time.get_ticks_msec() >= until:
+			return false
+		await get_tree().process_frame
+		if generation != _build_generation or not is_inside_tree():
+			return false
+		own = _local_player()
+	_camera_target = _tile_position(own.tile)
+	_place_camera()
+	return true
+
+
+## The meadow floor (984; MEADOW_FLOOR_LIFT): one quad over the map's cells in the ground's own material, lit as open
+## ground under the sky (no lamp's light or heat: CUSTOM0 nought), till the fill ends. Only where the forest floor lies.
+func _add_meadow_floor() -> void:
+	if _land.is_empty() or _ground_look == null or _kinds_image == null:
+		return
+	var size := Vector2(_kinds_image.get_size())
+	var low := Vector2(canopy_origin) - Vector2.ONE * 0.5
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_custom_format(0, SurfaceTool.CUSTOM_RGBA8_UNORM)
+	for corner: Vector2 in [Vector2.ZERO, Vector2(size.x, 0.0), Vector2(0.0, size.y), Vector2(0.0, size.y), Vector2(size.x, 0.0), size]:
+		tool.set_normal(Vector3.UP)
+		tool.set_custom(0, Color(0.0, 0.0, 0.0, 0.0))
+		tool.add_vertex(Vector3(low.x + corner.x, 0.0, low.y + corner.y))
+	_meadow_floor = MeshInstance3D.new()
+	_meadow_floor.name = "MeadowFloor"
+	_meadow_floor.mesh = tool.commit()
+	_meadow_floor.material_override = _ground_look
+	_meadow_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_meadow_floor.position.y = -FOREST_FLOOR_DEPTH + MEADOW_FLOOR_LIFT
+	_room.add_child(_meadow_floor)
 
 
 ## Whether the camera sees [param chunk] (its column CHUNK_LOW to CHUNK_HIGH
@@ -9491,6 +9565,9 @@ func _fill_finished() -> void:
 	_fill_ground = {}
 	_fill_cliffs = {}
 	ground_filling = false
+	if is_instance_valid(_meadow_floor):
+		_meadow_floor.queue_free()  # Every chunk built: nothing left for it to stand in for (984).
+	_meadow_floor = null
 	# 660 amended (14): a seeded fill's cells are shaded already and their
 	# shades kept (_seed_shades): only what the light touched since is done.
 	# Carried heat is in no touched set, so with a carrier in the zone the

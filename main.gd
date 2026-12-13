@@ -5667,6 +5667,7 @@ func _repaint(crossing := false) -> void:
 		_shown_zone = map_name
 		_shown_level = level
 		_client3d.town_fires = town_fire_cells(level.get("places", {}))
+		_client3d.arrival_awaited = crossing  # 984: the card builds the ground the player arrives to.
 		_client3d.rebuild(_terrain, level_centre, crossing)
 
 

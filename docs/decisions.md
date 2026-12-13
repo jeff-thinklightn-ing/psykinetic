@@ -63992,3 +63992,56 @@ in a new one, and nothing for a fisher whose visit had ended; flag off, due at t
 (cast_wait_most as fish_wait_most), and a missed one still unspent. Also run: items_test, monster_test (its
 FakeMissedEconomy overrides wanderer_missed); load_check. Server only; protocol unchanged; no new class_name; no
 levels/ file; no line a player reads; no bullet (the package's, at the switch-on).
+
+## 984. A crossing's card builds the ground the player arrives to, and the ground not built yet reads as meadow (perf; the coordinator's TASK 54, 2026-12-13)
+
+Through every door out of the Mughouse, every travel and every link into the wilds, a player saw the ground come in
+for about 16 s: bare brown across the screen at the card's lift, green growing out in chunk-shaped patches, grey
+stone standing where raised ground had no top yet. The brown is the forest floor (one plane under the forest's
+bounds, 0.2 m down, PineStands.NEEDLES) wherever a 16-cell ground chunk is not built. 660's card built the chunks the
+camera saw from rebuild's aim, the level's centre ((128, 22) in the wilds, its north edge: 27 chunks looking off the
+map), so when it lifted and the camera cut to the player almost nothing round him was built; the rest came at
+FILL_BUDGET_USEC, a wilds chunk at 8 to 9 ms one a frame. Into the forest, whose centre is beside its arrival, the
+ground was whole 0.4 to 0.6 s after the lift: the control. The Lenovo at the low camera, zoom 1.0 (perf's measure
+runs, ui-design's shots, C:/dev/review/perf/task54/t54b_cut): the travel into Umbrage's square 174 of 201 chunks in view
+unbuilt at the lift (9 within NEAR_TILES), the view's ground whole 18.2 s after the build began; the tavern's door
+149 of 176 (13), 16.7 s; the forest's edge link 22 of 26 (12), 5.8 s.
+
+(a) Main sets Client3D.arrival_awaited before a crossing's rebuild (_repaint(true): a client's zone, the host's home
+zone, a join's first zone). At the card's chunk step the build waits for the player's own body (_local_player, at
+most ARRIVAL_WAIT_MSEC) and puts the camera where it will be when the card lifts (_aim_at_arrival); the card then
+builds only the chunks in that view touching World.NEAR_TILES of him (_fill_step's near_only, _chunk_near), ground and
+cliff alike; the rest fill after the lift as before (in view first, nearest the aim). Without his body in time, or
+a rebuild no crossing asked for, the level's centre as before. Client only: the "map" message is unchanged (the
+field carrying the arrival cell was the other way, a protocol revision; the coordinator ruled for this one).
+(c) While the ground fills, a meadow floor (_add_meadow_floor): one quad over the map's cells, MEADOW_FLOOR_LIFT over
+the forest floor and still under the water's bed, in the ground's own material (_ground_look: its grass and the low
+camera's far meadow, its roads and worn ground, needles under a grown forest's roof, the kinds read as the chunks
+read them, flat, lit as open ground under the sky with no lamp's light or heat in CUSTOM0), casting no shadow; freed
+when the fill ends. Wood is told from meadow by the ground's own kinds and canopy textures, not a mask of its own:
+under the woods past the map the forest floor's needles stay, and inside it the canopy gives needles as the chunks
+do. Its cost: the ground shader on the pixels where no chunk is built yet (Forward+'s depth prepass shades only the
+front surface), no more than the chunks there will cost, for the fill's length; nothing once the fill ends. The floor
+is terrain's (753): crossed ownership, ruled once by the coordinator, terrain told at its next call.
+(b), the cut held till the view's ground is whole, was not taken (about 3 to 5 s more card on the Lenovo). The wilds'
+8 to 9 ms chunk and its one-a-frame fill after every arrival are a probe of their own after this.
+
+view_land_far_test _test_arrival_ground (after _test_forest_floor_whole): the wilds rebuilt over frames as a crossing
+under the low camera at zoom 1.0 with the player in Umbrage's square: at the card's lift the aim on him and no chunk in
+his view within NEAR_TILES left to build; a meadow floor under the room then, over the map's cells, between the forest
+floor and the water's bed, in the ground's own material, casting no shadow, gone once the fill ends; a rebuild no
+crossing asked for aims at the level's centre as before. room_fields: arrival_awaited in VIEW, _meadow_floor in ROOM.
+Client only; protocol unchanged; no levels/ file; no new class_name.
+
+Measured on the Lenovo at the low camera, zoom 1.0, main beside the take, A B B A (perf's measure branches, ui-design's
+shots, C:/dev/review/perf/task54/t54c_A1, B1, B2, A2; times from the build's start). Chunks in view within NEAR_TILES
+left at the card's lift: the travel into the square 9 -> 0, the tavern's door 12 -> 0, the forest's edge link 12 -> 0.
+The card: the square 3.35, 3.41 s -> 2.77, 3.43; the door 3.53, 3.44 -> 3.61, 3.57 (about +0.1 s); the edge 3.67,
+3.82 -> 3.42, 3.60. The view's ground whole (all of it built and dithered in) and the fill's end are the fill's own
+pace, unchanged within the runs' spread: the square 19.7, 19.9 -> 19.7, 22.6 s (fill 22.7, 22.6 -> 23.5, 25.6); the door
+19.4, 18.3 -> 17.8, 19.3 (22.6, 21.0 -> 20.5, 22.0); the edge 5.7, 6.4 -> 4.9, 5.1. The stills at the lift, +0.2 s, +1 s
+and +3 s: main's ground brown to the horizon at the lift (the square's cobbles too), the take's the meadow, the
+roads and the cobbles from the lift; no grey stone standing in any still of either, cliffs drawn or hidden. Into the
+forest, whose centre lay beside its arrival, the card now builds 12 chunks where it built 57 from that centre: its
+near ground whole at the lift as before, its farther ground (needles under the roof either way) whole about 2 s after
+the lift where it was 0.3 to 0.7 s; its card 7.5, 7.8 -> 7.5, 7.7 s.

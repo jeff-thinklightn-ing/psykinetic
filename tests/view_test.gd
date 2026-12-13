@@ -89,6 +89,7 @@ func _ready() -> void:
 	elif _land():
 		# view_land_far_test: the forest floor, curve passes, clearings, roads, worn ground, relief, sight, fields.
 		_test_forest_floor_whole()
+		await _test_arrival_ground()
 		_test_curve_passes()
 		_test_clearing()
 		_test_roads()
@@ -9978,6 +9979,85 @@ func _test_forest_edge() -> void:
 ## the forest band under it; where the band meets the ground their shared
 ## corners stand within BAND_SEAM; and every stand stands on the band, not
 ## at 0 under it.
+## 984: a crossing into the wilds under the low camera at zoom 1.0, the player landing in Umbrage's square far from the
+## level's centre. The card waits for his body and builds the ground in his view within NEAR_TILES of him: at its lift
+## no such chunk is left, the aim is on him, and the meadow floor (the ground's own material, between the forest floor
+## and the water's bed, over the map's cells) stands in for the rest till the fill ends, when it goes. A rebuild no
+## crossing asked for keeps the level's centre, as before.
+func _test_arrival_ground() -> void:
+	var me := _rig._local_player()
+	_check(me != null, "984: the view's own player is there")
+	if me == null:
+		return
+	var low_was := Net.camera_low
+	var zoom_was: float = _rig.zoom
+	Net.set_camera_low(true, false)
+	_rig.zoom = 1.0
+	_rig._zoom_to = 1.0
+	_rig._apply_camera_mode()
+	var tile_was := me.tile
+	var position_was := me.position
+	var square := Vector2i(218, 202)
+	me.tile = square
+	me.position = Iso.grid_to_local(Vector2(square))
+	var wilds := Level.load_level("wilds")
+	var at_lift := [{}]
+	var on_lift := func() -> void:
+		var aim := Vector2(_rig._camera_target.x, _rig._camera_target.z)
+		var frustum: Array[Plane] = _rig._camera.get_frustum()
+		var near_left := 0
+		for job: Array in _rig._fill_jobs:
+			if _rig._chunk_seen(job[1], frustum) and Client3D._chunk_near(job[1], aim, World.NEAR_TILES):
+				near_left += 1
+		at_lift[0] = {"aim": aim, "near_left": near_left, "jobs": _rig._fill_jobs.size(), "meadow": is_instance_valid(_rig._meadow_floor) and _rig._room.is_ancestor_of(_rig._meadow_floor)}
+	_rig.room_built.connect(on_lift)
+	_rig.arrival_awaited = true
+	_rig.rebuild(wilds["terrain"], wilds["centre"], true)
+	await _settled_room()
+	var lift: Dictionary = at_lift[0]
+	var aim_lift: Vector2 = lift.get("aim", Vector2.INF)
+	_check(aim_lift.distance_to(Vector2(square)) <= 1.0 and int(lift.get("near_left", -1)) == 0 and int(lift.get("jobs", 0)) > 0,
+			"984: at the card's lift the aim is on the player (%s, he at %s) and no chunk in his view within NEAR_TILES is left to build (%s left; %s jobs left beyond)" % [
+			aim_lift, square, lift.get("near_left", "-"), lift.get("jobs", "-")])
+	var sized := false
+	var placed := false
+	var dressed := false
+	_check(bool(lift.get("meadow", false)), "984: a meadow floor stood in under the room when the card lifted")
+	await _frames(1)  # Queued free: gone at the frame's end.
+	_check(not is_instance_valid(_rig._meadow_floor) and _rig._room.find_children("MeadowFloor", "", true, false).is_empty(),
+			"984: the meadow floor gone once the fill ended")
+	# Its look, made again as the build makes it (the build's own was freed): the map's cells, the ground's material, its height.
+	_rig._add_meadow_floor()
+	var made: MeshInstance3D = _rig._meadow_floor
+	if made != null:
+		var box := made.get_aabb()
+		var size := Vector2(_rig._kinds_image.get_size())
+		var low := Vector2(_rig.canopy_origin) - Vector2.ONE * 0.5
+		sized = Vector2(box.position.x, box.position.z).is_equal_approx(low) and Vector2(box.size.x, box.size.z).is_equal_approx(size)
+		placed = made.position.y > -Client3D.FOREST_FLOOR_DEPTH and made.position.y < -Client3D.WATER_BED_DEPTH
+		dressed = made.material_override == _rig._ground_look and made.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		made.queue_free()
+		_rig._meadow_floor = null
+	_check(sized and placed and dressed, "984: the meadow floor over the map's cells (%s), over the forest floor and under the water's bed (%s), in the ground's own material, casting no shadow (%s)" % [
+			sized, placed, dressed])
+	# Not asked: the card's aim stays at the level's centre.
+	at_lift[0] = {}
+	_rig.rebuild(wilds["terrain"], wilds["centre"], true)
+	await _settled_room()
+	var centre_aim: Vector2 = at_lift[0].get("aim", Vector2.INF)
+	var centre: Vector2i = wilds["centre"]
+	_check(centre_aim.distance_to(Vector2(centre)) <= 1.0, "984: a rebuild no crossing asked for: the card's aim the level's centre as before (%s, centre %s)" % [centre_aim, centre])
+	_rig.room_built.disconnect(on_lift)
+	me.tile = tile_was
+	me.position = position_was
+	Net.set_camera_low(low_was, false)
+	_rig.zoom = zoom_was
+	_rig._zoom_to = zoom_was
+	_rig._apply_camera_mode()
+	_rig.rebuild(_main._terrain, Vector2i.ZERO)
+	await _settled_room()
+
+
 func _test_forest_floor_whole() -> void:
 	print("\n== no hole in the ground: the land and its forest floored whole, the band on the relief ==")
 	const BAND_SEAM := 0.05
