@@ -18981,9 +18981,11 @@ func _test_threaded_fill() -> void:
 	var castle := Level.load_level("castle")
 	_rig.rebuild(castle["terrain"], castle["centre"])
 	await _settled_room()
+	await _frames(Client3D.WARM_FRAMES + 2)  # The shade's pass after the fill (as _test_phased_build waits).
 	var castle_once := _chunk_meshes()
 	_rig.rebuild(wilds["terrain"], wilds["centre"])
 	await _settled_room()
+	await _frames(Client3D.WARM_FRAMES + 2)  # The shade's pass after the fill (as _test_phased_build waits).
 	var once := _chunk_meshes()
 	var marked := func(cells: Dictionary) -> int:
 		var names := {}
@@ -19004,6 +19006,7 @@ func _test_threaded_fill() -> void:
 		await get_tree().process_frame
 		frames += 1
 	await _settled_room()
+	await _frames(Client3D.WARM_FRAMES + 2)  # The shade's pass after the fill (as _test_phased_build waits).
 	var phased := _chunk_meshes()
 	_check(phased == once and shores > 0 and ledges > 0 and cliffs > 0 and Client3D._palette != null,
 			"the wilds filled on workers: each ground and cliff chunk the same mesh and shade as built at once (%d chunks: %d with shore cells, %d with ledge cells, %d of cliffs; %d vertices)" % [
@@ -19035,6 +19038,7 @@ func _test_threaded_fill() -> void:
 			and _rig._fill_tasks.is_empty() and _rig._chunk_reader == null,
 			"a crossing mid-fill: its %d chunks on workers dropped and waited for, the reader freed, before the new room begins" % holders.size())
 	await _settled_room()
+	await _frames(Client3D.WARM_FRAMES + 2)  # The shade's pass after the fill (as _test_phased_build waits).
 	var crossed := _chunk_meshes()
 	_check(crossed == castle_once, "none of them laid in the new room: each of its chunks the same as built at once")
 	_print_mesh_diff(crossed, castle_once)
@@ -19047,6 +19051,7 @@ func _test_threaded_fill() -> void:
 	_check(not holders.is_empty() and reader != null and is_same(reader._terrain, was) and not is_same(_rig._terrain, was),
 			"a clearing's terrain put in place mid-fill (%d chunks on workers): the reader keeps the terrain they were begun on" % holders.size())
 	await _settled_room()
+	await _frames(Client3D.WARM_FRAMES + 2)  # The shade's pass after the fill (as _test_phased_build waits).
 	var cleared := _chunk_meshes()
 	_check(cleared == once, "and the fill ends on the ground built at once")
 	_print_mesh_diff(cleared, once)
