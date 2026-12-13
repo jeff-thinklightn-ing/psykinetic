@@ -18238,13 +18238,14 @@ func _dg_snap(bot: Node, view: Node, tag: String, what: String, zoom: float, yaw
 
 # --- TASK 41, 12-12 (the coordinator's (5)): a house's door lantern and its windows at noon, evening and night (489 amended (9)) -----
 
-## The lived-in house (Client3D._house_lights' row with a door lantern, not a trade's) nearest SQUARE: I stand LM_BACK cells out from
-## its front cell, the low camera turned to look at its front (up the screen), and at each of LM_HOURS (the console's hour) shoot at
+## A lived-in house (Client3D._house_lights' row with a door lantern, not a trade's), nearest SQUARE first: I stand LM_BACKS cells out
+## from its front cell, the first stand (of LM_TRIES at most) whose lens is clear at both zooms, the low camera turned to look at its front (up the screen), and at each of LM_HOURS (the console's hour) shoot at
 ## zoom 1.0 and 0.4 (lamp41_h<hour>_z<10|04>). Each still logs the hour and the sun, the house's lit answer (_window_lit of its row),
 ## its light, its lantern's flame and pane (emission on, its energy), and each of its windows' glows (shown, and _window_lit of its
 ## row). A still is read at the game's own pick: HOUSE_LIGHT_PICK and the lamps' update both pass before it (LM_WAIT_S).
 const LM_HOURS := [12, 18, 19, 20, 21, 23]
-const LM_BACK := 3
+const LM_BACKS := [3, 5, 7]
+const LM_TRIES := 9
 const LM_WAIT_S := 3.0
 
 
@@ -18257,36 +18258,62 @@ func _lamp41(bot: Node) -> void:
 	if view == null:
 		bot.log_line("%s verdict: can't judge (no Client3D)" % tag)
 		return
-	var house: Array = []
+	# The lived-in houses with a door lantern, nearest SQUARE first; each tried from LM_BACKS cells out from its front until the lens is
+	# clear at both zooms (12-12's lamp251b: 3 out from the nearest, the eye was pulled in to 1.8 m by the house behind me, all 12 void).
 	var lights: Dictionary = view.get("_house_lights")
+	var houses: Array = []
 	for at: Vector2i in lights:
 		var e: Array = lights[at]
-		if e.size() > 8 and not bool(e[8]) and e[7] != null and is_instance_valid(e[7]) and (house.is_empty()
-				or World.distance((e[2] as Rect2i).get_center(), SQUARE) < World.distance((house[2] as Rect2i).get_center(), SQUARE)):
-			house = e
-	if house.is_empty():
+		if e.size() > 8 and not bool(e[8]) and e[7] != null and is_instance_valid(e[7]):
+			houses.append(e)
+	houses.sort_custom(func(a: Array, b: Array) -> bool: return World.distance((a[2] as Rect2i).get_center(), SQUARE) < World.distance((b[2] as Rect2i).get_center(), SQUARE))
+	if houses.is_empty():
 		bot.log_line("%s verdict: NO lived-in house with a door lantern drawn (%d house lights)" % [tag, lights.size()])
 		bot.expect(false, tag + ": a lived-in house's door lantern")
 		return
-	var rect: Rect2i = house[2]
-	var front: Vector2i = house[6]
-	var out := Vector2(front) - Vector2(rect.position) - Vector2(rect.size - Vector2i.ONE) * 0.5
-	var way := Vector2i(signi(roundi(out.x)), signi(roundi(out.y)))
-	var stand := front
-	for k in range(LM_BACK, 0, -1):
-		if World.is_walkable(front + way * k) and Companion.building_at(front + way * k).is_empty():
-			stand = front + way * k
-			break
+	var house: Array = []
 	var yaw := 0.0
-	var best := -2.0
-	for k in 8:
-		var d := Main.wasd_vector(Vector2(0, 1), 45.0 * k).normalized().dot(-Vector2(way).normalized())
-		if d > best:
-			best = d
-			yaw = 45.0 * k
-	bot.log_line("%s: the house %s (row %s), its front cell %s, out %s; I stand at %s, yaw %s (looking at its front)" % [tag, rect, house[1], front, way, stand, yaw])
-	await _pl_go(bot, stand)
-	await bot.settled()
+	var tries := 0
+	for e: Array in houses:
+		if not house.is_empty() or tries >= LM_TRIES:
+			break
+		var rect: Rect2i = e[2]
+		var front: Vector2i = e[6]
+		var out := Vector2(front) - Vector2(rect.position) - Vector2(rect.size - Vector2i.ONE) * 0.5
+		var way := Vector2i(signi(roundi(out.x)), signi(roundi(out.y)))
+		var y := 0.0
+		var best := -2.0
+		for k in 8:
+			var d := Main.wasd_vector(Vector2(0, 1), 45.0 * k).normalized().dot(-Vector2(way).normalized())
+			if d > best:
+				best = d
+				y = 45.0 * k
+		for back: int in LM_BACKS:
+			if tries >= LM_TRIES:
+				break
+			var stand := front + way * back
+			if not World.is_walkable(stand):
+				continue
+			tries += 1
+			await _pl_go(bot, stand)
+			await bot.settled()
+			var faults: Array = []
+			for z: float in [1.0, 0.4]:
+				await _lk_cam(bot, y, true)
+				view.set("_zoom_to", z)
+				view.set("zoom", z)
+				await bot.seconds(0.5)
+				faults += _lens_faults(bot, view, bot.me(), y).map(func(f: String) -> String: return "zoom %s: %s" % [z, f])
+			bot.log_line("%s: try %d: the house %s (row %s), its front cell %s, out %s; I stand at %s (asked %s), yaw %s (looking at its front): the lens %s" % [
+				tag, tries, rect, e[1], front, way, bot.cell(), stand, y, "clear" if faults.is_empty() else "NOT clear: " + "; ".join(faults)])
+			if faults.is_empty() and bot.cell() == stand:
+				house = e
+				yaw = y
+				break
+	if house.is_empty():
+		bot.log_line("%s verdict: NO stand with a clear lens in %d tries" % [tag, tries])
+		bot.expect(false, tag + ": a stand with a clear lens on a house's front")
+		return
 	var shots := 0
 	var rows: Array = []
 	for h: int in LM_HOURS:
