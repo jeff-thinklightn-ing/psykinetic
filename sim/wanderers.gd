@@ -345,6 +345,8 @@ func _break_off(beast: Animal, target: GridEntity, record: Dictionary, mark: Var
 	beast._post = Monster.NO_TILE
 	beast.target = null
 	beast._foe = null
+	if BANK_BOAR:
+		beast._stand_down()  # 983 amended (1): its charge and a wound-up blow end with it.
 	beast._calm()
 	print("[wanderer] %s breaks off %s: %s" % [beast.name, World.kind_of(target), why])
 

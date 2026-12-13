@@ -223,7 +223,11 @@ func _sim_tick() -> void:
 			drawn = false  # Driven off (805): it runs, and is gone out of sight.
 			_bold_tick = -1
 			_flee(_struck_by().tile if _struck_by() != null else (target.tile if is_instance_valid(target) else tile - facing))
+			if turned_away():
+				_stand_down()  # 983 amended (1): no blow after it is told overcome.
 			return
+		if turned_away():
+			_stand_down()
 		_settle_bold()
 		if _escort_step():
 			return
@@ -251,6 +255,11 @@ func _sim_tick() -> void:
 		# own flee rule in its charge ran on drawn and came back for the
 		# cast once its run was over.
 		drawn = false
+	if turned_away():
+		# 983 amended (1): told overcome as it turned, its charge at him ran on
+		# its 90 ticks and bit him twice more (playtest, joined): it ends
+		# here, a blow wound up with it, and below it charges nobody again.
+		_stand_down()
 	# Struck, a boar turns and charges though it was running (an arrow from
 	# afar); prey runs on.
 	if alert == Alert.FLEEING and not (role == Role.GAME and _struck_by() != null):
@@ -272,7 +281,7 @@ func _sim_tick() -> void:
 			_graze_tick()
 		return
 	var from := _struck_by()
-	if role == Role.GAME and (from != null or drawn or World.distance(tile, threat.tile) <= CORNERED_TILES and _cornered(threat.tile)):
+	if role == Role.GAME and not turned_away() and (from != null or drawn or World.distance(tile, threat.tile) <= CORNERED_TILES and _cornered(threat.tile)):
 		_foe = from if from != null else _drawn_foe(threat)
 		_charge_until = World.tick + CHARGE_TICKS
 		_cry(&"charge", NOISE_CHARGE)
@@ -291,6 +300,25 @@ func _sim_tick() -> void:
 			World.face(self, way)
 		return
 	_flee((from if from != null else threat).tile)
+
+
+## A pond wanderer's beast turned away for good (983 amended (1), with
+## Wanderers.BANK_BOAR): no longer drawn (under half its own hp, broken off
+## a body, or its time out). Overcome is told on it, so it fights nobody
+## after, struck or not: it runs, or goes back the way it came.
+func turned_away() -> bool:
+	return Wanderers.BANK_BOAR and not wanderer.is_empty() and not drawn
+
+
+## Its fight ended (983 amended (1)): no foe, no charge, no target, and a blow
+## it was winding up dropped (Monster._drop_windup), so none lands after.
+func _stand_down() -> void:
+	if _foe == null and _charge_until < 0 and target == null and _windup.is_empty():
+		return
+	_foe = null
+	_charge_until = -1
+	target = null
+	_drop_windup()
 
 
 ## Whom a boar charges unstruck, [param threat] being whom it sees (983):
@@ -425,6 +453,8 @@ func _cornered(threat: Vector2i) -> bool:
 func _nearest_visible_target() -> GridEntity:
 	if escort_lead != null:
 		return _escort_target()
+	if turned_away():
+		return null  # 983 amended (1): it fights nobody once turned away (a wolf struck as it runs).
 	match role:
 		Role.GAME:
 			return _foe if World.tick < _charge_until and is_instance_valid(_foe) and _foe.spawned else null

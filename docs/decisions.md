@@ -63993,6 +63993,29 @@ in a new one, and nothing for a fisher whose visit had ended; flag off, due at t
 FakeMissedEconomy overrides wanderer_missed); load_check. Server only; protocol unchanged; no new class_name; no
 levels/ file; no line a player reads; no bullet (the package's, at the switch-on).
 
+983 amended (1). No bite after overcome: a pond wanderer turned away stands down (enemy-ai; the coordinator's call of
+2026-12-13 on playtest's joined runs of the switch-on). Played joined with the flag on (four runs), "overcome: driven
+off" was printed, and her bond and economy's keen went with it, while the boar still bit the fisher: a newcomer who
+never struck back, his companion fighting it beside him, was bitten at 17 and 14 of 20, told it was seen off, then
+bitten at 11 and 8; where he fought back, one bite more. The cause: her blows put it under half its own hp, so it was
+no longer drawn (Animal's driven-off rule) and overcome was told (none of the visit's beasts drawn), but its charge at
+him (Animal.CHARGE_TICKS, 90) ran on, gated only by its clock and its foe standing, and nothing ended it but the floor
+on a bite. The mend, with Wanderers.BANK_BOAR: Animal.turned_away(), a pond wanderer's beast no longer drawn (under
+half its own hp, broken off a body, or its time out), is turned away for good: Animal._stand_down() ends its fight
+there (no foe, no charge, no target, a blow it was winding up dropped, Monster._drop_windup), it charges nobody
+again struck or not (it runs from a blow, or goes back the way it came), and Animal._nearest_visible_target is
+nobody for it (a wolf struck as it runs); Wanderers._break_off stands it down the same way. Off, nothing changes.
+Overcome is still told as none of its beasts is drawn, now the moment they have turned away for good. A fisher who
+never strikes, alone: bitten to 17, 14, 11 and 8 of 20, broken off under half (a boar's bite is 3), so 8 from full
+hp, 7 at worst for one already hurt; with her fighting it he loses less or as much. Brought down is not reached by a
+newcomer and her: overcome is told as the boar goes under half its 18 hp, and bare blows never take it from 9 or more
+to 0 in one; it is told driven off (the run that read "ends: beaten" was the boar gone out of sight, not killed).
+monster_test _test_bank_boar: every wanderer bite noted in order, and none after overcome is told when he fights
+back, when he never strikes alone (his hp bite by bite 17, 14, 11, 8), when he never strikes and another fights it
+beside him, and when both do; the fisher's max_hp now set to a newcomer's 20 (the spec's props never reached it).
+On main's code the last two fail (bitten after: her twice; him at 11). Server only; protocol unchanged; no new
+class_name; no levels/ file; lands with the flag as main has it (false); no bullet.
+
 ## 984. A crossing's card builds the ground the player arrives to, and the ground not built yet reads as meadow (perf; the coordinator's TASK 54, 2026-12-13)
 
 Through every door out of the Mughouse, every travel and every link into the wilds, a player saw the ground come in

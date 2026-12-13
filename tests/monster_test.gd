@@ -3546,6 +3546,8 @@ func _test_bank_boar() -> void:
 	var fisher := EntityFactory.build(SPECS["P"].merged({"name": "BankFisher", "props": {"max_hp": 20}})) as GridEntity
 	_room.add_child(fisher)
 	World.spawn(fisher, Vector2i(10, 3))
+	fisher.max_hp = 20  # A newcomer's (the spec's props do not reach a player's max_hp).
+	fisher.hp = 20
 	var held := fisher.slots.duplicate()
 	held[0] = "fish"
 	fisher.slots = held
@@ -3565,6 +3567,19 @@ func _test_bank_boar() -> void:
 		if amount > 0 and source is Animal and (source as Animal).wanderer != "" and first_bitten.is_empty():
 			first_bitten.append(target)
 	World.entity_damaged.connect(watch)
+	# 983 amended (1): every wanderer's bite in order, [target, hp after], and
+	# each visit's count of them when overcome was told: a bite after it is
+	# one past that count.
+	var bites: Array = []
+	var told_at := {}
+	var note_bite := func(target: GridEntity, amount: int, source: GridEntity, _cause: StringName) -> void:
+		if amount > 0 and source is Animal and (source as Animal).wanderer != "":
+			bites.append([target, target.hp])
+	var note_told := func(id: String, _who: Player, _how: String) -> void: told_at[id] = bites.size()
+	World.entity_damaged.connect(note_bite)
+	wanderers.overcome.connect(note_told)
+	var bites_after := func(id: String) -> Array:
+		return bites.slice(int(told_at[id])).map(func(b: Array) -> String: return "%s %d" % [b[0].name, b[1]]) if told_at.has(id) else ["never told"]
 	# Driven off by him: he strikes it whenever it stands beside him.
 	var id := wanderers.come("bank_a", "p1", "boar", cast)
 	var boar: Animal = wanderers.beasts(id)[0] if not wanderers.beasts(id).is_empty() else null
@@ -3584,6 +3599,7 @@ func _test_bank_boar() -> void:
 			"he is never downed (lowest %d) and his fish stay his (%s)" % [lowest, fisher.slots[0]])
 		_check(not wanderers.ids().has(id) and overcome.size() == 1 and overcome[0][1] == fisher and overcome[0][2] == "driven off",
 			"over, and told: driven off, with him in it (%s)" % [overcome.map(func(o: Array) -> String: return o[2])])
+		_check(bites_after.call(id).is_empty(), "he fights back: no bite on anyone after it is told (%s)" % [bites_after.call(id)])
 	World.despawn(by)
 	# She hears it coming, once.
 	wanderers.clear()
@@ -3633,13 +3649,12 @@ func _test_bank_boar() -> void:
 	# The floor: he never strikes; under half it breaks off him.
 	wanderers.clear()
 	fisher.hp = fisher.max_hp
+	bites.clear()
 	var floor_id := wanderers.come("bank_d", "p1", "boar", cast)
 	var floor_boar: Animal = wanderers.beasts(floor_id)[0] if not wanderers.beasts(floor_id).is_empty() else null
-	var floor_low := fisher.hp
 	if floor_boar != null:
 		for i in 3000:
 			World.step()
-			floor_low = mini(floor_low, fisher.hp)
 			if fisher.hp * 2 < fisher.max_hp:
 				World.step()
 				break
@@ -3653,8 +3668,41 @@ func _test_bank_boar() -> void:
 				bit_after = true
 				break
 		_check(not bit_after, "and bites him no more (%d)" % fisher.hp)
+		var his := bites.filter(func(b: Array) -> bool: return b[0] == fisher).map(func(b: Array) -> int: return b[1])
+		_check(his == [17, 14, 11, 8], "a fisher who never strikes, alone: his hp bite by bite %s, the lowest 8 of 20" % [his])
+		_check(bites_after.call(floor_id).is_empty(), "and no bite on anyone after it is told (%s)" % [bites_after.call(floor_id)])
 	for each in wanderers.beasts(floor_id):
 		World.despawn(each)
+	# 983 amended (1) (playtest, joined): he never strikes, she fights it beside
+	# him; then both fight it. Driven off under half its own hp, it is told
+	# overcome, and no bite lands on him or her after (its charge at him ran
+	# on, two bites more).
+	for both in [false, true]:
+		wanderers.clear()
+		fisher.hp = fisher.max_hp
+		World._relocate(fisher, Vector2i(10, 3))
+		var her := EntityFactory.build(SPECS["P"].merged({"name": "BankHer", "props": {"max_hp": 400}})) as GridEntity
+		_room.add_child(her)
+		World.spawn(her, Vector2i(10, 4))
+		bites.clear()
+		var fight_id := wanderers.come("bank_g" if both else "bank_s", "p1", "boar", cast)
+		var fought: Animal = wanderers.beasts(fight_id)[0] if not wanderers.beasts(fight_id).is_empty() else null
+		if fought != null:
+			for i in 3000:
+				World.step()
+				if fought.spawned and fought.hp > 0 and World.distance(fought.tile, her.tile) <= 2 and i % 12 == 0:
+					World.damage(fought, 2, her)
+				if both and fought.spawned and fought.hp > 0 and World.distance(fought.tile, fisher.tile) <= 1 and i % 12 == 6:
+					World.damage(fought, 2, fisher)
+				if not wanderers.ids().has(fight_id):
+					break
+			var his := bites.filter(func(b: Array) -> bool: return b[0] == fisher).map(func(b: Array) -> int: return b[1])
+			_check(told_at.has(fight_id) and bites_after.call(fight_id).is_empty(),
+				"%s: told overcome, and no bite on him or her after (%s; his hp bite by bite %s)"
+				% ["he and she fight it" if both else "he never strikes, she fights it", bites_after.call(fight_id), his])
+		for each in wanderers.beasts(fight_id):
+			World.despawn(each)
+		World.despawn(her)
 	# Off: whom it sees first.
 	wanderers.clear()
 	Wanderers.BANK_BOAR = false
@@ -3677,6 +3725,8 @@ func _test_bank_boar() -> void:
 	wanderers.heard.disconnect(on_heard)
 	wanderers.overcome.disconnect(on_overcome)
 	World.entity_damaged.disconnect(watch)
+	World.entity_damaged.disconnect(note_bite)
+	wanderers.overcome.disconnect(note_told)
 	World.outdoor = false
 	World.spawn_spec = Callable()
 	wanderers.player_of = Callable()
