@@ -227,6 +227,7 @@ func _ready() -> void:
 		_test_undrawn_puppet()
 		_test_breakable_hooked_once()
 		await _test_phased_build()
+		await _test_threaded_fill()
 		await _test_kept_fields()
 		await _test_indoor_phased_build()
 		_test_steady_frames()
@@ -10006,7 +10007,7 @@ func _test_arrival_ground() -> void:
 		var aim := Vector2(_rig._camera_target.x, _rig._camera_target.z)
 		var frustum: Array[Plane] = _rig._camera.get_frustum()
 		var near_left := 0
-		for job: Array in _rig._fill_jobs:
+		for job: Array in _rig._fill_jobs + _rig._fill_tasks.map(func(task: Array) -> Array: return task[0]):
 			if _rig._chunk_seen(job[1], frustum) and Client3D._chunk_near(job[1], aim, World.NEAR_TILES):
 				near_left += 1
 		at_lift[0] = {"aim": aim, "near_left": near_left, "jobs": _rig._fill_jobs.size(), "meadow": is_instance_valid(_rig._meadow_floor) and _rig._room.is_ancestor_of(_rig._meadow_floor)}
@@ -18947,6 +18948,132 @@ func _test_phased_build() -> void:
 	_rig.rebuild(_main._terrain, Vector2i.ZERO)
 
 
+## 660 amended (16): a fill's chunks made on workers (their arrays, by the reader view) and laid here
+## are the chunks built at once, the wilds' shore, ledge and cliff chunks among them. Every way out of a
+## fill with chunks on workers is clean: a crossing (a rebuild) mid-fill drops them, none laid in the new room;
+## a clearing's terrain put in place mid-fill leaves the reader its own; a view leaving the tree mid-fill (as
+## each does when the game quits) waits for its workers and frees its reader; a room with chunks on workers is
+## not whole, so no swap takes it (822).
+func _test_threaded_fill() -> void:
+	print("\n== 660 amended (16): a fill's chunks on workers are the chunks built at once; every way out of a fill is clean ==")
+	# What the workers read, followed from client3d.gd's text as the fields' are (660 amended (10)).
+	var found := _fields_reads(["_chunk_task"])
+	var reached: Dictionary = found["reached"]
+	var reads: Array = (found["reads"] as Dictionary).keys()
+	var unnamed := reads.filter(func(member: String) -> bool: return not Client3D.CHUNK_READ.has(StringName(member)))
+	var stale := Client3D.CHUNK_READ.filter(func(member: StringName) -> bool: return not reads.has(str(member)))
+	var statics: Array = (found["statics"] as Dictionary).keys()
+	_check(reached.has("_ground_chunk_arrays") and reached.has("_cliff_chunk_arrays") and reached.has("_shore_cell")
+			and reached.has("_ledge_cell") and unnamed.is_empty() and stale.is_empty() and statics.is_empty(),
+			"the chunks' workers read only what the reader is given, and write nothing of the view's (%d functions; not in CHUNK_READ: %s; in it but read by none: %s; statics: %s)" % [
+			reached.size(), unnamed, stale, statics])
+	_check(Client3D._fill_lanes(2) == 2 and Client3D._fill_lanes(4) == 2 and Client3D._fill_lanes(8) == 3 and Client3D._fill_lanes(16) == 5,
+			"the workers hold one chunk more than the pool's low-priority threads: 2 on 2 cores, 2 on 4, 3 on 8, 5 on 16 (%d, %d, %d, %d)" % [
+			Client3D._fill_lanes(2), Client3D._fill_lanes(4), Client3D._fill_lanes(8), Client3D._fill_lanes(16)])
+	var wilds := Level.load_level("wilds")
+	var castle := Level.load_level("castle")
+	_rig.rebuild(castle["terrain"], castle["centre"])
+	await _settled_room()
+	var castle_once := _chunk_meshes()
+	_rig.rebuild(wilds["terrain"], wilds["centre"])
+	await _settled_room()
+	var once := _chunk_meshes()
+	var marked := func(cells: Dictionary) -> int:
+		var names := {}
+		for cell: Vector2i in cells:
+			names["Ground_%d_%d" % [floori(cell.x / float(Client3D.FLOOR_CHUNK)), floori(cell.y / float(Client3D.FLOOR_CHUNK))]] = true
+		return names.keys().filter(func(name: String) -> bool: return once.has(name)).size()
+	var shores: int = marked.call(_rig._shore_heights)
+	var ledges: int = marked.call(_rig._ledge_split)
+	var cliffs := once.keys().filter(func(name: String) -> bool: return name.begins_with("Cliffs_")).size()
+	# Over frames, as a crossing builds it: how many on workers at once, the reader made.
+	var most := 0
+	var reader_made := false
+	_rig.rebuild(wilds["terrain"], wilds["centre"], true)
+	var frames := 0
+	while (_rig.building_room or _rig.ground_filling) and frames < 3000:
+		most = maxi(most, _rig._fill_tasks.size())
+		reader_made = reader_made or _rig._chunk_reader != null
+		await get_tree().process_frame
+		frames += 1
+	await _settled_room()
+	_check(_chunk_meshes() == once and shores > 0 and ledges > 0 and cliffs > 0,
+			"the wilds filled on workers: each ground and cliff chunk the same mesh and shade as built at once (%d chunks: %d with shore cells, %d with ledge cells, %d of cliffs; %d vertices)" % [
+			once.size() - 1, shores, ledges, cliffs, once["vertices"]])
+	_check(most >= 1 and most <= Client3D._fill_lanes() and reader_made and _rig._fill_tasks.is_empty() and _rig._chunk_reader == null,
+			"made on workers, at most %d at once (%d seen), the reader freed at the fill's end (%d frames)" % [Client3D._fill_lanes(), most, frames])
+	# A crossing mid-fill.
+	_rig.rebuild(wilds["terrain"], wilds["centre"], true)
+	var holders := await _mid_fill(_rig)
+	_rig.rebuild(castle["terrain"], castle["centre"], true)
+	_check(not holders.is_empty() and holders.all(func(holder: Dictionary) -> bool: return holder["drop"])
+			and _rig._fill_tasks.is_empty() and _rig._chunk_reader == null,
+			"a crossing mid-fill: its %d chunks on workers dropped and waited for, the reader freed, before the new room begins" % holders.size())
+	await _settled_room()
+	_check(_chunk_meshes() == castle_once, "none of them laid in the new room: each of its chunks the same as built at once")
+	# A clearing's terrain put in place mid-fill.
+	_rig.rebuild(wilds["terrain"], wilds["centre"], true)
+	holders = await _mid_fill(_rig)
+	var reader: Client3D = _rig._chunk_reader
+	var was: Dictionary = _rig._terrain
+	_rig.clearing_changed(was.duplicate(), [])
+	_check(not holders.is_empty() and reader != null and is_same(reader._terrain, was) and not is_same(_rig._terrain, was),
+			"a clearing's terrain put in place mid-fill (%d chunks on workers): the reader keeps the terrain they were begun on" % holders.size())
+	await _settled_room()
+	_check(_chunk_meshes() == once, "and the fill ends on the ground built at once")
+	# A view leaving the tree mid-fill (the game quitting takes each out), and a swap asked of it meanwhile.
+	var later := Client3D.new()
+	later.name = "Neighbour"
+	_main.add_child(later)
+	later.set_process(false)
+	later.build_neighbour(wilds["terrain"], wilds["centre"], _rig._sky_floor, true)
+	holders = await _mid_fill(later)
+	var whole := later.room_whole()
+	_main.remove_child(later)
+	_check(not holders.is_empty() and not whole and holders.all(func(holder: Dictionary) -> bool: return holder["drop"])
+			and later._fill_tasks.is_empty() and later._chunk_reader == null,
+			"a view with %d chunks on workers is not whole (no swap takes it); leaving the tree, it waits for them and frees its reader" % holders.size())
+	await _frames(2)  # Its build sees it out of the tree and stops: nothing more is begun.
+	_check(later._fill_tasks.is_empty() and later._chunk_reader == null, "nothing begun again once it is out of the tree")
+	later.free()
+	_rig.rebuild(_main._terrain, Vector2i.ZERO)
+
+
+## Frames till [param view]'s card has lifted (a neighbour has none) and chunks are on its workers, at most
+## 600: the holders of those on workers.
+func _mid_fill(view: Client3D) -> Array[Dictionary]:
+	var frames := 0
+	while (view.building_room or view._fill_tasks.is_empty()) and frames < 600:
+		await get_tree().process_frame
+		frames += 1
+	var holders: Array[Dictionary] = []
+	for task: Array in view._fill_tasks:
+		holders.append(task[2])
+	return holders
+
+
+## Each ground and cliff chunk's mesh in the rig's room by its path (_test_phased_build's), its arrays with
+## the ground's shade bytes from _ground_bytes in place of its custom array, and "vertices" in all.
+func _chunk_meshes() -> Dictionary:
+	var out := {}
+	var vertices := 0
+	var starts: PackedInt32Array = _rig._chunk_byte_start
+	for node: Node in _rig._room.find_children("*", "MeshInstance3D", true, false):
+		var name := String(node.name)
+		if not (name.begins_with("Ground_") or name.begins_with("Cliffs_")):
+			continue
+		var mesh: Mesh = (node as MeshInstance3D).mesh
+		var arrays: Array = mesh.surface_get_arrays(0)
+		vertices += (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var i := _rig._ground_meshes.find(mesh)
+		if i >= 0:
+			arrays[Mesh.ARRAY_CUSTOM0] = null
+			arrays.append(_rig._ground_bytes.slice(starts[i], starts[i + 1] if i + 1 < starts.size() else _rig._ground_bytes.size()))
+		out[str(_rig._room.get_path_to(node))] = arrays.hash()
+	out["vertices"] = vertices
+	return out
+
+
 ## The room's build, its ground's fill, the last room's free and the
 ## border's canopy done (perf, release's ask: a frame cap and a fixed
 ## WARM_FRAMES wait both lost to a loaded machine, the fill and the canopy
@@ -19572,12 +19699,12 @@ func _bodies_of(path: String) -> Dictionary:
 
 
 ## client3d.gd read as text (_test_fields_own_state): the functions
-## _ground_fields reaches by calls and binds ("reached"), the instance
+## _ground_fields (or [param roots]) reaches by calls and binds ("reached"), the instance
 ## members they read ("reads"), the static ones ("statics"), the terrain's
 ## keys ("keys") and any line handing the terrain on whole ("whole").
 ## Comments and strings are cut first; a signature's lines (defaults) are
 ## not its body.
-func _fields_reads() -> Dictionary:
+func _fields_reads(roots: Array[String] = ["_ground_fields"]) -> Dictionary:
 	# Its lines end CRLF in a Windows checkout: a signature's ":" is last only without the "\r".
 	var lines := FileAccess.get_file_as_string("res://client3d/client3d.gd").replace("\r", "").split("\n")
 	var func_head := RegEx.create_from_string("^(static )?func (\\w+)\\(")
@@ -19612,7 +19739,7 @@ func _fields_reads() -> Dictionary:
 			continue
 		(bodies[current] as Array).append(line.split("#")[0])
 	var reached := {}
-	var todo: Array[String] = ["_ground_fields"]
+	var todo: Array[String] = roots.duplicate()
 	while not todo.is_empty():
 		var name: String = todo.pop_back()
 		if reached.has(name) or not bodies.has(name):

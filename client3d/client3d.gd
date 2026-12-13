@@ -2742,6 +2742,10 @@ signal fields_done
 var _fill_jobs: Array[Array] = []
 var _fill_ground := {}
 var _fill_cliffs := {}
+## The chunks on workers (660 amended (16)): each [job, task id, holder], the holder {"drop", "arrays"};
+## the bare view they read (_chunk_reader_made).
+var _fill_tasks: Array[Array] = []
+var _chunk_reader: Client3D = null
 var _ground_drawn: Dictionary[Vector2i, MeshInstance3D] = {}
 var _cliffs_drawn: Dictionary[Vector2i, MeshInstance3D] = {}
 var _old_rooms: Array[Node3D] = []
@@ -8636,6 +8640,7 @@ func _stair(cell: Vector2i) -> Vector2i:
 func rebuild(terrain: Dictionary, centre: Vector2i, over_frames := false) -> void:
 	_build_generation += 1
 	_end_fields_task()
+	_end_fill_tasks()
 	_stamped = {}
 	_shades_seeded = false
 	_fill_jobs.clear()
@@ -8779,7 +8784,8 @@ func build_neighbour(terrain: Dictionary, centre: Vector2i, sky_floor: float, ov
 ## Whether this view's room is whole: not building, its ground filled and
 ## no old room left to free (swap_room trades only whole rooms).
 func room_whole() -> bool:
-	return _room != null and not building_room and not ground_filling and _fill_jobs.is_empty() and _old_rooms.is_empty()
+	return _room != null and not building_room and not ground_filling and _fill_jobs.is_empty() and _fill_tasks.is_empty() \
+			and _old_rooms.is_empty()
 
 
 ## The frames in a row under STEADY_FRAME_MSEC since the room was built (0 while it builds):
@@ -8902,6 +8908,7 @@ func swap_room(other: Client3D) -> void:
 ## keeps it while the live room it once built still hangs under it.
 func release_room() -> void:
 	_end_fields_task()
+	_end_fill_tasks()
 	for old in _old_rooms:
 		if is_instance_valid(old):
 			old.queue_free()
@@ -9391,6 +9398,7 @@ func fields_running() -> bool:
 
 func _exit_tree() -> void:
 	_end_fields_task()
+	_end_fill_tasks()
 
 
 ## Builds chunks for up to [param budget] µs, those the camera sees first and
@@ -9400,11 +9408,27 @@ func _exit_tree() -> void:
 ## [param near_only] (984): only chunks touching World.NEAR_TILES of the camera's aim.
 func _fill_step(budget: int, seen_only: bool, near_only := false) -> bool:
 	var started := Time.get_ticks_usec()
-	if _fill_jobs.is_empty():
+	if _fill_jobs.is_empty() and _fill_tasks.is_empty():
 		return _free_old_rooms(started, budget)
 	var frustum: Array[Plane] = []
 	if _camera != null:
 		frustum = _camera.get_frustum()  # A neighbour has none (822): every chunk counts as seen.
+	# What the workers have made, laid in the order given, to the budget (660 amended (16)).
+	var k := 0
+	while k < _fill_tasks.size() and Time.get_ticks_usec() - started < budget:
+		var task: Array = _fill_tasks[k]
+		if not WorkerThreadPool.is_task_completed(task[1]):
+			k += 1
+			continue
+		WorkerThreadPool.wait_for_task_completion(task[1])
+		_fill_tasks.remove_at(k)
+		var job: Array = task[0]
+		if job[0] == "ground":
+			_ground_chunk_merge(_fill_ground, job[1], task[2]["arrays"])
+		else:
+			_cliff_chunk_merge(task[2]["arrays"])
+		if not building_room and _chunk_seen(job[1], frustum):
+			_appear(job[0], job[1])
 	var aim := Vector2(_camera_target.x, _camera_target.z)
 	var order: Array[Array] = []
 	for job: Array in _fill_jobs:
@@ -9414,22 +9438,79 @@ func _fill_step(budget: int, seen_only: bool, near_only := false) -> bool:
 		if near_only and not _chunk_near(job[1], aim, World.NEAR_TILES):
 			continue
 		var middle := Vector2(job[1] * FLOOR_CHUNK) + Vector2.ONE * (FLOOR_CHUNK * 0.5)
-		order.append([0 if seen else 1, middle.distance_squared_to(aim), job, seen])
+		order.append([0 if seen else 1, middle.distance_squared_to(aim), job])
 	if order.is_empty():
-		return false
+		return not _fill_tasks.is_empty()
 	order.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or a[0] == b[0] and a[1] < b[1])
+	# The next to the workers, those the camera sees first and then the nearest.
+	var lanes := _fill_lanes()
+	if _chunk_reader == null:
+		_chunk_reader = _chunk_reader_made()
 	for each: Array in order:
-		if Time.get_ticks_usec() - started >= budget:
+		if _fill_tasks.size() >= lanes:
 			break
 		var job: Array = each[2]
 		_fill_jobs.erase(job)
-		if job[0] == "ground":
-			_ground_mesh_chunk(_fill_ground, job[1])
-		else:
-			_cliff_chunk(_fill_cliffs, job[1])
-		if each[3] and not building_room:
-			_appear(job[0], job[1])
+		var holder := {"drop": false, "arrays": {}}
+		var data: Dictionary = _fill_ground["fields"] if job[0] == "ground" else _fill_cliffs
+		var task := WorkerThreadPool.add_task(_chunk_reader._chunk_task.bind(job[0], job[1], data, holder), false, "chunk")
+		_fill_tasks.append([job, task, holder])
 	return true
+
+
+## A chunk's arrays, on a worker, by the reader view (660 amended (16)), into [param holder]'s "arrays"; nothing once it
+## is dropped (_end_fill_tasks).
+func _chunk_task(kind: String, chunk: Vector2i, data: Dictionary, holder: Dictionary) -> void:
+	if holder["drop"]:
+		return
+	holder["arrays"] = _ground_chunk_arrays(data, chunk) if kind == "ground" else _cliff_chunk_arrays(data, chunk)
+
+
+## How many chunks the workers hold at once (660 amended (16)): one more than the pool's low-priority threads as the
+## engine counts them (threading/worker_pool's max_threads, else the cores, by its low_priority_thread_ratio: at
+## least one, one short of all), so none waits for its next. Low priority: the engine's own tasks (the render's
+## culling) go first. [param threads] in place of the pool's (a test's few cores).
+static func _fill_lanes(threads := -1) -> int:
+	if threads <= 0:
+		threads = int(ProjectSettings.get_setting("threading/worker_pool/max_threads", -1))
+	if threads <= 0:
+		threads = OS.get_processor_count()
+	var ratio := float(ProjectSettings.get_setting("threading/worker_pool/low_priority_thread_ratio", 0.3))
+	return clampi(int(threads * ratio), 1, maxi(threads - 1, 1)) + 1
+
+
+## What the chunks' workers read (660 amended (16); listed by following _ground_chunk_arrays' and _cliff_chunk_arrays'
+## calls): the room's members as they stand when its fill starts, given by reference. Packed arrays are
+## copied on write; nothing else is written in place till the next rebuild, which waits for the workers first; a
+## member put in place of another in play (_terrain at a clearing's change) leaves the reader its own.
+const CHUNK_READ: Array[StringName] = [&"_bed_levels", &"_corners", &"_curve_near_also", &"_curve_near_sample",
+	&"_curve_waters", &"_dais_stairs", &"_fords", &"_glimpse", &"_glimpse_ground", &"_ground_bottom", &"_grounds",
+	&"_land", &"_ledge_curves", &"_ledge_near_also", &"_ledge_near_sample", &"_ledge_split", &"_outdoor",
+	&"_ramp_heights", &"_relief", &"_relief_given", &"_relief_size", &"_shore_heights", &"_terrain", &"_wet"]
+
+
+## The bare view the chunks' workers read (660 amended (16)): never in the tree, CHUNK_READ's members set from this
+## view's; freed by _end_fill_tasks once none of them runs.
+func _chunk_reader_made() -> Client3D:
+	var reader: Client3D = (get_script() as GDScript).new()
+	for field: StringName in CHUNK_READ:
+		reader.set(field, get(field))
+	return reader
+
+
+## The chunks still on workers waited for and dropped, none laid (660 amended (16)), and the reader view freed: at a
+## rebuild, the room let go, the view leaving the tree and the fill's end. A chunk not yet begun is skipped; one
+## begun is waited for (at most one chunk a worker: 30 to 50 ms on the Lenovo's slowest shore chunk).
+func _end_fill_tasks() -> void:
+	for task: Array in _fill_tasks:
+		task[2]["drop"] = true
+	for task: Array in _fill_tasks:
+		WorkerThreadPool.wait_for_task_completion(task[1])
+	_fill_tasks.clear()
+	if _chunk_reader != null:
+		_chunk_reader.free()
+		_chunk_reader = null
+
 
 
 ## Whether any of [param chunk]'s square lies within [param reach] of [param aim] (984).
@@ -9564,6 +9645,7 @@ func _fill_finished() -> void:
 		_ground_meshes_finish(_fill_ground)
 	_fill_ground = {}
 	_fill_cliffs = {}
+	_end_fill_tasks()  # None is left: the reader freed.
 	ground_filling = false
 	if is_instance_valid(_meadow_floor):
 		_meadow_floor.queue_free()  # Every chunk built: nothing left for it to stand in for (984).
@@ -17076,13 +17158,20 @@ func _ground_meshes_start(fields: Dictionary) -> Dictionary:
 	# shore cell's finer point, in SHORE_RES units) and height (mm), one a
 	# side of a cliff ("local").
 	return {"fields": fields, "material": material, "pair_cell": PackedInt32Array(),
-		"pair_vertex": PackedInt32Array(), "local": {} as Dictionary[Vector3i, int]}
+		"pair_vertex": PackedInt32Array()}
 
 
 ## The ground's [param chunk] built and drawn (its index the next in
 ## _ground_meshes, its bytes the next in _ground_bytes).
+## A ground chunk built here, at once (660): its arrays (_ground_chunk_arrays) laid (_ground_chunk_merge).
 func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
-	var fields: Dictionary = state["fields"]
+	_ground_chunk_merge(state, chunk, _ground_chunk_arrays(state["fields"], chunk))
+
+
+## A ground chunk's arrays from [param fields] (660 amended (16)): its vertices, triangles, normals and custom bytes
+## (the shade not yet seeded), each vertex's four cells, and its pairs (a cell, this chunk's own vertex).
+## It reads and writes no member: a worker runs it on the reader view (_chunk_reader_made), else it runs here.
+func _ground_chunk_arrays(fields: Dictionary, chunk: Vector2i) -> Dictionary:
 	var cells: Array = fields["cells"]
 	var floor_count: int = fields["floor_count"]
 	var water_end: int = fields["water_end"]
@@ -17091,19 +17180,10 @@ func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
 	var at: PackedInt32Array = fields["at"]
 	var heights: PackedFloat32Array = fields["heights"]
 	var chunks: Dictionary[Vector2i, PackedInt32Array] = fields["chunks"]
-	var material: Material = state["material"]
-	var pair_cell: PackedInt32Array = state["pair_cell"]
-	var pair_vertex: PackedInt32Array = state["pair_vertex"]
-	var local: Dictionary[Vector3i, int] = state["local"]
+	var local: Dictionary[Vector3i, int] = {}
 	# The cells round a corner, and which of their corners it is.
 	var around: Array[Vector2i] = [-Vector2i.ONE, Vector2i(0, -1), Vector2i(-1, 0), Vector2i.ZERO]
 	var ends := PackedInt32Array([0, 0, 0, 0])
-	var chunk_index := _ground_meshes.size()
-	var base := chunk * FLOOR_CHUNK
-	var first_vertex := _vertex_chunk.size()
-	var byte_start := _ground_bytes.size()
-	_chunk_byte_start.append(byte_start)
-	local.clear()
 	var positions := PackedVector3Array()
 	var indices := PackedInt32Array()
 	# Each corner's relief, a byte each: at the foot of a drop (shaded),
@@ -17112,15 +17192,19 @@ func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
 	var tops := PackedByteArray()
 	# The shore cells' finer triangles, as spans of indices [from, to).
 	var finer := PackedInt32Array()
+	# Each vertex's four cells (_vertex_cells' rows), and the pairs: a cell, this chunk's own vertex.
+	var cells_of := PackedInt32Array()
+	var pair_cell := PackedInt32Array()
+	var pair_vertex := PackedInt32Array()
 	for i in chunks[chunk]:
 		var cell: Vector2i = cells[i]
 		if _shore_heights.has(cell):
 			finer.append(indices.size())
-			_shore_cell(cell, positions, indices, feet, tops, local, chunk_index, byte_start, pair_cell, pair_vertex)
+			_shore_cell(cell, positions, indices, feet, tops, local, cells_of, pair_cell, pair_vertex)
 			finer.append(indices.size())
 			continue
 		if _ledge_split.has(cell):
-			_ledge_cell(cell, positions, indices, feet, tops, local, chunk_index, byte_start, pair_cell, pair_vertex)
+			_ledge_cell(cell, positions, indices, feet, tops, local, cells_of, pair_cell, pair_vertex)
 			continue
 		for c in 4:
 			var corner := cell + GROUND_CORNERS[c]
@@ -17136,9 +17220,6 @@ func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
 					var other := at[(next.y - origin.y) * across + next.x - origin.x]
 					sunk = sunk and other >= floor_count and other < water_end
 				positions.append(Vector3(corner.x - 0.5, level - (WATER_BED_DEPTH if sunk else 0.0), corner.y - 0.5))
-				var global := _vertex_chunk.size()
-				_vertex_chunk.append(chunk_index)
-				_vertex_byte.append(byte_start + vertex * _ground_stride + _ground_custom)
 				var foot := false
 				var top := false
 				for a in 4:
@@ -17150,26 +17231,70 @@ func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
 					top = top or theirs < level - Relief.EPSILON
 					if other >= 0 and absf(theirs - level) > Relief.EPSILON:
 						other = -1
-					_vertex_cells.append(other)
+					cells_of.append(other)
 					if other >= 0:
 						pair_cell.append(other)
-						pair_vertex.append(global)
+						pair_vertex.append(vertex)
 				feet.append(255 if foot else roundi(_concavity(corner, level) * 255.0))
 				tops.append(255 if top else roundi(_crest(corner, level) * 255.0))
 			ends[c] = vertex
 		indices.append_array([ends[0], ends[1], ends[2], ends[1], ends[3], ends[2]])
 	var custom := PackedByteArray()
 	custom.resize(positions.size() * 4)
-	_ground_bytes.resize(byte_start + positions.size() * _ground_stride)
 	for v in positions.size():
-		var byte := byte_start + v * _ground_stride + _ground_custom
 		# (A glimpse's own light is none: the sky's alone, sky_floor.)
 		custom[v * 4] = 0 if _glimpse else 255
 		custom[v * 4 + 2] = feet[v]
 		custom[v * 4 + 3] = tops[v]
-		_ground_bytes[byte] = 0 if _glimpse else 255
-		_ground_bytes[byte + 2] = feet[v]
-		_ground_bytes[byte + 3] = tops[v]
+	# Up, but tilted on and beside a ramp: each corner the sum of the
+	# faces round it. A shore cell's finer triangle counts as the whole
+	# cell's it stands for (SHORE_RES squared its area), so a corner it
+	# shares with a cell drawn whole leans as much its way as before
+	# (else the bank's slope stops at the band, a light seam).
+	var normals := PackedVector3Array()
+	normals.resize(positions.size())
+	normals.fill(Vector3.ZERO)
+	var span := 0
+	for t in range(0, indices.size(), 3):
+		while span < finer.size() and t >= finer[span + 1]:
+			span += 2
+		var weight := float(SHORE_RES * SHORE_RES) if span < finer.size() and t >= finer[span] else 1.0
+		var face := (positions[indices[t + 2]] - positions[indices[t]]).cross(positions[indices[t + 1]] - positions[indices[t]]) * weight
+		for k in 3:
+			normals[indices[t + k]] += face
+	for v in normals.size():
+		normals[v] = normals[v].normalized()
+	return {"positions": positions, "indices": indices, "normals": normals, "custom": custom, "cells_of": cells_of,
+			"pair_cell": pair_cell, "pair_vertex": pair_vertex}
+
+
+## [param made] (_ground_chunk_arrays) laid as [param chunk]'s ground, on the main thread (660 amended (16)): the
+## vertex tables, the shade's bytes (seeded where the shades are), its mesh and its node.
+func _ground_chunk_merge(state: Dictionary, chunk: Vector2i, made: Dictionary) -> void:
+	var material: Material = state["material"]
+	var pair_cell: PackedInt32Array = state["pair_cell"]
+	var pair_vertex: PackedInt32Array = state["pair_vertex"]
+	var positions: PackedVector3Array = made["positions"]
+	var custom: PackedByteArray = made["custom"]
+	var chunk_index := _ground_meshes.size()
+	var first_vertex := _vertex_chunk.size()
+	var byte_start := _ground_bytes.size()
+	_chunk_byte_start.append(byte_start)
+	var made_count := positions.size()
+	_vertex_chunk.resize(first_vertex + made_count)
+	_vertex_byte.resize(first_vertex + made_count)
+	_ground_bytes.resize(byte_start + made_count * _ground_stride)
+	for v in made_count:
+		var byte := byte_start + v * _ground_stride + _ground_custom
+		_vertex_chunk[first_vertex + v] = chunk_index
+		_vertex_byte[first_vertex + v] = byte
+		_ground_bytes[byte] = custom[v * 4]
+		_ground_bytes[byte + 2] = custom[v * 4 + 2]
+		_ground_bytes[byte + 3] = custom[v * 4 + 3]
+	_vertex_cells.append_array(made["cells_of"])
+	pair_cell.append_array(made["pair_cell"])
+	for vertex: int in made["pair_vertex"]:
+		pair_vertex.append(first_vertex + vertex)
 	if _shades_seeded and not _glimpse:
 		# Each corner as _shade_floor will shade it: its cells' average.
 		for vertex in range(first_vertex, _vertex_chunk.size()):
@@ -17190,30 +17315,12 @@ func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
 			custom[v * 4 + 1] = roundi(warm / float(count))
 			_ground_bytes[byte] = custom[v * 4]
 			_ground_bytes[byte + 1] = custom[v * 4 + 1]
-	# Up, but tilted on and beside a ramp: each corner the sum of the
-	# faces round it. A shore cell's finer triangle counts as the whole
-	# cell's it stands for (SHORE_RES squared its area), so a corner it
-	# shares with a cell drawn whole leans as much its way as before
-	# (else the bank's slope stops at the band, a light seam).
-	var normals := PackedVector3Array()
-	normals.resize(positions.size())
-	normals.fill(Vector3.ZERO)
-	var span := 0
-	for t in range(0, indices.size(), 3):
-		while span < finer.size() and t >= finer[span + 1]:
-			span += 2
-		var weight := float(SHORE_RES * SHORE_RES) if span < finer.size() and t >= finer[span] else 1.0
-		var face := (positions[indices[t + 2]] - positions[indices[t]]).cross(positions[indices[t + 1]] - positions[indices[t]]) * weight
-		for k in 3:
-			normals[indices[t + k]] += face
-	for v in normals.size():
-		normals[v] = normals[v].normalized()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = positions
-	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_NORMAL] = made["normals"]
 	arrays[Mesh.ARRAY_CUSTOM0] = custom
-	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_INDEX] = made["indices"]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
 			Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
@@ -18692,7 +18799,7 @@ func _add_ledge_faces(faces: Dictionary) -> void:
 ## the cell across's, so each meets the face on the curve; a square corner
 ## keyed as the whole cells' are, so it joins them.
 func _ledge_cell(cell: Vector2i, positions: PackedVector3Array, indices: PackedInt32Array,
-		feet: PackedByteArray, tops: PackedByteArray, local: Dictionary, chunk_index: int, byte_start: int,
+		feet: PackedByteArray, tops: PackedByteArray, local: Dictionary, cells_of: PackedInt32Array,
 		pair_cell: PackedInt32Array, pair_vertex: PackedInt32Array) -> void:
 	var split: Dictionary = _ledge_split[cell]
 	var across: Vector2i = split["across"]
@@ -18714,13 +18821,10 @@ func _ledge_cell(cell: Vector2i, positions: PackedVector3Array, indices: PackedI
 				if on_corner:
 					local[key] = vertex
 				positions.append(Vector3(point.x, level, point.y))
-				var global := _vertex_chunk.size()
-				_vertex_chunk.append(chunk_index)
-				_vertex_byte.append(byte_start + vertex * _ground_stride + _ground_custom)
-				_vertex_cells.append_array([lit, -1, -1, -1])
+				cells_of.append_array([lit, -1, -1, -1])
 				if lit >= 0:
 					pair_cell.append(lit)
-					pair_vertex.append(global)
+					pair_vertex.append(vertex)
 				feet.append(roundi(_concavity(corner, level) * 255.0))
 				tops.append(roundi(_crest(corner, level) * 255.0))
 			made.append(vertex)
@@ -18934,7 +19038,7 @@ const SHORE_AROUND: Array[Vector2i] = [Vector2i(-1, -1), Vector2i(0, -1), Vector
 ## each lit by the cells it touches that draw it at its height
 ## (_vertex_cells), its relief bytes mixed from its cell's corners'.
 func _shore_cell(cell: Vector2i, positions: PackedVector3Array, indices: PackedInt32Array,
-		feet: PackedByteArray, tops: PackedByteArray, local: Dictionary, chunk_index: int, byte_start: int,
+		feet: PackedByteArray, tops: PackedByteArray, local: Dictionary, cells_of: PackedInt32Array,
 		pair_cell: PackedInt32Array, pair_vertex: PackedInt32Array) -> void:
 	var fine: PackedFloat32Array = _shore_heights[cell]
 	var row := SHORE_RES + 1
@@ -18957,9 +19061,6 @@ func _shore_cell(cell: Vector2i, positions: PackedVector3Array, indices: PackedI
 				local[key] = vertex
 				var point := Vector2(cell.x - 0.5 + x / float(SHORE_RES), cell.y - 0.5 + y / float(SHORE_RES))
 				positions.append(Vector3(point.x, level, point.y))
-				var global := _vertex_chunk.size()
-				_vertex_chunk.append(chunk_index)
-				_vertex_byte.append(byte_start + vertex * _ground_stride + _ground_custom)
 				# The cells it touches: on a corner the four round it, on an
 				# edge the two, else its own; each lights it where it draws
 				# it at this height.
@@ -18975,10 +19076,10 @@ func _shore_cell(cell: Vector2i, positions: PackedVector3Array, indices: PackedI
 						if other >= 0 and (_shore_heights.has(near) or _corners.has(near)) \
 								and absf(_height_in(near, point) - level) > Relief.EPSILON:
 							other = -1
-					_vertex_cells.append(other)
+					cells_of.append(other)
 					if other >= 0:
 						pair_cell.append(other)
-						pair_vertex.append(global)
+						pair_vertex.append(vertex)
 				var u := x / float(SHORE_RES)
 				var v := y / float(SHORE_RES)
 				feet.append(roundi(lerpf(lerpf(corner_feet[0], corner_feet[1], u), lerpf(corner_feet[2], corner_feet[3], u), v) * 255.0))
@@ -20441,6 +20542,14 @@ func _cliffs_start() -> Dictionary:
 
 ## The cliffs' faces of [param chunk]'s cells, then the ledges' in it, one mesh.
 func _cliff_chunk(state: Dictionary, chunk_at: Vector2i) -> void:
+	_cliff_chunk_merge(_cliff_chunk_arrays(state, chunk_at))
+
+
+## A cliff chunk's faces by chunk, its edges and its daises' edges (660 amended (16)): it reads and writes no member
+## (a worker runs it on the reader view, else it runs here; _cliff_chunk_merge lays them).
+func _cliff_chunk_arrays(state: Dictionary, chunk_at: Vector2i) -> Dictionary:
+	var edges: Array[Array] = []
+	var dais: Array[Array] = []
 	var floor_cells: Dictionary[Vector2i, bool] = state["floor_cells"]
 	var water: Dictionary[Vector2i, bool] = state["water"]
 	var sides: Dictionary = state["sides"]
@@ -20465,11 +20574,11 @@ func _cliff_chunk(state: Dictionary, chunk_at: Vector2i) -> void:
 			var bottom := Vector2(minf(own[mine[0]], theirs[their[0]]), minf(own[mine[1]], theirs[their[1]]))
 			if (top - bottom).length() <= Relief.EPSILON:
 				continue
-			_cliff_edges.append([cell, direction])
+			edges.append([cell, direction])
 			# A dais's edge indoors: art-kit's piece for the face (580 step 3).
 			if floor_cells.has(next) and _is_dais(cell, next) and absf(top.x - bottom.x - LEVEL_RISE) <= Relief.EPSILON \
 					and absf(top.y - bottom.y - LEVEL_RISE) <= Relief.EPSILON:
-				_add_dais_edge(cell, direction, bottom.x)
+				dais.append([cell, direction, bottom.x])
 				continue
 			# A ledge's face along its curve stands for this one (585).
 			if _ledge_covers(cell, next):
@@ -20488,6 +20597,16 @@ func _cliff_chunk(state: Dictionary, chunk_at: Vector2i) -> void:
 			var joined: Variant = faces[chunk_at][k]  # A packed array: a value, written back.
 			joined.append_array(ledge[k])
 			faces[chunk_at][k] = joined
+	return {"faces": faces, "edges": edges, "dais": dais}
+
+
+## [param made] (_cliff_chunk_arrays) laid on the main thread (660 amended (16)): its edges, its daises' pieces, a mesh
+## and a node for each chunk with faces.
+func _cliff_chunk_merge(made: Dictionary) -> void:
+	_cliff_edges.append_array(made["edges"])
+	for each: Array in made["dais"]:
+		_add_dais_edge(each[0], each[1], each[2])
+	var faces: Dictionary[Vector2i, Array] = made["faces"]
 	var material := _cliff_material
 	for chunk: Vector2i in faces:
 		# A rim with nothing to drop from (565: the wilds' relief has some).
