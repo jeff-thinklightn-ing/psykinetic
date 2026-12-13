@@ -5338,6 +5338,7 @@ func _test_daylight_indoors() -> void:
 	_check(_rig._inside_lit() and _rig._inside_windows.size() >= 4 and bad.is_empty() and as_marked and _rig._inside_panes.size() == _rig._inside_windows.size()
 			and doors.size() == 2 and _rig._inside_patches != null and _rig._inside_apron != null,
 			"the Mughouse's ground floor: %d windows (maps' marked: %s), none by its hearth, way out or stair (bad %s), each a pane; its way out two patches' rows; the apron laid" % [_rig._inside_windows.size(), ground["terrain"].get("windows_marked", false), bad])
+	_test_inside_shutters()
 	# By the clock: noon brighter than 21:30, its panes the sky's and the
 	# background the day's haze; at night deep blue panes, never black, and
 	# the room's look the hearth's as before.
@@ -6317,6 +6318,60 @@ func _test_glow_outside(building: Dictionary, windows: Array[Vector3i], what: St
 				wrong.append(key)
 	_check(found == windows.size() and wrong.is_empty() and not windows.is_empty(),
 			"%s windows each lit to the street: its glow pane on the wall's outside (%d of %d found, inside %s)" % [what, found, windows.size(), wrong])
+
+## An inside's own windows stand open (946 amended (6), TASK 46): on the
+## Mughouse's ground floor as drawn, each window's leaf open where it has room
+## to swing (_leaf_room) and shut where it has none, whatever its edge's roll,
+## two of its windows among them rolled shut ((11,0) north and (0,1) west); the
+## same piece dressed on that edge as an outside wall's window (the edge out
+## of _inside_windows) keeps its roll, both leaves shut.
+func _test_inside_shutters() -> void:
+	var wrong: Array = []
+	var rolled_shut: Array[Vector3i] = []
+	var found := 0
+	for pane: MeshInstance3D in _rig._inside_panes:
+		var piece: Node = pane
+		while piece != null and not String(piece.name).begins_with("Piece_"):
+			piece = piece.get_parent()
+		if piece == null:
+			continue
+		var at := _rig._room.to_local((piece as Node3D).global_position)
+		var key := Vector3i(-1, -1, -1)
+		for each: Vector3i in _rig._inside_windows:
+			var mid := _rig._edge_midpoint(each)
+			if Vector2(at.x - mid.x, at.z - mid.z).length() < 0.3:
+				key = each
+		if key.x == -1 and key.y == -1:
+			wrong.append("a pane with no window %s" % at)
+			continue
+		found += 1
+		if Client3D._roll(Vector2i(key.x, key.y), 50 + key.z) >= Client3D.SHUTTERS_OPEN:
+			rolled_shut.append(key)
+		var a_side := 1 if (piece as Node3D).rotation.y != 0.0 else -1
+		for pair: Array in [["shutter_a", a_side], ["shutter_b", -a_side]]:
+			var leaf := piece.find_child(pair[0], true, false) as Node3D
+			if leaf == null:
+				wrong.append("%s %s missing" % [key, pair[0]])
+				continue
+			var open := absf(leaf.rotation_degrees.y) > 45.0
+			if open != _rig._leaf_room(key, pair[1]):
+				wrong.append("%s %s %.0f deg, room %s" % [key, pair[0], leaf.rotation_degrees.y, _rig._leaf_room(key, pair[1])])
+	_check(found == _rig._inside_windows.size() and wrong.is_empty() and rolled_shut.size() >= 2,
+			"an inside's own windows stand open where their leaves have room, rolled shut or not (%d windows, %d rolled shut %s; wrong %s)" % [found, rolled_shut.size(), rolled_shut, wrong])
+	# The same edge as an outside wall's window: its roll keeps it shut.
+	var outside := Client3D.window_slot(_rig._set_of(rolled_shut[0]), _rig._height_of(rolled_shut[0])) if not rolled_shut.is_empty() else ""
+	var shut := false
+	if outside != "":
+		var key := rolled_shut[0]
+		_rig._inside_windows.erase(key)
+		var made := ArtKit.instance(outside)
+		_rig._dress_window(made, key, outside)
+		_rig._inside_windows[key] = true
+		var leaves := ["shutter_a", "shutter_b"].map(func(leaf_name: String) -> Node3D: return made.find_child(leaf_name, true, false) as Node3D)
+		shut = leaves.all(func(leaf: Node3D) -> bool: return leaf != null and is_zero_approx(leaf.rotation.y))
+		made.free()
+	_check(shut, "a window rolled shut on an outside wall stays shut (%s, %s)" % [rolled_shut[0] if not rolled_shut.is_empty() else "none rolled shut", outside])
+
 
 ## A window's open leaf has room to swing (489 amended (8), art-kit's
 ## evening stills: a leaf opened over the door frame beside it). In the

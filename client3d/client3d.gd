@@ -13380,7 +13380,8 @@ static func window_drawn_height(slot: String) -> float:
 ## A window piece [param made] on edge [param key] (489 amended): turned
 ## half round where its outside is the run's -x (_window_flipped), as tall
 ## as the wall there, its shutters open (two in three, by the edge: each
-## leaf 90 to 108 degrees, a little apart) or shut. An open window's leaf
+## leaf 90 to 108 degrees, a little apart; an inside's own window always,
+## 946 amended (6)) or shut. An open window's leaf
 ## stays shut where it has no room to swing (_leaf_room). A piece whose glow
 ## pane sits on its -x side is lit from there (734 amended (9): the chapel's
 ## lancet, its pane behind the leading), so it is turned the other way, its
@@ -13419,7 +13420,9 @@ func _dress_window(made: Node3D, key: Vector3i, slot := "") -> void:
 			_sill_panes.append([pane, _window_code[key], lamp])
 			light_pane(pane, 1.0 if _window_lit(_window_code[key], DayNight.hour(DayNight.now()), DayNight.elevation(DayNight.now())) else 0.0)
 	var cell := Vector2i(key.x, key.y)
-	if _roll(cell, 50 + key.z) >= SHUTTERS_OPEN:
+	# A window in an inside's own wall stands open at every hour (946 amended
+	# (6)): the roll is the outside's walls' alone.
+	if not _inside_windows.has(key) and _roll(cell, 50 + key.z) >= SHUTTERS_OPEN:
 		return
 	# Leaf a hangs at the piece's -z, the run's lower end, b at its +z;
 	# turned half round, the other way.
