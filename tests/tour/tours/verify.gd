@@ -17494,6 +17494,13 @@ func _cut54_lift_stills(bot: Node, view: Node, prefix: String) -> void:
 		while Time.get_ticks_msec() < lift + int(at[0]):
 			await bot.frames(1)
 		await _cut54_still(bot, view, prefix + str(at[1]))
+	# TASK 55: once the fill has ended (the coordinator's pair, main beside the take), its last chunks dithered in.
+	var filled_by := Time.get_ticks_msec() + 40000
+	while bool(view.get("ground_filling")) and Time.get_ticks_msec() < filled_by:
+		await bot.frames(1)
+	await bot.seconds(0.6)
+	bot.log_line("CUT54 %s: the fill ended by %d ms after the lift" % [prefix, Time.get_ticks_msec() - lift])
+	await _cut54_still(bot, view, prefix + "_filled")
 
 
 ## Two stills a frame apart: as drawn, then with the cliff chunks hidden (the grey columns: cliff faces if they go with them).
