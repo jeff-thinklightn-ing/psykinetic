@@ -4240,6 +4240,8 @@ func _test_inventory() -> void:
 	var locker: Locker = _main.open_locker(host, prop)
 	_check(locker != null and locker.slots.size() == Locker.LOCKER_SLOTS and locker.tile == prop.tile and World._occupancy.get(prop.tile) == prop
 			and locker.opened == 1 and World.locker_of(Net.player_id) == locker, "case: opened at the locker: his chest of 48, on its cell, the locker still there")
+	_check(EntityFactory.SHAPES.has(str(locker.spawn_spec.get("shape", ""))) and Level.undrawn(locker) and not _main.opens_on_click(locker),
+			"case: its spec a shape the factory knows (no capsule warning), drawn as nothing, never opened by a click (734 amended (13)): its keeper is the way")
 	_check(locker._visible_to(host.owner_peer) == World.peer_sees(host.owner_peer, locker.zone) and not locker._visible_to(host.owner_peer + 1000),
 			"case: sent to him alone")
 	_check(_main.deposit_all(host, locker) == 2 and locker.slots[0] == "bandaging_kit" and World.slot_count(locker, 0) == 2

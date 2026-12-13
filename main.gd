@@ -30207,7 +30207,9 @@ func _open_locker_at(player: Player, zone: String, tile: Vector2i) -> Locker:
 		World.despawn(locker)
 		locker = null
 	if locker == null:
-		locker = _spawn({"script": "res://sim/locker.gd", "shape": "chest", "name": "Locker_%d" % record.index, "tile": tile}) as Locker
+		# Drawn as nothing (734 amended (13)): its keeper's Locker tab is the way to it, its slots show
+		# beside the pack (_watch_locker), so no body stands beside him; "cube", a shape EntityFactory knows.
+		locker = _spawn({"script": "res://sim/locker.gd", "shape": "cube", "art": Level.UNDRAWN_ART, "name": "Locker_%d" % record.index, "tile": tile}) as Locker
 		if locker == null:
 			return null
 		locker.player_id = player.player_id

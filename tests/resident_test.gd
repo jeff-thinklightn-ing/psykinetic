@@ -8055,8 +8055,63 @@ func _test_keeper_locker_reach(player: Player, rolf: Resident) -> void:
 				bad.append("%s -> %s" % [beside, locker.tile if locker != null else null])
 	_check(sides >= 2 and bad.is_empty(), "the locker is off the player's cell and within their reach from every free side (%d sides; bad: %s)" % [sides, bad])
 	var kept: Locker = World.locker_of(player.player_id)
+	_check(kept != null and is_instance_valid(kept), "(the last locker set down still stands, for the walk across it)")
 	if kept != null and is_instance_valid(kept):
+		_test_keeper_locker_passable(player, rolf, kept)  # The one set down: no spawn of its own (the ids after stay as they were).
 		World.despawn(kept)
+
+
+## 734 amended (13): the locker a keeper sets down, drawn as nothing, blocks nobody. It holds no cell (Locker._init's
+## holds_cell false: World.spawn keeps it out of _occupancy, which alone, with the terrain, stops a step), so the player and
+## another body (the keeper himself) each step onto its cell and off another side of it while it stands.
+func _test_keeper_locker_passable(player: Player, rolf: Resident, locker: Locker) -> void:
+	print("\n== a keeper's locker drawn as nothing blocks nobody: walked onto and across (734 amended (13)) ==")
+	var start := player.tile
+	var keeper_at := rolf.tile
+	var cell := locker.tile
+	_check(locker.spawned and not World._occupancy.has(cell) and World.get_entity_at(cell) == null and World.is_free(cell),
+		"its cell %s: nobody in World's occupancy, free to step on" % cell)
+	for body: GridEntity in [player, rolf]:
+		# Its step state as it was, put back after (a step's clock, momentum and facing; the rows after read the keeper as he stood).
+		var was := {"next": body.next_move_tick, "velocity": body.step_velocity, "until": body.step_until, "last": body.last_step_tick,
+			"facing": body.facing, "gap": body.step_gap, "cell_tick": body._cell_step_tick, "protected": body.protected, "tile": body.tile}
+		# Onto the cell from one side and off another: straight across first, else with a turn (the keeper stands on one line).
+		var ways: Array[Array] = []
+		for d_in: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+			ways.append([d_in, d_in])
+		for d_in: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+			for d_out: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+				if d_out != d_in and d_out != -d_in:
+					ways.append([d_in, d_out])
+		var crossed := false
+		for way: Array in ways:
+			var from: Vector2i = cell - (way[0] as Vector2i)
+			var to: Vector2i = cell + (way[1] as Vector2i)
+			if crossed or not World.is_walkable(from) or not World.is_walkable(to) or World.is_link_cell(from) or World.is_link_cell(to) \
+					or World.get_entity_at(from) not in [null, body] or World.get_entity_at(to) not in [null, body] \
+					or World._step_blocked(from, way[0], true) or World._step_blocked(cell, way[1], true):
+				continue
+			_put(body, from)
+			body.next_move_tick = 0.0
+			var onto := World.try_move(body, way[0]) and body.tile == cell
+			body.next_move_tick = 0.0
+			var across := onto and World.try_move(body, way[1]) and body.tile == to
+			print("  %s: %s -> %s -> %s (onto %s, off %s; the locker still at %s: %s)" % [body.name, from, cell, to, onto, across, cell, locker.spawned and locker.tile == cell])
+			_check(onto and across and locker.spawned and locker.tile == cell,
+				"%s steps from %s onto the locker's cell %s and on off it to %s, the locker standing" % [body.name, from, cell, to])
+			crossed = true
+		_check(crossed, "(free cells either side of the locker's cell for %s)" % body.name)
+		_put(body, was["tile"])
+		body.next_move_tick = was["next"]
+		body.step_velocity = was["velocity"]
+		body.step_until = was["until"]
+		body.last_step_tick = was["last"]
+		body._world_set_facing(was["facing"])
+		body.step_gap = was["gap"]
+		body._cell_step_tick = was["cell_tick"]
+		body.protected = was["protected"]
+	_put(rolf, keeper_at)
+	_put(player, start)
 
 
 ## 807 amended (8): a keeper serves across his own counter. A solid counter cell next to him, with the player in line beyond it, stops

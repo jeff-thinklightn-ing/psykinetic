@@ -18668,6 +18668,18 @@ func _test_undrawn_puppet() -> void:
 	for callable in kept:
 		crate.impacted.connect(callable)
 	_check(not Level.undrawn(crate), "its own art back")
+	# The locker its keeper sets down (734 amended (13)): drawn as nothing on its owner's client, where it stood
+	# as a capsule (its shape "chest" unknown to EntityFactory) beside him since 722.
+	var player: Player = _main._local_player()
+	var locker: Locker = _main._open_locker_at(player, player.zone, player.tile) if player != null else null
+	_check(locker != null, "the host's locker set down")
+	if locker == null:
+		return
+	var body := _rig._make_puppet(locker)
+	_check(EntityFactory.SHAPES.has(str(locker.spawn_spec.get("shape", ""))) and Level.undrawn(locker) and body.get_node_or_null("Body") == null
+		and body.get_node_or_null("Pick") == null and not _main.opens_on_click(locker), "the keeper's locker: no body, nothing to pick, no click opens it")
+	body.free()
+	World.despawn(locker)
 
 
 ## 351 amended (2), the client's side: a door come or gone (its chunk in or
