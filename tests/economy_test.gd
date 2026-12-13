@@ -396,8 +396,14 @@ func _test_workings_wanted() -> void:
 	var job := economy.production.order_build(TOWN, "smithy", "carpenter", {"wood": 4, "ore": 6}, 100)
 	_check(economy.ore_wanted("mine") == 16, "a build queued for 6 ore: 16 (%d)" % economy.ore_wanted("mine"))
 	economy.production.cancel(job)
+	var noted: Array = []
+	var hear := func(town: String, player_id: String, short: int) -> void: noted.append([town, player_id, short])
+	economy.ore_noted.connect(hear)
 	economy.note_wanted(TOWN, "p1", 4)
 	economy.note_wanted(TOWN, "p1", 3)
+	economy.note_wanted(TOWN, "p1", 0)
+	economy.ore_noted.disconnect(hear)
+	_check(noted == [[TOWN, "p1", 4], [TOWN, "p1", 3]], "each note told as it is made, ore_noted (TASK 63, companions' hook); none for nothing short (%s)" % [noted])
 	var with_note := economy.ore_wanted("mine")
 	_check(economy.production.job(job).is_empty() and with_note == 13, "the build cancelled; a player 3 ore short at the smith, the newest note only: 13 (%d)" % with_note)
 	_now = 4 * DayNight.day_steps

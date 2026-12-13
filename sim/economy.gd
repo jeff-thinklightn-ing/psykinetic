@@ -46,6 +46,10 @@ signal caravan_sold(id: String, town: String, market: String, proceeds: int, wag
 ## [param at], the cell their cast was made at (pond_cast). Once per pond
 ## per player a game day, from Economy.tick.
 signal wanderer_due(pond: String, player_id: String, kind: String, at: Vector2i)
+## Player [param player_id] was refused at [param town]'s smith for [param short] ore the town lacks
+## (835, from note_wanted, as World.counter_order refuses): the moment, for companions' dig want
+## (TASK 63, the interface agreed with companions). Sim state only: no log line.
+signal ore_noted(town: String, player_id: String, short: int)
 
 const PATH := "res://levels/economy.json"
 const TREASURY := "the town"
@@ -3665,6 +3669,7 @@ func note_wanted(town: String, player_id: String, short: int) -> void:
 	if not _wanted.has(town):
 		_wanted[town] = {}
 	_wanted[town][player_id] = {"ore": short, "day": now() / maxi(DayNight.day_steps, 1)}
+	ore_noted.emit(town, player_id, short)
 
 
 ## Player [param player_id]'s reforge at [param town] went through (835):

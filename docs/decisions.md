@@ -56430,6 +56430,24 @@ the period holding only what is left, the full ones varied over periods, off as 
 protocol unchanged (Seam.spent already replicates); no new class_name; no bullet (the package's comes
 with the switch-on, voice's).
 
+835 amended (1) (economy, TASK 63 step (a), the coordinator's; label from tools/decision_number.sh): the yield measured on
+the laid world, and the moment a player is refused for ore told. tests/iron_yield_test.gd boots Main on the laid world with
+the workings forced on for its own run (economy.json's "on" stays false), Net.regenerate on and Level.overlay_dir a folder
+of its own, so Hollowfell is its generations 1 to 4 as the box lays them, not the authored template (2 seams). It prints:
+each generation's seams by steps from the way in ("from_hills") with the monsters within 4 cells of each one's shortest
+way, the pools deep_share 0.25 to 1 draw from and the near half; a newcomer's load band with the pick and 1 to 6 sacks
+(decision 676: a sack 10 kg, his capacity 80 kg, hers 75); and Umbrage's ore wanted, its store's ore, the period's plan and
+the full seams day by day for 7 game days, a trip's ore set in its store on day 3. Its rows: every seam reached from the way
+in; the period's full seams in the deeper half; a period's sacks at least meet x the ore wanted and under a sack past it
+(never 45 of 10). Figures on saturn, 12-13: 15 to 18 seams, 14 monsters (6 imps, 6 sneaks, 2 brutes); deep_share 0.5's pool
+93 to 130 steps in on average with 6.5 to 8.6 monsters by the way (at least 4), the near half 45 to 52 steps with 1.4 to 3.0;
+he carries the pick and 2 sacks burdened, 3 heavy, 4 overloaded; Umbrage wants 20 ore from boot (its comfort; its forge
+stands), 4 sacks wake, and once a trip's 20 are in its store it wants none for the 4 days after, no smith having come to
+use them (none seated or sought in 7 days). Economy.ore_noted(town, player_id, short), emitted by note_wanted as
+World.counter_order refuses a reforge for the ore the town lacks: companions' hook for her dig want (the interface agreed
+with companions, TASK 63 (b)); economy_test _test_workings_wanted: each note told as made, none for nothing short. Server
+only; protocol unchanged; no class_name; no bullet; the package stays off.
+
 ## 838. Layout sense in every generated map: the hold and Hollowfell laid to every rule
 
 Release's number; the roadmap's step 4 (dungeon leads), the coordinator's plan and passes on the
