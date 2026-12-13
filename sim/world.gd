@@ -14514,6 +14514,10 @@ func _find_path_core(from: Vector2i, to: Vector2i, ignore_goal_occupant: bool,
 			return path
 		_search_closed[at] = stamp
 		closed_count += 1
+		if closed_count == WALLED_CHECK_AT and not nearest and pocket_check \
+				and _goal_walled(from, to, ignore, opens_doors, walls, bodies_within, links, link_corners):
+			walled_ends += 1
+			break  # 985: its goal in a closed pocket without [param from]: no way, the search ends here.
 		if nearest and left < best_left:
 			best = at
 			best_left = left
@@ -14589,6 +14593,64 @@ func _find_path_core(from: Vector2i, to: Vector2i, ignore_goal_occupant: bool,
 		path.reverse()
 	path_closed += closed_count
 	return path
+
+
+## 985: a search not asking "nearest" that has closed this many tiles without its goal asks once whether
+## its goal is walled in (_goal_walled), and ends empty if so; her HOLD step to a cell one off, its one way in
+## held by a body, closed STEP_SEARCH_TILES (24000) in 454 to 600 ms (playtest's t983_s3, tick 1610).
+const WALLED_CHECK_AT := 256
+## The most cells _goal_walled looks at: a pocket bigger than this is not judged (the search goes on).
+const POCKET_TILES := 64
+## The pocket check on (985); tests turn it off to run the same searches both ways.
+static var pocket_check := true
+## Searches the pocket check ended (985), counted for the tests.
+var walled_ends := 0
+
+
+## Whether [param to] lies in a closed pocket of at most POCKET_TILES cells that [param from] is not in, by
+## _find_path_core's own rules (985): no way from [param from] to it. The pocket is grown backward from the
+## goal: a cell [code]prev[/code] joins it when the search's own step from [code]prev[/code] INTO a pocket cell
+## [code]c[/code] is open: _path_step(prev, way) with DIRECTIONS[way] == c - prev, the ask by
+## _terrain_blocks_step(prev, direction), a shut door's opens_doors, the link cells and link corners, the
+## bodies on [code]c[/code] (as on [code]next[/code] there: the goal's own excepted, ignore, his own
+## companion, bodies_within from [param from]) and the walls. Never the step out of [code]c[/code] reversed:
+## a ledge or a corner is one-way, and the forward rule is the one a search keeps. Reaching [param from], or
+## more cells than POCKET_TILES, says nothing (false): the search goes on as before.
+func _goal_walled(from: Vector2i, to: Vector2i, ignore: GridEntity, opens_doors: bool, walls: Dictionary,
+		bodies_within: int, links: Dictionary, link_corners: bool) -> bool:
+	var pocket := {to: true}
+	var queue: Array[Vector2i] = [to]
+	var i := 0
+	while i < queue.size():
+		var c := queue[i]
+		i += 1
+		for way in 8:
+			var direction: Vector2i = DIRECTIONS[way]
+			var prev := c - direction
+			if pocket.has(prev) or not _grid_rect.has_point(prev) or not _grid_rect.has_point(c):
+				continue
+			var step := _path_step(prev, way)
+			if step == PATH_STEP_BLOCKED or step == PATH_STEP_ASK and _terrain_blocks_step(prev, direction, opens_doors):
+				continue
+			if step == PATH_STEP_DOOR and not opens_doors and _closed_door_across(prev, direction) != null:
+				continue
+			if c != to and links.has(c):
+				continue
+			if link_corners and way >= 4 and _link_corner(prev, direction, to):
+				continue
+			if c != to and _occupancy.has(c) and _occupancy[c] != ignore \
+					and not (ignore != null and _own_companion_of(_occupancy[c], ignore)) \
+					and (bodies_within <= 0 or maxi(absi(c.x - from.x), absi(c.y - from.y)) <= bodies_within):
+				continue
+			if walls.has(c):
+				continue
+			if prev == from:
+				return false  # A way in from where the search set off.
+			if pocket.size() >= POCKET_TILES:
+				return false  # Too big to judge here.
+			pocket[prev] = true
+			queue.append(prev)
+	return true
 
 
 ## A player's own way from [param from] to [param to] (decision 678;

@@ -64127,3 +64127,54 @@ after 983 amended (1) (no hurt after "overcome: driven off"; his lowest 14 and 1
 13 cells off and running; the keener bite, 20 waits after it within 12.0 to 15.5 s against 15.6 to 25.2 before).
 Not seen on the mended build, so not in the bullet: him bitten past half (she drives it off first; the floor is
 enemy-ai's row's) and one brought down (it runs at 2 hp).
+
+## 985. A search whose goal is walled in ends at 256 closed tiles, not at its bound (companions; the coordinator's TASK 55, 2026-12-13)
+
+Playtest's joined runs of the bank boar and of the first loop stalled the server's tick for 450 to 740 ms
+(t983_s1 tick 1880 623.9 ms, s3 1610 601.5, r2 1540 591.6; t50's loop on v0.1.256 2455 737), each in a
+companion's "moving" turn. All four are one search: her HOLD step to the cell beside her player on the pond's bank,
+(221, 227), whose one way in, (220, 227), held a body (the boar, or him). Its other neighbours are water, steps
+into it not open, or her own cell by a blocked diagonal, so Heel.step's find_path closed its whole bound,
+STEP_SEARCH_TILES (24000), and found nothing, 454 to 732 ms a time, again each time its memo ran out (the 100 to
+120 ms ticks after it). Replayed with a probe (C:/dev/review/companions/t55): the same cell, the same ring, the same
+24000 closed, in t983_s3 at tick 1610 and the t50 loop at 1971 and 2034.
+
+World._find_path_core, for a search not asking "nearest", asks once, when it has closed WALLED_CHECK_AT (256) tiles
+without its goal, whether the goal lies in a closed pocket of at most POCKET_TILES (64) cells that its start is not
+in (World._goal_walled); if so the search ends there, empty, as it would have at its bound. The pocket is grown
+backward from the goal by the search's own forward rule: a cell prev joins it when the step from prev INTO a
+pocket cell c is one the search would take from prev: _path_step(prev, way) with DIRECTIONS[way] = c - prev (the
+cached ledge, wall, edge and corner rules), an ASK step by _terrain_blocks_step(prev, direction, opens_doors), a
+shut door's opens_doors, link cells (c a link and not the goal), link corners (_link_corner(prev, direction, goal)),
+a body on c as find_path judges the body on next (the goal's own excepted, ignore, his own companion,
+bodies_within measured from the start) and walls. It is never the step out of c reversed: a ledge, a stair's
+straight step or a diagonal past a corner can be open one way and not the other, and the search keeps the forward
+one. Reaching the start, or more than 64 cells, says nothing, and the search goes on as before; so the check can
+only end a search the bound would have ended empty, and an answer never changes, only its cost. A search that finds
+its goal within 256 never asks.
+
+Which searches now end early: any find_path or walk_path not asking nearest with a bound over 256, or none, whose
+goal is walled in near it: Heel.step (FOLLOW and STEP), Guide's leg and its first walk round a body (400), Companion's two
+side checks at STEP_SEARCH_TILES, Monster's chase, idle, escape, flank, wander and patrol, rally, Animal's chase,
+Apex's walk to its den, Resident's routes and its stand checks, Raids' and Wanderers' routes, World.walk_to, Main's
+store checks (unbounded) and, in a player's own free walk, Main._free_round, _free_beside_again,
+_free_no_headway and _free_head_off_links (CLICK_SEARCH_TILES). Never: the searches asking nearest (a click's
+route, _free_route, the walk_path calls that pass true), and the searches bounded under 256 (Companion's yield 81
+and dodge 121, Heel's aside 49, Monster's slot 120, Guide's second walk round a body 200). The client's own route drawing is Client3D._find_path, not
+World's; the client's free walk (Main's _free_ calls above) runs World's search and gets the same answers, cheaper
+when walled: no client build is needed, and a client cut carries it when one goes.
+
+Tested (path_bound_test): with World.pocket_check off (the test switch) and on, the same 3000 searches each on the
+wilds, the castle and the barrow (doors, links, height steps; bodies at random and in rings round goals with
+none, one or two gaps; ignore none, a body, another, a player; doors opened or not; bounds 300, 1000, 24000 and,
+near goals, none) give the same answer cell for cell, 1335 ended by the check. Her HOLD cell's ring on the wilds
+with a body on (220, 227): empty both ways, 256 closed (14 ms) with the check, 24000 (459 ms) without. A goal six
+cells off reached only round a detour of 1039 closed: found, the same path. The maps have no one-way step (each
+open step's reverse is open), so the row makes one in the search's own step cache: into its far cell found both
+ways and not walled, where the step out reversed would have walled it; its near cell, entered only by the closed
+step, walled and found by neither. click_route_test's doorway rows (935: the uncapped search closes the zone,
+the capped its bound, the click's nearest search as many as the capped) are the bound's own and run with the check
+off; a row beside them with it on: the healer's hut walled by the body in its door, the uncapped search ends at 256.
+Replays on the take (the probe): t983_s1, s3 and r2 twice each, no companion
+turn over 20 ms, the walled HOLD cell ending at 256 in 6 to 7 ms at ticks 1560, 1840, 1870 and 1881; the t50 loop
+twice, no search stall.

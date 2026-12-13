@@ -106,8 +106,15 @@ func _test_doorway() -> void:
 		return
 	World._occupancy[HUT_DOOR] = body
 	var free := World.free_cell(player, Vector2(player.tile))
+	# The bound's own rows run with 985's pocket check off (World.pocket_check): with it on, a search not asking
+	# nearest whose goal is walled in ends at WALLED_CHECK_AT, before its bound (the row after them).
+	World.pocket_check = false
 	var whole := _closed(func() -> Array[Vector2i]: return World.walk_path(free, PAST, player))
 	var capped := _closed(func() -> Array[Vector2i]: return World.walk_path(free, PAST, player, World.PATH_FIRE_EXTRA, World.CLICK_SEARCH_TILES))
+	World.pocket_check = true
+	var pocket := _closed(func() -> Array[Vector2i]: return World.walk_path(free, PAST, player))
+	_check(pocket["path"].is_empty() and pocket["closed"] <= World.WALLED_CHECK_AT,
+		"985: the hut walled by the body, the uncapped search ends at %d closed (%d; %.1f ms)" % [World.WALLED_CHECK_AT, pocket["closed"], pocket["ms"]])
 	print("  uncapped: %d cells, %d closed, %.1f ms; capped: %d cells, %d closed, %.1f ms" % [
 		whole["path"].size(), whole["closed"], whole["ms"], capped["path"].size(), capped["closed"], capped["ms"]])
 	_check(whole["path"].is_empty() and whole["closed"] > World.CLICK_SEARCH_TILES,
