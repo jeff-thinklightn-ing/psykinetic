@@ -49,6 +49,8 @@ func run(bot: Node) -> void:
 			await _loop1(bot)
 		"loop1_bank":
 			await _loop1_bank(bot)
+		"l1fs":
+			await _l1fs(bot)
 		"town853":
 			await _town853(bot)
 		"crypt_plain":
@@ -4110,10 +4112,113 @@ func _l1b_fight(bot: Node, foe: GridEntity, pet: GridEntity) -> String:
 	return out
 
 
+## TASK 52 (companions' 945 amended (7), the coordinator's terms of 12-13): her first-steps lead checked joined. The
+## client's guided flag (main._free["guided"], set only by a "guide_route" from the server) sampled every 0.25 s.
+var _gw_on := false
+
+
+func _guided_watch(bot: Node, t0: int) -> void:
+	var was := false
+	while _gw_on:
+		var now: bool = bot.main._free.get("guided", false) == true
+		if now != was:
+			was = now
+			bot.log_line("VERIFY guided %s at %.1f s (client tick %d) at %s; route %d cells" % ["ON" if now else "off", (bot.now_msec() - t0) / 1000.0,
+				World.tick, bot.cell(), (bot.main._free.get("path", []) as Array).size()])
+		await bot.seconds(0.25)
+
+
+func _l1fs_server(bot: Node, g0: int, f0: int) -> Array:
+	var out: Array = []
+	out.append_array(bot.server_lines("[guide]").slice(g0).map(func(l: String) -> String: return l.strip_edges()))
+	out.append_array(bot.server_lines("[firststeps]").slice(f0).map(func(l: String) -> String: return l.strip_edges()))
+	return out
+
+
+func _l1fs_her(bot: Node, pet: GridEntity, since: int) -> Array:
+	return bot.heard.filter(func(l: Dictionary) -> bool: return int(l["msec"]) >= since and pet != null and str(l["speaker"]) in bot.label(pet)) \
+		.map(func(l: Dictionary) -> String: return "%.0f s: %s" % [(int(l["msec"]) - _since) / 1000.0, l["text"]])
+
+
+const L1FS_MUG := Vector2i(183, 206)
+
+
+## (3) a yes to her Mughouse offer walks me; (2) stepped off by my own walk to the square's fire, the perch cooked with her
+## beside me; (3) 90 s quiet there: her one offer more and her waiting; (4) my own feet to the Mughouse's door with it open.
+func _l1fs(bot: Node) -> void:
+	await bot.admin("hour 9")
+	var t0: int = bot.now_msec()
+	_since = t0
+	_gw_on = true
+	_guided_watch(bot, t0)
+	await bot.until(func() -> bool: return bot.companion() != null, 30.0)
+	var pet: GridEntity = bot.companion()
+	bot.log_line("VERIFY l1fs stand-in perch by the console (a newcomer catches his): %s" % [await bot.admin("give Tourbot fish 1")])
+	var offered: bool = await bot.until(func() -> bool: return _l1_her_lines(bot, pet, t0).any(func(t: String) -> bool: return "mughouse" in t.to_lower()), 150.0)
+	bot.log_line("VERIFY l1fs her Mughouse offer: %s at %.0f s (client tick %d); her %s" % [offered, (bot.now_msec() - t0) / 1000.0, World.tick, _l1fs_her(bot, pet, t0)])
+	await bot.seconds(2.0)
+	var g0: int = bot.server_lines("[guide]").size()
+	var f0: int = bot.server_lines("[firststeps]").size()
+	var ty: int = bot.now_msec()
+	var c0: Vector2i = bot.cell()
+	bot.main._send_chat("Yes.")
+	var cells: Array = []
+	for i in 8:
+		await bot.seconds(1.0)
+		cells.append(bot.cell())
+	bot.log_line("VERIFY l1fs (3) \"Yes.\" at tick %d: from %s my cells each 1 s %s; her %s; server %s" % [World.tick, c0, cells, _l1fs_her(bot, pet, ty), _l1fs_server(bot, g0, f0)])
+	# Stepped off: my own walk to the square's fire.
+	var fire := _fire_near(Vector2i(208, 205), 25)
+	g0 = bot.server_lines("[guide]").size()
+	f0 = bot.server_lines("[firststeps]").size()
+	var ts: int = bot.now_msec()
+	await bot.walk_to(_beside(bot, fire), 0, 60.0)
+	await bot.seconds(1.0)
+	bot.log_line("VERIFY l1fs stepped off to the fire %s: at %s, her at %s (%d off); her %s; server %s" % [fire, bot.cell(), str(pet.tile) if pet != null else "-",
+		World.distance(pet.tile, bot.cell()) if pet != null else -1, _l1fs_her(bot, pet, ts), _l1fs_server(bot, g0, f0)])
+	# (2) cook with her beside.
+	var tc: int = bot.now_msec()
+	var at_cook: Vector2i = bot.cell()
+	var raw := _slot_exact(bot, "fish")
+	var roast0 := _l1_count(bot, "cooked")
+	var use: Callable = bot.main.pack_panel.get("use")
+	if raw >= 0:
+		use.call(raw)
+	var cooked: bool = await bot.until(func() -> bool: return _l1_count(bot, "cooked") > roast0, 30.0)
+	await bot.seconds(1.0)
+	await _snap(bot, "l1fs_cooked")
+	bot.log_line("VERIFY l1fs (2) cook at the fire %s from %s, her %d off: cooked %s in %.1f s; at %s after; told %s; \"you stop cooking\" told %s; her %s; server %s" % [fire, at_cook,
+		World.distance(pet.tile, at_cook) if pet != null else -1, cooked, (bot.now_msec() - tc) / 1000.0, bot.cell(), _l1_told(bot, tc),
+		_l1_told(bot, tc).any(func(t: String) -> bool: return "stop cooking" in t.to_lower()), _l1fs_her(bot, pet, tc), _l1fs_server(bot, g0, f0)])
+	# (3) quiet 90 s by the fire.
+	var tq: int = bot.now_msec()
+	var q0: Vector2i = bot.cell()
+	var moved: Array = []
+	g0 = bot.server_lines("[guide]").size()
+	f0 = bot.server_lines("[firststeps]").size()
+	while bot.now_msec() - tq < 90000:
+		await bot.seconds(1.0)
+		if bot.cell() != q0 and (moved.is_empty() or moved.back() != bot.cell()):
+			moved.append(bot.cell())
+	bot.log_line("VERIFY l1fs (3) quiet 90 s at %s: my cells moved %s; her %s; server %s" % [q0, moved, _l1fs_her(bot, pet, tq), _l1fs_server(bot, g0, f0)])
+	# (4) my own feet to the Mughouse's door with her offer open.
+	var tm: int = bot.now_msec()
+	g0 = bot.server_lines("[guide]").size()
+	f0 = bot.server_lines("[firststeps]").size()
+	await bot.walk_to(L1FS_MUG, 1, 90.0)
+	bot.log_line("VERIFY l1fs (4) walked to the Mughouse's door %s: at %s in %s after %.0f s" % [L1FS_MUG, bot.cell(), bot.zone(), (bot.now_msec() - tm) / 1000.0])
+	await _snap(bot, "l1fs_mug_door")
+	await bot.seconds(60.0)
+	bot.log_line("VERIFY l1fs (4) at the door 60 s: at %s; her %s; server %s" % [bot.cell(), _l1fs_her(bot, pet, tm), _l1fs_server(bot, g0, f0)])
+	_gw_on = false
+
+
 func _loop1(bot: Node) -> void:
 	await bot.admin("hour 9")
 	var t0: int = bot.now_msec()
 	_since = t0
+	_gw_on = true
+	_guided_watch(bot, t0)
 	await bot.until(func() -> bool: return bot.companion() != null, 30.0)
 	var pet: GridEntity = bot.companion()
 	bot.log_line("VERIFY loop1 start: at %s, gold %d, pack %s, companion %s (her hands %s)" % [bot.cell(), int(bot.main.gold),
@@ -4227,7 +4332,7 @@ func _loop1(bot: Node) -> void:
 	var first_catch := false
 	var hostiles: Array = []
 	for c in 10:
-		if caught >= 3:
+		if caught >= 3 and OS.get_environment("L1_CASTS_ALL").is_empty():  # TASK 52 run: L1_CASTS_ALL=1 casts all ten
 			break
 		var fish0 := _l1_fish(bot)
 		var told0: int = bot.now_msec()
@@ -4311,6 +4416,7 @@ func _loop1(bot: Node) -> void:
 	_l1_step(bot, 6, "you come home; sell the fish", "SEEN" if int(bot.main.gold) > gold6 else "NOT SEEN", "%d fish carried home; %s; Rolf said %s; told %s" % [fish_n, sold, heard_rolf, _l1_told(bot, t6)])
 	# 7. The reward: logged at the first catch (above).
 	_l1_step(bot, 7, "the reward shows", "see the first-catch line" if first_catch else "NOT SEEN (no catch)", "her needs %s" % [str(pet.get("needs")) if pet != null else "-"])
+	_gw_on = false
 	bot.log_line("VERIFY loop1 verdict: %s; %.0f min" % [" | ".join(_l1.keys().map(func(k: int) -> String: return "%d %s" % [k, _l1[k]])), (bot.now_msec() - t0) / 60000.0])
 
 
