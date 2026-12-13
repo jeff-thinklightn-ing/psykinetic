@@ -9,6 +9,9 @@ notes (decision 324).
 
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+
+## v0.1.256
+
 - When you take a stair or pass into another area, your companion arrives behind you, or as near behind you as the walls allow (705 amended (3)).
 
 ## v0.1.255
