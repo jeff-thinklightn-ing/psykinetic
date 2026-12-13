@@ -165,6 +165,8 @@ var _workings: Dictionary = {}
 ## {ore, day}}}, a reforge refused for the ore it lacks; sim state only,
 ## never a log line; saved.
 var _wanted: Dictionary = {}
+## The workings' upkeep (835 amended (3)): {town: {period, smith, kept, used}}; saved.
+var _upkeep: Dictionary = {}
 ## Camp traders (799): camp place id -> {stock {item: count}, purse, restocked (day)}.
 var _camp_traders: Dictionary = {}
 const LOG_SIZE := 50
@@ -1045,6 +1047,7 @@ func sell(player_id: String, town: String, id: String, is_fenced := false, at :=
 func tick() -> void:
 	_band_turn()
 	_wanderer_turn()
+	_upkeep_turn()
 	_priest_turn()
 	var folk: Dictionary = rules.get("folk", {})
 	var needs: Dictionary = folk.get("needs", {})
@@ -3696,6 +3699,51 @@ func workings_plan(place: String) -> Dictionary:
 	return entry.duplicate()
 
 
+## The workings' upkeep (835 amended (3), the coordinator's lean (C), TASK 63): at each workings period's
+## turn each of a place's towns uses up to upkeep.ore from its store for its own tools and fittings, never
+## under 0, no debt, nothing of a player's; the ore its smith took for jobs over the period just ended counts
+## toward it (the larger of the two, never the sum). A period whose upkeep was met (the smith's ore and the
+## store's together reach upkeep.ore) gives its workshops upkeep.bonus (Production.set_tools_bonus); else 1.0
+## as without it. Nothing while the workings are off or upkeep.ore is 0. The first turn a town is seen only
+## notes where its smith's count stands. _upkeep: {town: {period, smith, kept, used}}.
+func _upkeep_turn() -> void:
+	var rule: Dictionary = workings_rule().get("upkeep", {})
+	var ore := int(rule.get("ore", 0))
+	if not workings_on() or ore <= 0 or production == null:
+		for town: String in _upkeep:
+			if production != null:
+				production.set_tools_bonus(town, 1.0)
+		_upkeep.clear()
+		return
+	var period := now() / maxi(roundi(float(workings_rule().get("every_days", 3)) * DayNight.day_steps), 1)
+	var places: Dictionary = workings_rule().get("places", {})
+	for place: String in places:
+		for each: Variant in places[place].get("towns", []):
+			var town := str(each)
+			var smith := production.taken(town, "smith", "ore")
+			var entry: Dictionary = _upkeep.get(town, {})
+			if entry.is_empty():
+				_upkeep[town] = {"period": period, "smith": smith, "kept": false}
+				continue
+			if int(entry["period"]) == period:
+				continue
+			var need := maxi(ore - (smith - int(entry["smith"])), 0)
+			var used := mini(need, stockpile.count(town, "ore"))
+			if used > 0:
+				stockpile.take(town, "ore", used, "upkeep: the town's tools and fittings")
+			var kept := used == need
+			production.set_tools_bonus(town, float(rule.get("bonus", 1.0)) if kept else 1.0)
+			_upkeep[town] = {"period": period, "smith": smith, "kept": kept, "used": used}
+			print("[economy] %s: upkeep %d ore of %d (its smith's %d), tools %s, step %d" % [town, used, ore, smith - int(entry["smith"]),
+				"kept" if kept else "not kept", now()])
+
+
+## [param town]'s upkeep as last turned (835 amended (3)): {period, smith (its smith's ore all told then),
+## kept, used (the store's ore it used)}; {} before its first.
+func upkeep_of(town: String) -> Dictionary:
+	return _upkeep.get(town, {}).duplicate()
+
+
 ## One sack dug at [param place]'s seams this period (835; World's
 ## _strike_seam).
 func workings_mined(place: String) -> void:
@@ -3711,7 +3759,7 @@ func to_dict() -> Dictionary:
 		"trade_debt": _trade_debt.duplicate(), "trade_purse": _trade_purse.duplicate(true), "apprentice_paid": _apprentice_paid.duplicate(), "funds": _funds.duplicate(true),
 		"caravans": _caravans.duplicate(true), "bought": _bought.duplicate(true), "trade_day": _trade_day, "floor_day": _floor_day, "alms": _alms.duplicate(), "below": _below.duplicate(), "down_day": _down_day.duplicate(), "bands": _bands.duplicate(), "band_day": _band_day, "landed": _landed.duplicate(), "owed_what": _owed_what.duplicate(true),
 		"commissions": _commissions.duplicate(), "priest_since": _priest_since.duplicate(), "ponds": _ponds.duplicate(true), "wandered": _wandered.duplicate(true), "first_free": _first_free.duplicate(true),
-		"workings": _workings.duplicate(true), "wanted": _wanted.duplicate(true), "camp_traders": _camp_traders.duplicate(true)}
+		"workings": _workings.duplicate(true), "wanted": _wanted.duplicate(true), "upkeep": _upkeep.duplicate(true), "camp_traders": _camp_traders.duplicate(true)}
 
 
 func from_dict(saved: Dictionary) -> void:
@@ -3756,13 +3804,18 @@ func from_dict(saved: Dictionary) -> void:
 	if first_free is Dictionary:
 		for who: Variant in first_free:
 			_first_free[str(who)] = true
-	for key: String in ["ponds", "wandered", "workings", "wanted"]:
+	for key: String in ["ponds", "wandered", "workings", "wanted", "upkeep"]:
 		var each: Variant = saved.get(key, {})
 		if each is Dictionary:
-			var into: Dictionary = {"ponds": _ponds, "wandered": _wandered, "workings": _workings, "wanted": _wanted}[key]
+			var into: Dictionary = {"ponds": _ponds, "wandered": _wandered, "workings": _workings, "wanted": _wanted, "upkeep": _upkeep}[key]
 			for pond: Variant in each:
 				if each[pond] is Dictionary:
 					into[str(pond)] = (each[pond] as Dictionary).duplicate(true)
+	for town: String in _upkeep:
+		var entry: Dictionary = _upkeep[town]
+		_upkeep[town] = {"period": int(entry.get("period", 0)), "smith": int(entry.get("smith", 0)), "kept": bool(entry.get("kept", false))}
+		if entry.has("used"):
+			_upkeep[town]["used"] = int(entry["used"])
 	var camps: Variant = saved.get("camp_traders", {})
 	if camps is Dictionary:
 		for camp: Variant in camps:

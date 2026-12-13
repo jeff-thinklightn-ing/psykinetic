@@ -56520,6 +56520,28 @@ that is right for a 20 hp newcomer is playtest's whole-loop run to say; if it is
 the near one varying; iron_yield_test: each generation's full seams split so, their monsters by the way printed (its SHOW
 prints the rows too). Nothing changes while the workings are off. Server only; protocol unchanged; no class_name; no
 bullet; the package stays off.
+835 amended (3) (economy, TASK 63, the coordinator's lean (C) and ruling, built off; label from tools/decision_number.sh):
+the workings' upkeep, the town's own use of its ore with no smith. Step (a)'s run found the loop played once on a fresh world:
+Umbrage had no smith (the smith is 613's rescue), so after one trip's 20 ore nothing used it and the want stayed 0. economy.json
+workings "upkeep": {"ore": 10, "bonus": 1.1}: at each workings period's turn (Economy._upkeep_turn, from Economy.tick) each
+town of a place uses up to upkeep.ore of its store's ore for its own tools and fittings, never under 0, no debt, nothing of a
+player's, its ledger line "upkeep: the town's tools and fittings" naming no one. The ore its smith took for jobs over the period
+just ended counts toward it (Production counts each trade's resources taken from the store, taken(town, trade, what); the
+larger of the two, never the sum). A period whose upkeep was met gives its workshops upkeep.bonus (Production.set_tools_bonus,
+read by tools_bonus and multiplied in _rate), else 1.0 as without it: a bonus, never a penalty. The first turn a town is seen only
+notes where its smith's count stands. Nothing while the workings are off or upkeep.ore is 0 (its bonus cleared); a smith
+newcomer or the rescue, if Jeff picks one, replaces it with upkeep.ore 0. No new line in the town window in this version (its
+needs show the ore as before). The run on the laid world (iron_yield_test, saturn), Umbrage with no smith and a trip each
+period of what its sacks hold up to the want: at each period's turn over ten days the upkeep used 10 and the want came back
+at 10 (3 of 3 turns), each met (bonus 1.10); a trip of 10 ore was paid 30 gold (the first, 20 into an empty store, 80), from
+the treasury down to its floor 5 and the rest by the outside trade's credit (826): the treasury sat at 5 to 12, the credit
+refilled to 80 a day, the trade's debt 0 throughout. With the workings off three days: no upkeep, the bonus 1.0. With a smith
+home (a town like the box's, whose Umbrage has smith 1 by release's read of its boot line): the smith's own drain was 7 ore
+in his first day and 10 over the next whole period (from the row's printed counts), so the upkeep used 3, then 0: on the box
+the want comes back without it. economy_test _test_upkeep: the first turn notes only; the next uses 10 of 20, kept, rate
+1.1; 4 in store, the 4 used, not kept, 1.0; the smith's 6 counted (4 more), his 12 (none), a carpenter's not counted; saved
+and loaded; upkeep.ore 0 and the workings off do nothing; the ledger line names no one. Server only; protocol unchanged; no
+class_name; no bullet; the package stays off.
 
 ## 838. Layout sense in every generated map: the hold and Hollowfell laid to every rule
 

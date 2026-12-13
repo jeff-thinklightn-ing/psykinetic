@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3205)
+## Lines in the code (3206)
 
 ### companions (Pip, Wren, Nix) (730)
 
@@ -1434,7 +1434,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (670)
+### other (sim) (671)
 
 | | Line | Where |
 |---|---|---|
@@ -1633,6 +1633,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | I've enough of that for now. | `sim/economy.gd` camp_buy() |
 |  | %d %s to a camp trader | `sim/economy.gd` camp_buy() |
 |  | There's %d gold for it. | `sim/economy.gd` camp_buy() |
+|  | upkeep: the town's tools and fittings | `sim/economy.gd` _upkeep_turn() |
 |  | (?i)\\b(where (now\|to\|next\|should (we\|i) go\|shall (we\|i) go\|do (we\|i) go)\|what now\|what (should\|shall\|do\|can) (we\|i) do\|what'?s there to do\|i'?m lost\|show me (a)?round)\\b | `sim/first_steps.gd` ASK_WAY |
 |  | (?i)^\\W*(no\|nah\|nope\|not now\|not yet\|no thanks\|later\|maybe later\|another time\|i'?d rather not\|let'?s not\|i'?m fine\|i'?m good)\\b | `sim/first_steps.gd` NO |
 |  | off its ground | `sim/great_bear.gd` _nearest_visible_target() |

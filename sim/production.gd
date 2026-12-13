@@ -772,6 +772,7 @@ func open_work(workshop_id: String, uid: int, effect: String, owner: String, to_
 	var each: Dictionary = _jobs[id]
 	for what: String in materials:
 		stockpile.take(shop["town"], what, int(materials[what]), "job #%d" % id)
+		_note_taken(shop["town"], str(shop["trade"]), what, int(materials[what]))
 		each["resources"][what] = int(materials[what])
 	each["state"] = "working"
 	each["worker"] = shop["worker"]
@@ -1153,6 +1154,8 @@ func _advance(at: int, cat: Dictionary) -> void:
 ## water), quicker with an apprentice at hand (498 amended).
 func _rate(each: Dictionary) -> float:
 	var rate := float(work_rate.call(_workshops.get(each["workshop"], {}))) if work_rate.is_valid() else 1.0
+	# The town's tools kept (835 amended (3)): Economy's upkeep met this period, its workshops a share quicker.
+	rate *= tools_bonus(str(_workshops.get(each["workshop"], {}).get("town", "")))
 	var helper := str(_workers.get(each["worker"], {}).get("apprentice", ""))
 	if not helper.is_empty() and _workers.has(helper) and not off_work(_workers[helper]):
 		rate *= float(rules.get("apprentice", {}).get("speed", 1.0))
@@ -2065,6 +2068,35 @@ static func _before(a: Array, b: Array) -> bool:
 	return false
 
 
+## [param count] of resource [param what] taken from [param town]'s store for a job at a workshop of
+## [param trade] (835 amended (3)): counted, for Economy's upkeep (a smith's ore counts toward it).
+func _note_taken(town: String, trade: String, what: String, count: int) -> void:
+	var taken: Dictionary = _town(town).get_or_add("taken", {})
+	var by: Dictionary = taken.get_or_add(trade, {})
+	by[what] = int(by.get(what, 0)) + count
+
+
+## The [param what] taken from [param town]'s store for jobs at workshops of [param trade], all told (835
+## amended (3)); Economy reads the change over a workings period.
+func taken(town: String, trade: String, what: String) -> int:
+	return int(_towns.get(town, {}).get("taken", {}).get(trade, {}).get(what, 0))
+
+
+## [param town]'s workshops' bonus from Economy's upkeep (835 amended (3)): 1.0 while none.
+func tools_bonus(town: String) -> float:
+	return float(_towns.get(town, {}).get("bonus", 1.0))
+
+
+## [param town]'s workshops' rate while its tools are kept (835 amended (3), Economy's upkeep): [param bonus],
+## or 1.0 (none) to clear it.
+func set_tools_bonus(town: String, bonus: float) -> void:
+	if is_equal_approx(bonus, 1.0):
+		if _towns.has(town):
+			_towns[town].erase("bonus")
+	else:
+		_town(town)["bonus"] = bonus
+
+
 ## Starts [param bid]: its materials taken from the stockpile, its worker
 ## on it. False (nothing taken) if they're no longer there.
 func _start(bid: Dictionary, cat: Dictionary) -> bool:
@@ -2111,6 +2143,7 @@ func _start(bid: Dictionary, cat: Dictionary) -> bool:
 	for what: String in needs:
 		if what in Stockpile.RESOURCES:
 			stockpile.take(town, what, int(needs[what]), reason)
+			_note_taken(town, str(shop["trade"]), what, int(needs[what]))
 			each["resources"][what] = int(needs[what])
 		else:
 			for i in int(needs[what]):
@@ -2290,6 +2323,10 @@ func from_dict(saved: Dictionary) -> void:
 				state["pending"] = str(entry.get("pending", ""))
 				state["held"] = int(entry.get("held", 0))
 				state["upkeep"] = int(entry.get("upkeep", 0))
+				if entry.get("taken") is Dictionary:
+					state["taken"] = (entry["taken"] as Dictionary).duplicate(true)
+				if entry.get("bonus") is float or entry.get("bonus") is int:
+					state["bonus"] = float(entry["bonus"])
 				for sale: Variant in entry.get("sales", []):
 					if sale is Dictionary:
 						state["sales"].append({"step": int(sale.get("step", 0)), "what": str(sale.get("what", "")),
