@@ -65,6 +65,15 @@ const OUT_TILES := 10
 const LINGER_TICKS := 900
 ## Its way to the dry cell by the cast: searched this far at most.
 const ROUTE_SEARCH_TILES := 6000
+## _arrival_cell's searches spend this many tiles between them at most, each
+## its bound what the ones before it left (805 amended (24)): a come with no
+## way within it brings none (a third of ROUTE_SEARCH_TILES; a shut yard's
+## twenty failed searches, 6320 tiles, took 18.8 ms on saturn).
+const ARRIVAL_MISS_TILES := 2000
+## Each come a pond missed turns _arrival_cell's drawn start this far round
+## (805 amended (24); the golden angle, so the turns never repeat a side
+## soon): the next cast tries another direction, not the one that failed.
+const MISS_TURN := TAU * 0.381966
 ## A route's waypoints this many steps apart (as Raids' marches).
 const WAYPOINT_EVERY := 6
 ## How far from the cast its dry goal is looked for (805 amended (12)).
@@ -90,6 +99,9 @@ var player_of: Callable
 ## body that never struck back; broke, beast -> {body: true} it broke off.
 var _in_play := {}
 var _made := 0
+## Pond -> comes in a row that found no arrival cell (805 amended (24)):
+## turns the next one's draw (MISS_TURN); gone when one comes.
+var _misses := {}
 
 
 ## Economy's wanderer_due: [param kind] at pond [param pond], for player
@@ -160,6 +172,7 @@ func beasts(id: String) -> Array[Animal]:
 ## Every wanderer gone, no despawns (a test's fresh start).
 func clear() -> void:
 	_in_play.clear()
+	_misses.clear()
 
 
 # --- Inside -------------------------------------------------------------------------
@@ -169,10 +182,12 @@ func _start(area: String, pond: String, kind: String, cast: Vector2i, fisher := 
 	if at == NO_CELL:
 		print("[wanderer] none comes to %s: no dry cell she could walk to by the cast at %s" % [pond, cast])
 		return ""
-	var arrival := _arrival_cell(at, body)
+	var arrival := _arrival_cell(at, body, int(_misses.get(pond, 0)))
 	if arrival == NO_CELL:
-		print("[wanderer] none comes to %s: no cell out of sight with a way to %s" % [pond, at])
+		_misses[pond] = int(_misses.get(pond, 0)) + 1
+		print("[wanderer] none comes to %s: no cell out of sight with a way to %s (missed %d)" % [pond, at, _misses[pond]])
 		return ""
+	_misses.erase(pond)
 	_made += 1
 	var id := "wanderer:%s:%d" % [pond, _made]
 	var route := _route(arrival, at, body)
@@ -413,7 +428,8 @@ func _out_of_sight(cell: Vector2i) -> bool:
 ## else the walkable cell nearest it within DRY_TILES that the one fishing,
 ## at [param fisher], can walk to (her own cell counts), so a river's far
 ## bank is passed over for hers. Any water alike: pond, pool or river.
-## NO_CELL if none. Searched as [param by], the one fishing (_arrival_cell's).
+## NO_CELL if none. Searched as [param by], the one fishing, doors shut
+## (_arrival_cell's).
 func _dry_by(cast: Vector2i, fisher := NO_CELL, by: GridEntity = null) -> Vector2i:
 	if World.is_walkable(cast):
 		return cast
@@ -428,7 +444,7 @@ func _dry_by(cast: Vector2i, fisher := NO_CELL, by: GridEntity = null) -> Vector
 		var db := (b - cast).length_squared()
 		return da < db or da == db and (a.y < b.y or a.y == b.y and a.x < b.x))
 	for cell in dry.slice(0, DRY_TRIES):
-		if fisher == NO_CELL or cell == fisher or not World.find_path(fisher, cell, true, by, ROUTE_SEARCH_TILES).is_empty():
+		if fisher == NO_CELL or cell == fisher or not World.find_path(fisher, cell, true, by, ROUTE_SEARCH_TILES, false, {}, false).is_empty():
 			return cell
 	return NO_CELL
 
@@ -438,11 +454,22 @@ func _dry_by(cast: Vector2i, fisher := NO_CELL, by: GridEntity = null) -> Vector
 ## by the pond; NO_CELL if none. Searched as [param by] (the one fishing):
 ## his own companion beside him is no wall to his cell (World.find_path's
 ## ignore), else every search ran its ROUTE_SEARCH_TILES bound out and
-## stalled economy's turn (805 amended (23)).
-func _arrival_cell(at: Vector2i, by: GridEntity = null) -> Vector2i:
+## stalled economy's turn (805 amended (23)). Searched as a beast, too
+## (805 amended (24)): doors shut (a boar or a wolf opens none), and a real
+## way, not the nearest (an arrival behind the forge's door, its route
+## through it, stood there and never came, 1 of 20). With no way for any:
+## the first search that finds [param at] itself walled in (World's 985
+## pocket check) ends it, and its searches spend ARRIVAL_MISS_TILES between
+## them at most (a shut yard too big to judge, a river with no ford near), so
+## a come that cannot be costs a few ms, not a bound a cell. The pond's
+## misses in a row, [param misses], turn the drawn start (MISS_TURN), so a
+## cast after a miss tries another side, at the same cost, and the first
+## side with a way brings it; with none missed, the draw is as it was.
+func _arrival_cell(at: Vector2i, by: GridEntity = null, misses := 0) -> Vector2i:
+	var spent := 0
 	var draw := RandomNumberGenerator.new()
 	draw.seed = hash("%s/%d" % [at, _made])
-	var turn := draw.randf() * TAU
+	var turn := draw.randf() * TAU + misses * MISS_TURN
 	for far in range(World.VIEW_TILES + 2, World.VIEW_TILES + 2 + OUT_TILES):
 		var steps := far * 8  # About a cell apart round the ring.
 		for i in steps:
@@ -450,9 +477,13 @@ func _arrival_cell(at: Vector2i, by: GridEntity = null) -> Vector2i:
 			var cell := at + Vector2i(roundi(cos(angle) * far), roundi(sin(angle) * far))
 			if not World.is_walkable(cell) or not World.is_free(cell) or World.is_burning(cell) or not _out_of_sight(cell):
 				continue
-			if World.find_path(cell, at, true, by, ROUTE_SEARCH_TILES, true).is_empty():
-				continue
-			return cell
+			var walled: int = World.walled_ends
+			var closed: int = World.path_closed
+			if not World.find_path(cell, at, true, by, ARRIVAL_MISS_TILES - spent, false, {}, false).is_empty():
+				return cell
+			spent += World.path_closed - closed
+			if World.walled_ends > walled or spent >= ARRIVAL_MISS_TILES:
+				return NO_CELL
 	return NO_CELL
 
 
@@ -468,10 +499,10 @@ func _free_near(near: Vector2i, taken: Array) -> Vector2i:
 
 
 ## The march's waypoints from [param from] to [param to], searched as
-## [param by] (the one fishing, as _arrival_cell's).
+## [param by] (the one fishing, as _arrival_cell's), doors shut (a beast's).
 func _route(from: Vector2i, to: Vector2i, by: GridEntity = null) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var path := World.find_path(from, to, true, by, ROUTE_SEARCH_TILES, true)
+	var path := World.find_path(from, to, true, by, ROUTE_SEARCH_TILES, true, {}, false)
 	for i in range(WAYPOINT_EVERY - 1, path.size() - 1, WAYPOINT_EVERY):
 		out.append(path[i])
 	out.append(to)

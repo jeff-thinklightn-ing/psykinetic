@@ -3525,6 +3525,9 @@ func _test_wanderers() -> void:
 	wanderers.player_of = Callable()
 	World.despawn(fisher)
 	_wanderer_walled_in()
+	_wanderer_leaves_no_din()
+	_wanderer_shut_out()
+	_wanderer_turns_on_a_miss()
 
 
 ## 805 amended (23): the one fishing walled in by his own companion, as at
@@ -3570,6 +3573,206 @@ func _wanderer_walled_in() -> void:
 		World.despawn(each)
 	wanderers.clear()
 	World.despawn(kin)
+	# 805 amended (24): a stranger on his one way in, so no beast has a way to
+	# him: the first search finds his cell walled in and the come ends there
+	# (no nearest any more to pass a cell without a way), economy told.
+	var stranger := EntityFactory.build(SPECS["P"].merged({"name": "WalledStranger"})) as GridEntity
+	_room.add_child(stranger)
+	World.spawn(stranger, Vector2i(94, 30))
+	var economy_was := World.economy
+	var told := FakeMissedEconomy.new()
+	World.economy = told
+	wanderers._made = 0
+	closed = World.path_closed
+	var t := Time.get_ticks_usec()
+	var shut_id := wanderers.come("pond_w", "p1", "boar", cast)
+	var took := (Time.get_ticks_usec() - t) / 1000.0
+	searched = World.path_closed - closed
+	_check(shut_id == "" and searched <= 2 * World.WALLED_CHECK_AT and told.missed == [["pond_w", "p1"]],
+		"a stranger on his one way in: none comes, %d tiles searched in all (%.1f ms), economy told (%s)" % [searched, took, told.missed])
+	World.economy = economy_was
+	World.despawn(stranger)
+	World.despawn(fisher)
+	World.outdoor = false
+	World.spawn_spec = Callable()
+	wanderers.player_of = Callable()
+
+
+## 805 amended (24): driven off, a pond wanderer's way out through a din (a
+## fire's, as Umbrage's town's held two of twenty in sight by the square) is
+## no din of its: it marches on and is gone. Before, grazing un-drawn in it,
+## Animal._leave_din set it returning to the march point it stood on, its
+## pause began again each time, and it never took its next step.
+func _wanderer_leaves_no_din() -> void:
+	var rows: Array[String] = ["#".repeat(100)]
+	for y in 5:
+		rows.append("#" + ".".repeat(98) + "#")
+	rows.append("#".repeat(100))
+	_raid_room(rows, Vector2i(4, 3))
+	World.outdoor = true
+	var wanderers := World.wanderers
+	wanderers.clear()
+	var fisher := EntityFactory.build(SPECS["P"].merged({"name": "DinFisher", "props": {"max_hp": 400}})) as GridEntity
+	_room.add_child(fisher)
+	World.spawn(fisher, Vector2i(10, 3))
+	wanderers.player_of = func(id: String) -> Player: return fisher as Player if id == "p1" else null
+	wanderers._made = 0
+	var id := wanderers.come("pond_d", "p1", "boar", Vector2i(11, 3))
+	var boar: Animal = wanderers.beasts(id)[0] if not wanderers.beasts(id).is_empty() else null
+	if boar == null:
+		_check(false, "a wanderer comes to the din room (none came)")
+		return
+	var arrival: Vector2i = wanderers._in_play[id]["arrival"]
+	for i in 900:
+		World.step()
+		if World.distance(boar.tile, fisher.tile) <= 12:
+			break
+	boar.drawn = false  # Driven off, as under half its hp.
+	boar.target = null
+	# Two fires in the north wall over its way back, their dins (6 each) from
+	# where it turns to past the edge of his sight.
+	var fires: Array[Vector2i] = [Vector2i(boar.tile.x + 6, 0), Vector2i(boar.tile.x + 16, 0)]
+	var gone := -1
+	var longest := 0
+	var still := 0
+	var at := boar.tile
+	for i in 1500:
+		for fire in fires:
+			World._fire[fire] = true
+		World.step()
+		if not wanderers.ids().has(id):
+			gone = i
+			break
+		still = still + 1 if boar.tile == at else 0
+		at = boar.tile
+		longest = maxi(longest, still)
+	for fire in fires:
+		World._fire.erase(fire)
+	World._din_tick = -1000000
+	_check(gone >= 0 and longest < 100, "driven off, its way out through fires' din: it marches on and is gone (%s ticks; longest stand %d ticks, at %s; its arrival %s)"
+		% [gone if gone >= 0 else "never", longest, at, arrival])
+	for each in wanderers.beasts(id):
+		World.despawn(each)
+	wanderers.clear()
+	World.despawn(fisher)
+	World.outdoor = false
+	World.spawn_spec = Callable()
+	wanderers.player_of = Callable()
+
+
+## 805 amended (24): a come whose drawn side has no way within its searches'
+## bound (a sealed half of the room, 4680 cells, too big for the pocket check
+## and past ARRIVAL_MISS_TILES: a river with no ford near) brings none, and
+## the pond's miss turns the next cast's draw (MISS_TURN), so a later cast
+## tries another side and the first with a way brings it; before, the same
+## draw failed the same way cast after cast.
+func _wanderer_turns_on_a_miss() -> void:
+	var rows: Array[String] = ["#".repeat(140)]
+	for y in 60:
+		rows.append("#" + ".".repeat(59) + "#" + ".".repeat(78) + "#")
+	rows.append("#".repeat(140))
+	_raid_room(rows, Vector2i(4, 3))
+	World.outdoor = true
+	var wanderers := World.wanderers
+	wanderers.clear()
+	var fisher := EntityFactory.build(SPECS["P"].merged({"name": "MissFisher", "props": {"max_hp": 400}})) as GridEntity
+	_room.add_child(fisher)
+	World.spawn(fisher, Vector2i(40, 30))
+	wanderers.player_of = func(id: String) -> Player: return fisher as Player if id == "p1" else null
+	var at := Vector2i(41, 30)
+	var made := -1
+	for n in 64:
+		var draw := RandomNumberGenerator.new()
+		draw.seed = hash("%s/%d" % [at, n])
+		if cos(draw.randf() * TAU) > 0.9:
+			made = n  # Its first drawn side east, in the sealed half.
+			break
+	wanderers._made = made
+	# Both halves searched once before the timing: find_path's step answers
+	# (World._grid_steps) are made the first time a cell is met, so a room's
+	# first searches are cold ones; the wilds' are long warm in play.
+	World.find_path(Vector2i(20, 10), Vector2i(80, 50), true, null, 6000)
+	World.find_path(Vector2i(100, 30), Vector2i(20, 30), true, null, 6000)
+	var casts: Array = []
+	var id := ""
+	for cast_n in 8:
+		var closed := World.path_closed
+		var t := Time.get_ticks_usec()
+		id = wanderers.come("pond_m", "p1", "boar", at)
+		casts.append([id, World.path_closed - closed, (Time.get_ticks_usec() - t) / 1000.0])
+		if id != "":
+			break
+	var arrival: Variant = wanderers._in_play[id]["arrival"] if wanderers._in_play.has(id) else null
+	_check(made >= 0 and casts.size() >= 2 and str(casts[0][0]) == "" and id != "" and casts.size() <= 4 and arrival is Vector2i and (arrival as Vector2i).x < 60
+			and casts.all(func(c: Array) -> bool: return int(c[1]) <= Wanderers.ARRIVAL_MISS_TILES + 1000) and wanderers._misses.is_empty(),
+		"its drawn side sealed off: none at the first cast, one in at %s at cast %d; each come's tiles and ms %s"
+		% [arrival, casts.size(), casts.map(func(c: Array) -> String: return "%d %.1f" % [c[1], c[2]])])
+	for each in wanderers.beasts(id):
+		World.despawn(each)
+	wanderers.clear()
+	World.despawn(fisher)
+	World.outdoor = false
+	World.spawn_spec = Callable()
+	wanderers.player_of = Callable()
+
+
+## 805 amended (24): a pond wanderer's searches are a beast's, doors shut (a
+## boar or a wolf opens none): an arrival behind a shut door is passed over
+## for one with a way (one by the forge's door at Umbrage stood there and
+## never came, 1 of 20). And one shut in a yard past its door, too big for
+## the pocket check, costs the come ARRIVAL_MISS_TILES of searching and
+## one search at most, and economy is told.
+func _wanderer_shut_out() -> void:
+	var rows: Array[String] = ["#".repeat(100)]
+	for y in 5:
+		rows.append("#" + ".".repeat(98) + "#")
+	rows.append("#".repeat(100))
+	var edges := {}
+	for y in range(1, 6):
+		edges[Vector2i(2 * 79 + 1, y * 2)] = "+" if y == 3 else "#"  # A wall east of x 79, its door shut.
+	_build(rows, {}, edges)
+	World.raids.clear()
+	World.spawn_spec = func(spec: Dictionary) -> GridEntity:
+		var entity := EntityFactory.build(spec)
+		_room.add_child(entity)
+		if not World.spawn(entity, spec["tile"]):
+			entity.free()
+			return null
+		return entity
+	World.outdoor = true
+	var wanderers := World.wanderers
+	wanderers.clear()
+	var fisher := EntityFactory.build(SPECS["P"].merged({"name": "DoorFisher", "props": {"max_hp": 400}})) as GridEntity
+	_room.add_child(fisher)
+	World.spawn(fisher, Vector2i(50, 3))
+	wanderers.player_of = func(id: String) -> Player: return fisher as Player if id == "p1" else null
+	var arrivals: Array[Vector2i] = []
+	for n in 12:
+		wanderers._made = n
+		var id := wanderers.come("pond_s", "p1", "boar", Vector2i(51, 3))
+		if wanderers._in_play.has(id):
+			arrivals.append(wanderers._in_play[id]["arrival"])
+		for each in wanderers.beasts(id):
+			World.despawn(each)
+		wanderers.clear()
+	_check(arrivals.size() == 12 and arrivals.all(func(c: Vector2i) -> bool: return c.x < 80),
+		"twelve comes, none in at the far side of a shut door, each with a way (%s)" % [arrivals])
+	# Him past the door, the yard (95 cells) too big to judge: no way for any.
+	World._relocate(fisher, Vector2i(90, 3))
+	var economy_was := World.economy
+	var told := FakeMissedEconomy.new()
+	World.economy = told
+	wanderers._made = 0
+	var closed := World.path_closed
+	var t := Time.get_ticks_usec()
+	var yard_id := wanderers.come("pond_y", "p1", "boar", Vector2i(91, 3))
+	var took := (Time.get_ticks_usec() - t) / 1000.0
+	var searched := World.path_closed - closed
+	_check(yard_id == "" and searched <= Wanderers.ARRIVAL_MISS_TILES + 600 and told.missed == [["pond_y", "p1"]],
+		"him in a yard past a shut door: none comes, %d tiles searched in all, ARRIVAL_MISS_TILES %d (%.1f ms), economy told (%s)"
+		% [searched, Wanderers.ARRIVAL_MISS_TILES, took, told.missed])
+	World.economy = economy_was
+	wanderers.clear()
 	World.despawn(fisher)
 	World.outdoor = false
 	World.spawn_spec = Callable()

@@ -350,7 +350,11 @@ func _graze_tick() -> void:
 ## fight's; a predator heeds towns and fires only; a player it flees by
 ## sight), it makes a spot out of it its home and walks there, not running.
 func _leave_din() -> void:
-	if _returning or drawn:
+	# A pond wanderer's beast leaves no din (805 amended (24)): its home and
+	# its way are Wanderers' (the cast, then the cell it came in at), and the
+	# town's din, setting it returning to the march point it stood on, held
+	# two of twenty in sight by Umbrage for good.
+	if _returning or drawn or not wanderer.is_empty():
 		return
 	var din := World.din_at(tile, role == Role.PREDATOR, false)
 	if din.is_empty():
