@@ -2286,7 +2286,12 @@ func message_to(peer: int, kind: String, data: Dictionary) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func message(kind: String, data: Dictionary) -> void:
+	if not FrameParts.on:
+		message_received.emit(kind, data)
+		return
+	var began := Time.get_ticks_usec()  # TASK 48 probe: a message handled, by kind.
 	message_received.emit(kind, data)
+	FrameParts.message(kind, Time.get_ticks_usec() - began, data)
 
 
 ## Closes the connection, if any. Safe to call more than once.

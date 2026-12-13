@@ -1350,6 +1350,7 @@ func _go_online() -> void:
 ## _ready): the entities have placed themselves and the 3D view has moved
 ## its camera, so the pick below is made against the frame as drawn.
 func _process(delta: float) -> void:
+	var fp_began := Time.get_ticks_usec() if FrameParts.on else 0  # TASK 48 probe.
 	UiCost.frame()
 	_measure_smoothness(delta)
 	_show_home_zone()
@@ -1507,6 +1508,8 @@ func _process(delta: float) -> void:
 	_update_toss_aim()
 	_poll_console()
 	_count_down_restart()
+	if FrameParts.on:
+		FrameParts.add(&"main", Time.get_ticks_usec() - fp_began)
 
 
 func _unhandled_input(event: InputEvent) -> void:

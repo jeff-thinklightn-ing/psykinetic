@@ -153,6 +153,7 @@ func _ready() -> void:
 		await _test_low_names()
 		await _test_stone_names()
 		_test_cone_lift()
+		_test_frame_parts()
 		_test_bent_walk()
 		_test_ride_path()
 		_test_ride_set_off()
@@ -23160,6 +23161,23 @@ func _spawn_imp(tile: Vector2i, kind := "") -> Monster:
 	if imp != null:
 		imp.sight_range = 0
 	return imp
+
+
+## TASK 48's probe (FrameParts): off without PSYKINETIC_FRAME_PARTS (no line printed over this scene's frames),
+## and a long frame's line names its parts, the longest first, the messages by kind and count, the engine's times,
+## the rest, the prints and the tracks' marks, and what the frame made.
+func _test_frame_parts() -> void:
+	print("\n== the frame-parts probe: off by default; a long frame's line ==")
+	_check(not FrameParts.on and FrameParts.lines == 0, "off without PSYKINETIC_FRAME_PARTS: on %s, lines printed %d" % [FrameParts.on, FrameParts.lines])
+	var parts := {&"sync_puppets": 400000, &"grow_scatter": 2000, &"follow": 500}
+	var messages := {"tracks": [1, 1500, 0], "steps": [3, 900, 0]}
+	var notes := {&"main": 3000, &"prints_drawn": 1, &"prints_usec": 1200, &"marks": 120, &"tracks_changed": true}
+	var engine := {"process": 405.0, "physics": 0.4, "render_cpu": 5.0, "render_gpu": 6.0, "setup": 0.1}
+	var line := FrameParts.describe(450.0, parts, messages, notes, engine, [42, 300, 0, 2097152])
+	var want := ("[frame] 450 ms: view 402.5 ms (sync_puppets 400.0, grow_scatter 2.0, follow 0.5), main 3.0 ms, messages 2.4 ms (steps 3 x 0.9 ms, tracks 1 x 1.5 ms); "
+			+ "engine process 405.0, physics 0.4, render cpu 5.0 gpu 6.0, setup 0.1 ms; the rest 37.1 ms; prints redrawn 1 in 1.2 ms, marks 120, tracks_changed handled; "
+			+ "compiles +0, nodes +42, objects +300, static memory +2.0 MB")
+	_check(line == want, "a long frame's line: %s" % line)
 
 
 func _check(ok: bool, label: String) -> void:

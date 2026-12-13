@@ -239,6 +239,11 @@ func run(bot: Node) -> void:
 			await _pause41(bot, PZ_B_WALKS)
 		"pause41c":
 			await _pause41(bot, PZ_C_WALKS, "VERIFY pause41c")
+		"pause48":
+			# TASK 48: the frame-parts probe on for this run (the laptop runner passes no environment of its own).
+			FrameParts.on = true
+			bot.log_line("VERIFY pause48: the frame-parts probe on (a [frame] line for each frame over %.0f ms)" % FrameParts.LONG_MSEC)
+			await _pause41(bot, PZ_D_WALKS, "VERIFY pause48")
 		"dig41":
 			await _dig41(bot)
 		"lamp41":
@@ -17850,6 +17855,12 @@ const PZ_B_WALKS := [["p03_nostill", 0.3, false], ["p06_nostill", 0.6, false], [
 ## pause41c's walks (the coordinator, 12-12, after the probe run: Jeff's frames are likely short but his link is not local): the no-still
 ## p06 and p10 only, the link delayed and uneven by tour.sh's TOUR_PROXY (tools/net_proxy.gd).
 const PZ_C_WALKS := [["p06_nostill", 0.6, false], ["p10_nostill", 1.0, false]]
+## pause48 (TASK 48, the coordinator, 12-12: a stall came in 3 of 7 no-still walks): pause41b's four no-still walks twice over, run
+## with PSYKINETIC_FRAME_PARTS=1 (each long frame's parts printed), then one no-still walk back down the road from its far end, started
+## with no console move before it ("back": the road walked the other way, from where the last walk stood).
+const PZ_D_WALKS := [["p03_nostill", 0.3, false], ["p06_nostill", 0.6, false], ["p10_nostill", 1.0, false], ["p20_nostill", 2.0, false],
+	["p03_nostill_2", 0.3, false], ["p06_nostill_2", 0.6, false], ["p10_nostill_2", 1.0, false], ["p20_nostill_2", 2.0, false],
+	["p06_back_nomove", 0.6, false, "back"]]
 
 
 ## Cell [param c]'s distance along my line from [param from].
@@ -17887,7 +17898,9 @@ func _pause41(bot: Node, walks: Array = [], named := "") -> void:
 	var rows: Array = []
 	if not walks.is_empty():
 		for w: Array in walks:
-			rows.append(await _pz_walk(bot, view, tag, road, str(w[0]), float(w[1]), 0, bool(w[2])))
+			var back := w.size() > 3 and str(w[3]) == "back"
+			var way: Dictionary = road if not back else {"name": road["name"], "from": road["to"], "to": road["from"]}
+			rows.append(await _pz_walk(bot, view, tag, way, str(w[0]), float(w[1]), 0, bool(w[2]), not back))
 	else:
 		for p: float in PZ_PAUSES:
 			rows.append(await _pz_walk(bot, view, tag, road, "p%02d" % roundi(p * 10), p, 0))
@@ -17901,7 +17914,7 @@ func _pause41(bot: Node, walks: Array = [], named := "") -> void:
 
 ## One of _pause41's walks: [param pause] s at each PZ_LEG leg's end (0: one click to the end), or with [param short] > 0 a click every
 ## [param short] cells placed before I arrive. Its row for the verdict.
-func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, pause: float, short: int, take_stills := true) -> String:
+func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, pause: float, short: int, take_stills := true, move := true) -> String:
 	var from: Vector2i = w["from"]
 	var to: Vector2i = w["to"]
 	var way := Vector2i(signi(to.x - from.x), signi(to.y - from.y))
@@ -17912,7 +17925,8 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 	for k in range(leg, run, leg):
 		targets.append(from + way * k)
 	targets.append(to)
-	await _pl_go(bot, from)
+	if move:  # pause48's "back" walk starts where the last one stood, with no console move.
+		await _pl_go(bot, from)
 	await bot.settled()
 	var pet: GridEntity = bot.companion()
 	var yaw := 0.0

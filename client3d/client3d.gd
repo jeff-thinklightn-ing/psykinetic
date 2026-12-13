@@ -4032,48 +4032,84 @@ func setup(terrain: Dictionary, centre := Vector2i.ZERO) -> void:
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	# Timed between _process calls, not by delta (the engine may smooth it).
+	if FrameParts.on:  # TASK 48 probe: the frame before this one ended.
+		FrameParts.close((now - _steady_usec) / 1000.0 if _steady_usec > 0 else INF, _pipeline_compiles(), get_viewport().get_viewport_rid())
 	_count_frame((now - _steady_usec) / 1000.0 if _steady_usec > 0 else INF, _pipeline_compiles() if not _lift.is_empty() else 0)
 	_steady_usec = now
 	GoldHeap.tick()  # Gold's glints' clock, every drawn frame (TASK 35), before any early return.
+	if FrameParts.on: FrameParts.at(&"gold_heap")
 	if building_room:
 		return  # Half a room (decision 660): nothing to ease, fade or grow yet.
 	_end_warm_ups()
+	if FrameParts.on: FrameParts.at(&"end_warm_ups")
 	_sync_puppets()
+	if FrameParts.on: FrameParts.at(&"sync_puppets")
 	_place_window_light()
+	if FrameParts.on: FrameParts.at(&"place_window_light")
 	WetLook.update(self, delta)  # Bodies wet from water and rain, and drying (775).
+	if FrameParts.on: FrameParts.at(&"wet_look")
 	_update_seen_through()
+	if FrameParts.on: FrameParts.at(&"update_seen_through")
 	_sync_doors()
+	if FrameParts.on: FrameParts.at(&"sync_doors")
 	_sync_plates()
+	if FrameParts.on: FrameParts.at(&"sync_plates")
 	_ease_yaw(delta)
+	if FrameParts.on: FrameParts.at(&"ease_yaw")
 	_ease_peek(delta)
+	if FrameParts.on: FrameParts.at(&"ease_peek")
 	_update_indoors()
+	if FrameParts.on: FrameParts.at(&"update_indoors")
 	_ease_tilt(delta)
+	if FrameParts.on: FrameParts.at(&"ease_tilt")
 	_ease_zoom(delta)
+	if FrameParts.on: FrameParts.at(&"ease_zoom")
 	_ease_reach_pull(delta)
+	if FrameParts.on: FrameParts.at(&"ease_reach_pull")
 	_ease_pan(delta)
+	if FrameParts.on: FrameParts.at(&"ease_pan")
 	_follow(delta)
+	if FrameParts.on: FrameParts.at(&"follow")
 	_fade_clock += delta
 	_update_fade()
+	if FrameParts.on: FrameParts.at(&"update_fade")
 	_drive_turn(delta)
+	if FrameParts.on: FrameParts.at(&"drive_turn")
 	_lamp_clock += delta
 	if _lamp_clock >= LAMP_CHECK:
 		_lamp_clock = 0.0
 		_update_lamps()
+		if FrameParts.on: FrameParts.at(&"update_lamps")
 	_update_grown()
+	if FrameParts.on: FrameParts.at(&"update_grown")
 	_update_shadows()
+	if FrameParts.on: FrameParts.at(&"update_shadows")
 	_update_sky(delta)
+	if FrameParts.on: FrameParts.at(&"update_sky")
 	_update_inside()
+	if FrameParts.on: FrameParts.at(&"update_inside")
 	_grow_scatter()
+	if FrameParts.on: FrameParts.at(&"grow_scatter")
 	_update_blood()
+	if FrameParts.on: FrameParts.at(&"update_blood")
 	_update_tracks()
+	if FrameParts.on: FrameParts.at(&"update_tracks")
 	_drop_departed()
+	if FrameParts.on: FrameParts.at(&"drop_departed")
 	_update_mourning(delta)
+	if FrameParts.on: FrameParts.at(&"update_mourning")
 	_flicker_fires(delta)
+	if FrameParts.on: FrameParts.at(&"flicker_fires")
 	_light_carriers(delta)
+	if FrameParts.on: FrameParts.at(&"light_carriers")
 	_shade_town_panes()
+	if FrameParts.on: FrameParts.at(&"shade_town_panes")
 	_light_wall_lamps(delta)
+	if FrameParts.on: FrameParts.at(&"light_wall_lamps")
 	_light_houses(delta)
+	if FrameParts.on: FrameParts.at(&"light_houses")
 	_light_skylights(delta)
+	if FrameParts.on: FrameParts.at(&"light_skylights")
 
 
 # --- Rig ---------------------------------------------------------------------
@@ -25293,6 +25329,8 @@ func _hear_hearths(zone_name: String) -> void:
 
 func _on_tracks_changed(level: String, add: PackedInt32Array, gone: PackedInt32Array, full := false) -> void:
 	var now := Time.get_ticks_msec()
+	if FrameParts.on:
+		FrameParts.note(&"tracks_changed", true)
 	if full or not _tracks.has(level):
 		_tracks[level] = {}
 	var marks: Dictionary = _tracks[level]
@@ -25329,6 +25367,15 @@ func _takes_print(cell: Vector2i, at: Vector2) -> bool:
 ## lying on the ground's slope, seeded by the cell; fading out over their
 ## last TRACK_FADE_MS; none indoors. Prints past their time are dropped here.
 func _draw_tracks() -> void:
+	var fp_began := Time.get_ticks_usec() if FrameParts.on else 0
+	_draw_tracks_now()
+	if FrameParts.on:
+		FrameParts.add(&"prints_drawn", 1)
+		FrameParts.add(&"prints_usec", Time.get_ticks_usec() - fp_began)
+		FrameParts.note(&"marks", (_tracks.get(World.zone.name if World.zone != null else "", {}) as Dictionary).size())
+
+
+func _draw_tracks_now() -> void:
 	_tracks_due = 0
 	var now := Time.get_ticks_msec()
 	var level := World.zone.name if World.zone != null else ""
