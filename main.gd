@@ -6016,6 +6016,8 @@ func _boot() -> void:
 	World.wanderers.player_of = _player_of_id
 	if World.economy.has_signal("wanderer_due"):
 		World.economy.connect("wanderer_due", World.wanderers.come)
+	if World.economy.has_method("wanderer_overcome") and not World.wanderers.overcome.is_connected(World.economy.wanderer_overcome):
+		World.wanderers.overcome.connect(World.economy.wanderer_overcome)  # 983: his bite-sooner for the rest of the visit.
 	# A hill cat spotted lying up (814): the careful player's gain (ui's path, voice's words).
 	if not World.cat_spotted.is_connected(_on_cat_spotted):
 		World.cat_spotted.connect(_on_cat_spotted)

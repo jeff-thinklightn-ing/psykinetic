@@ -9078,6 +9078,13 @@ static func fish_wait_most(feeding: float) -> int:
 	return roundi(lerpf(FISH_WAIT_MOST, FISH_WAIT_KEEN, clampf(feeding, 0.0, 1.0)))
 
 
+## A cast's longest wait (983): the water's feeding [param feeding], or a
+## fisher's own [param keen] when keener (economy's pond_keen: his visit's
+## wanderer overcome, with BANK_BOAR; 0 otherwise, the wait as before).
+static func cast_wait_most(feeding: float, keen: float) -> int:
+	return fish_wait_most(maxf(feeding, keen))
+
+
 ## Why [param by] could not cast now (try_fish's checks, in its order), ""
 ## if it could: "no_rod" (none anywhere on it: since 805 amended (11) a rod
 ## in the pack goes to hand by itself), "busy", "no_water" (none within
@@ -9134,7 +9141,10 @@ func try_fish(by: GridEntity, wanted := NO_CELL) -> bool:
 		face(by, (at - by.tile).sign())
 	var roll := RandomNumberGenerator.new()
 	roll.seed = hash("%s:%d:%s" % [by.name, tick, at])
-	var bite := tick + FISH_CAST_TICKS + roll.randi_range(FISH_WAIT_LEAST, fish_wait_most(Weather.fish_feeding(fields.region, DayNight.now())))
+	var keen := 0.0
+	if by is Player and economy != null and economy.has_method("pond_keen"):
+		keen = float(economy.call("pond_keen", pond, _angler_id(by)))  # 983: his visit's wanderer overcome, with BANK_BOAR.
+	var bite := tick + FISH_CAST_TICKS + roll.randi_range(FISH_WAIT_LEAST, cast_wait_most(Weather.fish_feeding(fields.region, DayNight.now()), keen))
 	_fishing[by] = {"pond": pond, "at": at, "tile": by.tile, "from": tick, "exerted": by.last_exertion_tick(),
 		"bite": bite, "ends": bite + FISH_BITE_TICKS, "rod": rod_hand(by), "roll": roll.randf()}
 	by.fishing = {"state": "cast", "at": at}
@@ -9190,7 +9200,8 @@ func _land_catch(by: GridEntity) -> void:
 	var job: Dictionary = _fishing[by]
 	var caught: bool
 	if economy != null and economy.has_method("pond_catch"):
-		caught = bool(economy.call("pond_catch", job["pond"], _angler_id(by), float(job["roll"])))  # The cast's seeded roll.
+		# The cast's seeded roll; a companion's catch is not her player's own (983: DUE_CATCHES counts his).
+		caught = bool(economy.call("pond_catch", job["pond"], _angler_id(by), float(job["roll"]), not by is Companion))
 	else:
 		caught = float(job["roll"]) < FISH_CATCH
 	job["over"] = tick + FISH_END_TICKS

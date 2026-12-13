@@ -3292,8 +3292,10 @@ func pond_take(pond: String, wanted: int) -> int:
 ## Player [param player_id]'s cast at pond [param pond] ends (805; items'
 ## try_use "fish"): true, and one fish fewer in the pond, if it has any and
 ## [param roll] (0..1, randf() if left out) falls under ponds.catch. Every
-## cast counts toward the visit that brings the wanderer.
-func pond_catch(pond: String, player_id: String, roll := -1.0) -> bool:
+## cast counts toward the visit that brings the wanderer. [param own]: the
+## player's own catch, not a companion's for them (983: a visit counts its
+## fisher's catches toward Wanderers.DUE_CATCHES).
+func pond_catch(pond: String, player_id: String, roll := -1.0, own := true) -> bool:
 	if pond.is_empty():
 		return false
 	_angling(pond, player_id)
@@ -3303,6 +3305,9 @@ func pond_catch(pond: String, player_id: String, roll := -1.0) -> bool:
 	_ponds[pond]["fish"] = fish - 1
 	if _ponds[pond].has("without"):  # A player's catch is one the water without her would have lost too (916).
 		_ponds[pond]["without"] = maxi(int(_ponds[pond]["without"]) - 1, 0)
+	if own and _anglers.get(pond, {}).has(player_id):
+		var visit: Dictionary = _anglers[pond][player_id]
+		visit["catches"] = int(visit.get("catches", 0)) + 1
 	return true
 
 
@@ -3325,7 +3330,10 @@ func _angling(pond: String, player_id: String, cell := Vector2i.ZERO) -> void:
 	if visit.is_empty() or at - int(visit["last"]) > gap:
 		var after: Array = pond_rule().get("wanderer", {}).get("after", [900, 1500])
 		var wait := randi_range(int(after[0]), int(after[-1])) if not after.is_empty() else 1200
-		visit = {"since": at, "due": at + wait, "sent": false}
+		visit = {"since": at, "due": at + wait, "sent": false, "catches": 0}
+	elif visit.has("missed"):
+		visit.erase("missed")  # 983: one that could not come is due again at this cast.
+		visit["due"] = at
 	visit["last"] = at
 	if cell != Vector2i.ZERO:
 		visit["at"] = cell
@@ -3349,12 +3357,15 @@ func _wanderer_turn() -> void:
 			if at - int(visit["last"]) > int(rule.get("visit_ends", 1800)):
 				by.erase(player_id)
 				continue
-			if bool(visit["sent"]) or at < int(visit["due"]):
+			if bool(visit["sent"]) or at < int(visit["due"]) or visit.has("missed"):
 				continue
+			if Wanderers.BANK_BOAR and int(visit.get("catches", 0)) < Wanderers.DUE_CATCHES:
+				continue  # 983: never in the first casts, no sooner than his DUE_CATCHES catch there.
 			visit["sent"] = true
 			var had: Dictionary = _wandered.get(pond, {}).get(player_id, {})
 			if not had.is_empty() and day - int(had["day"]) < maxi(int(rule.get("cooldown", 1)), 1):
 				continue
+			visit["had"] = had.duplicate()  # What wanderer_missed puts back (983).
 			var count := int(had.get("count", 0))
 			var then: Array = rule.get("then", ["boar"])
 			var kind := str(rule.get("first", "boar")) if count == 0 or then.is_empty() else str(then[randi() % then.size()])
@@ -3364,6 +3375,63 @@ func _wanderer_turn() -> void:
 			wanderer_due.emit(pond, player_id, kind, visit.get("at", Vector2i.ZERO))
 		if by.is_empty():
 			_anglers.erase(pond)
+
+
+## Wanderers could bring none for [param player_id] at pond [param pond]
+## (983; World.wanderers calls this while its wanderer_due is answered): the
+## visit unsent and due again at their next cast, the pond's day and count as
+## they were before it (the _wandered record put back).
+func wanderer_missed(pond: String, player_id: String) -> void:
+	var visit: Dictionary = _anglers.get(pond, {}).get(player_id, {})
+	if visit.is_empty() or not bool(visit.get("sent", false)) or not visit.has("had"):
+		return
+	visit["sent"] = false
+	visit["missed"] = true
+	var had: Dictionary = visit["had"]
+	visit.erase("had")
+	if had.is_empty():
+		(_wandered.get(pond, {}) as Dictionary).erase(player_id)
+		if _wandered.has(pond) and (_wandered[pond] as Dictionary).is_empty():
+			_wandered.erase(pond)
+	else:
+		_wandered[pond][player_id] = had
+
+
+## With Wanderers.BANK_BOAR (983), a fisher who overcame his visit's
+## wanderer: his own casts there bite as the water's fish do at their
+## keenest (Weather.fish_feeding 1, so World.FISH_WAIT_KEEN at most) for the
+## rest of that visit. At midday (feeding 0.15) a wait of 12 to 25 s becomes
+## 12 to 16 s: about 7 casts in 10 would have waited longer, so it is felt
+## within two casts, and a short wait could come anyway (no guarantee). At
+## dawn, dusk or in rain, when they feed keenly already, it adds little.
+const BITE_SOONER_FEEDING := 1.0
+
+
+## Wanderers.overcome (983): wanderer [param id] ("wanderer:<pond>:<n>")
+## driven off or brought down, [param fisher] a part in it. His visit at its
+## pond, if he is still on it, bites sooner (pond_keen) till it ends. A
+## bonus only: nothing for one he had no part in (never told) or a visit he
+## has walked away from.
+func wanderer_overcome(id: String, fisher: Player, _how: String) -> void:
+	if not Wanderers.BANK_BOAR or not is_instance_valid(fisher):
+		return
+	var visit: Dictionary = _anglers.get(id.get_slice(":", 1), {}).get(fisher.player_id, {})
+	if visit.is_empty() or now() - int(visit["last"]) > int(pond_rule().get("wanderer", {}).get("visit_ends", 1800)):
+		return
+	visit["keen"] = true
+
+
+## How keenly the fish feed for player [param player_id]'s casts at pond
+## [param pond] (983), over the water's own: BITE_SOONER_FEEDING on a visit
+## whose wanderer he overcame, with BANK_BOAR; 0 otherwise.
+func pond_keen(pond: String, player_id: String) -> float:
+	if not Wanderers.BANK_BOAR:
+		return 0.0
+	var visit: Dictionary = _anglers.get(pond, {}).get(player_id, {})
+	if visit.is_empty() or not bool(visit.get("keen", false)) \
+			or now() - int(visit["last"]) > int(pond_rule().get("wanderer", {}).get("visit_ends", 1800)):
+		return 0.0
+	return BITE_SOONER_FEEDING
 
 
 # --- Camp traders (799, economy's side) ------------------------------------------

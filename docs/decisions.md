@@ -63937,3 +63937,31 @@ nothing. His companion hears it coming once, within her hearing. A fisher who ne
 half, never downed, and bitten no more. With the flag off its charge goes at whom it sees. A cast with no dry cell by
 it brings none, and economy is told (a test economy's wanderer_missed). Server only; protocol unchanged; no new
 class_name; no levels/ file; no bullet (the package's, at the switch-on).
+
+Economy's side, under this number (economy; the coordinator's call of TASK 51, 2026-12-13). (1) On whatever the
+flag: Economy.wanderer_missed(pond, player_id), called by Wanderers while economy's wanderer_due is answered, puts the
+visit back unsent and marks it missed: no turn sends it until the fisher's next cast, which makes it due at once; the
+pond's _wandered record goes back to what it was before (none, or an earlier day's count and day), so the day and the
+count are not spent. A call for a visit that was not sent, or is gone, does nothing. (2) With BANK_BOAR: each visit
+counts its fisher's own catches there (pond_catch's own, false for a companion's catch for her player, from
+World._land_catch), and _wanderer_turn sends none before Wanderers.DUE_CATCHES of them, as well as its wanderer.after
+timer: due at the later of the two. Off, the visit's catches are counted and never read. (3) With BANK_BOAR:
+Wanderers.overcome is connected (Main, beside wanderer_due) to Economy.wanderer_overcome, which marks the fisher's
+visit at the wanderer's pond (the id's "wanderer:<pond>:<n>") keen while the visit is live; pond_keen(pond, player_id)
+is then BITE_SOONER_FEEDING (1.0), else 0, and World.try_fish rolls a player's wait to World.cast_wait_most(the water's
+feeding, his keen): fish_wait_most of the keener. The figure: the keenest the water ever feeds (its dawn), so at most
+FISH_WAIT_KEEN, 160 ticks. At midday (feeding 0.15) a wait of 12 to 25 s becomes 12 to 16 s: about 7 casts in 10
+would have waited longer, so it is felt within two casts and is no guarantee (a short wait comes anyway at times); at
+dawn, dusk or in rain it adds little, the fish being keen already. It ends with the visit (visit_ends with no cast,
+1800 steps), is never saved, and is his alone: not his companion's casts, nor another fisher's, nor another water's.
+Nothing is given for a wanderer he had no part in (overcome is not told) or once he has walked away (the visit over).
+The rise rings stay the water's own (FishingView reads Weather.fish_feeding): his bonus is felt in the bite, not drawn,
+which keeps this server only; drawing it would replicate his keen. economy_test _test_bank_boar: flag on, two catches
+of his and three of his companion's past the timer's latest send none, his third sends the boar; a missed one leaves
+the visit unsent and the pond's day unspent, is not sent again till he casts, then is (a boar, the count now 1), and
+one missed after an earlier day's puts that day's record back; overcome makes his casts there bite at most 160 ticks
+(254 at midday without), not another fisher's nor at another water, through the rest of the visit and not past it, nor
+in a new one, and nothing for a fisher whose visit had ended; flag off, due at the timer with no catch, no bite sooner
+(cast_wait_most as fish_wait_most), and a missed one still unspent. Also run: items_test, monster_test (its
+FakeMissedEconomy overrides wanderer_missed); load_check. Server only; protocol unchanged; no new class_name; no
+levels/ file; no line a player reads; no bullet (the package's, at the switch-on).

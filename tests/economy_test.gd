@@ -53,6 +53,7 @@ func _ready() -> void:
 	_test_workings_wanted()
 	_test_camp_traders()
 	_test_ponds()
+	_test_bank_boar()
 	_test_maker_barter()
 	_test_barrow_charges()
 	_test_robbers_band()
@@ -595,6 +596,141 @@ func _test_ponds() -> void:
 	var rod := economy.vendor_sale("p3", "fishing_rod")
 	_check(rod["ok"] and int(rod["gold"]) == 3 and economy.gold("p3") == 2 and int(economy.vendor_sale("p3", "arrows")["gold"]) == 1,
 		"the stall's rod at its own 3 gold, arrows still 1 (%s)" % [rod])
+
+
+## The bank boar, economy's side (983): with Wanderers.BANK_BOAR a visit's
+## wanderer is due no sooner than its fisher's DUE_CATCHES catch (his own,
+## not his companion's); one Wanderers could not bring (wanderer_missed,
+## whatever the flag) leaves the visit unsent, due again at the next cast,
+## and the pond's day unspent; overcome makes his casts bite sooner for the
+## rest of that visit (pond_keen, World.cast_wait_most), and nothing else
+## does. Flag off: every figure as before.
+func _test_bank_boar() -> void:
+	print("\n== the bank boar, economy's side: due at the third catch, a missed one unspent, the bite sooner once overcome (983) ==")
+	var was := Wanderers.BANK_BOAR
+	const POND := "wilds/boar_pond"
+	var make := func() -> Economy:
+		var made := _fresh()
+		made.rules = made.rules.duplicate(true)
+		made.rules["ponds"] = Production.read_rules()["ponds"]
+		return made
+	var after: Array = Production.read_rules()["ponds"]["wanderer"]["after"]
+	var gap := int(Production.read_rules()["ponds"]["wanderer"]["visit_ends"])
+	# A cast every 300 steps, its first [param caught] landing his own catch (a roll of 0.1 lands, 0.9 none) and the first
+	# [param companion_caught] one of his companion's too; it stops at the turn that sends one.
+	var fish_on := func(economy: Economy, sent: Array, casts: int, caught: int, companion_caught: int) -> void:
+		var before := sent.size()
+		for i in casts:
+			_now += 300
+			economy.pond_cast(POND, "p1", Vector2i(40, 40))
+			economy.pond_catch(POND, "p1", 0.1 if i < caught else 0.9)
+			if i < companion_caught:
+				economy.pond_catch(POND, "p1", 0.1, false)
+			economy.tick()
+			if sent.size() > before:
+				return
+
+	Wanderers.BANK_BOAR = true
+	var economy: Economy = make.call()
+	var sent: Array = []
+	economy.wanderer_due.connect(func(pond: String, player_id: String, kind: String, _at: Vector2i) -> void: sent.append([pond, player_id, kind]))
+	economy.pond_cast(POND, "p1", Vector2i(40, 40))
+	fish_on.call(economy, sent, int(after[-1]) / 300 + 4, 2, 3)
+	_check(sent.is_empty(), "flag on: fishing past the timer's latest (%d steps) with two catches of his and three of his companion's, none due" % int(after[-1]))
+	fish_on.call(economy, sent, 1, 1, 0)
+	_check(sent == [[POND, "p1", "boar"]], "his third catch: the boar is due (%s)" % [sent])
+
+	# A missed one (Wanderers.come could bring none and tells economy, as it does while wanderer_due is answered).
+	economy = make.call()
+	sent = []
+	var missing := [true]
+	# It holds the economy that holds it: let go after the row (a cycle leaks at exit).
+	var as_wanderers: Callable = func(pond: String, player_id: String, kind: String, _at: Vector2i) -> void:
+		sent.append([pond, player_id, kind])
+		if missing[0]:
+			economy.wanderer_missed(pond, player_id)
+	economy.wanderer_due.connect(as_wanderers)
+	economy.pond_cast(POND, "p1", Vector2i(40, 40))
+	fish_on.call(economy, sent, int(after[-1]) / 300 + 1, 3, 0)
+	var visit: Dictionary = economy._anglers.get(POND, {}).get("p1", {})
+	_check(sent.size() == 1 and not bool(visit.get("sent", true)) and not economy._wandered.has(POND),
+		"a missed one: the visit unsent, the pond's day and count not spent (%s, %s)" % [visit, economy._wandered])
+	for i in 3:
+		_now += 100
+		economy.tick()
+	_check(sent.size() == 1, "and not sent again till he casts (%d)" % sent.size())
+	missing[0] = false
+	_now += 100
+	economy.pond_cast(POND, "p1", Vector2i(40, 40))
+	economy.tick()
+	_check(sent.size() == 2 and str(sent[1][2]) == "boar" and int(economy._wandered.get(POND, {}).get("p1", {}).get("count", 0)) == 1,
+		"his next cast: due again, the first (a boar), and now the day counts it (%s, %s)" % [sent, economy._wandered])
+	# One missed after an earlier day's: that record put back as it was.
+	economy._wandered[POND]["p1"] = {"count": 3, "day": -5}
+	var put_back: Dictionary = economy._wandered[POND]["p1"].duplicate()
+	economy._anglers.clear()
+	missing[0] = true
+	economy.pond_cast(POND, "p1", Vector2i(40, 40))
+	fish_on.call(economy, sent, int(after[-1]) / 300 + 1, 3, 0)
+	_check(economy._wandered[POND]["p1"] == put_back, "missed after an earlier day's: that day's record as it was (%s)" % [economy._wandered[POND]["p1"]])
+	missing[0] = false
+	economy.wanderer_due.disconnect(as_wanderers)
+
+	# The bite sooner (overcome), and only so.
+	economy = make.call()
+	var fisher := Player.new()
+	fisher.player_id = "p1"
+	var other := Player.new()
+	other.player_id = "p2"
+	economy.pond_cast(POND, "p1", Vector2i(40, 40))
+	economy.pond_cast(POND, "p2", Vector2i(41, 40))
+	_check(economy.pond_keen(POND, "p1") == 0.0, "before: his casts bite as the water's fish do")
+	economy.wanderer_overcome("wanderer:%s:1" % POND, fisher, "driven off")
+	var noon := 0.15
+	_check(economy.pond_keen(POND, "p1") == Economy.BITE_SOONER_FEEDING and economy.pond_keen(POND, "p2") == 0.0
+		and World.cast_wait_most(noon, economy.pond_keen(POND, "p1")) == World.FISH_WAIT_KEEN,
+		"overcome: his casts there bite sooner, at most %d ticks for %d at midday (feeding %.2f); another fisher's not" % [
+			World.cast_wait_most(noon, economy.pond_keen(POND, "p1")), World.fish_wait_most(noon), noon])
+	_check(economy.pond_keen("wilds/reed_pond", "p1") == 0.0, "at another water, none")
+	_now += gap - 10
+	economy.pond_cast(POND, "p1")
+	_check(economy.pond_keen(POND, "p1") == Economy.BITE_SOONER_FEEDING, "fishing on: still, the rest of the visit")
+	_now += gap + 1
+	_check(economy.pond_keen(POND, "p1") == 0.0, "the visit over (no cast for %d steps): it ends" % gap)
+	economy.pond_cast(POND, "p1")
+	_check(economy.pond_keen(POND, "p1") == 0.0, "and a new visit begins without it")
+	economy.wanderer_overcome("wanderer:%s:2" % POND, other, "brought down")
+	_check(economy.pond_keen(POND, "p2") == 0.0, "overcome for one whose visit had ended (walked away): nothing")
+
+	# Flag off: every figure as today.
+	Wanderers.BANK_BOAR = false
+	economy = make.call()
+	sent = []
+	economy.wanderer_due.connect(func(pond: String, player_id: String, kind: String, _at: Vector2i) -> void: sent.append([pond, player_id, kind]))
+	economy.pond_cast(POND, "p1", Vector2i(40, 40))
+	fish_on.call(economy, sent, int(after[-1]) / 300 + 1, 0, 0)
+	_check(sent == [[POND, "p1", "boar"]], "flag off: due at its timer with no catch at all (%s)" % [sent])
+	economy = make.call()
+	economy.pond_cast(POND, "p1", Vector2i(40, 40))
+	economy.wanderer_overcome("wanderer:%s:1" % POND, fisher, "driven off")
+	_check(economy.pond_keen(POND, "p1") == 0.0 and World.cast_wait_most(noon, 0.0) == World.fish_wait_most(noon),
+		"flag off: no bite sooner, the wait as before (%d)" % World.cast_wait_most(noon, 0.0))
+	economy = make.call()
+	sent = []
+	missing[0] = true
+	as_wanderers = func(pond: String, player_id: String, kind: String, _at: Vector2i) -> void:
+		sent.append([pond, player_id, kind])
+		if missing[0]:
+			economy.wanderer_missed(pond, player_id)
+	economy.wanderer_due.connect(as_wanderers)
+	economy.pond_cast(POND, "p1", Vector2i(40, 40))
+	fish_on.call(economy, sent, int(after[-1]) / 300 + 1, 0, 0)
+	_check(sent.size() == 1 and not economy._wandered.has(POND) and not bool(economy._anglers[POND]["p1"]["sent"]),
+		"flag off, the mend still on: a missed one leaves the visit unsent and the day unspent")
+	economy.wanderer_due.disconnect(as_wanderers)
+	fisher.free()
+	other.free()
+	Wanderers.BANK_BOAR = was
 
 
 func _test_barter() -> void:
