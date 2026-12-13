@@ -64112,3 +64112,8 @@ again at a later lull; driven off, a feed and her line; brought down the same da
 of his hearing as it ends, no feed, no line. Six fail on main, as there is nothing there to say or feed. Server only;
 protocol unchanged; no new class_name; levels/companion_traits.json the one levels/ file, its server lines only; lands
 off, no bullet (the package's, at the switch-on, a commit of its own on the coordinator's call after playtest's look).
+
+The switch-on (companions, on the coordinator's call after playtest's joined look of three newcomer sessions at the
+pond): Wanderers.BANK_BOAR true, every piece of the package on with it (enemy-ai's first target, floor, heard and
+overcome; economy's due at the third catch and bite-sooner; companions' warning, line after and bond feed), and the
+package's bullet in voice's words. The rows that set the flag themselves keep it so and put it back.

@@ -45,11 +45,11 @@ signal heard(companion: Companion, beast: Animal, id: String)
 ## and her bond feed. Never for one that gave up or broke off unanswered.
 signal overcome(id: String, fisher: Player, how: String)
 
-## The bank boar's one switch (983): false till companions' switch-on, the
+## The bank boar's one switch (983): on since companions' switch-on, the
 ## commit with voice's words and the bullet. Read by every piece: Animal's
 ## first target, the floor here, heard and overcome, economy's DUE_CATCHES
 ## and bite-sooner, companions' warning, after line and bond feed.
-static var BANK_BOAR := false
+static var BANK_BOAR := true
 ## With BANK_BOAR, a visit's wanderer is due no sooner than its fisher's
 ## catch of this many there (983; economy's _angling reads it), as well as
 ## its wanderer.after.
