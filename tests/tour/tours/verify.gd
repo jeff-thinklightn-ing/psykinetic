@@ -53,6 +53,8 @@ func run(bot: Node) -> void:
 			await _l1fs(bot)
 		"l1pond":
 			await _l1pond(bot)
+		"l1arrive":
+			await _l1arrive(bot)
 		"town853":
 			await _town853(bot)
 		"crypt_plain":
@@ -4240,8 +4242,10 @@ func _l1pond(bot: Node) -> void:
 	var ta: int = bot.now_msec()
 	bot.log_line("VERIFY l1pond at the bank %s %.0f s after her offer (client tick %d), her at %s; server so far %s" % [bot.cell(), (ta - to) / 1000.0, World.tick,
 		str(pet.tile) if pet != null else "-", bot.server_lines("[firststeps]").map(func(l: String) -> String: return l.strip_edges())])
+	await _snap(bot, "l1pond_bank")
 	bot.main._send_chat("Let's go fishing.")
 	await bot.seconds(2.0)
+	await _snap(bot, "l1pond_asked")
 	var moved := 0
 	var caught := 0
 	for c in 10:
@@ -4267,11 +4271,80 @@ func _l1pond(bot: Node) -> void:
 			moved += 1
 		if _l1_fish(bot) > fish0:
 			caught += 1
+		if c < 4:
+			await _snap(bot, "l1pond_cast%d_end" % c)
 		bot.log_line("VERIFY l1pond cast %d: %s; told %s; at %s; server %s" % [c, " -> ".join(states) if not states.is_empty() else "NO CAST", told, bot.cell(),
 			bot.server_lines("fish: ").slice(-2).map(func(l: String) -> String: return l.strip_edges())])
 	bot.log_line("VERIFY l1pond (1) summary: 10 casts, %d fish, %d end \"you moved\"; her since the ask %s; [guide]/[firststeps] since the ask %s" % [caught, moved,
 		_l1fs_her(bot, pet, ta), _l1fs_server(bot, g0, f0)])
 	_gw_on = false
+
+
+## Step 7 at the first catch (the coordinator, v0.1.257): the floating line as it shows, then her card (C, as a player
+## presses it) with her bars, the bars' values logged; C again to close it. Once a run.
+var _l1_rewarded := false
+
+
+func _l1_reward(bot: Node, pet: GridEntity) -> void:
+	if _l1_rewarded:
+		return
+	_l1_rewarded = true
+	await _snap(bot, "loop1_7_reward")
+	bot.log_line("VERIFY loop1 step 7 at the first catch: on screen %s" % [_l1_screen(bot, ["leisure", "company", "bond", "ease", "went fishing"])])
+	await bot.key(KEY_C)
+	await bot.seconds(1.0)
+	var card: Control = bot.main.get("card_page")
+	bot.log_line("VERIFY loop1 step 7 her card: shown %s; bond_bar %s, needs %s, bond_step \"%s\"; on screen %s" % [card.visible if card != null else "no card page",
+		str(pet.get("bond_bar")) if is_instance_valid(pet) else "-", str(pet.get("needs")) if is_instance_valid(pet) else "-",
+		str(pet.get("bond_step")) if is_instance_valid(pet) else "-", _l1_screen(bot, ["leisure", "company", "bond", "ease"])])
+	await _snap(bot, "loop1_7_card")
+	if card != null and card.visible:
+		await bot.key(KEY_C)
+		await bot.seconds(0.5)
+
+
+## 984 (perf, v0.1.257): a still the frame the arrival card lifts, and 2 s after: through the tavern's door out (a click
+## on the door, as perf's cut54) and at a travel into the square (the console's move, the server's own travel).
+var _card_lifts: Array = []
+
+
+func _l1arrive(bot: Node) -> void:
+	await bot.admin("hour 9")
+	var view: Node = bot.main.get("_client3d")
+	var card: Node = bot.main.get("arrival_card")
+	if card == null or not card.has_signal("lifted"):
+		bot.log_line("VERIFY l1arrive: no arrival card with a lifted signal")
+		return
+	card.connect("lifted", func(how: String, held: int) -> void: _card_lifts.append([how, held, bot.now_msec(), World.tick]))
+	await bot.admin("move Tourbot 5 12 umbrage_tavern")
+	await bot.until(func() -> bool: return bot.zone() == "umbrage_tavern", 20.0)
+	await bot.until(func() -> bool: return view == null or not (bool(view.get("building_room")) or bool(view.get("ground_filling"))), 60.0)
+	await bot.seconds(2.0)
+	await _l1a_cross(bot, view, "door")
+	await bot.admin("move Tourbot 222 52 forest")
+	await bot.until(func() -> bool: return bot.zone() == "forest", 20.0)
+	await bot.until(func() -> bool: return view == null or not (bool(view.get("building_room")) or bool(view.get("ground_filling"))), 60.0)
+	await bot.seconds(2.0)
+	await _l1a_cross(bot, view, "square")
+
+
+func _l1a_cross(bot: Node, view: Node, tag: String) -> void:
+	var n0 := _card_lifts.size()
+	var from: String = bot.zone()
+	var t0: int = bot.now_msec()
+	match tag:  # (No async lambda: a match, as arrive41.)
+		"door":
+			await bot.click(Vector2i(5, 14))
+		"square":
+			await bot.admin("move Tourbot 218 202 wilds")
+	var lifted: bool = await bot.until(func() -> bool: return _card_lifts.size() > n0, 40.0)
+	await _snap(bot, "l1arrive_%s_lift" % tag)
+	var lift: Array = _card_lifts[n0] if lifted else []
+	bot.log_line("VERIFY l1arrive %s: from %s to %s at %s; the card lifted %s (%s) %.1f s after the step; still at the lift: ground_filling %s, building_room %s" % [tag, from,
+		bot.zone(), bot.cell(), lifted, lift, (bot.now_msec() - t0) / 1000.0, view.get("ground_filling") if view != null else "-", view.get("building_room") if view != null else "-"])
+	await bot.seconds(2.0)
+	await _snap(bot, "l1arrive_%s_2s" % tag)
+	bot.log_line("VERIFY l1arrive %s +2 s: ground_filling %s" % [tag, view.get("ground_filling") if view != null else "-"])
 
 
 func _loop1(bot: Node) -> void:
@@ -4381,6 +4454,8 @@ func _loop1(bot: Node) -> void:
 				break
 			await bot.frames(2)
 		bot.log_line("VERIFY loop1 far cast: %s; fish on me %d" % [" -> ".join(far_states), _l1_fish(bot)])
+		if _l1_fish(bot) > 0:
+			await _l1_reward(bot, pet)
 		await bot.seconds(1.5)
 	else:
 		_guess(bot, "the click on the pond cast nothing: walked to the dry bank (222,227)")
@@ -4423,8 +4498,8 @@ func _loop1(bot: Node) -> void:
 			if not first_catch:
 				first_catch = true
 				await bot.seconds(2.0)
-				bot.log_line("VERIFY loop1 first catch: on screen %s; her %s" % [_l1_screen(bot, ["leisure", "company", "bond", "regard"]), _l1_her_lines(bot, pet, asked4)])
-				await _snap(bot, "loop1_7_reward")
+				bot.log_line("VERIFY loop1 first catch in the casts: on screen %s; her %s" % [_l1_screen(bot, ["leisure", "company", "bond", "regard"]), _l1_her_lines(bot, pet, asked4)])
+				await _l1_reward(bot, pet)
 		var told: Array = _l1_told(bot, told0)
 		casts.append("%d: %s%s; told %s" % [c, " -> ".join(states) if not states.is_empty() else "NO CAST", " (CAUGHT)" if got else "", told])
 		bot.log_line("VERIFY loop1 cast %s; rod in slot %d; server %s" % [casts.back(), _slot_of(bot, "rod"), bot.server_lines("fish: ").slice(-2)])
