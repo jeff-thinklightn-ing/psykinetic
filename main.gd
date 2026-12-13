@@ -3386,14 +3386,14 @@ func _free_drive(delta: float) -> bool:
 		if Time.get_ticks_msec() <= int(waiting["until"]) and String(waiting["zone"]) == String(player.zone):
 			_free_route(player, waiting["tile"])
 			_free["held"] = false  # No button held through it: never a steer.
-	var intent := _wind_up_held(player, _free_intent(player, own))
+	var held := minf(delta, 0.1)
+	var intent := _wind_up_held(player, _free_intent(player, own, held))
 	_free_chase_step(player, own.shown(player), intent)
 	_record_walk(player)
 	if intent != Vector2.ZERO:
 		player.aim = Vector2.ZERO
 	elif Net.controls == "wasd" and (_free["path"] as Array).is_empty():
 		_aim_at_cursor(player)
-	var held := minf(delta, 0.1)
 	var commands := own.hold(player, intent, held)
 	if not _niche_lean.is_empty() and intent != Vector2.ZERO and intent == _niche_lean["way"]:
 		# 608 amended (10): a niche's lean spends the time its commands carry (a frame's
@@ -3449,7 +3449,10 @@ func _on_own_winding(direction: Vector2i, ticks: int) -> void:
 
 
 ## The way the player means to go this frame, a unit vector or ZERO.
-func _free_intent(player: Player, own: FreeNet.Own) -> Vector2:
+## [param frame_s]: the seconds this frame's command carries (_free_drive's
+## min(delta, 0.1)); 0 (a direct call that gives no frame) leaves the last
+## cell's intent as it was before 689 amended (15) (_free_onto_centre).
+func _free_intent(player: Player, own: FreeNet.Own, frame_s := 0.0) -> Vector2:
 	if is_typing():
 		return Vector2.ZERO
 	if _arriving() and Net.test_walk.is_empty() and Net.test_latency <= 0:
@@ -3552,8 +3555,10 @@ func _free_intent(player: Player, own: FreeNet.Own) -> Vector2:
 				return (Vector2(_free["path"][0]) - at).normalized()
 			if _free_no_headway(player, own, at, path):
 				return Vector2.ZERO if (_free["path"] as Array).is_empty() else (Vector2(_free["path"][0]) - at).normalized()
-			# The last cell: slower as it comes, so it stops on the centre.
-			return way.normalized() * (clampf(way.length() * 4.0, 0.2, 1.0) if path.size() == 1 else 1.0)
+			if path.size() > 1:
+				return way.normalized()
+			# The last cell: slower as it comes, so it stops on the centre, and never past it in one frame.
+			return _free_onto_centre(player, own, next, way.normalized() * clampf(way.length() * 4.0, 0.2, 1.0), frame_s)
 		if path.size() == 1 and not own.pending.is_empty():
 			# 689 amended (6): the last cell is kept till the server has every step: one
 			# it dropped (a stall past FREE_BANK_TICKS) puts the body back
@@ -3561,6 +3566,35 @@ func _free_intent(player: Player, own: FreeNet.Own) -> Vector2:
 			return Vector2.ZERO
 		path.pop_front()
 	return Vector2.ZERO
+
+
+## 689 amended (15) (TASK 41): the last cell's [param intent] cut to the one that puts the
+## body on [param centre] at the end of the command this frame closes, never past it. The
+## slowing (clampf(d * 4, 0.2, 1)) passed the centre in any frame over about 67 ms in the
+## last quarter cell (a laptop's frames while stills were taken ran to 480 ms), and the next
+## frame walked him back. In a headless walk with long frames that step back (turning him
+## round, World._free_glide facing any intent) was one way his companion was stepped aside at
+## a stand (Heel.keep_clear, _aside); on the Lenovo's drawn client her asides at stands were
+## as many with this as without (689 amended (15) in docs/decisions.md): what moves her
+## there is not found here. The command's time is [param frame_s] and the
+## open command's seconds (FreeNet.Own.hold re-glides the open window whole with the newest
+## intent), from Own.base, where that glide starts; the pace is the server's own for that
+## glide, World.step_ticks(player, World._free_axis(intent), Own.held) cells a tick at a full
+## intent (its walk, winded, the speed buff, its load, a crouch and the ground: what
+## World._free_glide reads). Where the slowing does not reach past the centre (every frame
+## under about 67 ms) the intent is the slowing's, number for number. [param frame_s] 0: as
+## before.
+func _free_onto_centre(player: Player, own: FreeNet.Own, centre: Vector2, intent: Vector2, frame_s: float) -> Vector2:
+	if frame_s <= 0.0 or intent == Vector2.ZERO:
+		return intent
+	var from := own.base if own.base != Vector2.INF else player.free_pos
+	var cell := own.held if own.held != World.NO_CELL else player.tile
+	var seconds := frame_s + (own.open_seconds if own.open_intent != Vector2.ZERO else 0.0)
+	var reach := seconds * World.TICK_RATE / maxf(World.step_ticks(player, World._free_axis(intent), cell), 0.001)
+	var left := centre - from
+	if reach <= 0.0 or intent.length() * reach <= left.length():
+		return intent
+	return (left / reach).limit_length(1.0)
 
 
 ## 689 amended (9), the backstop (the coordinator's, after physics' drawn walk

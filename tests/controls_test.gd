@@ -50,6 +50,7 @@ func _ready() -> void:
 	_test_telegraph_message()
 	_test_item_keys()
 	_test_free_click()
+	_test_free_onto_centre()
 	_test_free_press_once()
 	_test_guide_route()
 	_test_free_pull()
@@ -2882,6 +2883,123 @@ func _test_free_click() -> void:
 	player.free_view = null
 	Net.controls = saved
 
+
+## 689 amended (15) (TASK 41): a click's last cell never passes its
+## centre in one frame. Four cells east by click on a clear strip, the client's own frames of 1/60 to 0.48 s (each command held
+## min(dt, 0.1) s, as Main._free_drive holds it), at a walk, a run (a speed buff of 0.5) and a crouch: with the
+## frame given (_free_onto_centre) and without it (main's slowing, clampf(d * 4, 0.2, 1) alone). Main's passed
+## the centre in every frame of 0.1 s and over and walked back (and turned round: World._free_glide faces any
+## intent). Now: no step back, no turn, on the centre (within the route's own 0.05) and the route ended, the
+## last cell's frames beside main's; at 1/60 s frames the last cell's intents are main's, number for number;
+## and Main._free_drive gives _free_intent its frame (a 0.25 s run through it steps back none).
+func _test_free_onto_centre() -> void:
+	print("\n== a click's last cell: on its centre, never past it, at any frame length (689 amended (15)) ==")
+	var saved: String = Net.controls
+	Net.controls = "click"
+	var rows: Array[String] = []
+	var faults: Array[String] = []
+	for pace: String in ["walk", "run", "crouch"]:
+		for dt: float in [1.0 / 60.0, 0.05, 0.1, 0.25, 0.48]:
+			var now := _onto_centre_walk(pace, dt, true)
+			var was := _onto_centre_walk(pace, dt, false)
+			rows.append("%s %.3f: last cell %d frames (main %d), off %.3f (main %.3f), back %d turned %d (main %d, %d)" % [pace, dt,
+				now["last"], was["last"], now["off"], was["off"], now["backs"], now["turns"], was["backs"], was["turns"]])
+			if not now["ended"] or float(now["off"]) > 0.05 or int(now["backs"]) > 0 or int(now["turns"]) > 0:
+				faults.append("%s %.3f: ended %s off %.3f back %d turned %d" % [pace, dt, now["ended"], now["off"], now["backs"], now["turns"]])
+			if dt < 0.02 and now["intents"] != was["intents"]:
+				faults.append("%s at 1/60 s: the last cell's intents %s, main's %s" % [pace, now["intents"], was["intents"]])
+	var driven := _onto_centre_walk("walk", 0.25, true, true)
+	print("  (from %s: %s; through _free_drive at 0.25 s: back %d, turned %d, off %.3f)" % [driven["from"], "; ".join(rows), driven["backs"], driven["turns"], driven["off"]])
+	_check(driven["from"] != Main.NONE and faults.is_empty(), "every pace and frame: on the centre, the route ended, never a step back nor a turn; at 1/60 s main's own intents (%s)" % [
+		"; ".join(faults) if not faults.is_empty() else "all"])
+	_check(driven["ended"] and int(driven["backs"]) == 0 and int(driven["turns"]) == 0 and float(driven["off"]) <= 0.05,
+		"Main._free_drive gives _free_intent its frame: at 0.25 s frames no step back (%d), no turn (%d)" % [driven["backs"], driven["turns"]])
+	Net.controls = saved
+
+
+## One of _test_free_onto_centre's walks: four cells east by click on _onto_centre_from's strip at [param pace], frames of
+## [param dt] s, the frame given to _free_intent when [param capped] (else main's slowing), or the whole of
+## Main._free_drive when [param drive]. {from: the strip's start (_onto_centre_from), last: the frames the last cell took, off: how far off its centre he
+## ended, ended: the route empty, backs: ticks his centre went back west, turns: ticks he faced other than
+## east, intents: the last cell's intents, each to 1/1000}.
+func _onto_centre_walk(pace: String, dt: float, capped: bool, drive := false) -> Dictionary:
+	var out := {"last": 0, "off": 0.0, "ended": false, "backs": 0, "turns": 0, "intents": [], "from": _onto_centre_from()}
+	if out["from"] == Main.NONE:
+		return out
+	var from: Vector2i = out["from"]
+	var to := from + Vector2i(4, 0)
+	var player := _place_player(from)
+	_kill_monsters()
+	_free_start(player)
+	player.free_view = null
+	player.facing = Vector2i(1, 0)
+	player.crouched = pace == "crouch"
+	player.buffs.erase("speed")
+	if pace == "run":
+		World.add_buff(player, "speed", 0.5, 100000)
+	var own: Variant = _main._free_own(player)
+	_main._free_route(player, to)
+	_main._free["held"] = false
+	var clock := 0.0
+	var next_tick := World.TICK_DT
+	var last_x := player.free_pos.x
+	for i in 1200:
+		var path: Array = _main._free["path"]
+		if path.is_empty() and own.pending.is_empty():
+			out["ended"] = true
+			break
+		var held := minf(dt, 0.1)
+		player.free_allowance = World.FREE_COMMANDS_PER_SECOND
+		if path.size() == 1:
+			out["last"] += 1
+		if drive:
+			_main._free_drive(dt)
+		else:
+			var intent: Vector2 = _main._wind_up_held(player, _main._free_intent(player, own, held if capped else 0.0))
+			if path.size() == 1 and not (_main._free["path"] as Array).is_empty():
+				(out["intents"] as Array).append(Vector2(snappedf(intent.x, 0.001), snappedf(intent.y, 0.001)))
+			var commands: Array[Dictionary] = own.hold(player, intent, held)
+			if not commands.is_empty():
+				World.take_free(player, commands)
+		clock += dt
+		while clock >= next_tick:
+			World.step()
+			next_tick += World.TICK_DT
+			if player.free_pos.x < last_x - 0.0005:
+				out["backs"] += 1
+			if player.facing != Vector2i(1, 0):
+				out["turns"] += 1
+			last_x = player.free_pos.x
+	for i in 5:
+		World.step()
+		if player.free_pos.x < last_x - 0.0005:
+			out["backs"] += 1
+		last_x = player.free_pos.x
+	out["off"] = player.free_pos.distance_to(Vector2(to))
+	player.crouched = false
+	player.buffs.erase("speed")
+	player.free_view = null
+	_stop_walk()
+	return out
+
+
+## A clear strip for _onto_centre_walk: the west end of 5 cells east by 3 rows, every cell walkable and free
+## (but for the player and his companion, whom he walks through), no door's: nothing to press or go round.
+## Main.NONE if the room has none.
+func _onto_centre_from() -> Vector2i:
+	var doors := Companion.door_cells()
+	for y in range(-2, 40):
+		for x in range(-2, 40):
+			var ok := true
+			for dx in 5:
+				for dy in range(-1, 2):
+					var at := Vector2i(x + dx, y + dy)
+					var there := World.get_entity_at(at)
+					if not World.is_walkable(at) or doors.has(at) or World.is_burning(at) or not (there == null or there is Player or there is Companion):
+						ok = false
+			if ok:
+				return Vector2i(x, y)
+	return Main.NONE
 
 ## A click route into a crate presses only with the walk that touches it,
 ## then waits to see it move (while commands are pending, and

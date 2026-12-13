@@ -41545,6 +41545,41 @@ look (tests/tour/tours/fallwalk.gd, a local server, no window): 4 falls with the
 rebuilt (2 with the keys held, 1 by click), each walking 0.49 to 0.51 s after the return with no step back. Server and client;
 protocol changed (60); no new class_name; no levels/ file.
 
+689 amended (15) (decision_number.sh's label; the coordinator's TASK 41, 2026-12-12, looking into Jeff's report that
+his companion zig-zags behind him, from playtest's pause run on the Lenovo, C:/dev/review/look/v0.1.251/pause251/): a
+click route's last cell never passes its centre in one frame. Its slowing, clampf(d * 4, 0.2, 1) of a full intent,
+held a frame (Main._free_drive's min(delta, 0.1) s), carried the body past the centre in any frame over about 67 ms in
+the last quarter cell, and the next frame walked it back; at a run with 0.25 and 0.48 s frames it rocked on the centre
+and never ended. In a headless walk with long frames that step back was one way she is stepped aside at a stand: the
+server faced him round (World._free_glide faces any intent) and Heel.keep_clear read the step as his way through her
+cell (its next cells and travel cells), so she stepped a cell aside (Heel._aside, +y by World.DIRECTIONS' order). It
+is not the cause on a drawn client. The joined look on the Lenovo (zoom 0.4; before
+C:/dev/review/look/v0.1.251/pause251d on main 3d3e2a201, after C:/dev/review/look/v0.1.251/pause251e on this take): past
+the centre at leg ends up to +0.164 with steps back of 0.030 to 0.204 before, none above +0.002 and no step back at any
+stand after; her asides 7 of 14 leg-end stands before and 7 of 14 after, two of the after ones at arrivals whose
+longest last-quarter frame was 11 and 12 ms; his facing turned back in the stand at 6 of 7 asides before and 5 of 7
+after, with no step back; the walk with no stills (frames 12 ms median, stands 0.5 to 0.65 s) 0 of 4 both. What moves
+her at a stand on a drawn client is not found here; the server's side (a centring nudge neither turning him nor
+counting as a way) is unbuilt and unjudged. Main._free_onto_centre cuts the last cell's intent to the one that ends
+the frame's command on the centre: the command's time is the frame's and the open command's (FreeNet.Own.hold
+re-glides the open window whole with the newest intent), from Own.base, at the server's own pace for that glide,
+World.step_ticks(player, World._free_axis(intent), Own.held) cells a tick at a full intent (his walk, winded, the
+speed buff, his load, a crouch and the ground: what World._free_glide reads). Where the slowing does not reach the
+centre it is left as it was, number for number. _free_intent takes the frame as frame_s; a call that gives none (a
+test's) keeps the old slowing. An intent under the slowing's 0.2 floor is moved by the server as any is (its speed
+times the intent; only one under 0.001 is none, and quantise drops one under 1/254 an axis); _wind_up_held sends any
+intent under World.WIND_UP_LEAVE_INTENT (0.5) as none while his own wind-up holds, as it did the slowing's. WASD and a
+click on his own cell (689 amended (2), in _free_route) never reach the last cell's slowing. Rows: controls_test
+_test_free_onto_centre (four cells east by click on a clear strip, frames of 1/60, 0.05, 0.1, 0.25 and 0.48 s, at a
+walk, a run (a speed buff of 0.5) and a crouch, with and without the frame: every walk ends on the centre (within the
+route's 0.05) with no step back and no turn, in the same frame count as main's or fewer; at a run with 0.25 and 0.48 s
+frames main's stepped back 597 times and never ended, now 7 frames; at 1/60 s the last cell's intents are main's; one
+walk through _free_drive at 0.25 s steps back none) and companion_test _test_heel_client_stops (the wilds, the
+client's own click walk, legs of 4 cells east and west with stands of 0.3, 0.6, 1.0 and 1.5 s, 32 stands a frame
+length: with main's slowing she stepped aside at 12 of 32 at 0.1, 0.25 and 0.48 s frames, his steps back 16; now 0 of
+32 at every frame, none back, no turn: the headless way only). Client only; protocol unchanged; no new class_name; no
+levels/ file.
+
 ## 703: removing the player's grid path
 
 Free walk has been the default since 693; a player's body is to walk only

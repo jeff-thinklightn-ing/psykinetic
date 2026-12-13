@@ -199,6 +199,7 @@ func _second_half() -> void:
 	_test_heel_no_way()
 	_test_heel_free_leader()
 	_test_heel_paced()
+	_test_heel_client_stops()
 	_test_guide_free()
 	_test_look_asked()
 	_test_reset_free()
@@ -9836,6 +9837,148 @@ func _test_heel_paced() -> void:
 	_put(owner, owner_was)
 	_put(pet, pet_was)
 	_settle(pet)
+
+## 689 amended (15) (TASK 41). On an open stretch of the wilds he walks the client's own click walk
+## (Main._free_intent and FreeNet.Own.hold, frames of dt s, the commands taken at once) in legs of 4 cells, east
+## and west, standing 0.3, 0.6, 1.0 and 1.5 s at each leg's end: 32 stands a frame length. With main's slowing
+## (no frame given: printed beside, not checked) the last cell passed the centre in frames of 0.1 s and over, the
+## next frame walked him back at her and turned him round, and she stepped a cell aside at 12 of 32 stands at
+## 0.1, 0.25 and 0.48 s (none at 0.016 and 0.05). Now, in this headless walk: no step back of his, no turn, and
+## she stays on his line. On the Lenovo's drawn client her asides were as many with the mend (docs/decisions.md):
+## this row holds the headless way only.
+func _test_heel_client_stops() -> void:
+	print("\n== the client's click walk at any frame length: he stops on the centre, and she stays on his line at his stands (689 amended (15)) ==")
+	var here := String(World.zone.name)
+	var came_from := _player().tile
+	var controls_was: String = Net.controls
+	var steps_were := World.steps  # Its 20000-odd ticks put back: the later rows' day (the rabbit's road row sees by it).
+	Net.controls = "click"
+	_main.travel(Net.local_id, "wilds", "", {}, Vector2i(188, 208))
+	World.enter_named("wilds")
+	var owner := _player()
+	var pet := _companion()
+	var start := _open_stretch(owner)
+	var rows: Array[String] = []
+	var worst := {"asides": 0, "backs": 0, "turns": 0, "stands": 0}
+	var on_main: Array[String] = []
+	if start != NONE_CELL and pet != null:
+		for dt: float in [1.0 / 60.0, 0.05, 0.1, 0.25, 0.48]:
+			for capped: bool in [true, false]:
+				var sum := {"asides": 0, "backs": 0, "turns": 0, "stands": 0}
+				for way: int in [1, -1]:
+					for stand: float in [0.3, 0.6, 1.0, 1.5]:
+						_client_legs(owner, pet, start + Vector2i(3, 0) if way == 1 else start + Vector2i(25, 0), way, dt, stand, capped, sum)
+				var row := "%.3f s frames: asides %d of %d stands, his steps back %d, turns %d" % [dt, sum["asides"], sum["stands"], sum["backs"], sum["turns"]]
+				if capped:
+					rows.append(row)
+					for key: String in worst:
+						worst[key] = maxi(int(worst[key]), int(sum[key])) if key != "stands" else int(worst[key]) + int(sum[key])
+				else:
+					on_main.append(row)
+	print("  (now: %s)" % ["; ".join(rows)])
+	print("  (main's slowing, uncapped: %s)" % ["; ".join(on_main)])
+	_check(start != NONE_CELL and int(worst["stands"]) == 160 and int(worst["asides"]) == 0 and int(worst["backs"]) == 0 and int(worst["turns"]) == 0,
+		"at 0.016 to 0.48 s frames, 32 stands each: she never steps off his line, and he never steps back nor turns (%s)" % ["; ".join(rows) if not rows.is_empty() else "no open stretch"])
+	owner.free_view = null
+	Net.controls = controls_was
+	World.steps = steps_were
+	_main.travel(Net.local_id, here, "", {}, came_from)
+	World.enter_named(here)
+
+
+const NONE_CELL := Vector2i(-1, -1)
+
+
+## A straight stretch 31 by 5 near [param owner]: walkable, free (but for him and her), no door's cell, no gap,
+## out of doors, not burning, and no creature within 12 of it (none is killed: later rows walk the wilds' own);
+## its west end's middle cell, NONE_CELL if none.
+func _open_stretch(owner: Player) -> Vector2i:
+	var doors := Companion.door_cells()
+	var creatures: Array[Vector2i] = []
+	for entity in World.get_entities():
+		if entity is Monster and entity.spawned:
+			creatures.append(entity.tile)
+	for y in range(owner.tile.y - 60, owner.tile.y + 60):
+		for x in range(owner.tile.x - 80, owner.tile.x + 80):
+			var ok := true
+			for dx in range(-2, 29):
+				for dy in range(-2, 3):
+					var at := Vector2i(x + dx, y + dy)
+					var there := World.get_entity_at(at)
+					if not World.is_walkable(at) or not (there == null or there is Player or there is Companion) or doors.has(at) \
+							or Heel.pinch(at) or Companion._inside_of(at) != Companion._inside_of(Vector2i(x, y)) or World.is_burning(at):
+						ok = false
+						break
+				if not ok:
+					break
+			for at: Vector2i in creatures:
+				if ok and at.x >= x - 14 and at.x <= x + 40 and absi(at.y - y) <= 14:
+					ok = false
+			if ok:
+				return Vector2i(x, y)
+	return NONE_CELL
+
+
+## One run of _test_heel_client_stops: he set on [param from], she 2 behind, five legs of 4 cells [param way]
+## (1 east, -1 west) by click, frames of [param dt] s (each command held min(dt, 0.1) s as Main._free_drive
+## holds it; [param capped] false gives _free_intent no frame, main's slowing), a stand of [param stand] s after
+## each of the first four. Into [param sum]: her stands off his row, his steps back (his centre going back
+## along [param way] between ticks) and his turns (his facing other than [param way] once he set off).
+func _client_legs(owner: Player, pet: Companion, from: Vector2i, way: int, dt: float, stand: float, capped: bool, sum: Dictionary) -> void:
+	_put(owner, from)
+	World.free_drop(owner)
+	owner.free_pos = Vector2(from)
+	owner.free_way = Vector2.ZERO
+	owner.free_view = null
+	owner.facing = Vector2i(way, 0)
+	_put(pet, from - Vector2i(2 * way, 0))
+	_settle(pet)
+	pet.heel.catching_up = false
+	var own: Variant = _main._free_own(owner)
+	var row := from.y
+	var target := from
+	var clock := 0.0
+	var next_tick := World.TICK_DT
+	var last_x := owner.free_pos.x
+	for leg in 5:
+		target += Vector2i(4 * way, 0)
+		_main._free_route(owner, target)
+		_main._free["held"] = false
+		for i in 600:
+			if (_main._free["path"] as Array).is_empty() and own.pending.is_empty():
+				break
+			var held := minf(dt, 0.1)
+			owner.free_allowance = World.FREE_COMMANDS_PER_SECOND
+			var intent: Vector2 = _main._wind_up_held(owner, _main._free_intent(owner, own, held if capped else 0.0))
+			var commands: Array[Dictionary] = own.hold(owner, intent, held)
+			if not commands.is_empty():
+				World.take_free(owner, commands)
+			clock += dt
+			while clock >= next_tick:
+				World.step()
+				next_tick += World.TICK_DT
+				if (owner.free_pos.x - last_x) * way < -0.0005:
+					sum["backs"] += 1
+				if owner.facing != Vector2i(way, 0):
+					sum["turns"] += 1
+				last_x = owner.free_pos.x
+		if leg == 4:
+			break
+		sum["stands"] += 1
+		var off := pet.tile.y != row
+		for i in roundi(stand * World.TICK_RATE):
+			World.step()
+			off = off or pet.tile.y != row
+			if (owner.free_pos.x - last_x) * way < -0.0005:
+				sum["backs"] += 1
+			if owner.facing != Vector2i(way, 0):
+				sum["turns"] += 1
+			last_x = owner.free_pos.x
+		if off:
+			sum["asides"] += 1
+	for i in 10:
+		World.step()
+	_main._free["path"] = []
 
 
 func _test_heel_no_way() -> void:

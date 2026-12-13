@@ -11,6 +11,7 @@ notes (decision 324).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 - Towns: a house's door lantern is dark by day and lights with its windows in the evening, and the temple's burns low by day and full after dark (489 amended (9)).
+- A click-walk stops on the cell's centre and stays there, even while the game runs slowly (689 amended (15)).
 
 ## v0.1.253
 
