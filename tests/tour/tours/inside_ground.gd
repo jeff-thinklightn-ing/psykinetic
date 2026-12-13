@@ -12,7 +12,7 @@ extends "res://tests/tour/tours/inside_day.gd"
 ## The sections (TOUR_ONLY or remote_shot.sh's --tour-only), each writing Client3D.inside_floor_knob (the static dict
 ## --look-inside-floor fills) for umbrage_tavern before anything is drawn:
 ##   g_main: 0 (no lift: main's floor, the sim's cell light alone; the walls are the day floor's to leave, so main's too)
-##   g50: 0.50, g55: 0.55 (level.json's own, by the knob as well), g60: 0.60
+##   g50: 0.50, g55: 0.55, g60: 0.60 (level.json's own since the sweep, by the knob as well)
 ##   (none): no knob, level.json's day_floor.
 ## Walks are inside_day's (_walk: legs clicked on the screen); the first step inside is the console's move, logged.
 ## Headless (no Client3D) the stands are walked and logged, no still and no CELLS line.

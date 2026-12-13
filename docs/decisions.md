@@ -63093,27 +63093,35 @@ every hour. The sim's light, sight, stealth and the lantern rule are untouched. 
 21:00 and 03:00 on the three floors and the smithy, and the knob's. The server goes out with the client that carries it.
 946 amended (4): the Mughouse's ground floor by day, a floor-only noon (environment; TASK 43, the coordinator's yes of
 2026-12-12 to environment's proposal A; Jeff's report of 11-15, "the inside reminds me a of a dungeon, no natural light").
-The ground floor has no noon of its own, so 946 amended (3)'s lift never reached it: its boards were drawn from the sim's
-cell light alone, the level's "ambient" 0.35 at every hour (floor_brightness 0.451, 0.174 of the colour), and at noon
-they were the darkest of the house's three floors (the boards' light, computed: 0.167 of their colour against
-upstairs' 0.263). The common room hides it with its candles, its hearth, three windows and the street door; the kitchen
-and the keeper's room have none of those and read dark. Their walls are right (energy 0.9625 at noon), so the noon is
-not raised (it would raise the walls too). A level's optional "day_floor" (floor_brightness's units, 0..1) is the least
-its ground is drawn at by full daylight: Client3D.inside_day_floor reads the look's knob (inside_floor_knob,
+The ground floor has no noon of its own, so 946 amended (3)'s lift never reached it: its boards are drawn from the
+sim's cell light alone, the level's "ambient" 0.35 at every hour. The common room has its candles, its hearth, three
+windows and the street door; the kitchen, the keeper's room and the stair room have none of those but the stair room's
+one window. Measured on main (the sweep's g_main stills, a joined client on a local server on the Lenovo, 12-12): at
+noon in the inside view the floor's mean in the room's own cells (0..255 luma) is 51.9 in the kitchen, 58.0 in the
+keeper's room and 58.8 in the stair room, against the common room's 77.0. Their walls are right, so the noon is not
+raised (it would raise the walls too). A level's optional "day_floor" (floor_brightness's units, 0..1) is the least its
+ground is drawn at by full daylight: Client3D.inside_day_floor reads the look's knob (inside_floor_knob,
 --look-inside-floor=<level>=<f>, set_inside_floor; 0 draws main's floor; off in a template build), else the terrain's
-key, else its pack's (pack_floor, as pack_noon), else none. inside_floor_lift takes it in place of
-floor_brightness(its noon) when set; a keyed floor without it is as 946 amended (3) has it, and a floor with neither is
-main's. The walls' noon (inside_noon), the lantern's share and every night are untouched. The ground floor sets 0.55
-(about upstairs' boards at noon: 0.258 of the colour against 0.263), the value the sweep settles. It follows the day as
-946 amended (3)'s does: day = smoothstep(TWILIGHT_LOW, TWILIGHT_HIGH, the sun's elevation) at the inside's clock step,
-so the least is 0.55 until 17:00, 0.485 at 17:30, 0.312 at 18:00, 0.122 at 18:30, 0.007 at 19:00 and 0 from 19:30 (the
-view's own reads). Under the sim's 0.451 it shows nothing, so the ground floor's boards are main's again from about
-17:45. Level.level_from passes the key through (drawn only: level_test fails on any other reader under sim/, net/,
-server/, builder/ or main.gd, as for "day_ambient"); editor/editor_fields.gd lists it NOT_OFFERED; tools/make_interior.py
-passes it from the spec. levels/umbrage_tavern/level.json and the spec carry it (the level's file by hand:
-make_interior.py would drop the building codes and spots other tools laid). view_world_test: the ground floor's least at
-12:00, 18:00, 21:00 and 03:00, its evening by the half hour, its walls' noon and lantern share as main's, and the floor
-knob at 0, 0.60 and cleared. The look's tour tests/tour/tours/inside_ground.gd (sections g_main, g50, g55, g60). The
+key, else its pack's (pack_floor, as pack_noon), else none. inside_floor_lift takes it in place of floor_brightness(its
+noon) when set; a keyed floor without it is as 946 amended (3) has it, and a floor with neither is main's. The walls'
+noon (inside_noon), the lantern's share and every night are untouched. The ground floor sets 0.60, the coordinator's
+pick from the sweep (12-12, 128 stills, main beside 0.50, 0.55 and 0.60, the four ground-floor rooms at 12:00, 18:00 and
+21:00, the inside view and the low camera). Measured on the side rooms' boards at noon: 0.50 changed nothing, 0.55
+lifted them about 10% and 0.60 about 20% (inside view, main / 0.50 / 0.55 / 0.60: kitchen 51.9 / 51.4 / 57.2 / 62.2,
+keeper's room 58.0 / 58.4 / 63.2 / 65.2, stair room 58.8 / 58.1 / 62.8 / 67.0). So the boards' base on main is nearer
+0.50 than the 0.451 the code reads them as (floor_brightness of the sim's 0.35); the cause of that gap is not found.
+The common room is lifted less: its whole noon inside view from 71.5 to 79.1, no pixel clipped. At 18:00 and 21:00
+every room's floor, in both views and with the lantern lit or out, measured within 1.0 of main's. The lift follows the
+day as 946 amended (3)'s does, day = smoothstep(TWILIGHT_LOW, TWILIGHT_HIGH, the sun's elevation) at the inside's clock
+step: the least is 0.60 until 17:00, 0.529 at 17:30, 0.341 at 18:00, 0.133 at 18:30, 0.008 at 19:00 and 0 from 19:30
+(the view's own reads; at 18:00, under the boards' base, the stills read as main's). Level.level_from passes the key
+through (drawn only: level_test fails on any other reader under sim/, net/, server/, builder/ or main.gd, as for
+"day_ambient"; release's no-new-number line above PROTOCOL_REVISION names it); editor/editor_fields.gd lists it
+NOT_OFFERED; tools/make_interior.py passes it from the spec. levels/umbrage_tavern/level.json and the spec carry it
+(the level's file by hand: make_interior.py would drop the building codes and spots other tools laid). view_world_test:
+the ground floor's least at 12:00, 18:00, 21:00 and 03:00, its evening by the half hour, its walls' noon and lantern
+share as main's, and the floor knob at 0, 0.50 and cleared. The look's tour tests/tour/tours/inside_ground.gd (sections
+g_main, g50, g55, g60). Windows in the kitchen and the keeper's room are maps', put to them after this lands. The
 server goes out with the client that carries it.
 
 ## 977. The people's run as a body: the lean from the feet, the arms in, the pelvis and the chest (animation; the coordinator's approval, 2026-11-17)

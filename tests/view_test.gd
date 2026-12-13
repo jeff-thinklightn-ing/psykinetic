@@ -5517,9 +5517,9 @@ func _test_daylight_indoors() -> void:
 	# main's); the ground floor's and the smithy's 0 at every hour (main's _floor_least indoors); the base -1
 	# everywhere (the lift in the albedo's max(), none in EMISSION's). A ground built between steps takes the same
 	# (_inside_floor_least); the look's knob lifts by its own value.
-	# 946 amended (4), TASK 43: the ground floor's day floor ("day_floor" 0.55): its least at noon that value, at 18:00
+	# 946 amended (4), TASK 43: the ground floor's day floor ("day_floor" 0.60): its least at noon that value, at 18:00
 	# that times the day, by night 0; its walls' noon (inside_noon 0.70, energy 0.9625) and its lantern's share as main's,
-	# the day floor read by the floor alone; the floor knob (set_inside_floor) at 0 draws main's floor, at 0.60 its own.
+	# the day floor read by the floor alone; the floor knob (set_inside_floor) at 0 draws main's floor, at 0.50 its own.
 	var lift_read := {}
 	var lift_bad: Array[String] = []
 	var smithy_lit := false
@@ -5535,7 +5535,7 @@ func _test_daylight_indoors() -> void:
 		if name == "umbrage_tavern":
 			ground_walls = [own_floor, Client3D.inside_day_keyed(_rig._terrain), Client3D.inside_noon(_rig._terrain),
 					Client3D.inside_day_energy(_rig._terrain, 0.55), Client3D.inside_lantern_share(_rig._terrain)]
-			if not (is_equal_approx(own_floor, 0.55) and not bool(ground_walls[1]) and is_equal_approx(float(ground_walls[2]), 0.70)
+			if not (is_equal_approx(own_floor, 0.60) and not bool(ground_walls[1]) and is_equal_approx(float(ground_walls[2]), 0.70)
 					and is_equal_approx(float(ground_walls[3]), 0.9625) and is_equal_approx(float(ground_walls[4]), 0.875)):
 				lift_bad.append("the ground floor's walls")
 		var rows: Array[String] = []
@@ -5573,15 +5573,15 @@ func _test_daylight_indoors() -> void:
 			lift_read["the ground floor's evening"] = fade
 			DayNight.set_hour(12.0)
 			var knob_reads: Array[float] = []
-			for least_set: float in [0.0, 0.60]:
+			for least_set: float in [0.0, 0.50]:
 				_rig.set_inside_floor(name, least_set)
 				_rig._update_inside()
 				knob_reads.append(float(_rig._ground_shader_material.get_shader_parameter("sky_floor")))
 			_rig.set_inside_floor(name, -1.0)
 			_rig._update_inside()
 			var cleared := float(_rig._ground_shader_material.get_shader_parameter("sky_floor"))
-			lift_read["floor knob 0 / 0.60 / cleared"] = "%.4f / %.4f / %.4f" % [knob_reads[0], knob_reads[1], cleared]
-			if not (is_zero_approx(knob_reads[0]) and is_equal_approx(knob_reads[1], 0.60) and is_equal_approx(cleared, 0.55)):
+			lift_read["floor knob 0 / 0.50 / cleared"] = "%.4f / %.4f / %.4f" % [knob_reads[0], knob_reads[1], cleared]
+			if not (is_zero_approx(knob_reads[0]) and is_equal_approx(knob_reads[1], 0.50) and is_equal_approx(cleared, 0.60)):
 				lift_bad.append("the floor knob")
 		if name == "umbrage_tavern_up":
 			DayNight.set_hour(12.0)
