@@ -409,6 +409,10 @@ const HEARING_RANGE := Companion.HEARING_RANGE
 ## nothing to offer (a pact on).
 const YES_TO_WHAT := "Yes to what? Name your gold."
 const NOTHING_STANDS := "There is nothing between us to say yes to."
+## A talking monster greeted again by the one he spoke an offer to under this many steps ago (a
+## second) speaks nothing and changes nothing; his window is sent again (629, dungeon's TASK 45:
+## a click on his cell and a click on him a moment after spoke his words twice).
+const GREET_AGAIN_STEPS := World.TICK_RATE
 ## A shop's offer taken from off the counter (914): the seller's words to that player.
 const COUNTER_FIRST := "Come to the counter and I'll sell it to you."
 ## The draugr's zone before the barrow's redesign -> after (548 amended;
@@ -24360,6 +24364,12 @@ func _monster_greeted(player: Player, monster: GridEntity) -> void:
 		return
 	var key := String(monster.get_path())
 	var name := _speaker_name(monster)
+	var standing := _standing_for(player.player_id, key)
+	if not standing.is_empty() and World.steps - int(standing.get("at", 0)) < GREET_AGAIN_STEPS:
+		# Greeted again under a second after his words to them: muted (no say, no transcript line, nothing
+		# kept or erased, the knight's FELL mark among them), his window sent again.
+		_send_monster_offers(monster, player.player_id, player.owner_peer)
+		return
 	if monster is AstralKnight and AstralKnight.fallen.get(player.player_id) == false:
 		AstralKnight.fallen.erase(player.player_id)  # His FELL said at the greeting before: "not yet" again.
 	var offers: Array = monster.offers_for(player.player_id)
@@ -24370,7 +24380,6 @@ func _monster_greeted(player: Player, monster: GridEntity) -> void:
 			Net.broadcast_to([player.owner_peer], "party", {"from": "Server", "text": str(monster.call("rest_words"))})
 		_send_monster_offers(monster, player.player_id, player.owner_peer)
 		return
-	var standing := _standing_for(player.player_id, key)
 	var pick: Dictionary = offers[0]
 	for i in offers.size():
 		if str(offers[i].get("id", "")) == str(standing.get("id", "")):

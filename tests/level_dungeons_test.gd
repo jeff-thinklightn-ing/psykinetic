@@ -33,6 +33,7 @@ func _ready() -> void:
 	await _test_draugr_hall_is_his_room()
 	await _test_throne_home()
 	_test_barrow_quest()
+	_test_knight_says_once()
 	await _test_knights_altar()
 	await _test_altar_charges()
 	await _test_full_circle_on()
@@ -2207,9 +2208,26 @@ func _test_barrow_quest() -> void:
 	_main.note_barrow_fall(player)
 	player.zone = home_zone
 	var after_fall := str(knight.offers_for(id)[0]["words"])
+	var windows := func() -> Array:
+		return Net.test_sends.filter(func(each: Array) -> bool: return each[1] == "offers" and str(each[2].get("entity", "")) == String(knight.get_path())) \
+			.map(func(each: Array) -> String: return str(((each[2].get("offers", []) as Array).front() as Dictionary).get("words", "")) if not (each[2].get("offers", []) as Array).is_empty() else "")
+	Net.test_keep_sends = true
+	Net.test_sends.clear()
 	_main._monster_greeted(player, knight)
 	var greeted_said: Array = _main.party_log.last(1)
 	var window_after := str(knight.offers_for(id)[0]["words"])
+	var first_window: Array = windows.call()
+	# TASK 45: a double click, the second greet under a second after the first: muted, his FELL kept for its window.
+	Net.test_sends.clear()
+	_main._monster_greeted(player, knight)
+	var second_window: Array = windows.call()
+	var second_said := Net.test_sends.filter(func(each: Array) -> bool: return each[1] == "speech").size()
+	Net.test_keep_sends = false
+	Net.test_sends.clear()
+	_check(first_window == [AstralKnight.FELL] and second_window == first_window and second_said == 0 and AstralKnight.fallen.get(id) == false
+		and _main.party_log.last(1) == greeted_said,
+		"after a fall, greeted twice a moment apart: the second says nothing, and the window it sends still carries his FELL (%s, %s, %d said)" % [first_window, second_window, second_said])
+	_main._standing[id]["at"] = World.steps - Main.GREET_AGAIN_STEPS  # The greeting after: a second on.
 	_main._monster_greeted(player, knight)
 	var next_said: Array = _main.party_log.last(1)
 	_check(outside_fall == AstralKnight.NOT_YET and after_fall == AstralKnight.FELL and str(greeted_said).contains(AstralKnight.FELL)
@@ -2285,6 +2303,86 @@ func _test_barrow_quest() -> void:
 	record.barrow_task = kept["task"]
 	_main.altar_turn_in = true
 	_main._sync_quest(record)
+
+
+## TASK 45 (playtest's crypt666 on v0.1.251: three of the knight's lines heard twice within 0.1 s
+## on both joined clients): his says as the hearers are sent them ("speech", Net.test_sends), per
+## event. One greet, one say; one click from beside him (the client's own _talk_to), one say; and
+## the tour's pair, a click on his cell that walks (bot.walk_to) and its click on him a moment after.
+func _test_knight_says_once() -> void:
+	print("
+== the knight's says per event, as his hearers are sent them (TASK 45) ==")
+	var player := _player()
+	var knight := _main._spawn({"script": "res://sim/astral_knight.gd", "shape": "capsule", "kind": "astral_knight", "name": "SaysKnight%d" % World.tick,
+		"tile": _main._nearest_free(player.tile + Vector2i(1, 0)), "props": Level.MONSTER_TYPES["astral_knight"].duplicate()}) as AstralKnight
+	var name: String = _main._speaker_name(knight)
+	var says := func() -> Array:
+		return Net.test_sends.filter(func(each: Array) -> bool: return each[1] == "speech" and str(each[2].get("speaker", "")) == name) \
+			.map(func(each: Array) -> String: return str(each[2].get("text", "")).left(40))
+	Net.test_keep_sends = true
+	_main._standing.erase(player.player_id)
+	Net.test_sends.clear()
+	_main._on_command(player, "greet", {"resident": str(knight.get_path())})
+	var greeted: Array = says.call()
+	_main._standing.erase(player.player_id)
+	Net.test_sends.clear()
+	_main._talk_to(player, knight)
+	var clicked: Array = says.call()
+	_main._standing.erase(player.player_id)
+	Net.test_sends.clear()
+	_main._talk_to(player, knight)  # bot.walk_to's click on his cell: beside him already, a talk.
+	_main._talk_to(player, knight)  # _k6_row's own click on him, frames after.
+	var pair: Array = says.call()
+	var pair_windows := Net.test_sends.filter(func(each: Array) -> bool: return each[1] == "offers" and str(each[2].get("entity", "")) == String(knight.get_path())).size()
+	_check(greeted.size() == 1, "one greet: he says it once (%s)" % [greeted])
+	_check(clicked.size() == 1, "one click from beside him: he says it once (%s)" % [clicked])
+	_check(pair.size() == 1 and pair_windows >= 2, "two clicks on him a moment apart (the tour's walk to his cell, then its click): said once, his window sent to each (%s, %d windows)" % [pair, pair_windows])
+	# A second on, greeted again: spoken (the next offer; his one, again).
+	Net.test_sends.clear()
+	_main._standing[player.player_id]["at"] = World.steps - Main.GREET_AGAIN_STEPS
+	_main._talk_to(player, knight)
+	var later: Array = says.call()
+	_check(later.size() == 1, "greeted again a second after: spoken (%s)" % [later])
+	_main._standing.erase(player.player_id)
+	World.despawn(knight)
+	# The draugr's cycle (629: the next offer each greet) unchanged a second apart; a double click inside it, muted.
+	var draugr := _main._spawn({"script": "res://sim/draugr.gd", "shape": "capsule", "kind": "draugr", "name": "SaysDraugr%d" % World.tick,
+		"tile": _main._nearest_free(player.tile + Vector2i(1, 0)), "props": Level.MONSTER_TYPES["draugr"].duplicate()}) as Draugr
+	draugr.acts = false
+	var his: Array = draugr.offers_for(player.player_id).map(func(offer: Dictionary) -> String: return str(offer["words"]).left(40))
+	var dname: String = _main._speaker_name(draugr)
+	var dsays := func() -> Array:
+		return Net.test_sends.filter(func(each: Array) -> bool: return each[1] == "speech" and str(each[2].get("speaker", "")) == dname) \
+			.map(func(each: Array) -> String: return str(each[2].get("text", "")).left(40))
+	Net.test_sends.clear()
+	_main._on_command(player, "greet", {"resident": str(draugr.get_path())})
+	_main._on_command(player, "greet", {"resident": str(draugr.get_path())})
+	var dfirst: Array = dsays.call()
+	Net.test_sends.clear()
+	_main._standing[player.player_id]["at"] = World.steps - Main.GREET_AGAIN_STEPS
+	_main._on_command(player, "greet", {"resident": str(draugr.get_path())})
+	var dnext: Array = dsays.call()
+	_check(his.size() >= 2 and dfirst == [his[0]] and dnext == [his[1]],
+		"the draugr greeted twice at once says his first offer once, and a second on the next (%s, then %s; his %s)" % [dfirst, dnext, his])
+	# Another player's greet inside the first one's second: theirs, spoken (the draugr: his deals are anyone's, the knight's only a record's).
+	var other := _main._spawn({"script": "res://sim/player.gd", "shape": "capsule", "name": "SaysOther%d" % World.tick,
+		"tile": _main._nearest_free(draugr.tile + Vector2i(0, 1))}) as Player
+	other.player_id = "says_other"
+	other.owner_peer = 4511
+	_main._players[other.owner_peer] = other
+	_main._standing.erase(player.player_id)
+	Net.test_sends.clear()
+	_main._on_command(player, "greet", {"resident": str(draugr.get_path())})
+	_main._on_command(other, "greet", {"resident": str(draugr.get_path())})
+	var two: Array = dsays.call()
+	_check(two.size() == 2 and _main._standing.has(other.player_id), "two players greeting him a moment apart: each spoken to (%s)" % [two])
+	_main._standing.erase(other.player_id)
+	_main._players.erase(other.owner_peer)
+	World.despawn(other)
+	Net.test_keep_sends = false
+	Net.test_sends.clear()
+	_main._standing.erase(player.player_id)
+	World.despawn(draugr)
 
 
 ## 747 amended (6) with ui's half (747 amended (7)): a taken quest carries
