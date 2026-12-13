@@ -237,6 +237,8 @@ func run(bot: Node) -> void:
 			await _dig41(bot)
 		"lamp41":
 			await _lamp41(bot)
+		"lookfoes41":
+			await _lookfoes41(bot)
 		"lookcrouch":
 			await _lookcrouch(bot)
 		"duelAcC", "duelAcW", "duelArC", "duelArW", "duelFcC", "duelFcW", "duelFrC", "duelFrW":
@@ -18009,3 +18011,48 @@ func _lm_state(view: Node, house: Array) -> String:
 		"shown" if light is Node3D and is_instance_valid(light) and (light as Node3D).visible else "hidden",
 		"shown" if flame is Node3D and is_instance_valid(flame) and (flame as Node3D).visible else "hidden",
 		("emission %s x%.2f" % [pane.emission_enabled, pane.emission_energy_multiplier]) if pane != null else "none", glows.size(), glows]
+
+
+# --- TASK 41, 12-12 (the coordinator's (3)): close stills of each kind of creature, several kinds a run ---------------------------------
+
+## lookfoe's ring (_lk_ring: 8 stills round it at the nearest zoom, low) of every test-laid creature, several kinds a run (TASK 41's
+## regular pass: 21 kinds in three runs, not 21): TOUR_SERVER_ARGS "--map=hills --test-foe=<kind>+<kind>...,sword,<n> --still-monsters
+## --no-companions" lays them 3, 11, 19 .. cells east of my start (none notices or idles); each is stood beside (_lk_stand_by) and
+## ringed, nearest first, its stills foe_<kind>_*, its kind from its own spawn record. A kind the server named and I could not stand by
+## is said.
+func _lookfoes41(bot: Node) -> void:
+	var tag := "VERIFY lookfoes41"
+	await bot.admin("hour 12")
+	var view: Node = bot.main.get("_client3d")
+	if view == null:
+		bot.log_line(tag + " verdict: can't judge (no Client3D)")
+		return
+	Net.set_camera_low(true, false)
+	await _close_panels(bot)
+	_look_zoom(bot, view)
+	await bot.settled()
+	var laid: Array = bot.server_lines("[test] foe ")
+	var want := laid.size()
+	var is_foe := func(e: GridEntity) -> bool: return String(e.name).begins_with("Foe") and e is Monster and e.spawned
+	await bot.until(func() -> bool: return bot.seen().filter(is_foe).size() >= want, 20.0)
+	var foes: Array = bot.seen().filter(is_foe)
+	bot.log_line("%s: the server laid %d: %s; I see %d: %s" % [tag, want, laid.map(func(l: String) -> String: return l.get_slice("[test] ", 1).get_slice(" (", 0)),
+		foes.size(), foes.map(func(e: GridEntity) -> String: return "%s %s at %s" % [e.name, (e as Monster).spawn_spec.get("kind", "?"), e.tile])])
+	var rings: Array = []
+	var missed: Array = []
+	for v: Variant in foes:
+		if not is_instance_valid(v):
+			continue
+		var foe := v as GridEntity
+		var kind := str((foe as Monster).spawn_spec.get("kind", "foe"))
+		if await _lk_stand_by(bot, foe) and is_instance_valid(foe):
+			await _lk_ring(bot, view, "foe_%s" % kind, foe)
+			rings.append(kind)
+		else:
+			missed.append(kind)
+			bot.log_line("%s couldn't stand beside %s (%s) at %s (me at %s)" % [tag, foe.name if is_instance_valid(foe) else "-", kind,
+				foe.tile if is_instance_valid(foe) else "-", bot.cell()])
+	bot.log_line("%s verdict (joined): server script errors %d; %d of %d laid ringed (8 stills each, the nearest zoom, low): %s; not ringed %s" % [tag,
+		bot.server_lines("SCRIPT ERROR").size(), rings.size(), want, rings, missed])
+	bot.expect(want > 0 and rings.size() == want, "%s: every laid kind ringed (%d of %d)" % [tag, rings.size(), want])
+	bot.expect(bot.server_lines("SCRIPT ERROR").is_empty(), tag + ": no server script error")
