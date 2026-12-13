@@ -2,8 +2,9 @@ extends "res://tests/tour/tours/inside_ground.gd"
 ## The insides' windows by day (TASK 46; Jeff's report of 11-15, "the inside reminds me a of a dungeon, no natural
 ## light"): which of an inside's windows draw their shutters shut. Client3D._dress_window rolls each window's leaves by
 ## its wall edge (_roll(cell, 50 + side) at or over SHUTTERS_OPEN shut; a leaf with no room to swing, _leaf_room, shut
-## too), inside as out. A joined client on a local server, the local test player standing in the place, at 12:00, the
-## lantern out, on each inside there is: the Mughouse's ground floor, upstairs and attic, and the smithy.
+## too), inside as out. A joined client on a local server, the local test player standing in the place, on each inside
+## there is: the Mughouse's ground floor, upstairs and attic, and the smithy; at 12:00 with the lantern out and at 21:00
+## with it lit (as a player arrives at night), the same stills at each hour (_h12, _h21).
 ##
 ## On each floor, before any still, one WINDOWS line and a WINDOW line a window (Client3D._inside_windows, its edge
 ## keys): the edge, its floor cell, the roll and whether the roll shuts it, each leaf's turn (degrees; open past 45, as
@@ -23,6 +24,8 @@ const INSIDES := [
 	["attic", "umbrage_tavern_attic", Vector2i(16, 2)],
 	["smithy", "umbrage_smithy", Vector2i(3, 7)],
 ]
+## Noon with the lantern out; 21:00 with it lit, as a player arrives at night.
+const HOURS_SEEN := [12, 21]
 
 
 func run(bot: Node) -> void:
@@ -41,27 +44,31 @@ func run(bot: Node) -> void:
 		if not bot.expect(bot.zone() == level, "%s on %s (%s)" % [WTAG, inside[0], level], "me %s in %s" % [bot.cell(), bot.zone()]):
 			continue
 		await bot.seconds(2.0)
-		await _lantern(bot, false)
 		view = bot.main.get("_client3d")
 		if view == null:
 			continue
 		var windows := _windows(bot, view, inside[0])
-		for w: Dictionary in windows:
-			var key: Vector3i = w["key"]
-			var cell: Vector2i = w["inner"]
-			bot.log_line("%s %s: to the window %s's floor cell %s: %s" % [WTAG, inside[0], key, cell, await bot.admin("move Tourbot %d %d %s" % [cell.x, cell.y, level])])
-			await bot.until(func() -> bool: return bot.cell() == cell, 5.0)
-			await bot.settled()
-			var base := "win_%s_%d_%d_%s" % [inside[0], key.x, key.y, "e" if key.z == Terrain.EAST else "s"]
-			await _zoom(bot, _low_nearest(view))
-			for yaw: float in [0.0, 180.0]:
-				var name := "%s_y%d" % [base, int(yaw)]
-				await _still(bot, name, yaw)
-				_window_at(bot, name, w)
-			await _overhead(bot, true)
-			await _still(bot, base + "_inside", NAN)
-			_window_at(bot, base + "_inside", w)
-			await _overhead(bot, false)
+		for hour: int in HOURS_SEEN:
+			bot.log_line("%s console: %s" % [WTAG, await bot.admin("hour %d" % hour)])
+			await bot.seconds(2.0)
+			await _lantern(bot, hour != 12)
+			for w: Dictionary in windows:
+				var key: Vector3i = w["key"]
+				var cell: Vector2i = w["inner"]
+				bot.log_line("%s %s: to the window %s's floor cell %s: %s" % [WTAG, inside[0], key, cell, await bot.admin("move Tourbot %d %d %s" % [cell.x, cell.y, level])])
+				await bot.until(func() -> bool: return bot.cell() == cell, 5.0)
+				await bot.settled()
+				var base := "win_%s_%d_%d_%s_h%d" % [inside[0], key.x, key.y, "e" if key.z == Terrain.EAST else "s", hour]
+				await _zoom(bot, _low_nearest(view))
+				for yaw: float in [0.0, 180.0]:
+					var name := "%s_y%d" % [base, int(yaw)]
+					await _still(bot, name, yaw)
+					_window_at(bot, name, w)
+				await _overhead(bot, true)
+				await _still(bot, base + "_inside", NAN)
+				_window_at(bot, base + "_inside", w)
+				await _overhead(bot, false)
+		bot.log_line("%s console: %s" % [WTAG, await bot.admin("hour 12")])
 	bot.log_line("%s done: server script errors %d" % [WTAG, bot.server_lines("SCRIPT ERROR").size()])
 
 
