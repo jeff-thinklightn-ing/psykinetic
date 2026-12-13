@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3188)
+## Lines in the code (3189)
 
 ### companions (Pip, Wren, Nix) (721)
 
@@ -2253,7 +2253,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (859)
+### server and windows (860)
 
 | | Line | Where |
 |---|---|---|
@@ -2407,12 +2407,13 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | You know the way to %s%s. %s | `main.gd` _roads_words() |
 |  | You would like to go fishing with them at %s, and could offer to take them there. | `main.gd` _roads_words() |
 |  | Except to %s: you would like to go fishing with them there, and you can take them there yourself. | `main.gd` _roads_words() |
+|  | there pond %s t%d | `main.gd` _first_chain() |
 |  | the old mound | `main.gd` _first_dest() |
 |  | %s at the stall | `main.gd` _first_taker() |
 |  | %s %s %s t%d | `main.gd` _first_say() |
 |  | at a join | `main.gd` _first_lapsed() |
 | U | %s has brought %s to %s. | `main.gd` _first_walk_done() |
-|  | arrived_unsaid %s %s t%d | `main.gd` _first_walk_done() |
+|  | %s_unsaid %s %s t%d | `main.gd` _first_arrived() |
 |  | (?i)\\b(to\|towards?)\\b | `main.gd` _guide_said() |
 |  | %s asks you to lead them somewhere you have not been with them: you do not know the way there. | `main.gd` _guide_said() |
 |  | %s asks you to lead them to %s, and you are there already. | `main.gd` _guide_said() |
