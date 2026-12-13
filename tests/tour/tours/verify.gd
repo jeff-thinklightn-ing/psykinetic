@@ -51,6 +51,8 @@ func run(bot: Node) -> void:
 			await _loop1_bank(bot)
 		"l1fs":
 			await _l1fs(bot)
+		"l1pond":
+			await _l1pond(bot)
 		"town853":
 			await _town853(bot)
 		"crypt_plain":
@@ -4214,6 +4216,61 @@ func _l1fs(bot: Node) -> void:
 	await _snap(bot, "l1fs_mug_door")
 	await bot.seconds(60.0)
 	bot.log_line("VERIFY l1fs (4) at the door 60 s: at %s; her %s; server %s" % [bot.cell(), _l1fs_her(bot, pet, tm), _l1fs_server(bot, g0, f0)])
+	_gw_on = false
+
+
+## TASK 52 (1): "Let's go fishing." at the pond's bank with her Mughouse offer open, then ten casts. The rod by the
+## console (a stand-in: the walk to Rolf outlasts her offer), the walk to the bank on my own feet as soon as she offers.
+func _l1pond(bot: Node) -> void:
+	await bot.admin("hour 9")
+	var t0: int = bot.now_msec()
+	_since = t0
+	_gw_on = true
+	_guided_watch(bot, t0)
+	await bot.until(func() -> bool: return bot.companion() != null, 30.0)
+	var pet: GridEntity = bot.companion()
+	bot.log_line("VERIFY l1pond stand-in rod by the console: %s" % [await bot.admin("give Tourbot fishing_rod 1")])
+	var offered: bool = await bot.until(func() -> bool: return _l1_her_lines(bot, pet, t0).any(func(t: String) -> bool: return "mughouse" in t.to_lower()), 150.0)
+	var to: int = bot.now_msec()
+	bot.log_line("VERIFY l1pond her Mughouse offer: %s at %.0f s (client tick %d)" % [offered, (to - t0) / 1000.0, World.tick])
+	await bot.walk_to(L1_DRY, 0, 60.0)
+	await bot.seconds(1.0)
+	var g0: int = bot.server_lines("[guide]").size()
+	var f0: int = bot.server_lines("[firststeps]").size()
+	var ta: int = bot.now_msec()
+	bot.log_line("VERIFY l1pond at the bank %s %.0f s after her offer (client tick %d), her at %s; server so far %s" % [bot.cell(), (ta - to) / 1000.0, World.tick,
+		str(pet.tile) if pet != null else "-", bot.server_lines("[firststeps]").map(func(l: String) -> String: return l.strip_edges())])
+	bot.main._send_chat("Let's go fishing.")
+	await bot.seconds(2.0)
+	var moved := 0
+	var caught := 0
+	for c in 10:
+		var fish0 := _l1_fish(bot)
+		var c0: int = bot.now_msec()
+		await bot.click(L1_WATER)
+		var states: Array = []
+		while bot.now_msec() - c0 < 70000:
+			var st := str(bot.me().fishing.get("state", "")) if bot.me().fishing is Dictionary else ""
+			if not st.is_empty() and (states.is_empty() or states.back() != st):
+				states.append(st)
+				if st == "bite":
+					await bot.seconds(0.35)
+					await bot.click(L1_WATER)
+			if st in ["landed", "missed"] or (not states.is_empty() and st.is_empty()):
+				break
+			if states.is_empty() and bot.now_msec() - c0 > 8000:
+				break
+			await bot.frames(2)
+		await bot.seconds(1.5)
+		var told: Array = _l1_told(bot, c0)
+		if told.any(func(t: String) -> bool: return "you moved" in t.to_lower()):
+			moved += 1
+		if _l1_fish(bot) > fish0:
+			caught += 1
+		bot.log_line("VERIFY l1pond cast %d: %s; told %s; at %s; server %s" % [c, " -> ".join(states) if not states.is_empty() else "NO CAST", told, bot.cell(),
+			bot.server_lines("fish: ").slice(-2).map(func(l: String) -> String: return l.strip_edges())])
+	bot.log_line("VERIFY l1pond (1) summary: 10 casts, %d fish, %d end \"you moved\"; her since the ask %s; [guide]/[firststeps] since the ask %s" % [caught, moved,
+		_l1fs_her(bot, pet, ta), _l1fs_server(bot, g0, f0)])
 	_gw_on = false
 
 
