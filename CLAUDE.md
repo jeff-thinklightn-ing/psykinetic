@@ -81,20 +81,25 @@ had run out for nine hours that day; this replaces 2026-11-11's "no tree is idle
   in one call, read a part of a file rather than the whole, and never poll; a wait is one
   background waiter that returns once.
 
-## This PC's memory (Jeff, 2026-12-03)
+## This PC's memory (Jeff, 2026-12-03; lifted 2026-12-13)
 
 "found memory issue on this PC can you proceed without using this PC for RAM intensive work?"
-Until Jeff lifts it (what counts as RAM intensive is the coordinator's reading, his to change):
+(12-03). He installed 128 GB on 12-10, and on 12-13 picked "A. Lifted" on his decisions page:
+heavy jobs may run on this PC again, through the gate. What follows is how work runs now (where
+his pick does not say, the coordinator's reading, his to change):
 
-- Nothing heavy runs on this PC: no local suite (the gate's `suite` and `suite_lean` kinds, 7 to
-  28 GB by its own record), no net_test alone (`net`, about 9 GB), no bench, no soak, no model,
-  no mesh or image generation.
-- A landing goes only as `suite_remote` (its Godot tests on saturn) or, from perf's template 3,
-  as `suite_saturn` (below). If `bash
-  tools/remote_tests.sh kind` prints `suite`, do not take the gate: tell the coordinator in one
-  line and wait. No tree sets `LAND_LOCAL=1`. A cut's suite runs on saturn the same way, with
-  sound_kit_test run once here as a solo scene after the sound sync (saturn has no sound takes);
-  release's cut script does that.
+- Saturn still goes first, because it is faster and leaves this PC to Jeff: a landing goes as
+  `suite_saturn` from perf's template 3 (below) or as `suite_remote`, and a cut's suite runs on
+  saturn the same way, with sound_kit_test run once here as a solo scene after the sound sync
+  (saturn has no sound takes); release's cut script does that. If `bash tools/remote_tests.sh
+  kind` prints `suite` (saturn does not answer), do not take the gate: tell the coordinator in
+  one line, who says whether that landing waits for saturn or runs here through the gate from
+  template 2. No tree sets `LAND_LOCAL=1` or `PSYKINETIC_LOCAL=1` to get past a wait on saturn.
+- A bench, a soak and net_test alone run here again, through the gate and under the bench lock
+  as Landing work says. A model loads here only under the Models rule there (about 22 GB of
+  commit free, on a slot the coordinator gives).
+- Still on hold, each by a separate word of Jeff's that his pick did not lift: mesh and image
+  generation on this PC, and every windowed Godot here, off-screen included (late 11-12).
 - Since 878 amended (5) and 978 amended (3) (713582dfb, 71be913c0; perf's TASK 29) a landing made
   from perf's template 3 (`C:/dev/review/perf/land_template3.sh`; its changes over template 2 in
   `C:/dev/review/perf/land_template3_vs_2.diff`) runs every Godot part on saturn. Its script asks
@@ -121,18 +126,15 @@ Until Jeff lifts it (what counts as RAM intensive is the coordinator's reading, 
   a command whose `--path` is not its working folder. Before one of those, import here by hand:
   `PSYKINETIC_LOCAL=1 sh tools/heavy_job.sh run <tree> godot_import -- "$GODOT_PATH" --headless
   --path . --import`. Every tree rebases before its next gate take (GATE_REVISION 52).
-- Still run here, through the gate as always and one at a time a tree: an export, one solo scene,
-  and an import or a load_check when saturn does not take it (each under 2 GB by the gate's
-  record). A job of any other kind
-  whose own run takes more than about 2 GB is asked of the coordinator with its figure first.
+- Run here, through the gate as always: an export, a solo scene saturn does not take, and an
+  import or a load_check when saturn does not take it.
 - Since 978 amended (1) (735150101; Jeff's pick of 11-25 and his own "saturn ok" in perf's
   session, 12-03) a solo scene through the gate (`sh tools/heavy_job.sh run <tree> scene -- bash
   tests/run.sh tests/x_test.tscn </dev/null`) runs on saturn as scene_remote when saturn
   answers, for every tree, and its first line names the path: `scene on saturn (scene_remote,
   978)` or `scene here (<why>)`. When saturn does not answer, or its run gives exit 7 (its
   queue or a landing waited out for 15 minutes, its disk, a file the filter refuses), the same
-  scene runs here as the local gated scene. While this rule stands, a run whose line reads
-  `scene here` names one scene, or `--serial`: run.sh starts several Godots at once.
+  scene runs here as the local gated scene.
   sound_kit_test always runs here. A FAIL from saturn is the scene's own and is never rerun
   here. `PSYKINETIC_LOCAL=1` keeps a run here. `waits: it yields to a landing` is saturn's
   slot held by a landing, not a fault. Exit 2 is the command's own usage fault (not
@@ -291,7 +293,7 @@ that the walk looks like skipping and the people look like "bad claymation place
   out; nobody clears one by hand. A first landing under a new tree name takes
   saturn's newest scene times (90 amended (2)); the landing log's "durations:" line says where
   its caps came from, and a tree that reads "durations: none" tells perf. `LAND_LOCAL=1` keeps
-  everything here (no longer the cut's suite: This PC's memory, above); `land.ps1` has no
+  everything here (on the coordinator's word only: This PC's memory, above); `land.ps1` has no
   saturn path. Beside a landing, a tree's gated solo scene runs on saturn too since 978
   amended (1) (This PC's memory, above). A probe or a bench there is still asked of the
   coordinator, and beyond those two tool paths no session writes to saturn without Jeff's own
