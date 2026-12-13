@@ -18970,6 +18970,13 @@ func _test_threaded_fill() -> void:
 	_check(Client3D._fill_lanes(2) == 2 and Client3D._fill_lanes(4) == 2 and Client3D._fill_lanes(8) == 3 and Client3D._fill_lanes(16) == 5,
 			"the workers hold one chunk more than the pool's low-priority threads: 2 on 2 cores, 2 on 4, 3 on 8, 5 on 16 (%d, %d, %d, %d)" % [
 			Client3D._fill_lanes(2), Client3D._fill_lanes(4), Client3D._fill_lanes(8), Client3D._fill_lanes(16)])
+	# The light held, as _test_seeded_fill_shade holds it: the shade's bytes are compared too.
+	var hour_was := [DayNight.phase, DayNight.anchor]
+	var weather_was: Dictionary = World.fields.weather.duplicate()
+	World.fields.weather = Weather.KINDS["clear"].duplicate()
+	World.fields.weather["wind_dir"] = Vector2.RIGHT
+	World.fields.weather["snow"] = 0.0
+	DayNight.set_hour(12.0)
 	var wilds := Level.load_level("wilds")
 	var castle := Level.load_level("castle")
 	_rig.rebuild(castle["terrain"], castle["centre"])
@@ -19058,6 +19065,9 @@ func _test_threaded_fill() -> void:
 	await _frames(2)  # Its build sees it out of the tree and stops: nothing more is begun.
 	_check(later._fill_tasks.is_empty() and later._chunk_reader == null, "nothing begun again once it is out of the tree")
 	later.free()
+	DayNight.phase = hour_was[0]
+	DayNight.anchor = hour_was[1]
+	World.fields.weather = weather_was
 	_rig.rebuild(_main._terrain, Vector2i.ZERO)
 
 
