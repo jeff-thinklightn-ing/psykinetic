@@ -47,6 +47,8 @@ func run(bot: Node) -> void:
 			await _crypt(bot)
 		"loop1":
 			await _loop1(bot)
+		"loop1_bank":
+			await _loop1_bank(bot)
 		"town853":
 			await _town853(bot)
 		"crypt_plain":
@@ -3952,6 +3954,123 @@ func _l1_screen(bot: Node, words: Array) -> Array:
 
 func _l1_told(bot: Node, since: int) -> Array:
 	return bot.told_since(since).map(func(l: Dictionary) -> String: return str(l["text"]))
+
+
+## TASK 50 (the coordinator, from enemy-ai's probe on eb84c1d15): step 5 fished long enough for the pond's boar
+## (it comes at 90 to 150 s of fishing), from the dry bank (222,227); L1_BANK (225,228) is said to be water now.
+## No chat to her at the water (the untried case of loop1's lead). When a hostile comes within 3 of me, I hit it as
+## a newcomer would: a click on it each second, the rod in hand, till it or I am down or 60 s pass.
+const L1_DRY := Vector2i(222, 227)
+const L1B_FISH_SECONDS := 300.0
+
+
+func _loop1_bank(bot: Node) -> void:
+	await bot.admin("hour 9")
+	var t0: int = bot.now_msec()
+	_since = t0
+	await bot.until(func() -> bool: return bot.companion() != null, 30.0)
+	var pet: GridEntity = bot.companion()
+	var dry_n := 0
+	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if not World.is_water(L1_BANK + d):
+			dry_n += 1
+	bot.log_line("VERIFY l1b cells: L1_BANK %s water %s (dry sides %d of 4); L1_DRY %s water %s; the pond cell %s water %s" % [L1_BANK,
+		World.is_water(L1_BANK), dry_n, L1_DRY, World.is_water(L1_DRY), L1_WATER, World.is_water(L1_WATER)])
+	var rolf := await _open_rolf(bot)
+	if rolf != null and bot.main.barter_panel.is_open() and _sv(bot) != null:
+		var spec := _sv_find(bot, "goods", ["rod"])
+		if not spec.is_empty():
+			bot.log_line("VERIFY l1b rod: %s" % [await _sv_press(bot, str(spec.get("kind")), spec.get("key"))])
+			await bot.until(func() -> bool: return _slot_of(bot, "rod") >= 0, 6.0)
+		await _close_panels(bot)
+	if _slot_of(bot, "rod") < 0:
+		bot.log_line("VERIFY l1b: no rod, stopped")
+		return
+	var reached: bool = await bot.walk_to(L1_DRY, 0, 90.0)
+	bot.log_line("VERIFY l1b at the bank: reached %s, at %s, her at %s (%.0f s from the join)" % [reached, bot.cell(),
+		str(pet.tile) if pet != null else "-", (bot.now_msec() - t0) / 1000.0])
+	await _snap(bot, "loop1b_bank")
+	var f0: int = bot.now_msec()
+	var blows0: int = bot.blows.size()
+	var me_id: int = bot.me().get_instance_id()
+	var pet_id: int = pet.get_instance_id() if pet != null else -1
+	var casts := 0
+	var caught := 0
+	var moved := 0
+	var first_seen := {}
+	var fought := false
+	var fight := ""
+	while bot.now_msec() - f0 < int(L1B_FISH_SECONDS * 1000.0) and bot.me() != null and int(bot.me().hp) > 0:
+		var fish0 := _l1_fish(bot)
+		var c0: int = bot.now_msec()
+		await bot.click(L1_WATER)
+		casts += 1
+		var states: Array = []
+		var near_me: Array = []
+		while bot.now_msec() - c0 < 70000:
+			var st := str(bot.me().fishing.get("state", "")) if bot.me() != null and bot.me().fishing is Dictionary else ""
+			if not st.is_empty() and (states.is_empty() or states.back() != st):
+				states.append(st)
+				if st == "bite":
+					await bot.seconds(0.35)
+					await bot.click(L1_WATER)
+			for e: GridEntity in bot.seen().filter(func(x: GridEntity) -> bool: return x is Monster and int(x.get("hp")) > 0 and x.get("peaceable") != true and World.distance(x.tile, L1_DRY) <= 14):
+				var key: String = bot.label(e)
+				if not first_seen.has(key):
+					first_seen[key] = "%.0f s into the fishing at %s (%d from me, %d from her)" % [(bot.now_msec() - f0) / 1000.0, e.tile,
+						World.distance(e.tile, bot.cell()), World.distance(e.tile, pet.tile) if pet != null else -1]
+					bot.log_line("VERIFY l1b hostile seen: %s %s" % [key, first_seen[key]])
+					await _snap(bot, "loop1b_seen")
+				if World.distance(e.tile, bot.cell()) <= 3:
+					near_me.append(e)
+			if not near_me.is_empty() or st in ["landed", "missed"] or (not states.is_empty() and st.is_empty()):
+				break
+			if states.is_empty() and bot.now_msec() - c0 > 8000:
+				break
+			await bot.frames(2)
+		var told: Array = _l1_told(bot, c0)
+		if told.any(func(t: String) -> bool: return "you moved" in t.to_lower()):
+			moved += 1
+		if _l1_fish(bot) > fish0:
+			caught += 1
+		bot.log_line("VERIFY l1b cast %d at %.0f s: %s; told %s; at %s" % [casts, (c0 - f0) / 1000.0, " -> ".join(states) if not states.is_empty() else "NO CAST", told, bot.cell()])
+		if not near_me.is_empty() and not fought:
+			fought = true
+			fight = await _l1b_fight(bot, near_me[0], pet)
+		await bot.seconds(1.0)
+	var got: Array = []
+	for b: Dictionary in bot.blows.slice(blows0):
+		if str(b["kind"]) == "struck":
+			got.append("%s struck %s (%s) at %.0f s" % ["me" if int(b["who"]) == me_id else ("her" if int(b["who"]) == pet_id else str(b["label"])),
+				b.get("amount"), b.get("cause"), (int(b["msec"]) - f0) / 1000.0])
+	bot.log_line("VERIFY l1b summary: fished %.0f s, %d casts, %d fish, %d reeled in by \"you moved\"; hostiles %s; struck %s; fight %s; me hp %s, her hp %s; server guide %s; wanderer %s" % [
+		(bot.now_msec() - f0) / 1000.0, casts, caught, moved, first_seen, got, fight if not fight.is_empty() else "none",
+		str(bot.me().hp) if bot.me() != null else "-", str(pet.hp) if is_instance_valid(pet) else "-",
+		bot.server_lines("[guide]").slice(-4).map(func(l: String) -> String: return l.strip_edges()),
+		bot.server_lines("[wanderer]").map(func(l: String) -> String: return l.strip_edges())])
+
+
+## A newcomer's answer to [param foe]: a click on it each second (the rod in hand) till it or I am down, or 60 s.
+func _l1b_fight(bot: Node, foe: GridEntity, pet: GridEntity) -> String:
+	var t0: int = bot.now_msec()
+	var foe_name: String = bot.label(foe)
+	var hp0 := int(bot.me().hp)
+	var her0 := int(pet.hp) if is_instance_valid(pet) else -1
+	await _snap(bot, "loop1b_fight")
+	var trail: Array = []
+	while bot.now_msec() - t0 < 60000 and is_instance_valid(foe) and int(foe.get("hp")) > 0 and bot.me() != null and int(bot.me().hp) > 0:
+		await bot.click(foe.tile)
+		await bot.seconds(1.0)
+		if is_instance_valid(foe):
+			trail.append("%.0f:%s hp%d me%d her%s" % [(bot.now_msec() - t0) / 1000.0, foe.tile, int(foe.get("hp")), int(bot.me().hp) if bot.me() != null else -1,
+				str(pet.hp) if is_instance_valid(pet) else "-"])
+	await _snap(bot, "loop1b_after")
+	var out := "%s: %s after %.0f s; my hp %d -> %s, hers %d -> %s; her lines %s; told %s; trail %s" % [foe_name,
+		"down" if not is_instance_valid(foe) or int(foe.get("hp")) <= 0 else "still up", (bot.now_msec() - t0) / 1000.0, hp0,
+		str(bot.me().hp) if bot.me() != null else "-", her0, str(pet.hp) if is_instance_valid(pet) else "-",
+		_l1_her_lines(bot, pet, t0), _l1_told(bot, t0), trail]
+	bot.log_line("VERIFY l1b fight %s" % out)
+	return out
 
 
 func _loop1(bot: Node) -> void:
