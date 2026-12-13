@@ -47,7 +47,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3179)
+## Lines in the code (3181)
 
 ### companions (Pip, Wren, Nix) (721)
 
@@ -803,7 +803,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | Her card: %s%s Already true of her: %s She believes: %s What was just said: %s | `sim/companion_facts.gd` extract_prompt() |
 |  | - nothing more yet | `sim/companion_facts.gd` extract_prompt() |
 
-### deal and quest windows (211)
+### deal and quest windows (212)
 
 | | Line | Where |
 |---|---|---|
@@ -826,6 +826,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | Away %s. Back when I can. | `sim/offers.gd` note_words() |
 |  | %s the %s has gone off, %s they say. | `sim/offers.gd` note_words() |
 |  | I am the %s you sent for. | `sim/offers.gd` sought_words() |
+|  | Home, then. Thank you for coming out after me. | `sim/offers.gd` sought_words() |
 |  | %s waits on %s%d gold; what you give goes to it. | `sim/offers.gd` _give_offers() |
 |  | Give toward %s | `sim/offers.gd` _give_offers() |
 |  | Give toward %s | `sim/offers.gd` _give_offers() |
@@ -2247,7 +2248,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (855)
+### server and windows (856)
 
 | | Line | Where |
 |---|---|---|
@@ -2541,8 +2542,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s will not open up now. | `main.gd` _threat_told() |
 |  | %s will not open up now. | `main.gd` _threat_told() |
 |  | %s found you %s and is leading you to %s. | `main.gd` _sought_spoken() |
+|  | %s found you and brought you home to %s. | `main.gd` _sought_home() |
 |  | %s brought you to %s, where you live and work now. | `main.gd` _sought_home() |
-|  | I am the %s you sent for. | `main.gd` _sought_home() |
+|  | I am the %s you sent for. | `main.gd` home_line() |
 |  | We have no %s. Word is %s the %s was seen %s. | `main.gd` _sought_words() |
 |  | %s the %s is found %s and is being led here. | `main.gd` _sought_words() |
 |  | Away %s. Back when I can. | `main.gd` _sought_notes() |
@@ -3318,7 +3320,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1158)
+## Lines in the data (1159)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3866,7 +3868,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | over a share of a harvest | `grudge.causes[5]` |
 |  | over a promise broken | `grudge.causes[6]` |
 
-### levels/residents.json (157)
+### levels/residents.json (158)
 
 | | Line | Key |
 |---|---|---|
@@ -3998,6 +4000,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | Ore's short here. There's iron yet at Hollowfell, up in the hills, where the miners gave it up; something's moved in since. | `pointers.ore.towns.wilds/store[2]` |
 |  | Lead on. | `sought.default.freed` |
 |  | I am the %s you sent for. | `sought.default.arrival` |
+|  | Home, then. Thank you for coming out after me. | `sought.default.back` |
 |  | %s the %s is up at my fold, sheltering with me. Take them home if you can. | `sought.default.shelter` |
 |  | Not while they watch. They keep me at this forge, working their weapons for the raids. | `sought.smith.held` |
 |  | I came down after the great dwarven forge, with hired guards to keep me and carry out what we found. We were ambushed below the castle, and they took me. | `sought.smith.more` |
