@@ -293,6 +293,7 @@ SPOKEN_KEYS = {
     "say", "says", "bandage_says",  # a trader's and a companion's said lines
     "errand_says",  # companion_traits.json: a companion's word as an errand starts (962)
     "question_says",  # companion_traits.json: a companion's short answer to a question, nothing of hers left (963)
+    "says_hers", "says_his", "says_none",  # companion_traits.json: her ore want's plain line by the pick between them (835)
     "set_off",  # companion_traits.json: a guide's word as she sets off
     "hesitate",  # companion_traits.json: a companion's word before she obeys
     "call", "to_post", "fall_back", "downed", "raised",  # residents.json: a guard's fight lines

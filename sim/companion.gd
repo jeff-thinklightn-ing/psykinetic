@@ -865,6 +865,14 @@ var want_told := false
 ## 803 amended (12)), said when her voice gives no line where she would
 ## first tell it, or by a mind with no voice of its own. "" for none.
 var want_says := ""
+## A want whose plain words turn on the pick between them (835, companions'
+## side; voice's): {"hers", "his", "none"}, Main's from its template's
+## says_hers, says_his, says_none; {} for one plain line (want_says).
+var want_says_by: Dictionary = {}
+## A want told in its plain words even by a mind with a voice of its own
+## (835: the ore want's line names the step a yes takes, Rolf's pick); Main's,
+## from its template's "plain".
+var want_plain := false
 ## Her talk with her player (803 amended (5)), her record's "talk" itself
 ## (Main's, shared): {m, base, lo, hi}; m times her quiet gap.
 var talk_rate: Dictionary = {}
@@ -4274,7 +4282,7 @@ func _quiet_moment() -> void:
 	var greeting := first_words and greets
 	if not greeting and first_steps != null and FirstSteps.on() and first_steps.chain_running():
 		return  # 945: a newcomer's chain says her next (Main._first_steps_tick); her idle lines wait for its end.
-	if not voiced and not greeting and (want_words.is_empty() or want_told or want_says.is_empty()):
+	if not voiced and not greeting and (want_words.is_empty() or want_told or want_line().is_empty()):
 		return
 	if greeting and _first_words_at < 0:
 		_first_words_at = World.tick + FIRST_WORDS_WAIT_S * World.TICK_RATE  # 929: her player's view not yet told built (viewed).
@@ -4309,13 +4317,13 @@ func _quiet_moment() -> void:
 		_quiet_ticks.append(World.tick)
 		_say_first_words()
 		return
-	if not voiced:
+	if not voiced or (want_plain and not want_told and not want_words.is_empty()):
 		if not want_answerable():
 			_quiet_next_tick = World.tick + 30 * World.TICK_RATE  # Held (929): no yes could be taken up here; look again in a while.
 			return
 		_quiet_ticks.append(World.tick)
 		_quiet_next_tick = World.tick + int(_quiet_gap("gap_s") * _quiet_backoff * talk_m())
-		_tell_want_plainly("a mind with no voice of its own")
+		_tell_want_plainly("a mind with no voice of its own" if not voiced else "a want told plainly (835)")
 		return
 	var focus := _quiet_pick_focus()
 	if focus.is_empty():
@@ -4368,14 +4376,14 @@ static func want_template(key: String) -> Dictionary:
 ## first want ever (no want_rest on her card: no want of hers has yet been
 ## met or lapsed) is the open template marked "first", the pond, whatever her
 ## weights (803 amended (11), the coordinator after Jeff's loop 1).
-static func pick_want(card: Dictionary, weights: Dictionary) -> Dictionary:
+static func pick_want(card: Dictionary, weights: Dictionary, gates: Dictionary = {}) -> Dictionary:
 	var met: Dictionary = card.get("wants_met", {}) if card.get("wants_met") is Dictionary else {}
 	var needs := needs_of(card)
 	var best := {}
 	var best_lack := -1.0
 	var open := want_templates().filter(func(template: Variant) -> bool:
 		return template is Dictionary and template.get("ready", true) and not met.has(str(template.get("key", ""))) \
-			and int(template.get("after", 0)) <= met.size())
+			and int(template.get("after", 0)) <= met.size() and want_open(template, gates))
 	if not card.has("want_rest"):
 		for template: Dictionary in open:
 			if template.get("first", false):
@@ -4387,6 +4395,14 @@ static func pick_want(card: Dictionary, weights: Dictionary) -> Dictionary:
 			best_lack = lack
 			best = {"key": str(template["key"]), "need": need}
 	return best
+
+
+## Whether [param template] may be wanted under [param gates] (835): a
+## template with "while" (the ore want's "ore_short": her player's town short
+## of ore, and she knows it) only while Main's gate of that name holds.
+static func want_open(template: Dictionary, gates: Dictionary) -> bool:
+	var gate := str(template.get("while", ""))
+	return gate.is_empty() or bool(gates.get(gate, false))
 
 
 ## A template's [param field] ("words", "done") with her player's name in it.
@@ -8769,10 +8785,10 @@ func _say_first_words() -> void:
 	if first_steps != null and FirstSteps.on() and first_steps.chain_running():
 		first_steps.first_words_tick = World.tick  # 945: her chain's first step comes next; its pond step carries her wish.
 		return
-	if want_told or want_words.is_empty() or want_says.is_empty() or not want_answerable():
+	if want_told or want_words.is_empty() or want_line().is_empty() or not want_answerable():
 		return  # Nothing to tell, or held where no yes could be taken up (929): untold for later.
-	var wish := want_says
-	if _say(wish, true, false, Weight.NEEDED, func() -> bool: return want_says == wish):
+	var wish := want_line()
+	if _say(wish, true, false, Weight.NEEDED, func() -> bool: return want_line() == wish):
 		want_told = true
 		_log({"kind": "quiet", "companion": _name_of(self), "trigger": QUIET_TRIGGER + ": want", "outcome": "plain line",
 			"say": wish, "note": "after her first words"})
@@ -8811,12 +8827,41 @@ static func town_of_building(level: Dictionary) -> String:
 ## mind log with [param why] (playtest's wanttold found no row for it): not a
 ## "voice" row, so her voice's counts and quiet backoff are untouched.
 func _tell_want_plainly(why: String) -> bool:
-	if want_says.is_empty() or not want_answerable() or not _say(want_says, true, false, Weight.IDLE):
+	var line := want_line()
+	if line.is_empty() or not want_answerable() or not _say(line, true, false, Weight.IDLE):
 		return false
 	want_told = true
 	_log({"kind": "quiet", "companion": _name_of(self), "trigger": QUIET_TRIGGER + ": want", "outcome": "plain line",
-		"say": want_says, "note": why})
+		"say": line, "note": why})
 	return true
+
+
+## Her open want's plain words now (835): by the pick between them when its
+## template gives a line for each (want_says_by: a pick of her own, "hers";
+## only her player's, "his"; none, "none"), else want_says.
+func want_line() -> String:
+	if want_says_by.is_empty():
+		return want_says
+	return str(want_says_by.get(pick_state(), want_says))
+
+
+## The pick between her and her player (835): "hers" when she carries one,
+## "his" when only her player does, "none" for neither.
+func pick_state() -> String:
+	if has_pick(self):
+		return "hers"
+	return "his" if _alive(keeper) and has_pick(keeper) else "none"
+
+
+## Whether [param body] carries a pick (Seam.bites: an item tagged "tool"),
+## in its hands or its pack.
+static func has_pick(body: GridEntity) -> bool:
+	if body == null or not is_instance_valid(body):
+		return false
+	for item: String in body.slots:
+		if Seam.bites(item):
+			return true
+	return false
 
 
 ## [param entry] in the mind log, with her stance and how far her player is

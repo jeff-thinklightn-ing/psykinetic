@@ -241,6 +241,7 @@ func _second_half() -> void:
 func _third_part() -> void:
 	_test_heel_client_stops()
 	_test_heelway()  # Late (972): travels to barrow_deep and back; ahead of the great bear it moved the draws its told bite reads.
+	_test_ore_want()  # Loads the wilds and back (835, companions' side).
 	_test_plain_orders()  # Late: its many lines fill the capped party log and Tab panel.
 	_test_speech_floor()  # Late: its five calm quarter hours move the clock on (917).
 	_test_last_words()  # She dies in it: keep it last of those that need her.
@@ -2515,6 +2516,238 @@ func _test_new_record_unblooded() -> void:
 	print("\n== a new player's record: unblooded until they fell something that fights back (950) ==")
 	var record: PlayerRecord = _main._records.get(Net.player_id)
 	_check(record != null and Main.UNBLOODED in record.marks, "the host's record, new this run, carries \"unblooded\" (%s)" % [record.marks if record else []])
+
+
+## 835, companions' side (Iron from Hollowfell; the coordinator's design with
+## its terms T1 and T2): all off while economy's workings are off; on, she
+## hears in Umbrage that the town is short of ore, wants after the pond to
+## dig with her player, says it in voice's plain line by the pick between
+## them (none: Rolf's stall offered, a yes walks there, its arrival line; his
+## stall shut: its morning line once); turned away at the smith beside her,
+## she says it there; a sack dug at the workings (hers, or his with her
+## beside him) then ore handed in beside her: her deed "dug" on the bond
+## float, her want met, once a game day.
+func _test_ore_want() -> void:
+	print("\n== 835, companions' side: the town short of ore, her want to dig with him, her deed \"dug\"; all off till the workings are on ==")
+	var was := String(World.zone.name)
+	if not _main.load_map("wilds"):
+		_check(false, "the wilds load")
+		return
+	var owner := _player()
+	var pet := _companion()
+	if owner == null or pet == null or not pet.spawned or pet.zone != "wilds":
+		_check(false, "a player and her companion in the wilds (%s, %s)" % [owner, pet])
+		_main.load_map(was)
+		return
+	_kill_monsters()
+	_settle(pet)
+	var record: PlayerRecord = _main._records[Net.player_id]
+	var econ: Economy = World.economy
+	var workings_was: Dictionary = econ.rules.get("workings", {}).duplicate(true)
+	var comfort_was: Dictionary = econ.rules.get("comfort", {}).duplicate(true)
+	var stands_was: Callable = econ.building_stands
+	var forced_was := FirstSteps.forced
+	FirstSteps.forced = 1
+	var keys := ["want", "wants_met", "want_rest", "needs", "ore_heard", "ore_dug", "standing", "bond_day", "bond_today", "bond_carry", "bond_best"]
+	var card_was := {}
+	for key: String in keys:
+		if record.companion.has(key):
+			card_was[key] = record.companion[key].duplicate(true) if record.companion[key] is Dictionary else record.companion[key]
+	var phase_was := DayNight.phase
+	var anchor_was := DayNight.anchor
+	# No pick between them to start (each put back after).
+	var picks: Array = []
+	for body: GridEntity in [pet, owner]:
+		for slot in body.slots.size():
+			if Seam.bites(body.slots[slot]):
+				picks.append([body, slot, World.take_item(body, body, slot)])
+	var said: Array[String] = []
+	var heard := func(text: String) -> void: said.append(text)
+	pet.said.connect(heard)
+	var town := "wilds/store"
+	var workings: Dictionary = econ.rules["workings"]
+	econ.building_stands = func(_town: String, _kind: String) -> bool: return true  # No forge's ore in the sum: comfort alone moves it.
+	econ.rules["comfort"]["ore"] = 1000
+	var day := int(World.steps / maxi(DayNight.day_steps, 1))
+	var adventurous := {"leisure": 0.9, "adventure": 0.0, "wonder": 0.9, "faith": 0.9, "safety": 0.9, "company": 0.9}
+	var even := {"leisure": 1.0, "adventure": 1.0, "wonder": 1.0, "faith": 1.0, "safety": 1.0, "company": 1.0}
+	# Off: nothing heard, nothing wanted, no deed.
+	workings["on"] = false
+	record.companion.erase("ore_heard")
+	_main._ore_hear(record, pet)
+	var seam := Seam.new()
+	seam.zone = "wilds"
+	var places_was: Dictionary = workings.get("places", {}).duplicate(true)
+	workings["places"] = {"hollowfell": {"zone": "wilds", "from": "from_hills", "towns": [town]}}  # The row's workings: a seam in the wilds counts.
+	World.seam_mined.emit(seam, pet, 0)
+	var bond_was := Standing.score(record.companion, record.player_id)
+	_main._ore_brought(town, Net.player_id, "ore", true)
+	_check(not record.companion.has("ore_heard") and not record.companion.has("ore_dug") and Standing.score(record.companion, record.player_id) == bond_was
+			and not _main._ore_short("hollowfell"),
+		"the workings off: in Umbrage short of ore she hears nothing, a sack she digs is not noted, the ore handed in is no deed")
+	_check(World.seam_mined.is_connected(_main._ore_dug) and econ.ore_noted.is_connected(_main._ore_noted),
+		"Main hears World.seam_mined and Economy.ore_noted")
+	# On: heard in a town short of ore; short no more, forgotten; nowhere else.
+	workings["on"] = true
+	workings["places"] = places_was.duplicate(true)
+	_main._ore_hear(record, pet)
+	var heard_short: bool = str(record.companion.get("ore_heard", "")) == "hollowfell" and _main._ore_known(record)
+	workings["places"]["hollowfell"]["towns"] = ["nowhere/store"]
+	econ.rules["comfort"]["ore"] = 0  # Short of nothing: comfort counts for every town.
+	var gone: bool = not _main._ore_known(record) and not record.companion.has("ore_heard")
+	econ.rules["comfort"]["ore"] = 1000
+	workings["places"] = places_was.duplicate(true)
+	_check(heard_short and gone and _main._ore_place_in("wilds") == "hollowfell" and _main._ore_place_in("hollowfell").is_empty()
+			and _main._ore_place_of(town) == "hollowfell",
+		"on: in the wilds while its town is short she hears it (economy's figure, %d); short no more, she forgets it; the place found by its towns" % econ.ore_wanted("hollowfell"))
+	# Her wants: the pond first ever; then, the town short and heard, the ore by adventure; never without the gate.
+	var card := {"needs": adventurous.duplicate()}
+	var fresh: Variant = Companion.pick_want(card, even, {"ore_short": true}).get("key")
+	card["want_rest"] = 0
+	card["wants_met"] = {"pond": 0}
+	var after_pond: Variant = Companion.pick_want(card, even, {"ore_short": true}).get("key")
+	var shut: Variant = Companion.pick_want(card, even, {}).get("key")
+	card["wants_met"] = {}
+	var none_met: Variant = Companion.pick_want(card, even, {"ore_short": true}).get("key")
+	_check(fresh == "pond" and after_pond == "ore" and shut != "ore" and none_met != "ore",
+		"a newcomer's first want is the pond however short the town (%s); one met, the ore by adventure (%s); not while the town is not short or none is met (%s, %s)" % [fresh, after_pond, shut, none_met])
+	_main._ore_hear(record, pet)
+	record.companion["wants_met"] = {"pond": day}
+	record.companion["want_rest"] = day
+	record.companion["needs"] = adventurous.duplicate()
+	record.companion.erase("want")
+	_main._tend_want(record, day)
+	var opened: bool = str(record.companion.get("want", {}).get("key", "")) == "ore" and pet.want_plain and pet.want_says_by.size() == 3 \
+		and pet.want_words.begins_with("to dig ore for the town with")
+	var template := Companion.want_template("ore")
+	var none_line := pet.want_line()
+	# The coordinator's point 3: no pick, his gold under what Rolf's stall asks for one: silent on the pick, by day or night.
+	var gold_was: int = World.gold_of(Net.player_id)
+	var cost: int = econ.vendor_cost(Net.player_id, Main.ORE_PICK)
+	World.add_gold(Net.player_id, cost - 1 - gold_was)
+	DayNight.set_hour(12.0)
+	_stall_kept(pet.zone)
+	said.clear()
+	var poor_day: bool = not pet.want_answerable()
+	DayNight.set_hour(23.0)
+	var poor_night: bool = not pet.want_answerable() and said.is_empty()
+	World.add_gold(Net.player_id, 1)
+	_check(cost > 0 and poor_day and poor_night and World.gold_of(Net.player_id) == cost,
+		"no pick and his gold one under the stall's own price for one (%d): her ore want held by day, no morning line by night" % cost)
+	# His stall shut for the night: once an opening, its morning line, the want held.
+	DayNight.set_hour(23.0)
+	said.clear()
+	var held_night: bool = not pet.want_answerable()
+	var held_again: bool = not pet.want_answerable()
+	_check(held_night and held_again and said.size() == 1 and said[0] in FirstSteps.lines("pick.morning", str(pet.traits.get("temperament", ""))),
+		"no pick, Rolf's stall shut for the night: her pick want held, the morning line said once (%s)" % [said])
+	DayNight.set_hour(12.0)
+	_stall_kept(pet.zone)
+	var none_open: bool = pet.want_answerable()
+	_check(opened and pet.pick_state() == "none" and none_line == str(template["says_none"]) and none_open,
+		"her ore want opens (plain, a line for each pick); no pick between them, his gold at the pick's price: voice's line naming Rolf's pick, said by day with Rolf at it (%s)" % [none_open])
+	# T1: the no-pick line said is Rolf's stall offered; a yes walks there; its arrival line.
+	said.clear()
+	var told: bool = pet._tell_want_plainly("the test")
+	var offer: Dictionary = _main._guide_offers.get(pet.keeper_id, {})
+	var to: Dictionary = offer.get("to", {})
+	var walked: bool = _main._guide_said(owner, pet, "yes")
+	var going: bool = pet.guide != null and str(pet.guide.goal.get("first", "")) == "pick"
+	pet.guide = null
+	_main._guides.erase(pet.keeper_id)
+	said.clear()
+	_main._first_arrived(pet, owner, to, "arrived")
+	_check(told and str(to.get("first", "")) == "pick" and walked and going and said.size() == 1 and said[0] in FirstSteps.lines("arrive.pick", str(pet.traits.get("temperament", ""))),
+		"no pick: her line offers Rolf's stall, a yes walks him there, its arrival line (%s, %s)" % [to.get("key", ""), said])
+	DayNight.phase = phase_was
+	DayNight.anchor = anchor_was
+	# A pick his, then hers: voice's line for each, said anywhere.
+	World.put_item(owner, owner, World.free_slot_for(owner, "pick"), World.items.mint("pick", "built"))
+	var his: bool = pet.pick_state() == "his" and pet.want_line() == str(template["says_his"]) and pet.want_answerable()
+	World.put_item(pet, pet, World.free_slot_for(pet, "pick"), World.items.mint("pick", "built"))
+	var hers: bool = pet.pick_state() == "hers" and pet.want_line() == str(template["says_hers"]) and pet.want_answerable()
+	_check(his and hers, "a pick only his: \"take your pick\"; one of hers: \"I've a pick\"; either said wherever they are (%s, %s)" % [his, hers])
+	# The town short no more: the want closes unmet, never told, never a cost.
+	workings["places"]["hollowfell"]["towns"] = ["nowhere/store"]
+	econ.rules["comfort"]["ore"] = 0
+	_main._tend_want(record, day)
+	var closed: bool = not record.companion.has("want") and int(record.companion.get("want_rest", -1)) == day + 1
+	econ.rules["comfort"]["ore"] = 1000
+	workings["places"] = places_was.duplicate(true)
+	_check(closed, "the town short no more: her ore want closes unmet, resting a day (%s)" % [record.companion.get("want")])
+	# Turned away at the smith beside her: heard there, and said there and then (no want open).
+	record.companion.erase("want")
+	record.companion.erase("ore_heard")
+	said.clear()
+	econ.ore_noted.emit(town, "someone_else", 5)
+	var not_his: bool = not record.companion.has("want")
+	econ.ore_noted.emit(town, Net.player_id, 5)
+	_check(not_his and str(record.companion.get("want", {}).get("key", "")) == "ore" and record.companion["want"].get("told") == true
+			and said.size() == 1 and said[0] == str(template["says_hers"]) and str(record.companion.get("ore_heard", "")) == "hollowfell",
+		"another player turned away: nothing of hers; hers, beside her: she hears it and says her want there and then (%s)" % [said])
+	# T2: a sack dug at the workings with her (his, with her beside him), then ore handed in beside her: her deed.
+	workings["places"] = {"hollowfell": {"zone": "wilds", "from": "from_hills", "towns": [town]}}
+	var elsewhere := Seam.new()
+	elsewhere.zone = "barrow"
+	record.companion.erase("ore_dug")
+	World.seam_mined.emit(elsewhere, owner, 0)
+	var not_there: bool = not record.companion.has("ore_dug")
+	_put(owner, _main._nearest_free(owner.tile))
+	_put(pet, _main._nearest_free(owner.tile + Vector2i(8, 0)))
+	World.seam_mined.emit(seam, owner, 0)
+	var not_beside: bool = not record.companion.has("ore_dug")
+	_put(pet, _main._nearest_free(owner.tile + Vector2i(1, 0)))
+	World.seam_mined.emit(seam, owner, 0)
+	var noted: bool = str(record.companion.get("ore_dug", "")) == "hollowfell"
+	_put(pet, _main._nearest_free(owner.tile + Vector2i(8, 0)))
+	_main._ore_brought(town, Net.player_id, "ore", true)
+	var kept: bool = record.companion.has("ore_dug")
+	_put(pet, _main._nearest_free(owner.tile + Vector2i(1, 0)))
+	_main._ore_brought(town, Net.player_id, "wood", true)
+	_main._ore_brought("elsewhere/store", Net.player_id, "ore", true)
+	var still: bool = record.companion.has("ore_dug")
+	_main.last_want_met = {}
+	_main.last_need_gains.clear()
+	for key: String in ["standing", "bond_today", "bond_carry", "bond_best", "needs_today"]:
+		record.companion.erase(key)
+	Standing.met(record.companion, record.player_id, World.steps)
+	record.companion["needs"] = adventurous.duplicate()
+	_main._ore_brought(town, Net.player_id, "ore", true)
+	var today: Dictionary = record.companion.get("bond_today", {})
+	var deed: bool = not record.companion.has("ore_dug") and "dug" in today.get("deeds", []) \
+		and str(_main.last_want_met.get("key", "")) == "ore" and int(_main.last_want_met.get("amount", 0)) > 0 \
+		and pet.want_glad.begins_with("brought ore to the town with") \
+		and _main.last_need_gains.any(func(gain: Dictionary) -> bool: return str(gain.get("words", "")) == Main.ORE_BROUGHT)
+	_check(not_there and not_beside and noted and kept and still and deed,
+		"a sack dug elsewhere, or his with her far off: nothing; his with her beside him: noted; ore handed in with her far off, wood, or at another town: no deed; ore in beside her: her deed \"dug\" (bond %s), floats in its words (%s), her want met (%s)" % [today, _main.last_need_gains, _main.last_want_met])
+	World.seam_mined.emit(seam, pet, 0)
+	bond_was = Standing.score(record.companion, record.player_id)
+	_main.last_need_gains.clear()
+	_main._ore_brought(town, Net.player_id, "ore", true)
+	_check(not record.companion.has("ore_dug") and Standing.score(record.companion, record.player_id) == bond_was and _main.last_need_gains.is_empty(),
+		"a sack of her own dug and handed in the same game day: no second raise and no float (one a day, as every deed)")
+	# Put back.
+	seam.free()
+	elsewhere.free()
+	pet.said.disconnect(heard)
+	for body: GridEntity in [pet, owner]:
+		for slot in body.slots.size():
+			if Seam.bites(body.slots[slot]):
+				World.take_item(body, body, slot)
+	for each: Array in picks:
+		World.put_item(each[0], each[0], each[1], each[2])
+	World.add_gold(Net.player_id, gold_was - World.gold_of(Net.player_id))
+	econ.rules["workings"] = workings_was
+	econ.rules["comfort"] = comfort_was
+	econ.building_stands = stands_was
+	for key: String in keys:
+		record.companion.erase(key)
+		if card_was.has(key):
+			record.companion[key] = card_was[key]
+	pet.want_glad = ""
+	_main._set_want_words(record)
+	FirstSteps.forced = forced_was
+	_main.load_map(was)
 
 
 func _test_dig_heard() -> void:

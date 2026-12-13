@@ -359,6 +359,8 @@ static func companion_from(pet: Variant) -> Dictionary:
 		out["want"] = {"key": str(want.get("key", "")), "need": str(want.get("need", "")), "since": int(want.get("since", 0))}
 		if want.has("told"):
 			out["want"]["told"] = bool(want["told"])  # 803 amended (11); none on an older want: counted told.
+		if want.get("morning") == true:
+			out["want"]["morning"] = true  # 835, companions' side: Rolf's morning line said for this opening.
 	var wants_met: Variant = pet.get("wants_met")
 	if wants_met is Dictionary:
 		var kept_met := {}
@@ -414,7 +416,7 @@ static func companion_from(pet: Variant) -> Dictionary:
 	var focus_day: Variant = pet.get("focus_day")
 	if focus_day is Dictionary:
 		out["focus_day"] = {"day": int(focus_day.get("day", -1)), "grown": float(focus_day.get("grown", 0.0))}
-	for key: String in ["mood", "warned_area", "from_worker"]:
+	for key: String in ["mood", "warned_area", "from_worker", "ore_heard", "ore_dug"]:  # ore_*: 835, companions' side (the place's name).
 		if pet.get(key) is String and not str(pet[key]).is_empty():
 			out[key] = str(pet[key])
 	var left: Variant = pet.get("left")

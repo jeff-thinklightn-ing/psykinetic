@@ -48,9 +48,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3206)
+## Lines in the code (3209)
 
-### companions (Pip, Wren, Nix) (730)
+### companions (Pip, Wren, Nix) (731)
 
 | | Line | Where |
 |---|---|---|
@@ -419,6 +419,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is near death with %s on them: you leave where you were told to %s and go to fight beside them. | `sim/companion.gd` _tend_keeper_falling() |
 |  | the order to %s broken | `sim/companion.gd` _tend_keeper_falling() |
 |  | a mind with no voice of its own | `sim/companion.gd` _quiet_moment() |
+|  | a want told plainly (835) | `sim/companion.gd` _quiet_moment() |
 |  | %s %s %s | `sim/companion.gd` focus_text() |
 |  | your own sleep just now: %s You are the one who slept; %s stayed awake. | `sim/companion.gd` _quiet_pick_focus() |
 |  | where you stand | `sim/companion.gd` _quiet_pick_focus() |
@@ -2268,7 +2269,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (862)
+### server and windows (864)
 
 | | Line | Where |
 |---|---|---|
@@ -2706,6 +2707,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | , the thing named for her | `main.gd` _card_given() |
 |  | %s just %s. | `main.gd` _bond() |
 |  | a wish met, with you | `main.gd` _want_deed() |
+|  | brought ore to the town with you | `main.gd` ORE_BROUGHT |
+|  | turned away for want of ore (835) | `main.gd` _ore_noted() |
 |  | kept you company for days | `main.gd` _tend_bonds() |
 |  | tended your wounds when you were badly hurt | `main.gd` _bond_bandaged() |
 |  | bandaged your wounds | `main.gd` _bond_bandaged() |
@@ -3346,7 +3349,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1220)
+## Lines in the data (1230)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3384,7 +3387,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | took the dark elves' gift with you | `dark_gift.bond_why` |
 |  | fight: the first magic | `dark_gift.gates[0]` |
 
-### levels/companion_traits.json (361)
+### levels/companion_traits.json (371)
 
 | | Line | Key |
 |---|---|---|
@@ -3479,6 +3482,10 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | That's Rolf. He's the one with the rods. | `first_steps.decks.arrive.rod[1]` |
 |  | Rolf's stall opens in the morning. We'll see him for a rod then. | `first_steps.decks.rod.morning[0]` |
 |  | It's too late for Rolf's stall. We'll get you a rod from him in the morning. | `first_steps.decks.rod.morning[1]` |
+|  | Here's Rolf's stall. Ask him for a pick. | `first_steps.decks.arrive.pick[0]` |
+|  | That's Rolf. He's the one with the picks. | `first_steps.decks.arrive.pick[1]` |
+|  | Rolf's stall opens in the morning. We'll see him for a pick then. | `first_steps.decks.pick.morning[0]` |
+|  | It's too late for Rolf's stall. We'll get you a pick from him in the morning. | `first_steps.decks.pick.morning[1]` |
 |  | I've a mind to fish today. There's a pond a short walk south-east of the square. Shall we? | `first_steps.decks.offer.pond.default[0]` |
 |  | I'd like to fish a while. Shall we try the pond? It holds more fish than any other water. | `first_steps.decks.offer.pond.default[1]` |
 |  | Shall we go and fish? The pond's a short walk south-east of the square. | `first_steps.decks.offer.pond.default[2]` |
@@ -3675,6 +3682,12 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | to go to the temple and be blessed | `wants.templates[4].words` |
 |  | were blessed at the temple | `wants.templates[4].done` |
 |  | I'd like to stop at the temple for a blessing. | `wants.templates[4].says` |
+|  | to dig ore for the town with {player} | `wants.templates[5].words` |
+|  | brought ore to the town with {player} | `wants.templates[5].done` |
+|  | The town's short of ore. Shall we take your pick up to Hollowfell? I'll be beside you while you dig. | `wants.templates[5].says` |
+|  | The town's short of ore, and I've a pick. Shall we go up to Hollowfell and dig some together? | `wants.templates[5].says_hers` |
+|  | The town's short of ore. Shall we take your pick up to Hollowfell? I'll be beside you while you dig. | `wants.templates[5].says_his` |
+|  | The town's short of ore, and you'll want a pick to dig it. Rolf sells them at his stall. Shall we? | `wants.templates[5].says_none` |
 |  | This pack is breaking my back. | `bond.watch.heavy_warn` |
 |  | {player} asked you to travel with them, but {companion} travels with them; you will not go while she does. | `leaving.recruit_asked.with` |
 |  | {player} asked you to travel with them, but you travel with someone else now. | `leaving.recruit_asked.elsewhere` |

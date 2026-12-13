@@ -56543,6 +56543,50 @@ the want comes back without it. economy_test _test_upkeep: the first turn notes 
 and loaded; upkeep.ore 0 and the workings off do nothing; the ledger line names no one. Server only; protocol unchanged; no
 class_name; no bullet; the package stays off.
 
+835, companions' side (the label seeded by tools/decision_number.sh; TASK 63 (b), the coordinator's design approved
+with its terms T1 and T2; economy's hook as agreed with economy, 835 amended (1)): she wants to dig ore for a town short
+of it, and it is her deed when the ore goes in. Everything reads Economy.workings_on(): off (economy.json "workings" on
+false) none of it happens; it comes on with economy's switch-on.
+- Knowing (Main._ore_hear, _ore_known): the workings place is found by its towns (workings_rule places[*].towns), never
+  by name. Its towns are short while Economy.ore_wanted(place) is at least a sack's ore (5). She hears it only where it
+  shows: in a zone of one of its towns while short (at each new body of hers and each day's want tend), or her player
+  turned away at the smith for ore with her in his zone (Economy.ore_noted, Main._ore_noted). Kept on her record as
+  "ore_heard" (the place's name; PlayerRecord.from_dict loads it, "ore_dug" and the want's "morning", record_keys_test's
+  samples); short no more, it is forgotten. Nothing of a player's name or id is kept or logged.
+- The want (803's machinery): companion_traits.json "wants" template "ore" (need adventure, after 1, met_by ["dug"]),
+  opened only while Main's gate "ore_short" holds (Companion.want_open, its "while"; pick_want takes gates), so a
+  newcomer's first want is still the pond (first) and the ore opens only once one want is met. An open ore want whose
+  gate shuts closes unmet as a lapse. "plain": told in voice's plain line even by a mind with a voice (Companion
+  want_plain), by the pick between them (Companion.pick_state, want_says_by: says_hers "...I've a pick. Shall we go up
+  to Hollowfell and dig some together?", says_his "...Shall we take your pick up to Hollowfell?...", says_none
+  "...Rolf sells them at his stall. Shall we?"). Said under 929's rule (Main._ore_wish_ready): with a pick between them,
+  anywhere; with none (T1, as the rod before the pond, 945 amended (4)), only while her player's gold covers what
+  Rolf's stall asks him for a pick (Economy.vendor_cost, the stall's own price, the coordinator's: an offer a yes can
+  finish; under it she is silent on the pick) and where his stall stands open in her player's zone: the line said is his stall kept as her offer (_ore_pick_offer, first "pick"), a yes walks him there,
+  its arrival "arrive.pick"; the stall shut for the night, "pick.morning" once an opening and the want held. Turned
+  away at the smith beside her with no want open and the ore open to her, she takes it up and says it there and then.
+  The gold (economy's figure): a newcomer starts with none, Rolf's first rod is free, a fish banked at Umbrage's store
+  pays 1 gold at today's need (more as the town is short); playtest's t52_loop1 log has a player at 9 gold after 9 fish.
+  So the pick's 5 is in reach once 5 fish are banked; with fewer she says nothing of the pick.
+- The deed "dug" (T2, one pick enough): World.seam_mined at a workings place's seam (Economy.workings_of_zone), by her
+  or by her player with her within Companion.FISH_NEAR of him, notes "ore_dug" (the place) on her record. Then
+  World.handed_in of raw "ore" by her player at one of that place's towns, with her beside him (FISH_NEAR), is her
+  deed: Main._bond(record, "dug", ORE_BROUGHT, "brought ore to the town with you", voice's), as "fished" is. Its
+  floats on 804's path carry those words: her needs fed (adventure 0.1, company 0.05: "+1 Adventure, <her>"), and,
+  the ore her open want, the want met (a big gain on its need) with her glad word "brought ore to the town with
+  {player}" to come. Her bond rises as a warmth deed (fished's tier: halves carried, never past close), so its own
+  "+1 Bond" float shows only when a whole point is reached below close. Once for the sacks dug, once a game day as
+  every deed. Her own digging with a pick of her own (769) gives nothing more.
+- tools/voice_inventory.py lists says_hers, says_his and says_none as spoken; docs/voice_inventory.md regenerated.
+Tests: companion_test _test_ore_want (companion_c_test, the wilds loaded): off, nothing heard, noted or given; heard
+and forgotten; the pond first, the ore after one met, never ungated; its line by pick, held with no stall open, said
+by day with Rolf at it, never with his gold under the pick's price; the no-pick line offers his stall, a yes walks there, "arrive.pick"; at night "pick.morning"
+once; the want closing when the town is short no more; turned away beside her (another player's: nothing); a sack
+elsewhere, or his with her far off, nothing; his beside her noted; the hand-in far off, of wood, or at another town,
+no deed; beside her, the deed, the float's words, the want met; a second the same day, no raise. Server only;
+protocol unchanged; no new class_name; levels/companion_traits.json changed (server-read tables); no bullet (the
+package's, with the switch-on).
+
 ## 838. Layout sense in every generated map: the hold and Hollowfell laid to every rule
 
 Release's number; the roadmap's step 4 (dungeon leads), the coordinator's plan and passes on the

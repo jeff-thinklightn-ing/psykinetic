@@ -1309,6 +1309,7 @@ func _go_online() -> void:
 		World.gold_changed.connect(_on_gold_changed)
 		World.traded.connect(_on_traded)
 		World.handed_in.connect(_on_handed_in)  # 804, economy's side: a hand-in thanked.
+		World.seam_mined.connect(_ore_dug)  # 835, companions' side: a sack dug with her at the workings.
 		World.depot_pointer = depot_pointer  # 802 amended (3): a store chest refuses players, saying who takes it.
 		World.slot_refused.connect(_on_slot_refused)
 		World.collected_returned.connect(_on_collected_returned)  # 734 amended (7): the priest says where it came from.
@@ -6013,6 +6014,7 @@ func _boot() -> void:
 	World.economy.building_stands = func(town: String, kind: String) -> bool:
 		return World.towns.building(town, kind).get("state") == Towns.STANDING
 	World.economy.dole_changed.connect(_on_dole_changed)
+	World.economy.ore_noted.connect(_ore_noted)  # 835, companions' side: her player turned away at the smith for ore.
 	# A beast drawn to someone fishing (805 amended (2)): economy says when.
 	World.wanderers.player_of = _player_of_id
 	if World.economy.has_signal("wanderer_due"):
@@ -10981,12 +10983,15 @@ func _wire_guide(pet: Companion, record: PlayerRecord, player: Player) -> void:
 	pet.lead_to_fish = _lead_to_fish.bind(pet)
 	pet.wish_answerable = func() -> bool:
 		var of := _record_of(pet)
+		if of != null and _wants_ore(of):
+			return _ore_wish_ready(of, pet)  # 835: the town still short, and a yes could be taken up.
 		return of == null or not _wants_pond(of) or not _wish_lead_to(of, pet).is_empty()  # 929: a yes to it could be taken up.
 	pet.fish_lead_place = _fish_lead_place.bind(pet)
 	pet.warm_place = _warm_place.bind(pet)  # The mend tell (616 amended (4)).
 	pet.warm_offer = _warm_offer.bind(pet)
 	pet.kit_seller = _kit_seller.bind(pet)
 	pet.keeper_busy = _keeper_busy.bind(pet)
+	_ore_hear(record, pet)  # 835: in a town short of ore, she hears it.
 	var walk: Guide = _guides.get(record.player_id)
 	if walk != null:
 		walk.bind(pet, player)
@@ -11077,6 +11082,9 @@ func _leads_to(record: PlayerRecord, pet: Companion, to: Dictionary) -> bool:
 ## place it names, when she would lead there; naming none, her want's place.
 func _note_lead_offer(pet: Companion, text: String) -> void:
 	var record: PlayerRecord = _records.get(pet.keeper_id)
+	if record != null and not pet.want_says_by.is_empty() and text == str(pet.want_says_by.get("none", "")):
+		_ore_pick_offer(record, pet)  # 835: her ore want with no pick between them offers Rolf's stall.
+		return
 	if record == null or RegEx.create_from_string(Companion.LEAD_OFFER).search(text) == null:
 		return
 	var to := Guide.named_in(text, Guide.destinations(record.companion, World.holdings, _world_map))
@@ -22221,6 +22229,7 @@ func _on_regard_rose(town: String, player_id: String, halves: int, why: String, 
 
 func _on_handed_in(place: String, player_id: String, what: String, count: int, raw: bool, short: float, paid: int,
 		depot: bool) -> void:
+	_ore_brought(place, player_id, what, raw)  # 835, companions' side: her deed "dug".
 	if _hand_ins.is_empty():
 		_thank_hand_ins.call_deferred()
 	var theirs: Dictionary = _hand_ins.get_or_add(player_id, {})
@@ -23271,12 +23280,19 @@ func _tend_want(record: PlayerRecord, day: int) -> void:
 	var card := record.companion
 	var rules := Companion.want_rules()
 	var want: Variant = card.get("want")
-	if want is Dictionary and day - int(want.get("since", day)) >= int(rules.get("lapse_days", 3)):
+	var pet_now: Companion = _companions.get(record.player_id)
+	if is_instance_valid(pet_now):
+		_ore_hear(record, pet_now)
+	var gates := {"ore_short": _ore_known(record)}
+	# Unmet after lapse_days, or its gate shut (835: the town no longer short),
+	# it lapses: never told, never a cost.
+	if want is Dictionary and (day - int(want.get("since", day)) >= int(rules.get("lapse_days", 3))
+			or not Companion.want_open(Companion.want_template(str(want.get("key", ""))), gates)):
 		card.erase("want")
 		card["want_rest"] = day + int(rules.get("rest_days", 1))
 		want = null
 	if not want is Dictionary and day >= int(card.get("want_rest", -1)):
-		var picked := Companion.pick_want(card, _need_weights(card))
+		var picked := Companion.pick_want(card, _need_weights(card), gates)
 		if not picked.is_empty():
 			picked["since"] = day
 			picked["told"] = false  # Not yet told (803 amended (11)); a want saved before it has none and counts told.
@@ -23296,6 +23312,12 @@ func _set_want_words(record: PlayerRecord) -> void:
 	var want: Variant = record.companion.get("want")
 	pet.want_words = Companion.want_said(str(want["key"]), "words", record.name) if want is Dictionary else ""
 	pet.want_says = Companion.want_said(str(want["key"]), "says", record.name) if want is Dictionary else ""
+	var template := Companion.want_template(str(want["key"])) if want is Dictionary else {}
+	pet.want_plain = bool(template.get("plain", false))  # 835
+	pet.want_says_by = {}
+	if template.has("says_none"):
+		for state: String in ["hers", "his", "none"]:
+			pet.want_says_by[state] = Companion.want_said(str(want["key"]), "says_" + state, record.name)
 	pet.want_told = want is Dictionary and bool(want.get("told", true))
 
 
@@ -23345,6 +23367,181 @@ func _want_deed(record: PlayerRecord, event: String, why: String) -> void:
 		pet.want_words = ""
 		pet.want_glad = Companion.want_said(str(want["key"]), "done", record.name)
 	_bond(record, "want_met", "a wish met, with you")
+
+
+# --- 835, companions' side: iron from Hollowfell ---------------------------
+
+## The float's clause of her deed "dug" (voice's): true whether she dug or
+## only stood by him at the seam.
+const ORE_BROUGHT := "brought ore to the town with you"
+## The stall's ware her no-pick line offers (835, T1; economy.json vendor wares).
+const ORE_PICK := "pick"
+
+
+## The workings place (835; economy.json "workings" places) whose towns hold
+## [param town], found by its towns, never by its name; "" for none.
+func _ore_place_of(town: String) -> String:
+	if World.economy == null:
+		return ""
+	var places: Dictionary = World.economy.workings_rule().get("places", {})
+	for place: String in places:
+		if places[place] is Dictionary and town in Array(places[place].get("towns", [])):
+			return place
+	return ""
+
+
+## The workings place one of whose towns stands in zone [param zone_name]
+## (a town "wilds/store" stands in "wilds"); "" for none.
+func _ore_place_in(zone_name: String) -> String:
+	if World.economy == null:
+		return ""
+	var places: Dictionary = World.economy.workings_rule().get("places", {})
+	for place: String in places:
+		if places[place] is Dictionary:
+			for town: Variant in places[place].get("towns", []):
+				if str(town).get_slice("/", 0) == zone_name:
+					return place
+	return ""
+
+
+## Whether [param place]'s towns are short of ore (835): the workings on
+## (economy's switch), and economy's own figure (Economy.ore_wanted) at least
+## a sack's ore.
+func _ore_short(place: String) -> bool:
+	return not place.is_empty() and World.economy != null and World.economy.workings_on() \
+		and World.economy.ore_wanted(place) >= maxi(int(Items.yield_of(Seam.ORE).get("ore", 5)), 1)
+
+
+## She hears that the town is short (835): in a zone of one of its towns
+## while it is (her record's "ore_heard", the place's name).
+func _ore_hear(record: PlayerRecord, pet: Companion) -> void:
+	if record == null or not is_instance_valid(pet):
+		return
+	var place := _ore_place_in(pet.zone)
+	if _ore_short(place):
+		record.companion["ore_heard"] = place
+
+
+## Whether she knows her player's town is short of ore (835's gate
+## "ore_short"): heard it, and it still is; short no more, she forgets it.
+func _ore_known(record: PlayerRecord) -> bool:
+	var place := str(record.companion.get("ore_heard", ""))
+	if _ore_short(place):
+		return true
+	record.companion.erase("ore_heard")
+	return false
+
+
+## Whether her open want is the ore (835).
+static func _wants_ore(record: PlayerRecord) -> bool:
+	var want: Variant = record.companion.get("want") if record != null else null
+	return want is Dictionary and str(want.get("key", "")) == "ore"
+
+
+## Whether her ore want may be said now (835, 929's rule): the town still
+## short; with a pick between them, a yes can be taken up anywhere; with none
+## (the coordinator's T1), only while her player's gold covers what Rolf's
+## stall asks him for a pick (Economy.vendor_cost, the stall's own price:
+## under it she is silent on the pick) and where the stall stands open in his
+## zone, her line offering it. His stall shut for the night: once an opening,
+## its morning line, and the want held.
+func _ore_wish_ready(record: PlayerRecord, pet: Companion) -> bool:
+	if not _ore_known(record):
+		return false
+	if pet.pick_state() != "none":
+		return true
+	var player := pet.keeper as Player
+	if player == null or not is_instance_valid(player) \
+			or World.gold_of(record.player_id) < World.economy.vendor_cost(record.player_id, ORE_PICK):
+		return false
+	var stall := _first_dest("rod", pet, player, record)
+	if stall.is_empty():
+		return false
+	if stall.get("closed") == true:
+		var want: Dictionary = record.companion["want"]
+		if stall.get("night") == true and want.get("morning") != true and pet.first_steps != null \
+				and _first_say(pet, "pick.morning", "pick_morning", str(stall.get("key", "")), player.tile, Companion.Weight.NEEDED):
+			want["morning"] = true
+		return false
+	return true
+
+
+## Her ore want's no-pick line said (835, T1): Rolf's stall kept as her offer
+## to lead, her player's yes takes it up (as her first steps' rod, 945
+## amended (4)); its arrival line "arrive.pick".
+func _ore_pick_offer(record: PlayerRecord, pet: Companion) -> void:
+	var player := pet.keeper as Player
+	if player == null or not is_instance_valid(player):
+		return
+	var stall := _first_dest("rod", pet, player, record)
+	if stall.is_empty() or stall.get("closed") == true:
+		return
+	stall["first"] = "pick"
+	_guide_offers[pet.keeper_id] = {"day": Townsfolk.day_of(World.steps), "to": stall, "tick": World.tick}
+
+
+## Her player turned away at the smith for ore (835; Economy.ore_noted) with
+## her in his zone: she hears it, and with no want of hers open and the ore
+## want open to her, she takes it up and says it there and then.
+func _ore_noted(town: String, player_id: String, _short: int) -> void:
+	var record: PlayerRecord = _records.get(player_id)
+	var pet: Companion = _companions.get(player_id)
+	if record == null or not is_instance_valid(pet) or not pet.spawned or not is_instance_valid(pet.keeper) \
+			or pet.zone != pet.keeper.zone:
+		return
+	var place := _ore_place_of(town)
+	if not _ore_short(place):
+		return
+	var card := record.companion
+	card["ore_heard"] = place
+	var template := Companion.want_template("ore")
+	var met: Dictionary = card.get("wants_met", {}) if card.get("wants_met") is Dictionary else {}
+	if card.get("want") is Dictionary or template.is_empty() or not template.get("ready", true) or met.has("ore") \
+			or int(template.get("after", 0)) > met.size():
+		return
+	card["want"] = {"key": "ore", "need": str(template.get("need", "")), "since": int(World.steps / maxi(DayNight.day_steps, 1)), "told": false}
+	_set_want_words(record)
+	if pet._tell_want_plainly("turned away for want of ore (835)"):
+		card["want"]["told"] = true
+
+
+## A sack dug at a workings place's seam (835, World.seam_mined): hers, or
+## her player's with her within Companion.FISH_NEAR of him (the coordinator's
+## T2: one pick between them is enough), noted on her record ("ore_dug", the
+## place) for her deed when the ore goes in.
+func _ore_dug(seam: Seam, by: GridEntity, _uid: int) -> void:
+	if seam == null or World.economy == null or not World.economy.workings_on():
+		return
+	var place: String = World.economy.workings_of_zone(seam.zone)
+	if place.is_empty():
+		return
+	for player_id: String in _companions:
+		var pet: Companion = _companions[player_id]
+		if not is_instance_valid(pet) or not is_instance_valid(pet.keeper) or pet.zone != seam.zone:
+			continue
+		if by == pet or by == pet.keeper and World.distance(pet.tile, pet.keeper.tile) <= Companion.FISH_NEAR:
+			var record := _record_of(pet)
+			if record != null:
+				record.companion["ore_dug"] = place
+
+
+## Ore handed in at a town (835, World.handed_in): with a sack dug with her
+## at the place that town draws on, and her beside her player
+## (Companion.FISH_NEAR), her deed "dug" (her bond on 804's float, ORE_BROUGHT;
+## it meets her ore want), once for the sacks dug, once a game day as every deed.
+func _ore_brought(town: String, player_id: String, what: String, raw: bool) -> void:
+	if not raw or what != "ore" or World.economy == null or not World.economy.workings_on():
+		return
+	var record: PlayerRecord = _records.get(player_id)
+	var pet: Companion = _companions.get(player_id)
+	if record == null or not is_instance_valid(pet) or not is_instance_valid(pet.keeper):
+		return
+	var dug := str(record.companion.get("ore_dug", ""))
+	if dug.is_empty() or _ore_place_of(town) != dug or pet.zone != pet.keeper.zone \
+			or World.distance(pet.tile, pet.keeper.tile) > Companion.FISH_NEAR:
+		return
+	record.companion.erase("ore_dug")
+	_bond(record, "dug", ORE_BROUGHT)
 
 
 ## The want _want_deed last met (tests).
