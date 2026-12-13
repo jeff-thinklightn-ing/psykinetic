@@ -101,6 +101,7 @@ func _ready() -> void:
 	_test_apex_heal_fighters()
 	_test_watch_wave()
 	_test_wanderers()
+	_test_bank_boar()
 	_test_hill_cat()
 	_test_raid_takes()
 	_test_noticing()
@@ -3520,6 +3521,174 @@ func _test_wanderers() -> void:
 	World.spawn_spec = Callable()
 	wanderers.player_of = Callable()
 	World.despawn(fisher)
+
+
+## Decision 983, the bank boar (TASK 51; Wanderers.BANK_BOAR, on here
+## only): a pond wanderer's boar goes for the one fishing, past his
+## companion who stands nearer; she hears it coming once; any body under
+## half its hp is broken off, so nobody is downed and his fish stay his;
+## driven off or brought down with his part in it is told (overcome), and
+## not without it; with the flag off its first target is whom it sees; one
+## that cannot come tells economy (wanderer_missed), flag or none.
+func _test_bank_boar() -> void:
+	print("\n== the bank boar (983): it goes for the fisher, she hears it, nobody under half, its end told ==")
+	Monster.idling = true
+	var rows: Array[String] = ["#".repeat(100)]
+	for y in 5:
+		rows.append("#" + ".".repeat(98) + "#")
+	rows.append("#".repeat(100))
+	_raid_room(rows, Vector2i(4, 3))
+	World.outdoor = true
+	var wanderers := World.wanderers
+	wanderers.clear()
+	var was := Wanderers.BANK_BOAR
+	Wanderers.BANK_BOAR = true
+	var fisher := EntityFactory.build(SPECS["P"].merged({"name": "BankFisher", "props": {"max_hp": 20}})) as GridEntity
+	_room.add_child(fisher)
+	World.spawn(fisher, Vector2i(10, 3))
+	var held := fisher.slots.duplicate()
+	held[0] = "fish"
+	fisher.slots = held
+	var by := EntityFactory.build(SPECS["P"].merged({"name": "BankBystander", "props": {"max_hp": 400}})) as GridEntity
+	_room.add_child(by)
+	World.spawn(by, Vector2i(13, 3))  # Between him and where it comes in (east, the room's one way out of his sight).
+	wanderers.player_of = func(id: String) -> Player: return fisher as Player if id == "p1" else null
+	var cast := Vector2i(11, 3)
+	var heard: Array = []
+	var overcome: Array = []
+	var on_heard := func(companion: Companion, _beast: Animal, id: String) -> void: heard.append([companion, id])
+	var on_overcome := func(id: String, who: Player, how: String) -> void: overcome.append([id, who, how])
+	wanderers.heard.connect(on_heard)
+	wanderers.overcome.connect(on_overcome)
+	var first_bitten: Array = []
+	var watch := func(target: GridEntity, amount: int, source: GridEntity, _cause: StringName) -> void:
+		if amount > 0 and source is Animal and (source as Animal).wanderer != "" and first_bitten.is_empty():
+			first_bitten.append(target)
+	World.entity_damaged.connect(watch)
+	# Driven off by him: he strikes it whenever it stands beside him.
+	var id := wanderers.come("bank_a", "p1", "boar", cast)
+	var boar: Animal = wanderers.beasts(id)[0] if not wanderers.beasts(id).is_empty() else null
+	_check(boar != null and boar.drawn_to == fisher, "a boar comes, drawn to the one fishing (%s)" % [boar.drawn_to if boar != null else null])
+	var lowest := fisher.hp
+	if boar != null:
+		for i in 3000:
+			World.step()
+			lowest = mini(lowest, fisher.hp)
+			if boar.spawned and boar.hp > 0 and World.distance(boar.tile, fisher.tile) <= 1 and i % 12 == 0:
+				World.damage(boar, 2, fisher)
+			if not wanderers.ids().has(id):
+				break
+		_check(not first_bitten.is_empty() and first_bitten[0] == fisher,
+			"its first bite is on him, past another nearer it (%s)" % [first_bitten.map(func(b: GridEntity) -> String: return b.name)])
+		_check(lowest > 0 and not World.is_downed(fisher) and fisher.slots[0] == "fish",
+			"he is never downed (lowest %d) and his fish stay his (%s)" % [lowest, fisher.slots[0]])
+		_check(not wanderers.ids().has(id) and overcome.size() == 1 and overcome[0][1] == fisher and overcome[0][2] == "driven off",
+			"over, and told: driven off, with him in it (%s)" % [overcome.map(func(o: Array) -> String: return o[2])])
+	World.despawn(by)
+	# She hears it coming, once.
+	wanderers.clear()
+	var kin := EntityFactory.build({"script": "res://sim/companion.gd", "shape": "capsule", "name": "BankBoarKin", "props": {"max_hp": 20}}) as Companion
+	_room.add_child(kin)
+	World.spawn(kin, Vector2i(8, 3))
+	kin.keeper = fisher
+	var hear_id := wanderers.come("bank_h", "p1", "boar", cast)
+	var hear_boar: Animal = wanderers.beasts(hear_id)[0] if not wanderers.beasts(hear_id).is_empty() else null
+	var heard_at := -1
+	if hear_boar != null:
+		for i in 1500:
+			World.step()
+			if heard_at < 0 and not heard.is_empty():
+				heard_at = World.distance(hear_boar.tile, kin.tile)
+			if World.distance(hear_boar.tile, kin.tile) <= 2:
+				break
+		_check(heard.size() == 1 and heard[0][0] == kin and heard[0][1] == hear_id and heard_at >= 0 and heard_at <= Companion.HEARING_RANGE,
+			"she hears it coming within her hearing, once (%d told, at %d cells)" % [heard.size(), heard_at])
+	for each in wanderers.beasts(hear_id):
+		World.despawn(each)
+	World.despawn(kin)
+	fisher.hp = fisher.max_hp
+	# Brought down with his blow.
+	wanderers.clear()
+	overcome.clear()
+	var down_id := wanderers.come("bank_b", "p1", "boar", cast)
+	var down: Animal = wanderers.beasts(down_id)[0] if not wanderers.beasts(down_id).is_empty() else null
+	if down != null:
+		World.damage(down, down.hp, fisher)
+		World.step()
+		_check(not wanderers.ids().has(down_id) and overcome.size() == 1 and overcome[0][2] == "brought down",
+			"killed by his blow: told brought down (%s)" % [overcome.map(func(o: Array) -> String: return o[2])])
+	# Brought down by another alone, his part none: nothing told.
+	wanderers.clear()
+	overcome.clear()
+	var other := EntityFactory.build(SPECS["P"].merged({"name": "BankOther", "props": {"max_hp": 400}})) as GridEntity
+	_room.add_child(other)
+	World.spawn(other, Vector2i(30, 3))
+	var hers_id := wanderers.come("bank_c", "p1", "boar", cast)
+	var hers: Animal = wanderers.beasts(hers_id)[0] if not wanderers.beasts(hers_id).is_empty() else null
+	if hers != null:
+		World.damage(hers, hers.hp, other)
+		World.step()
+		_check(not wanderers.ids().has(hers_id) and overcome.is_empty(), "brought down by another alone, his part none: nothing told (%d)" % overcome.size())
+	World.despawn(other)
+	# The floor: he never strikes; under half it breaks off him.
+	wanderers.clear()
+	fisher.hp = fisher.max_hp
+	var floor_id := wanderers.come("bank_d", "p1", "boar", cast)
+	var floor_boar: Animal = wanderers.beasts(floor_id)[0] if not wanderers.beasts(floor_id).is_empty() else null
+	var floor_low := fisher.hp
+	if floor_boar != null:
+		for i in 3000:
+			World.step()
+			floor_low = mini(floor_low, fisher.hp)
+			if fisher.hp * 2 < fisher.max_hp:
+				World.step()
+				break
+		_check(fisher.hp * 2 < fisher.max_hp and fisher.hp > 0 and not World.is_downed(fisher) and not floor_boar.drawn,
+			"he never strikes: under half (%d/%d) it breaks off him, not drawn (%s)" % [fisher.hp, fisher.max_hp, floor_boar.drawn])
+		var bit_after := false
+		var hp_then := fisher.hp
+		for i in 600:
+			World.step()
+			if fisher.hp < hp_then:
+				bit_after = true
+				break
+		_check(not bit_after, "and bites him no more (%d)" % fisher.hp)
+	for each in wanderers.beasts(floor_id):
+		World.despawn(each)
+	# Off: whom it sees first.
+	wanderers.clear()
+	Wanderers.BANK_BOAR = false
+	var off_id := wanderers.come("bank_e", "p1", "boar", cast)
+	var off: Animal = wanderers.beasts(off_id)[0] if not wanderers.beasts(off_id).is_empty() else null
+	if off != null:
+		_check(off._drawn_foe(null) == null and off.drawn_to == fisher, "flag off: its charge goes at whom it sees, as before 983")
+		World.despawn(off)
+	wanderers.clear()
+	# One that cannot come tells economy (flag off as on).
+	var economy_was := World.economy
+	var told := FakeMissedEconomy.new()
+	World.economy = told
+	World._relocate(fisher, Vector2i(10, 3))
+	var missed_id := wanderers.come("bank_f", "p1", "boar", Vector2i(-50, -50))
+	_check(missed_id == "" and told.missed == [["bank_f", "p1"]],
+		"no dry cell by the cast: none comes, and economy is told so (%s)" % [told.missed])
+	World.economy = economy_was
+	Wanderers.BANK_BOAR = was
+	wanderers.heard.disconnect(on_heard)
+	wanderers.overcome.disconnect(on_overcome)
+	World.entity_damaged.disconnect(watch)
+	World.outdoor = false
+	World.spawn_spec = Callable()
+	wanderers.player_of = Callable()
+	World.despawn(fisher)
+
+
+## An economy that notes Wanderers' wanderer_missed (983).
+class FakeMissedEconomy extends Economy:
+	var missed: Array = []
+
+	func wanderer_missed(pond: String, player_id: String) -> void:
+		missed.append([pond, player_id])
 
 
 ## Decision 814: the hill cat. Its perch's place read (kind "perch",

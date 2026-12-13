@@ -63878,3 +63878,62 @@ hails. The party log's "<player> gives <name> <a thing>." is voice's seventh str
 _test_beggar last: it brings two of the folk the cases before park away home, and the keeper, and back.
 resident_test _test_beggar (off and on). Server only; protocol unchanged (Offers rows and speech as before); no
 new class_name; no bullet (the package's, when it is switched on).
+
+## 983. The bank boar: a pond wanderer goes for the one fishing, never takes a body under half, and tells its coming and its end (enemy-ai; the coordinator's TASK 51, 2026-12-13)
+
+Loop 1's step "something gets in the way at the pond". On main (eb84c1d15, a probe on saturn: a newcomer with his
+fists and a rod and his companion as she comes, ten minutes of play at Snagfin's Fishin' Hole and at Reed Pond) a
+wanderer came to each water, one boar at about 150 s of fishing, after 8 casts, in out of sight 31 cells off. It saw
+her first, at 3 cells; she fought it alone, bare-handed, and drove it off (20 hp to 8, then to 5 at the second
+water), while he fished on. Nobody was downed and nothing was lost, but nothing was overcome together: no warning,
+no word after, and no deed for him (World.fight_won needs his blow or a bite on him). The line on Jeff's sheet ("no
+wanderer ever comes") is items' blind tour of v0.1.210, mended by 805 amended (12) the same day. The loop-1 tour
+cannot see one: its bank (225,228) has been water since terrain's 559 amended (2), and it stops after three
+catches, about 60 s, before the 90 to 150 s a wanderer is due.
+
+The coordinator's approval names the package "the bank boar" and one switch for all of it, Wanderers.BANK_BOAR,
+false till companions' switch-on (the commit with voice's two decks and the bullet, after playtest's joined look of a
+newcomer's first three sessions at the pond). Every tree's piece reads that one flag. Off, today's wanderer runs as
+it does. On:
+
+- Its first target (Animal.drawn_to, set by Wanderers for each beast it brings: the fisher): a drawn boar's charge
+  goes at the one fishing while they stand, past whoever it sees first. It turns on another only in the charge that
+  answers their blow (Monster._struck_by), then goes back to him. Unseen within its sight range of him, it finds him
+  all the same (the batch below: at the hole its goal is his own cell, and from where it stopped Snagfin's shack hid
+  him, 4 of 20 seeds standing there till they gave up). A wolf pair's targeting is unchanged.
+- The floor, for pond wanderers alone, the wolf pair with them: a beast of one breaks off any body it has put under
+  half its hp, fought or not (Wanderers._break_off, marked "floor"), in place of 805 amended (12)'s
+  UNANSWERED_BITES. Nobody is downed by a pond wanderer, so nothing is ever dropped. A bite only reels in a line,
+  as any blow does; the catch already in the pack stays.
+- Wanderers.heard(companion, beast, id): once a visit for each companion of the fisher's, the first time a beast of
+  it is within her hearing (Companion.HEARING_RANGE). Companions' warning hangs on it. It says only what she hears
+  or sees (the coordinator: no lore fact, "boars come down to drink" is not given to residents). No caption, and no
+  marker over the boar beyond what any foe has.
+- Wanderers.overcome(id, fisher, how): a wanderer broken, the fisher having had a
+  part in it (his blow on one of its beasts, or a bite on him), told once, as soon as none of its beasts is drawn any
+  more, not when they are out of sight (a boar driven off stood in sight, fleeing, 2 of 20 at the hole):
+  "brought down" when every beast of it was killed,
+  else "driven off" (a break-off under the floor counts: they stood till it gave up). Nothing for one that gave up
+  unfought (LINGER_TICKS), nor for one he had no part in. Economy's bite-sooner for the rest of the visit, her after
+  line and her bond feed hang on it.
+- Wanderers.DUE_CATCHES (3): economy's _angling makes a visit's wanderer due no sooner than its fisher's third catch
+  there, as well as its wanderer.after, so never in the first casts. The once-a-pond-a-game-day cooldown stands.
+
+On, whatever the flag (the mend the coordinator lets land on): economy marks a visit sent, and counts that pond's
+day, before Wanderers answers. One that could bring none (come's "" for a fisher who is there: no zone, no dry cell
+by the cast, no cell out of sight with a way in) spent the visit and the day. Wanderers now calls
+Economy.wanderer_missed(pond, player_id) (when economy has it), so the visit stays unsent and is due again at the
+next cast. The journal line names the pond alone.
+
+Economy's side, under this number: wanderer_missed (the visit unsent; the day's count and the _wandered record
+undone), the due at DUE_CATCHES with BANK_BOAR, and the bite-sooner on overcome. Companions' side: the warning on
+heard, the after line and the bond feed on overcome, and the switch-on. Voice gives the two decks' words. Sound
+checks that a marching wanderer gives its kind's idle voice (no new take).
+
+monster_test _test_bank_boar (the flag on in the test only): the boar is drawn to the fisher, and its first bite is
+on him past another standing nearer it. Struck by him, it is driven off; he is never downed, his fish stay his, and
+overcome says "driven off" with him in it. Killed by his blow, it says "brought down"; killed by another alone,
+nothing. His companion hears it coming once, within her hearing. A fisher who never strikes back is broken off under
+half, never downed, and bitten no more. With the flag off its charge goes at whom it sees. A cast with no dry cell by
+it brings none, and economy is told (a test economy's wanderer_missed). Server only; protocol unchanged; no new
+class_name; no levels/ file; no bullet (the package's, at the switch-on).

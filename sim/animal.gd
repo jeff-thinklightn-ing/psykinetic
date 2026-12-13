@@ -174,6 +174,11 @@ var wanderer := ""
 var escort_lead: Monster = null
 var escort_follow := 4
 var drawn := false
+## The one fishing it was drawn to (decision 983, the bank boar; Wanderers
+## sets it), null for none: with Wanderers.BANK_BOAR a drawn boar's charge
+## goes at them, not at whoever it sees first, unless another struck it.
+## Server only, never saved.
+var drawn_to: GridEntity = null
 
 
 func _ready() -> void:
@@ -205,6 +210,8 @@ func forget(gone: GridEntity) -> void:
 		_prey = null
 	if escort_lead == gone:
 		escort_lead = null
+	if drawn_to == gone:
+		drawn_to = null
 
 
 func _sim_tick() -> void:
@@ -257,6 +264,8 @@ func _sim_tick() -> void:
 		return
 	_foe = null
 	var threat := _threat()
+	if threat == null and role == Role.GAME and _drawn_foe(null) != null and World.distance(tile, drawn_to.tile) <= senses.sight_range:
+		threat = drawn_to  # 983: drawn to him, it finds him unseen (the hole's shack hid him from its goal, 4 of 20).
 	if threat == null and _struck_by() == null:
 		_noise_threat()
 		if alert != Alert.FLEEING:
@@ -264,7 +273,7 @@ func _sim_tick() -> void:
 		return
 	var from := _struck_by()
 	if role == Role.GAME and (from != null or drawn or World.distance(tile, threat.tile) <= CORNERED_TILES and _cornered(threat.tile)):
-		_foe = from if from != null else threat
+		_foe = from if from != null else _drawn_foe(threat)
 		_charge_until = World.tick + CHARGE_TICKS
 		_cry(&"charge", NOISE_CHARGE)
 		pose = Pose.STAND
@@ -282,6 +291,16 @@ func _sim_tick() -> void:
 			World.face(self, way)
 		return
 	_flee((from if from != null else threat).tile)
+
+
+## Whom a boar charges unstruck, [param threat] being whom it sees (983):
+## with Wanderers.BANK_BOAR, a drawn one goes at the one fishing it was
+## drawn to while they stand; else, and for any other, [param threat].
+func _drawn_foe(threat: GridEntity) -> GridEntity:
+	if drawn and Wanderers.BANK_BOAR and is_instance_valid(drawn_to) and drawn_to.spawned and drawn_to.hp > 0 \
+			and not World.is_downed(drawn_to) and not _given_up.has(drawn_to.get_instance_id()):
+		return drawn_to
+	return threat
 
 
 ## Grazing about home: Monster's idling (WANDER), its head down between

@@ -20,7 +20,42 @@ extends RefCounted
 ## of its wanderer's beasts, breaks off it and goes the way it came. A
 ## "wolf" pair comes only to an armed bank (the fisher and every companion
 ## with them holding or carrying a weapon); to any other, a boar.
+## The bank boar (decision 983, package "the bank boar"; BANK_BOAR, every
+## tree's piece of it reads that one flag): a pond wanderer's boar goes for
+## the one fishing (Animal.drawn_to), turning on another only while that
+## one has struck it; any beast of a pond wanderer breaks off a body it has
+## put under half its hp, in place of UNANSWERED_BITES; heard tells each
+## companion of the fisher's once that it is coming within her hearing, and
+## overcome tells its end, driven off or brought down, when the fisher had a
+## part in it (his blow on one of its beasts, or a bite on him). Off till
+## companions' switch-on: then economy's due at the DUE_CATCHES catch and
+## its bite-sooner, her warning, her after line and her bond feed come on
+## with it. Since 983, too, on whatever the flag: one that cannot come
+## (come's "" for a fisher who is here) tells Economy.wanderer_missed, so
+## the visit is not spent.
 ## World holds one (World.wanderers), stepped after the raids. Server only.
+
+## A pond wanderer of one in play came within a companion's hearing
+## (Companion.HEARING_RANGE) of [param companion], one of its fisher's, for
+## the first time this visit (983; with BANK_BOAR only). Companions' warning.
+signal heard(companion: Companion, beast: Animal, id: String)
+## Wanderer [param id] is over, [param how] "driven off" (one or more ran)
+## or "brought down" (every beast of it killed), with [param fisher] a part
+## in it (983; with BANK_BOAR only): economy's bite-sooner, her after line
+## and her bond feed. Never for one that gave up or broke off unanswered.
+signal overcome(id: String, fisher: Player, how: String)
+
+## The bank boar's one switch (983): false till companions' switch-on, the
+## commit with voice's words and the bullet. Read by every piece: Animal's
+## first target, the floor here, heard and overcome, economy's DUE_CATCHES
+## and bite-sooner, companions' warning, after line and bond feed.
+static var BANK_BOAR := false
+## With BANK_BOAR, a visit's wanderer is due no sooner than its fisher's
+## catch of this many there (983; economy's _angling reads it), as well as
+## its wanderer.after.
+const DUE_CATCHES := 3
+## How often (ticks) heard is looked for: it walks every entity (983).
+const HEARD_EVERY := 5
 
 ## Economy's kind -> how many come.
 const WANDER_KINDS := {"boar": {"boar": 1}, "wolf": {"wolf": 2}}
@@ -69,6 +104,7 @@ func come(pond: String, player_id: String, kind: String, at: Vector2i) -> String
 	var area := (player as Player).zone
 	var zone := _zone(area)
 	if zone == null:
+		_missed(pond, player_id)
 		return ""
 	if WANDER_KINDS[kind].has("wolf") and not _bank_armed(player as Player):
 		# 805 amended (12): the pond probe's wolf pair left a bare companion
@@ -80,8 +116,10 @@ func come(pond: String, player_id: String, kind: String, at: Vector2i) -> String
 		World.entity_damaged.connect(_on_damaged)
 	var was := World.zone
 	World.enter(zone)
-	var id := _start(area, pond, kind, at, (player as Player).tile)
+	var id := _start(area, pond, kind, at, (player as Player).tile, player as Player)
 	World.enter(was)
+	if id.is_empty():
+		_missed(pond, player_id)
 	return id
 
 
@@ -126,7 +164,7 @@ func clear() -> void:
 
 # --- Inside -------------------------------------------------------------------------
 
-func _start(area: String, pond: String, kind: String, cast: Vector2i, fisher := NO_CELL) -> String:
+func _start(area: String, pond: String, kind: String, cast: Vector2i, fisher := NO_CELL, body: Player = null) -> String:
 	var at := _dry_by(cast, fisher)
 	if at == NO_CELL:
 		print("[wanderer] none comes to %s: no dry cell she could walk to by the cast at %s" % [pond, cast])
@@ -139,7 +177,8 @@ func _start(area: String, pond: String, kind: String, cast: Vector2i, fisher := 
 	var id := "wanderer:%s:%d" % [pond, _made]
 	var route := _route(arrival, at)
 	var record := {"area": area, "pond": pond, "kind": kind, "beasts": [], "arrival": arrival, "at": at,
-		"start": World.tick, "leaving": false, "fought": {}, "bites": {}, "broke": {}}
+		"start": World.tick, "leaving": false, "fought": {}, "bites": {}, "broke": {},
+		"fisher": body, "his_part": false, "heard": {}, "down": 0}
 	var count := 0
 	for each: String in WANDER_KINDS[kind]:
 		for i in int(WANDER_KINDS[kind][each]):
@@ -158,6 +197,7 @@ func _start(area: String, pond: String, kind: String, cast: Vector2i, fisher := 
 			Level.arm(spec)
 			var made: Variant = World.spawn_spec.call(spec)
 			if made is Animal:
+				(made as Animal).drawn_to = body  # Its first target with BANK_BOAR (983).
 				record["beasts"].append(made)
 	if record["beasts"].is_empty():
 		return ""
@@ -169,8 +209,11 @@ func _start(area: String, pond: String, kind: String, cast: Vector2i, fisher := 
 func _step_one(id: String, record: Dictionary) -> void:
 	var left := beasts(id)
 	if left.is_empty():
+		_tell_overcome(id, record)
 		_end(id, "beaten")
 		return
+	if World.tick % HEARD_EVERY == 0:
+		_tell_heard(id, record, left)  # Its walk over every entity, every HEARD_EVERY ticks only (the coordinator, 983).
 	var lingered := World.tick - int(record["start"]) >= LINGER_TICKS
 	if lingered and not record["leaving"]:
 		record["leaving"] = true
@@ -182,7 +225,7 @@ func _step_one(id: String, record: Dictionary) -> void:
 		if not broke.is_empty():
 			beast._post = Monster.NO_TILE  # Let be wherever they stand (Monster._letting_be).
 			if is_instance_valid(beast.target) and broke.has(beast.target.get_instance_id()) \
-					and not record["fought"].has(beast.target.get_instance_id()):
+					and (str(broke[beast.target.get_instance_id()]) == "floor" or not record["fought"].has(beast.target.get_instance_id())):
 				beast.target = null  # Never back to one it broke off this visit.
 				beast._foe = null
 				beast._calm()
@@ -208,24 +251,77 @@ func _step_one(id: String, record: Dictionary) -> void:
 			beast.idle = Monster.Idle.MARCH
 		if _out_of_sight(beast.tile) or World.distance(beast.tile, record["arrival"]) <= 1:
 			World.despawn(beast)
+	if not record["leaving"] and beasts(id).all(func(b: Animal) -> bool: return not b.drawn):
+		_tell_overcome(id, record)  # 983: told as it breaks, not when it is out of sight (a boar driven off stood in sight, 2 of 20).
 	if beasts(id).is_empty():
+		if not record["leaving"]:
+			_tell_overcome(id, record)
 		_end(id, "gone" if record["leaving"] else "driven off")
+
+
+## heard (983): once a visit for each companion of its fisher's, spawned
+## and standing, the first time a beast of it is within her hearing.
+func _tell_heard(id: String, record: Dictionary, left: Array[Animal]) -> void:
+	var fisher: Variant = record.get("fisher")
+	if not BANK_BOAR or not is_instance_valid(fisher):
+		return
+	for each in World.get_entities():
+		if not each is Companion or (each as Companion).keeper != fisher or not each.spawned or each.hp <= 0 \
+				or World.is_downed(each) or record["heard"].has(each.get_instance_id()):
+			continue
+		for beast in left:
+			if World.distance(beast.tile, each.tile) <= Companion.HEARING_RANGE:
+				record["heard"][each.get_instance_id()] = true
+				heard.emit(each as Companion, beast, id)
+				break
+
+
+## overcome (983), once: wanderer [param id] broken, none of its beasts
+## drawn any more (driven off, broken off under half, or killed) and its
+## time not run out, its fisher a part in it: brought down when every beast of it was killed,
+## else driven off (a break-off under half its hp too: they stood till it
+## gave up). Nothing for one that gave up unfought (LINGER_TICKS).
+func _tell_overcome(id: String, record: Dictionary) -> void:
+	var fisher: Variant = record.get("fisher")
+	if not BANK_BOAR or not bool(record["his_part"]) or not is_instance_valid(fisher) or bool(record.get("told", false)):
+		return
+	record["told"] = true
+	var how := "brought down" if int(record["down"]) >= (record["beasts"] as Array).size() else "driven off"
+	print("[wanderer] %s overcome: %s" % [id, how])
+	overcome.emit(id, fisher as Player, how)
 
 
 ## A blow on one of a wanderer's beasts (its striker fights back), or a
 ## beast's bite on a body that never has (805 amended (12)): bitten
 ## UNANSWERED_BITES times by one beast, that beast breaks off it: no longer
-## drawn, it lets the body be for the visit and goes the way it came.
+## drawn, it lets the body be for the visit and goes the way it came. With
+## BANK_BOAR (983) the bites' count is not kept: a body under half its hp
+## after a bite is broken off, struck back or not; and the fisher's part in
+## it (his blow, a bite on him) and each beast killed are noted for
+## overcome.
 func _on_damaged(target: GridEntity, amount: int, source: GridEntity, _cause: StringName) -> void:
 	if amount <= 0 or source == null or not is_instance_valid(source) or not is_instance_valid(target):
 		return
 	if target is Animal and _in_play.has((target as Animal).wanderer):
-		_in_play[(target as Animal).wanderer]["fought"][source.get_instance_id()] = true
+		var struck: Dictionary = _in_play[(target as Animal).wanderer]
+		struck["fought"][source.get_instance_id()] = true
+		if source == struck.get("fisher"):
+			struck["his_part"] = true  # His blow (983).
+		if target.hp <= 0:
+			struck["down"] = int(struck["down"]) + 1  # Killed (983: brought down).
 		return
 	if not source is Animal or not _in_play.has((source as Animal).wanderer) or not (source as Animal).drawn:
 		return
 	var beast := source as Animal
 	var record: Dictionary = _in_play[beast.wanderer]
+	if target == record.get("fisher"):
+		record["his_part"] = true  # A bite on him (983).
+	if BANK_BOAR:
+		# 983: any body it has put under half its hp, fought or not, it
+		# breaks off; nobody is downed by a pond wanderer.
+		if target.hp * 2 < target.max_hp:
+			_break_off(beast, target, record, "floor", "under half its hp")
+		return
 	if record["fought"].has(target.get_instance_id()):
 		return
 	var key := "%d/%d" % [beast.get_instance_id(), target.get_instance_id()]
@@ -233,16 +329,24 @@ func _on_damaged(target: GridEntity, amount: int, source: GridEntity, _cause: St
 	record["bites"][key] = bites
 	if bites < UNANSWERED_BITES:
 		return
+	_break_off(beast, target, record, true, "bitten %d times, never struck back" % bites)
+
+
+## [param beast] breaks off [param target] for the visit ([param why] in
+## the log; [param mark] in record's broke: true for one never answered
+## (805 amended (12)), "floor" for one put under half (983)): no longer
+## drawn, it lets the body be and goes the way it came.
+func _break_off(beast: Animal, target: GridEntity, record: Dictionary, mark: Variant, why: String) -> void:
 	beast.drawn = false
 	if not record["broke"].has(beast.get_instance_id()):
 		record["broke"][beast.get_instance_id()] = {}
-	record["broke"][beast.get_instance_id()][target.get_instance_id()] = true
+	record["broke"][beast.get_instance_id()][target.get_instance_id()] = mark
 	beast._given_up[target.get_instance_id()] = World.tick + LINGER_TICKS * 2
 	beast._post = Monster.NO_TILE
 	beast.target = null
 	beast._foe = null
 	beast._calm()
-	print("[wanderer] %s breaks off %s: bitten %d times, never struck back" % [beast.name, World.kind_of(target), bites])
+	print("[wanderer] %s breaks off %s: %s" % [beast.name, World.kind_of(target), why])
 
 
 ## Whether everyone at [param fisher]'s bank is armed: they and every
@@ -276,6 +380,15 @@ func _end(id: String, why: String) -> void:
 	World.enter(was)
 	_in_play.erase(id)
 	print("[wanderer] %s ends: %s" % [id, why])
+
+
+## Economy's wanderer_due could bring none for [param player_id], who is
+## here, at pond [param pond] (983): economy is told (wanderer_missed), so
+## that visit is not spent and is due again at the next cast.
+func _missed(pond: String, player_id: String) -> void:
+	print("[wanderer] none came to %s: economy told" % pond)
+	if World.economy != null and World.economy.has_method("wanderer_missed"):
+		World.economy.call("wanderer_missed", pond, player_id)
 
 
 ## Zone [param area], or null (as Raids finds a wave's).
