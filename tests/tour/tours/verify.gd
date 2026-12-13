@@ -17835,6 +17835,13 @@ const PZ_STAND_MS := 500
 const PZ_BACK_MS := 3000
 ## A long frame (companions' finding, 12-12: one over about 67 ms in my last quarter cell carries me past the centre).
 const PZ_LONG_MS := 67
+## No new cell of mine for this long (and not at the end): a stall.
+const PZ_STALL_MS := 3000
+
+
+## Cell [param c]'s distance along my line from [param from].
+func _pz_along(c: Vector2i, from: Vector2i, line: Vector2) -> float:
+	return Vector2(c - from).dot(line)
 
 ## The pause run (the coordinator, 12-12, on trail41b's reading "every sideways step of hers comes when I start, pause or stop"): trail41's
 ## road (_tr_walks), at the low camera's zoom 0.4, my own camera turned as trail41 turns it, walked five ways (pause_<case>_NN stills, a
@@ -17939,6 +17946,9 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 	var longest := 0
 	var last_frame: int = bot.now_msec()
 	var n := 0
+	var stalls := 0
+	var last_stall := 0
+	var short_at := Vector2i(-1, -1)
 	while bot.now_msec() - t0 < 40000 and is_instance_valid(pet):
 		if drawn:
 			await RenderingServer.frame_post_draw
@@ -17969,15 +17979,31 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 			if now - stood_at >= int(TR_AFTER_S * 1000.0):
 				break
 			continue
+		# Stalled (12-12 headless: one cell short of the end for 36 s): what stands on the cell clicked logged, the click pressed again
+		# (twice at most); at the third stall within a cell of the end, the walk ends there, one short.
+		var moved_ms: int = int(mine[-1][0])
+		if now - t0 - moved_ms > PZ_STALL_MS and now - t0 - last_stall > PZ_STALL_MS:
+			last_stall = now - t0
+			stalls += 1
+			var on: Array = bot.seen().filter(func(e: GridEntity) -> bool: return e.spawned and e.tile == targets[idx]).map(
+				func(e: GridEntity) -> String: return bot.label(e))
+			bot.log_line("%s: stalled %.1f s at %s, %s on the cell clicked %s" % [label, (now - t0 - moved_ms) / 1000.0, bot.cell(), on if not on.is_empty() else "nobody",
+				targets[idx]])
+			if stalls >= 3 and World.distance(bot.cell(), to) <= 1:
+				short_at = bot.cell()
+				stood_at = now
+				continue
+			await _pz_click(bot, view, targets[idx], label)
 		if idx < targets.size() - 1:
 			if short > 0:
 				if World.distance(bot.cell(), targets[idx]) <= 1:
 					idx += 1
 					await _pz_click(bot, view, targets[idx], label)
-			elif bot.cell() == targets[idx]:
+			# At its end or past it (the Lenovo's pause251b: my cell went from a leg's end's neighbour to the cell past it, never on it).
+			elif _pz_along(bot.cell(), from, line) >= _pz_along(targets[idx], from, line) - 0.01:
 				if arrived < 0:
 					arrived = now
-					planned.append([now - t0, targets[idx]])
+					planned.append([now - t0, bot.cell()])
 				if now - arrived >= int(pause * 1000.0):
 					idx += 1
 					arrived = -1
@@ -18068,7 +18094,7 @@ func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, p
 	dts.sort()
 	var over := dts.filter(func(d: int) -> bool: return d > PZ_LONG_MS).size()
 	var row := "%s: %s, my stands %d (the end's included), her steps off my line at %d of them; arrivals with a frame over %d ms in my last quarter cell %d, her aside at %d of them, at %d of the %d others; off my line while I walked %d (after my first %d cells), my turns %d, her turns %d; frames %d, median %d ms, 90th %d ms, longest %d ms, over %d ms %d; %d stills" % [
-		case, "stood at its end" if stood_at >= 0 else "NOT AT ITS END", stands.size(), aside_at, PZ_LONG_MS, long_arrivals, aside_after_long,
+		case, ("STOOD ONE SHORT at %s (stalled)" % short_at if short_at.x >= 0 else "stood at its end") if stood_at >= 0 else "NOT AT ITS END", stands.size(), aside_at, PZ_LONG_MS, long_arrivals, aside_after_long,
 		aside_after_short, stands.size() - long_arrivals, off_walking, TR_LEAD,
 		_tr_turns(mine.map(func(m: Array) -> Array: return [m[1], m[2]])), _tr_turns(hers.map(func(h: Array) -> Array: return [h[1], h[2]])),
 		dts.size(), dts[dts.size() / 2] if not dts.is_empty() else -1, dts[int(dts.size() * 0.9)] if not dts.is_empty() else -1, longest, PZ_LONG_MS, over, stills]
@@ -18142,13 +18168,31 @@ func _pz_click(bot: Node, view: Node, c: Vector2i, label: String) -> bool:
 		bot.log_line("%s: %s off the screen at zoom 1.0 too, and with the camera turned round, from %s: NOT clicked" % [label, c, bot.cell()])
 		await _pz_view(bot, view, zoom0, yaw0)
 		return false
+	# The camera settled before the press (the Lenovo's pause251b: pressed 3 frames after the turn and zoom, the pick took a cell 3 north
+	# of me): placed, then the cell's point the same within 1 px over two frames (1.5 s at most).
+	var settle_ms := 0
+	if view != null and (widened or turned):
+		if view.has_method("_place_camera"):
+			view.call("_place_camera")
+		var t_set: int = bot.now_msec()
+		var before := Vector2(INF, INF)
+		while bot.now_msec() - t_set < 1500:
+			await bot.frames(1)
+			var p := _lw_screen(bot, c)
+			if not is_nan(p.x) and p.distance_to(before) <= 1.0:
+				break
+			before = p
+		settle_ms = bot.now_msec() - t_set
 	var pt: Vector2 = _lw_screen(bot, c)
 	await bot.click(c)
+	await bot.frames(1)
+	var planned_path: Array = (bot.main.get("_free") as Dictionary).get("path", []) if bot.main.get("_free") is Dictionary else []
 	if widened or turned:
 		await _pz_view(bot, view, zoom0, yaw0)
-	bot.log_line("%s: clicked %s at the screen's (%s, %s)%s%s, tick %d, me at %s" % [label, c, pt.x, pt.y, " at zoom 1.0 (off the screen at %s)" % zoom0
-		if widened else "", " with the camera turned round (yaw %s for %s), put back after" % [fposmod(float(yaw0) + 180.0, 360.0), yaw0] if turned else "",
-		World.tick, bot.cell()])
+	bot.log_line("%s: clicked %s at the screen's (%s, %s)%s%s, tick %d, me at %s; the route planned %d cells to %s" % [label, c, pt.x, pt.y,
+		" at zoom 1.0 (off the screen at %s)" % zoom0 if widened else "", " with the camera turned round (yaw %s for %s), settled %d ms, put back after" % [
+		fposmod(float(yaw0) + 180.0, 360.0), yaw0, settle_ms] if turned else "", World.tick, bot.cell(), planned_path.size(),
+		planned_path[-1] if not planned_path.is_empty() else "-"])
 	return true
 
 
