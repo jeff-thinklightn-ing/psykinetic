@@ -7,9 +7,12 @@ notes (decision 324).
 
 ## Unreleased
 
-- When you come out of a door or arrive outdoors, the ground round you is there as the arrival card lifts, and farther off the grass, roads and cobbles show at once while the hills and hollows fill in (984).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+
+## v0.1.257
+
+- When you come out of a door or arrive outdoors, the ground round you is there as the arrival card lifts, and farther off the grass, roads and cobbles show at once while the hills and hollows fill in (984).
 - Step off a walk your companion is leading, to cast a line or to cook, and they let you be; once you're free they make their offer again and wait for your yes, and reaching the place on your own counts as getting there (945 amended (7)).
 
 ## v0.1.256
