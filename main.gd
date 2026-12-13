@@ -6024,6 +6024,8 @@ func _boot() -> void:
 		World.wanderers.heard.connect(_bank_boar_heard)
 	if not World.wanderers.overcome.is_connected(_bank_boar_overcome):
 		World.wanderers.overcome.connect(_bank_boar_overcome)
+	if not World.wanderers.ended.is_connected(_bank_boar_ended):
+		World.wanderers.ended.connect(_bank_boar_ended)
 	# A hill cat spotted lying up (814): the careful player's gain (ui's path, voice's words).
 	if not World.cat_spotted.is_connected(_on_cat_spotted):
 		World.cat_spotted.connect(_on_cat_spotted)
@@ -11436,6 +11438,20 @@ func _bank_boar_overcome(id: String, fisher: Player, how: String) -> void:
 			_bond(_record_of(pet), "fought", BANK_BOAR_BOND_WHY)
 		_bank_boar_after[who] = {"key": "bank_boar.brought_down" if how == "brought down" else "bank_boar.driven_off",
 			"until": World.tick + BANK_BOAR_AFTER_S * World.TICK_RATE, "id": id}
+
+
+## Wanderers.ended (983 amended (2)): wanderer [param id]'s visit over. Beaten (every beast of it dead) before
+## her line after it is said, the line is from bank_boar.brought_down, whatever overcome told: a boar told
+## driven off and then struck down as it fled lies dead at his feet (enemy-ai's replays, 4 of 20 at Snagfin's).
+## Her bond is not fed again: overcome fed it, once.
+func _bank_boar_ended(id: String, why: String) -> void:
+	if why != "beaten":
+		return
+	for who: String in _bank_boar_after:
+		var owed: Dictionary = _bank_boar_after[who]
+		if str(owed["id"]) == id and str(owed["key"]) != "bank_boar.brought_down":
+			owed["key"] = "bank_boar.brought_down"
+			print("[wanderer] %s beaten before her line: brought down t%d" % [id, World.tick])
 
 
 ## Her line after a pond wanderer overcome (983), at her first lull (no fight's hush, he at nothing with anyone

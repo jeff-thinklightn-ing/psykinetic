@@ -64038,6 +64038,23 @@ beside him, and when both do; the fisher's max_hp now set to a newcomer's 20 (th
 On main's code the last two fail (bitten after: her twice; him at 11). Server only; protocol unchanged; no new
 class_name; no levels/ file; lands with the flag as main has it (false); no bullet.
 
+983 amended (2). Her line after is from the brought-down deck when it is beaten before she says it (companions;
+the coordinator's TASK 58, 2026-12-13). enemy-ai's 40 replays on main (C:/dev/review/enemy-ai/t57/main2.txt): a
+newcomer who keeps striking kills the boar 1.4 to 1.9 s after "overcome: driven off" is told (hp 2, still at his
+side), 4 of 20 at Snagfin's; the visit "ends: beaten", and her line ten seconds on was still from
+bank_boar.driven_off ("Sent running, and the two of us still standing." over a boar dead at his feet). So brought
+down is reachable by a newcomer. Wanderers tells a new signal, ended(id, why), as each visit's "ends:" line is
+printed (with BANK_BOAR only); Main._bank_boar_ended, on "beaten", turns any line still owed for that visit to
+bank_boar.brought_down (voice's lines, in companion_traits.json since 983; no new words) and logs "<id> beaten
+before her line: brought down". A line already said stays said; any other end leaves the deck as overcome told it.
+Her bond is not fed again (overcome fed it, once). Nothing else reads overcome's kind as it was told: economy's
+wanderer_overcome takes it unread (his bite-sooner is the same either way), the float's words are
+BANK_BOAR_BOND_WHY either way, and Animal's stand-down reads only that it was told; the log's "after:" line names
+the deck said, so it now reads brought_down. first_steps_test _test_bank_boar: told driven off then beaten before
+her line, her brought-down line and her bond fed once (fails on main: her driven-off line); told driven off and
+ended so, her driven-off line; beaten after her line is said, nothing more. Server only; protocol unchanged; no new
+class_name; no levels/ file; no bullet (the shipped line says "see it off together", still true).
+
 ## 984. A crossing's card builds the ground the player arrives to, and the ground not built yet reads as meadow (perf; the coordinator's TASK 54, 2026-12-13)
 
 Through every door out of the Mughouse, every travel and every link into the wilds, a player saw the ground come in

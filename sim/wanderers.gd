@@ -44,6 +44,10 @@ signal heard(companion: Companion, beast: Animal, id: String)
 ## in it (983; with BANK_BOAR only): economy's bite-sooner, her after line
 ## and her bond feed. Never for one that gave up or broke off unanswered.
 signal overcome(id: String, fisher: Player, how: String)
+## Wanderer [param id]'s visit is over, [param why] as its "ends:" line (983 amended (2), with BANK_BOAR only):
+## "beaten" when every beast of it is dead, which may come after overcome told it "driven off" (a beast
+## struck down as it fled); companions' line after reads it.
+signal ended(id: String, why: String)
 
 ## The bank boar's one switch (983): on since companions' switch-on, the
 ## commit with voice's words and the bullet. Read by every piece: Animal's
@@ -397,6 +401,8 @@ func _end(id: String, why: String) -> void:
 	World.enter(was)
 	_in_play.erase(id)
 	print("[wanderer] %s ends: %s" % [id, why])
+	if BANK_BOAR:
+		ended.emit(id, why)
 
 
 ## Economy's wanderer_due could bring none for [param player_id], who is

@@ -854,6 +854,39 @@ func _test_bank_boar() -> void:
 	World.wanderers.overcome.emit("t983_b", player, "brought down")
 	_check(_main.last_bond_gain.is_empty(), "brought down the same game day: her bond not fed twice (%s)" % [_main.last_bond_gain])
 	_check(after.call("bank_boar.brought_down") == 1 and _said.size() == 1, "and her brought-down line (%s)" % [_said])
+	# 983 amended (2): told driven off, then beaten (the boar struck down as it fled) before her line: her line is
+	# from bank_boar.brought_down, her bond not fed again. Beaten after her line is said: nothing more. Ended any
+	# other way: her driven-off line, as told.
+	var end := func(id: String, why: String) -> void:
+		if World.wanderers.has_signal("ended"):
+			World.wanderers.emit_signal("ended", id, why)
+	record.companion.erase("bond_today")
+	_main.last_bond_gain = {}
+	pet._last_unasked_tick = -100000
+	_said.clear()
+	World.wanderers.overcome.emit("t983_d", player, "driven off")
+	var fed_d: Dictionary = _main.last_bond_gain.duplicate()
+	_main.last_bond_gain = {}
+	World.step()
+	end.call("t983_d", "beaten")
+	_check(after.call("bank_boar.brought_down") == 1 and _said.size() == 1 and not fed_d.is_empty() and _main.last_bond_gain.is_empty(),
+		"told driven off, then beaten before her line: her brought-down line, her bond fed once (%s; fed %s, then %s)" % [_said, fed_d, _main.last_bond_gain])
+	pet._last_unasked_tick = -100000
+	_said.clear()
+	World.wanderers.overcome.emit("t983_e", player, "driven off")
+	end.call("t983_e", "driven off")
+	_check(after.call("bank_boar.driven_off") == 1 and _said.size() == 1, "told driven off and ended so: her driven-off line (%s)" % [_said])
+	pet._last_unasked_tick = -100000
+	_said.clear()
+	World.wanderers.overcome.emit("t983_f", player, "driven off")
+	after.call("bank_boar.driven_off")
+	var said_f := _said.duplicate()
+	end.call("t983_f", "beaten")
+	after.call("bank_boar.brought_down")
+	var boar_lines := _said.filter(func(line: String) -> bool:
+		return _in_deck(line, "bank_boar.driven_off", pet) or _in_deck(line, "bank_boar.brought_down", pet))
+	_check(said_f.size() == 1 and _in_deck(said_f[0], "bank_boar.driven_off", pet) and boar_lines == said_f,
+		"beaten after her driven-off line is said: no line of the bank boar's more (%s)" % [_said])
 	# Out of her hearing as it ends: no feed, no line.
 	record.companion.erase("bond_today")
 	_main.last_bond_gain = {}
