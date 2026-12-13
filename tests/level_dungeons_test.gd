@@ -1760,12 +1760,17 @@ func _test_torches_seen() -> void:
 	_check(_torch_seen(open_room, Vector2i(4, 4)) and not walled[Vector2i(0, 1)] and not walled[Vector2i(1, 0)] and walled[Vector2i(-1, 0)] and walled[Vector2i(0, -1)]
 			and not _torch_seen(se_edge, Vector2i(4, 4)) and _torch_seen(far_edge, Vector2i(4, 4)),
 		"the walk: open floor seen; a wall on its own south or east edge hides it, on its west or north it does not (%s); one meeting its south-east corner from the east cell hides it; one a cell beyond is under the line" % [walled])
+	var barrow_bare: Array[String] = []
 	for level_name: String in ["barrow", "barrow_deep", "hollowfell"]:
 		for generation in range(1, 6):
 			var made := Regen.generate(level_name, generation)
 			if made.is_empty():
 				_check(false, "%s generation %d made" % [level_name, generation])
 				continue
+			if level_name == "barrow":
+				# 608 amended (7): the barrow's processional spots slide as the deep's.
+				for spot: Vector2i in CRYPT_GEN.bare_spots:
+					barrow_bare.append("generation %d %s" % [generation, spot])
 			var map := LevelMap.from_image(made["layout"], made["config"])
 			var torches: Array[Vector2i] = []
 			for cell: Vector2i in map.cells:
@@ -1783,6 +1788,7 @@ func _test_torches_seen() -> void:
 			_check(VAULT_TORCHES.all(func(cell: Vector2i) -> bool: return map.cells.get(cell) == "torch") and mouth.size() >= 2 and _routes_past(map, Vector2i(49, 2), 8, VAULT_TORCHES)
 					and VAULT_TORCHES_BEFORE.all(func(cell: Vector2i) -> bool: return map.cells.get(cell) != "torch" and map.walkable(cell)),
 				"barrow_deep generation %d: the Vault's torches at %s, even about the mouth's middle, %s free, the way out routing past them from the stair's foot, the mouth's clear cells x %s" % [generation, VAULT_TORCHES, VAULT_TORCHES_BEFORE, mouth])
+	_check(barrow_bare.size() <= BARROW_BARE_MOST, "barrow generations 1 to 5: no processional spot left without a torch but at most %d, sliding along the wall as the deep's (608 amended (7)): %s" % [BARROW_BARE_MOST, barrow_bare])
 
 
 ## A copy of [param map] (cells, edges, size) a row may change.

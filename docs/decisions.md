@@ -28510,6 +28510,49 @@ server; protocol unchanged; no new class_name.
 
 608 amended (10): a niche's lean counted in the time it is held, not the clock's (the hitch row; the coordinator's go, 11-17; label from tools/decision_number.sh). 608 amended (8)'s lean lasted NICHE_LEAN_MSEC, 500 ms of the client's clock (Main._lean_into put until, Main._free_intent dropped it past it), while what the server's press (World.tend_free_body, World._free_pressed: two ticks in a row leaning against the edge) is given is the time the commands carry, a frame's delta capped at 0.1 s (Main._free_drive, FreeNet.Own.hold). So a client that stalled half a second between the lean and the press sent a tenth of a second of it and dropped the click with nothing shown; 608 amended (9)'s 600 ms made stall showed it in level_test. Now the lean is NICHE_LEAN_SECONDS (0.5) of the lean held and sent: Main._lean_into puts left, Main._free_drive takes each frame's capped delta off it while the lean's way is the intent it feeds the commands, and Main._free_intent drops it when none is left; no clock is read. A stall delays the press by its length and drops nothing. The bound holds five server ticks: one or two to the stone from the cell's middle, two pressed, and one spare, since a tick that gets none of the commands (a slow link's gap) starts the press's count again; a player on a slow connection sees the lean at once (his view predicts it) and the line or the slab a round trip later. level_test's 608 amended (9) frame keep (the lean's clock kept fresh by the test) comes out. Rows (_test_niche_click): a blocking stall of 600 ms and of 2 s after the click's first frame, the stone pressed; a lean held its whole time with the body held by the server, dropped after 32 frames (0.53 s at 60), nothing pressed after; the lean's commands none in one server tick, at each of the first four, pressed every time. On main's code (77bcb52f3, NICHE_LEAN_SECONDS read as 0.5) the two stalls and the spent lean fail ("[]", and a lean never dropped pressing after its hold); the slow link's row passes on both, the server being unchanged. The rows' helper also starts the server's count afresh with the client view it starts (free_seen, free_acked; decision 689, as a placement does): clicked from the cell he already stood on, the new view's first commands had been dropped as taken already, which first read as a fault of the 2 s stall. Main's free walk is physics' and controls', changed in physics' place on the coordinator's ruling, as 608 amended (8) and (9). Client only; protocol unchanged; no new class_name.
 
+608 amended (7), dungeon's side: the barrow's processional torches slide off a door's line as the deep's do (the
+decision-number script's label; the coordinator's ruling of 11-16 on dungeon's crypt sheet, ui-design's joined stills
+C:/dev/review/ui-design/looks/crypt3_8529d2d65/, 5_corner_16_11_playing: at generation 1's corner the way west out of
+the First Hall and south down the processional was the dimmest thing in frame, the lit side rooms pulling the eye
+off it). Crypt._torches slid a spot along its run (TORCH_SLIDES, 0 then 1 to 3 either way) only on the deep's lit way;
+the barrow's spot that a side door's line took, or that stood beside an anchor, was dropped, so a way lined with doors
+stood dark: generation 1's first leg (row 11) had no post, its long run single posts on the east wall at rows 15 and
+23 and none at 31. Now every processional spot slides as the deep's; the corner rule ((5), (6)) still moves or drops
+each slid post as before. Over generations 1 to 5 as laid on main's tip 03bfa87ed (after Brand's knot, 870 amended (1)):
+torches 16, 17, 16, 15, 20 become 21, 23, 19, 22, 22 (barrow_deep unchanged, 14, 14, 13, 12, 13); spots left bare 2, 3, 1,
+1, 0 become 0, 1, 0, 0, 0 (generation 2's at (16, 38)); generation 1 gains (25, 8) and (20, 12) on the first leg
+and (14, 18), (14, 26), (17, 30) on the long run. Torches a playing-zoom frame takes (1536x864, zoom 1.0, the default
+camera, counted from the layout, walls not culled; counted on 8529d2d65, 11-16, before the knot): at generation 1's corner (16, 11) 4 become 7; the most from any
+floor cell, generations 1 to 5, 7, 7, 7, 7, 9 become 11, 12, 9, 10, 11, where the Ossuary's lit way's most is 6 to 8.
+Measured by perf on the Lenovo (12-13; seven runs, C:/dev/review/t608c_*_lenovo: laptop unused, on mains, GPU P8 at
+start and end, vsync off, a cold cache, barrow generation 1 seed 1829380506 laid before the bench, the overhead camera a
+player has indoors), frame medians: the Ossuary (barrow_deep (48, 16)) on main 5.90 ms (456 draws); the barrow's peak
+(18, 15), ABBA, main 7.07 and 7.09, the take 7.73 and 7.32 (means 7.08 and 7.53, +0.45 ms; CPU +0.49, GPU +0.30; draws
+563 to 777); generation 1's corner (16, 11) main 6.18, the take 6.85 (+0.67; draws 495 to 776). About 0.11 ms and 53
+draws a torch, mostly the cube faces of its shadowed light. The Ossuary's bar (the barrow's worst view no more than the
+Ossuary's plus 1 ms, 6.90) was met by neither main (7.08) nor the take (7.53): it measures the barrow's room, not the
+torches. The coordinator's ruling (12-13): no cap on shadowed torches (it would take the shadows off the torches this
+asks for, at the corner a player first sees); the take is judged against main's own figures, no more than 1 ms over at
+the peak and at the corner, median, on the Lenovo: met. Crypt.bare_spots names the spots the last _torches left without a torch, for the row.
+level_dungeons_test _test_torches_seen: over barrow generations 1 to 5 at most BARROW_BARE_MOST (1) bare spot, every torch
+seen from the default camera (the line walk, as (6)). The box's barrow shows it only when it is next laid again
+(each generation is laid from the generator, never the template). level_dungeons_test, level_test, labyrinth_test PASS. ui-design's joined stills (12-13, the Lenovo, generation 1
+seed 1829380506, the inside view), C:/dev/review/dungeon/torch47/torch47_main_03bfa87ed/ beside
+C:/dev/review/dungeon/torch47/torch47_take_f0856c956/: at the corner (16, 11) the way west out of the First Hall lit, torches
+in frame 4 become 6 at zoom 1.0 and 0 become 1 at 0.4; halfway down at (16, 26) the dark stretch lit, 4 become 6 and 1
+become 2; so the bullet.
+
+608 amended (11), dungeon's side: 608 amended (10)'s hitch row as measured joined (docs only; label from
+tools/decision_number.sh). ui-design's figures of 11-17 on the Atlas (laptop unused, inside view, low camera). Without a
+stall, on main a7b4c02b6 (C:/dev/review/ui-design/looks/niche4_main_a7b4c02b6c/): six arrivals at the knight's niche,
+six opened or told, each press one frame after the step onto the floor cell, the answer 220 to 324 ms after the step,
+the longest frame 11 to 13 ms; a second run (niche4_main_a7b4c02b6d) the same, 6 of 6, 206 to 333 ms, the longest frame
+11 to 13 ms; from the hall, one click on the slab walked there and opened it 3 of 3 in each run (1113 to 1133 ms); one
+click on the open stair took him down, 3 of 3 (580 ms from its floor cell, 1032 and 1047 ms from the hall). With a made
+stall of 1000 ms (OS.delay_msec) right after each arrival press: on main 0 of 6 (nothing told, the slab shut 4 s on;
+nichehitch_main_a7b4c02b6), on 608 amended (10)'s take 02061b9ad 6 of 6 (the line 1205 to 1220 ms after the step, the
+longest frame the stall's own 1009 to 1014 ms; nichehitch_take_02061b9ad).
+
 ## 608, terrain's side: niches and the hidden door drawn as walls
 
 Dungeon's 608 (the hidden door; design C:/dev/review/dungeon/hidden_door_design.md)

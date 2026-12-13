@@ -61,6 +61,9 @@ const HALL_SHORTCUT := {"at": [30, 8], "to_map": "barrow_deep", "to_spawn": "fro
 const VAULT_TORCHES: Array[Vector2i] = [Vector2i(49, 6), Vector2i(51, 6)]
 ## (5)'s pair, left free by (6).
 const VAULT_TORCHES_BEFORE: Array[Vector2i] = [Vector2i(48, 6), Vector2i(52, 6)]
+## 608 amended (7): processional spots the barrow's generations 1 to 5 may
+## leave without a torch, every slide tried (measured: see the row).
+const BARROW_BARE_MOST := 1
 ## The default camera and the walls, as Client3D draws them (608 amended
 ## (6)'s line walk): the resting camera on the +x +z diagonal (_camera_offset,
 ## yaw 0) CAMERA_PITCH above the ground; a torch's flame over its cell's

@@ -80,8 +80,9 @@ const DEEP_GAP := 2
 const RIM := 2
 ## A pair of torches every so many cells along the processional.
 const TORCH_EVERY := 8
-## The deep's lit way: how far along its run a torch spot may slide off a
-## door's line, nearest first.
+## How far along its run a processional torch spot may slide off a door's
+## line or an anchor's side, nearest first: the deep's lit way's, and the
+## barrow's since 608 amended (7).
 const TORCH_SLIDES: Array[int] = [0, 1, -1, 2, -2, 3, -3]
 ## How many bend points the processional may take.
 const BENDS := 2
@@ -1190,15 +1191,19 @@ static func _torches(map: LevelMap, anchors: Array, brush: int, plan: Dictionary
 		if at is Array and (at as Array).size() == 2:
 			things[Vector2i(int(at[0]), int(at[1]))] = true
 	var path: Array = plan["processional"]
+	bare_spots.clear()
 	for run: Dictionary in _runs(path):
 		var cells: Array = run["cells"]
 		for i in range(TORCH_EVERY / 2, cells.size(), TORCH_EVERY):
 			var pair: Array[Vector2i] = []
+			var spot: Vector2i = cells[i]
 			for side: Vector2i in [run["across"], -(run["across"] as Vector2i)]:
-				# The deep's lit way (rooms false): a spot a side door's line
-				# takes slides along the wall to the nearest free one, so a way
-				# lined with doors is still lit; the barrow's stay where they were.
-				for slide: int in ([0] if rooms else TORCH_SLIDES):
+				# A spot a side door's line takes slides along the wall to the
+				# nearest free one, so a way lined with doors is still lit: the
+				# deep's lit way's, and the barrow's since 608 amended (7) (its
+				# first leg from the First Hall stood dark, the coordinator's
+				# ruling on dungeon's corner still, 11-16).
+				for slide: int in TORCH_SLIDES:
 					if i + slide < 0 or i + slide >= cells.size():
 						continue
 					var at: Vector2i = cells[i + slide]
@@ -1227,6 +1232,8 @@ static func _torches(map: LevelMap, anchors: Array, brush: int, plan: Dictionary
 					map.set_cell(lay, "torch")
 					kept[lay] = true
 					laid.append(lay)
+			if laid.is_empty():
+				bare_spots.append(spot)
 	for room: Dictionary in plan["rooms"] if rooms else []:
 		if room["use"] == "sealed_vault" or room["use"] == "ossuary":
 			continue
@@ -1244,6 +1251,9 @@ static func _torches(map: LevelMap, anchors: Array, brush: int, plan: Dictionary
 ## cannot see (hidden_from_view) elsewhere or not at all, as it does; false
 ## lays it where it was (level_test, to compare the rooms and ways laid).
 static var lay_in_view := true
+## The processional's spots that laid no torch on either side in the last
+## _torches (608 amended (7); level_test reads it after a generation).
+static var bare_spots: Array[Vector2i] = []
 ## The clear cells across a processional way a moved torch leaves, both
 ## posts counted as solid (608 amended (5): the coordinator's rule).
 const CLEAR_ACROSS := 2
