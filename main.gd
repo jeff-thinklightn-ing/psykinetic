@@ -5657,6 +5657,7 @@ func _repaint(crossing := false) -> void:
 	if _client3d != null:
 		# The towns and folds go on the room once it is whole (_on_room_built).
 		if swapping:
+			print("[cut54] zone %s: a whole neighbour swapped in, no build" % map_name)  # TASK 54 probe.
 			_swap_neighbour()
 			_held_map = left_map
 			return
