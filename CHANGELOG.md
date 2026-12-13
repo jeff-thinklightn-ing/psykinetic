@@ -7,9 +7,12 @@ notes (decision 324).
 
 ## Unreleased
 
-- Once the barrow is next laid anew, torches light the processional on from the First Hall (608 amended (7)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+
+## v0.1.255
+
+- Once the barrow is next laid anew, torches light the processional on from the First Hall (608 amended (7)).
 - When a click-walk ends as the game stutters, your companion keeps to your line behind you (689 amended (16)).
 
 ## v0.1.254
