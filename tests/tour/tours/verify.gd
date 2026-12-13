@@ -3976,7 +3976,25 @@ func _loop1_bank(bot: Node) -> void:
 			dry_n += 1
 	bot.log_line("VERIFY l1b cells: L1_BANK %s water %s (dry sides %d of 4); L1_DRY %s water %s; the pond cell %s water %s" % [L1_BANK,
 		World.is_water(L1_BANK), dry_n, L1_DRY, World.is_water(L1_DRY), L1_WATER, World.is_water(L1_WATER)])
-	var rolf := await _open_rolf(bot)
+	# The stand at Rolf's stall (the coordinator, 12-13): the walk to his side sticks by the cart; a still there, then a click on him.
+	await bot.walk_to(STALL, 2, 60.0)
+	await bot.until(func() -> bool: return _find_person(bot, "Rolf") != null, 20.0)
+	var him := _find_person(bot, "Rolf")
+	if him != null:
+		await bot.walk_to(him.tile, 1, 12.0)
+		var carts: Array = bot.seen("Cart").filter(func(e: GridEntity) -> bool: return World.distance(e.tile, bot.cell()) <= 4).map(func(e: GridEntity) -> String:
+			return "%s at %s" % [bot.label(e), e.tile])
+		bot.log_line("VERIFY l1b stall stand: walked toward Rolf at %s; stuck at %s (%d off him); carts within 4 %s; her at %s" % [him.tile, bot.cell(),
+			World.distance(him.tile, bot.cell()), carts, str(pet.tile) if pet != null else "-"])
+		await _snap(bot, "loop1b_stall_stuck")
+		if not bot.main.barter_panel.is_open():
+			await bot.click(him.tile)
+			await bot.until(func() -> bool: return bot.main.barter_panel.is_open(), 6.0)
+		bot.log_line("VERIFY l1b stall stand: a click on Rolf from %s opened his window %s" % [bot.cell(), bot.main.barter_panel.is_open()])
+		await bot.seconds(1.5)
+	var rolf: GridEntity = him
+	if not bot.main.barter_panel.is_open():
+		rolf = await _open_rolf(bot)
 	if rolf != null and bot.main.barter_panel.is_open() and _sv(bot) != null:
 		var spec := _sv_find(bot, "goods", ["rod"])
 		if not spec.is_empty():
@@ -4000,6 +4018,7 @@ func _loop1_bank(bot: Node) -> void:
 	var first_seen := {}
 	var fought := false
 	var fight := ""
+	var fight_stills := 0
 	while bot.now_msec() - f0 < int(L1B_FISH_SECONDS * 1000.0) and bot.me() != null and int(bot.me().hp) > 0:
 		var fish0 := _l1_fish(bot)
 		var c0: int = bot.now_msec()
@@ -4020,9 +4039,22 @@ func _loop1_bank(bot: Node) -> void:
 					first_seen[key] = "%.0f s into the fishing at %s (%d from me, %d from her)" % [(bot.now_msec() - f0) / 1000.0, e.tile,
 						World.distance(e.tile, bot.cell()), World.distance(e.tile, pet.tile) if pet != null else -1]
 					bot.log_line("VERIFY l1b hostile seen: %s %s" % [key, first_seen[key]])
-					await _snap(bot, "loop1b_seen")
+					if "anderer" in key:
+						await _snap(bot, "loop1b_boar_seen")
+				if "anderer" in key and pet != null and World.distance(e.tile, pet.tile) <= 6 and not first_seen.has(key + " near her"):
+					first_seen[key + " near her"] = "%.0f s at %s" % [(bot.now_msec() - f0) / 1000.0, e.tile]
+					await _snap(bot, "loop1b_boar_near_her")
 				if World.distance(e.tile, bot.cell()) <= 3:
 					near_me.append(e)
+			var her_hits := 0
+			for b: Dictionary in bot.blows.slice(blows0):
+				if str(b["kind"]) == "struck" and int(b["who"]) == pet_id:
+					her_hits += 1
+			if her_hits > fight_stills and fight_stills < 4:
+				fight_stills = her_hits
+				bot.log_line("VERIFY l1b her fight still %d at %.0f s: her hp %s at %s" % [fight_stills, (bot.now_msec() - f0) / 1000.0,
+					str(pet.hp) if is_instance_valid(pet) else "-", str(pet.tile) if is_instance_valid(pet) else "-"])
+				await _snap(bot, "loop1b_her_fight_%d" % fight_stills)
 			if not near_me.is_empty() or st in ["landed", "missed"] or (not states.is_empty() and st.is_empty()):
 				break
 			if states.is_empty() and bot.now_msec() - c0 > 8000:
