@@ -432,7 +432,15 @@ func walk_to(at: Vector2i, near := 0, seconds := 60.0) -> bool:
 ## (or there is none, so the click is as a player's).
 func _leg_toward(at: Vector2i) -> Vector2i:
 	var route := World.walk_path(cell(), at, me())
-	return route[CLICK_LEG - 1] if route.size() > CLICK_LEG else at
+	var leg: Vector2i = route[CLICK_LEG - 1] if route.size() > CLICK_LEG else at
+	if DisplayServer.get_name() == "headless" or main._client3d == null or not is_nan(screen_point(leg).x):
+		return leg
+	# A player clicks what he sees: under the low camera at the playing zoom fewer than CLICK_LEG cells show ahead (the
+	# Lenovo's t50loop1c and t50bank, 12-13: 24-cell legs off the screen). The farthest route cell on the screen.
+	for i in range(mini(route.size(), CLICK_LEG) - 1, -1, -1):
+		if not is_nan(screen_point(route[i]).x):
+			return route[i]
+	return leg
 
 
 ## Fights [param foe] as a player does: a left click on it (Main's click:

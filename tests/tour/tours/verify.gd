@@ -518,6 +518,7 @@ func _open_rolf(bot: Node) -> GridEntity:
 	# A click on him, then a wait on his window (economy, 12-13: his talk walk stands 2 off him at his stall; a walk
 	# to his own cell re-clicked him every 3 s, the "stalled" lines and the "Back again" greetings).
 	if not bp.is_open():
+		await bot.walk_to(rolf.tile, 3, 30.0)  # Near enough that he is on the screen at the playing zoom.
 		var k0: int = bot.now_msec()
 		await bot.click(rolf.tile)
 		var opened: bool = await bot.until(func() -> bool: return bp.is_open(), 20.0)
@@ -3987,6 +3988,7 @@ func _loop1_bank(bot: Node) -> void:
 	await bot.until(func() -> bool: return _find_person(bot, "Rolf") != null, 20.0)
 	var him := _find_person(bot, "Rolf")
 	if him != null:
+		await bot.walk_to(him.tile, 3, 30.0)  # Near enough that he is on the screen at the playing zoom.
 		var k0: int = bot.now_msec()
 		var from: Vector2i = bot.cell()
 		await bot.click(him.tile)
@@ -4161,12 +4163,14 @@ func _l1fs(bot: Node) -> void:
 	var f0: int = bot.server_lines("[firststeps]").size()
 	var ty: int = bot.now_msec()
 	var c0: Vector2i = bot.cell()
+	var tick_yes: int = World.tick
 	bot.main._send_chat("Yes.")
-	var cells: Array = []
-	for i in 8:
-		await bot.seconds(1.0)
-		cells.append(bot.cell())
-	bot.log_line("VERIFY l1fs (3) \"Yes.\" at tick %d: from %s my cells each 1 s %s; her %s; server %s" % [World.tick, c0, cells, _l1fs_her(bot, pet, ty), _l1fs_server(bot, g0, f0)])
+	# Stepped off as soon as her walk takes me (the Mughouse is 3 s from the join's cell: a walk left alone arrives).
+	var led: bool = await bot.until(func() -> bool: return bot.main._free.get("guided", false) == true, 8.0)
+	var cells: Array = [bot.cell()]
+	await bot.seconds(0.6)
+	cells.append(bot.cell())
+	bot.log_line("VERIFY l1fs (3) \"Yes.\" at client tick %d: her walk took me %s after %.1f s; from %s my cells %s; her %s; server %s" % [tick_yes, led, (bot.now_msec() - ty) / 1000.0, c0, cells, _l1fs_her(bot, pet, ty), _l1fs_server(bot, g0, f0)])
 	# Stepped off: my own walk to the square's fire.
 	var fire := _fire_near(Vector2i(208, 205), 25)
 	g0 = bot.server_lines("[guide]").size()
