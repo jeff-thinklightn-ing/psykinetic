@@ -513,10 +513,14 @@ func _open_rolf(bot: Node) -> GridEntity:
 	var rolf := _find_person(bot, "Rolf")
 	if rolf == null:
 		return null
-	await bot.walk_to(rolf.tile, 1, 40.0)
+	# A click on him, then a wait on his window (economy, 12-13: his talk walk stands 2 off him at his stall; a walk
+	# to his own cell re-clicked him every 3 s, the "stalled" lines and the "Back again" greetings).
 	if not bp.is_open():
+		var k0: int = bot.now_msec()
 		await bot.click(rolf.tile)
-		await bot.until(func() -> bool: return bp.is_open(), 6.0)
+		var opened: bool = await bot.until(func() -> bool: return bp.is_open(), 20.0)
+		bot.log_line("VERIFY Rolf: a click on him from %s (%d off): his window %s after %.1f s, at %s" % [bot.cell(), World.distance(bot.cell(), rolf.tile),
+			"open" if opened else "NOT open", (bot.now_msec() - k0) / 1000.0, bot.cell()])
 	await bot.seconds(1.5)
 	return rolf
 
@@ -3981,16 +3985,17 @@ func _loop1_bank(bot: Node) -> void:
 	await bot.until(func() -> bool: return _find_person(bot, "Rolf") != null, 20.0)
 	var him := _find_person(bot, "Rolf")
 	if him != null:
-		await bot.walk_to(him.tile, 1, 12.0)
+		var k0: int = bot.now_msec()
+		var from: Vector2i = bot.cell()
+		await bot.click(him.tile)
+		var opened: bool = await bot.until(func() -> bool: return bot.main.barter_panel.is_open(), 20.0)
+		bot.log_line("VERIFY l1b stall stand: one click on Rolf at %s from %s: his window %s after %.1f s" % [him.tile, from, "open" if opened else "NOT open",
+			(bot.now_msec() - k0) / 1000.0])
 		var carts: Array = bot.seen("Cart").filter(func(e: GridEntity) -> bool: return World.distance(e.tile, bot.cell()) <= 4).map(func(e: GridEntity) -> String:
 			return "%s at %s" % [bot.label(e), e.tile])
-		bot.log_line("VERIFY l1b stall stand: walked toward Rolf at %s; stuck at %s (%d off him); carts within 4 %s; her at %s" % [him.tile, bot.cell(),
+		bot.log_line("VERIFY l1b stall stand: Rolf at %s; I stand at %s (%d off him); carts within 4 %s; her at %s" % [him.tile, bot.cell(),
 			World.distance(him.tile, bot.cell()), carts, str(pet.tile) if pet != null else "-"])
-		await _snap(bot, "loop1b_stall_stuck")
-		if not bot.main.barter_panel.is_open():
-			await bot.click(him.tile)
-			await bot.until(func() -> bool: return bot.main.barter_panel.is_open(), 6.0)
-		bot.log_line("VERIFY l1b stall stand: a click on Rolf from %s opened his window %s" % [bot.cell(), bot.main.barter_panel.is_open()])
+		await _snap(bot, "loop1b_stall_stand")
 		await bot.seconds(1.5)
 	var rolf: GridEntity = him
 	if not bot.main.barter_panel.is_open():
