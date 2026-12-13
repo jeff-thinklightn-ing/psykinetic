@@ -29,8 +29,10 @@ func _ready() -> void:
 
 	if _part() == 1:
 		await _first_half()
-	else:
+	elif _part() == 2:
 		await _second_half()
+	else:
+		await _third_part()
 
 	print("")
 	print("RESULT: %s (%d failed)" % ["PASS" if _failures == 0 else "FAIL", _failures])
@@ -40,11 +42,15 @@ func _ready() -> void:
 	get_tree().quit(1 if _failures > 0 else 0)
 
 
-## Which half of the list this scene runs (950: companion_test ran 188 to 271 s
-## on saturn, over the 220 s slow line, so it is two scenes of one script):
-## companion_test the first, companion_b_test (tests/companion_b_test.gd, which
-## extends this) the second, each on a port and under a scratch folder of its own
-## (test_ports.gd's scratch() is per scene).
+## Which part of the list this scene runs (950: companion_test ran 188 to 271 s
+## on saturn, over the 220 s slow line, so it is scenes of one script; 983 amended
+## (2)'s commit, the coordinator's TASK 58: companion_b_test ran 297 s in release's
+## run of 12-13, so its half is two): companion_test the first, companion_b_test
+## (tests/companion_b_test.gd, which extends this) the second, companion_c_test
+## (tests/companion_c_test.gd) the third (_test_heel_client_stops and the late
+## sections), each on a port and under a scratch folder of its own (test_ports.gd's
+## scratch() is per scene). A new section goes in the part whose list names its
+## neighbours.
 func _part() -> int:
 	return 1
 
@@ -143,7 +149,7 @@ func _first_half() -> void:
 	_test_companion_verb()
 
 
-## The second half, its own late sections last as before.
+## The second part (companion_b_test): all but the third part's.
 func _second_half() -> void:
 	_test_fishing()
 	_test_fish_mend()
@@ -199,7 +205,6 @@ func _second_half() -> void:
 	_test_heel_no_way()
 	_test_heel_free_leader()
 	_test_heel_paced()
-	_test_heel_client_stops()
 	_test_arrival_behind()
 	_test_guide_free()
 	_test_look_asked()
@@ -225,6 +230,15 @@ func _second_half() -> void:
 	_test_set_off_through_her()  # Loads the wilds and back.
 	_test_tap_back_past_her()  # Loads the wilds and back.
 	_test_greets_once_across_zones()  # Moves by the console to sample and back.
+
+
+## The third part (companion_c_test): _test_heel_client_stops (about 44 s of its
+## own, first in a fresh scene as it is here) and the second half's late sections,
+## last as before (_test_speech_floor about 60 s). The sections between them lean on
+## the room as the second part leaves it (where he and she stand, what lies about,
+## who is up), so they stay there.
+func _third_part() -> void:
+	_test_heel_client_stops()
 	_test_heelway()  # Late (972): travels to barrow_deep and back; ahead of the great bear it moved the draws its told bite reads.
 	_test_plain_orders()  # Late: its many lines fill the capped party log and Tab panel.
 	_test_speech_floor()  # Late: its five calm quarter hours move the clock on (917).
