@@ -233,6 +233,8 @@ func run(bot: Node) -> void:
 			await _crypt666(bot)
 		"trail41":
 			await _trail41(bot)
+		"pause41":
+			await _pause41(bot)
 		"dig41":
 			await _dig41(bot)
 		"lamp41":
@@ -8028,9 +8030,13 @@ func _lk_cam(bot: Node, yaw: float, low: bool) -> void:
 	if view != null and low:
 		_look_zoom(bot, view)  # The nearest zoom (bind5 11-13: at the default zoom the binding was a few pixels tall).
 	if view != null and not is_nan(yaw):
-		for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to"]:
+		for key: String in ["yaw", "_yaw_step", "_ease_from", "_ease_to", "_hand_yaw"]:
 			view.set(key, yaw)
 		view.set("_ease_t", 1.0)
+		# Held as a player's own turn holds it (CameraTurn.MANUAL_HOLD): 12-12's lamp41 set yaw 135 and the camera's own turn (801:
+		# outdoors, a player hidden by a wall) drew 45 in all twelve stills.
+		if view.has_method("_turned_by_hand"):
+			view.call("_turned_by_hand")
 	await bot.seconds(1.0)
 
 
@@ -17206,9 +17212,7 @@ func _crypt666(bot: Node) -> void:
 	for e: GridEntity in bot.seen():
 		if e is Player and e != bot.me() and e.spawned:
 			other = e
-	var pup: Variant = _fl_puppet(view, other) if view != null and other != null else null
-	var label3d: Variant = (pup as Node).get_node_or_null("Name") if pup is Node else null
-	var plate: String = (label3d as Label3D).text if label3d is Label3D else (bot.label(other) if other != null else "")
+	var plate := _k6_plate(view, other)
 	bot.log_line("%s: %s at %s, %d from me; the plate my client draws over it \"%s\"" % [tag, other_name, other.tile if other != null else "NOT SEEN",
 		World.distance(other.tile, bot.cell()) if other != null else -1, plate])
 	bot.mark("k6_near")
@@ -17219,6 +17223,12 @@ func _crypt666(bot: Node) -> void:
 		await bot.until(func() -> bool: return bot.told_since(since).any(func(l: Dictionary) -> bool: return other_name in str(l["text"]) and str(row[1]) in str(l["text"])), 6.0)
 		var lines: Array = bot.told_since(since).filter(func(l: Dictionary) -> bool: return other_name in str(l["text"])).map(func(l: Dictionary) -> String: return str(l["text"]))
 		var hit: Array = lines.filter(func(t: String) -> bool: return str(row[1]) in t)
+		# The plate read again at each line (12-12's Lenovo run read it once, 13 cells off, before his body was drawn: the reader fell
+		# back to the body's node label "Player1 Player" while the stills show "Tourbot" over him).
+		if view != null and other != null and is_instance_valid(other):
+			var now_plate := _k6_plate(view, other)
+			if not now_plate.is_empty():
+				plate = now_plate
 		var ok: bool = not hit.is_empty() and not plate.is_empty() and (hit[0] as String).begins_with(plate)
 		got += 1 if ok else 0
 		bot.log_line("%s %s (bot %d marked %s): the lines told to me naming %s %s; \"...%s\" %s" % [tag, row[0], 3 - n, marked, other_name, lines, row[1],
@@ -17228,6 +17238,16 @@ func _crypt666(bot: Node) -> void:
 	bot.log_line("%s verdict (joined, two clients): server script errors %d; %d of 3 of the knight's lines named %s by its plate; the knight %s" % [tag,
 		bot.server_lines("SCRIPT ERROR").size(), got, other_name, knight1.tile if knight1 != null else "NOT SEEN"])
 	bot.expect(got == 3, tag + ": each of the knight's three lines names the other player by their plate (%d of 3)" % got)
+
+
+## The name plate my client draws over [param who] (its puppet's Name label, as name_plates reads it), "" while none is drawn: never the
+## body's node label.
+func _k6_plate(view: Node, who: GridEntity) -> String:
+	if view == null or who == null or not is_instance_valid(who):
+		return ""
+	var pup := _fl_puppet(view, who)
+	var label3d: Variant = pup.get_node_or_null("Name") if pup != null else null
+	return (label3d as Label3D).text if label3d is Label3D else ""
 
 
 # --- mugside (TASK 24, 12-10: the coordinator's ask after mugdoor_aim) ---------------------------------------------------------
@@ -17704,6 +17724,9 @@ func _tr_walk(bot: Node, view: Node, tag: String, w: Dictionary, zoom: float) ->
 		var error := image.save_png(path) if image != null and not image.is_empty() else ERR_UNAVAILABLE
 		stills += 1 if error == OK else 0
 		bot.log_line("still %s: %s (grabbed in the walk, written after it); %s" % [g[0], path if error == OK else "FAILED %d" % error, g[2]])
+		# A frame between writes, so the client's network is polled (12-12's Lenovo run wrote 37 stills in one 10 s loop and the
+		# server let me go in it).
+		await bot.frames(1)
 	grabs.clear()
 	if not is_instance_valid(pet):
 		bot.log_line("%s: her body freed mid-walk" % label)
@@ -17775,6 +17798,250 @@ func _tr_steps(path: Array) -> String:
 	return " ".join(out) if not out.is_empty() else "-"
 
 
+# --- TASK 41, 12-12 (the coordinator's ruling on (1)): her steps at my pauses, the pause run -------------------------------------------
+
+const PZ_LEG := 4
+const PZ_PAUSES := [0.0, 0.3, 0.6, 1.0]
+const PZ_SHORT := 3
+const PZ_ZOOM := 0.4
+## A gap between two of my cells longer than this is a stand of mine (a step takes 270 ms at 3.75 cells/s).
+const PZ_STAND_MS := 500
+## How long after I walk on her return to my line is looked for.
+const PZ_BACK_MS := 3000
+
+## The pause run (the coordinator, 12-12, on trail41b's reading "every sideways step of hers comes when I start, pause or stop"): trail41's
+## road (_tr_walks), at the low camera's zoom 0.4, my own camera turned as trail41 turns it, walked five ways (pause_<case>_NN stills, a
+## still each TR_SNAP_MS, kept in memory and written after the walk with a frame between writes):
+## p00, one click to the road's far end (my path one straight line: her sideways is hers alone); p03, p06 and p10, legs of PZ_LEG cells
+## with a stand of 0.3, 0.6 and 1.0 s at each leg's end before the next leg's click; short, a click every PZ_SHORT cells placed one cell
+## before I reach the last (as a player clicks at a close zoom), no wait added. Each click is the cell itself, pressed at its own point on
+## the screen (bot.click); a cell off the screen at 0.4 is pressed at zoom 1.0, the zoom put back at once, and logged. Per walk: my
+## stands (a gap of over PZ_STAND_MS between my cells), at each her steps in it, the time from my stop to her first step off my line and
+## from my next step to her return to it (within PZ_BACK_MS), and her steps off my line outside my stands.
+func _pause41(bot: Node) -> void:
+	var tag := "VERIFY pause41"
+	await bot.admin("hour 12")
+	await bot.settled()
+	await bot.until(func() -> bool: return bot.companion() != null, 30.0)
+	if bot.companion() == null:
+		bot.log_line("%s verdict: NO COMPANION drawn in 30 s" % tag)
+		bot.expect(false, tag + ": a companion")
+		return
+	var view: Node = bot.main.get("_client3d")
+	var road: Dictionary = {}
+	for w: Dictionary in _tr_walks(bot, tag):
+		if str(w["name"]) == "road":
+			road = w
+	if road.is_empty():
+		bot.log_line("%s verdict: NO ROAD walk found" % tag)
+		bot.expect(false, tag + ": the road walk")
+		return
+	var rows: Array = []
+	for p: float in PZ_PAUSES:
+		rows.append(await _pz_walk(bot, view, tag, road, "p%02d" % roundi(p * 10), p, 0))
+	rows.append(await _pz_walk(bot, view, tag, road, "short", 0.0, PZ_SHORT))
+	bot.log_line("%s verdict (joined, one client): server script errors %d; %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), " | ".join(rows)])
+	bot.expect(not rows.any(func(r: String) -> bool: return "NOT WALKED" in r or "NOT AT ITS END" in r), tag + ": all five walks walked to their end")
+	bot.expect(bot.server_lines("SCRIPT ERROR").is_empty(), tag + ": no server script error")
+
+
+## One of _pause41's walks: [param pause] s at each PZ_LEG leg's end (0: one click to the end), or with [param short] > 0 a click every
+## [param short] cells placed before I arrive. Its row for the verdict.
+func _pz_walk(bot: Node, view: Node, tag: String, w: Dictionary, case: String, pause: float, short: int) -> String:
+	var from: Vector2i = w["from"]
+	var to: Vector2i = w["to"]
+	var way := Vector2i(signi(to.x - from.x), signi(to.y - from.y))
+	var run := maxi(absi(to.x - from.x), absi(to.y - from.y))
+	var label := "%s %s" % [tag, case]
+	var targets: Array = []
+	var leg := short if short > 0 else (PZ_LEG if pause > 0.0 else run)
+	for k in range(leg, run, leg):
+		targets.append(from + way * k)
+	targets.append(to)
+	await _pl_go(bot, from)
+	await bot.settled()
+	var pet: GridEntity = bot.companion()
+	var yaw := 0.0
+	var faults: Array = []
+	for keys: Vector2 in [Vector2(1, -1), Vector2(-1, -1)]:
+		yaw = _tr_yaw(Vector2(to - from), keys)
+		await _lk_cam(bot, yaw, true)
+		if view != null:
+			view.set("_zoom_to", PZ_ZOOM)
+			view.set("zoom", PZ_ZOOM)
+		pet = bot.companion()
+		await bot.until(func() -> bool: return is_instance_valid(pet) and World.distance(pet.tile, bot.cell()) <= 2, 10.0)
+		await bot.seconds(1.0)
+		faults = _lens_faults(bot, view, bot.me(), yaw) + (_lens_faults(bot, view, pet, yaw) if is_instance_valid(pet) else [])
+		if faults.is_empty():
+			break
+	if not is_instance_valid(pet) or bot.cell() != from:
+		bot.log_line("%s: NOT WALKED: %s" % [label, "no companion drawn" if not is_instance_valid(pet) else "set down at %s, not %s" % [bot.cell(), from]])
+		return "%s: NOT WALKED" % case
+	var line := Vector2(to - from).normalized()
+	var side := func(c: Vector2i) -> float: return line.cross(Vector2(c - from))
+	bot.log_line("%s: from %s to %s, its clicks at %s, a stand of %.1f s at each%s; me at %s, her at %s; camera low %s, yaw %s, zoom %s, the lens %s" % [label,
+		from, to, targets, pause, " (clicked one cell before I reach each)" if short > 0 else "", bot.cell(), pet.tile, Net.get("camera_low"),
+		view.get("yaw") if view != null else "-", view.get("zoom") if view != null else "-", "clear" if faults.is_empty() else "NOT clear: " + "; ".join(faults)])
+	var t0: int = bot.now_msec()
+	var mine: Array = [[0, World.tick, bot.cell()]]  # [ms from the first click, tick, cell]
+	var hers: Array = [[0, World.tick, pet.tile]]
+	var grabs: Array = []
+	var drawn := DisplayServer.get_name() != "headless" and view != null
+	var idx := 0
+	await _pz_click(bot, view, targets[0], label)
+	var arrived := -1
+	var planned: Array = []  # [ms I reached a leg's end, its cell]
+	var stood_at := -1
+	var longest := 0
+	var last_frame: int = bot.now_msec()
+	var n := 0
+	while bot.now_msec() - t0 < 40000 and is_instance_valid(pet):
+		if drawn:
+			await RenderingServer.frame_post_draw
+		else:
+			await bot.frames(1)
+		var now: int = bot.now_msec()
+		longest = maxi(longest, now - last_frame)
+		last_frame = now
+		if bot.cell() != mine[-1][2]:
+			mine.append([now - t0, World.tick, bot.cell()])
+		if pet.tile != hers[-1][2]:
+			hers.append([now - t0, World.tick, pet.tile])
+		if now - t0 >= TR_SNAP_MS * n:
+			n += 1
+			var lf := _lens_faults(bot, view, pet, yaw)
+			var note := "%s: %.2f s from the first click, tick %d, %s; me at %s, her at %s, her sideways %+.2f from my line, %d cells from me%s" % [label,
+				(now - t0) / 1000.0, World.tick, _lw_clips(bot, view), bot.cell(), pet.tile, side.call(pet.tile), World.distance(pet.tile, bot.cell()),
+				"" if lf.is_empty() else "; VOID: " + "; ".join(lf)]
+			var still := "pause_%s_%02d" % [case, n]
+			if drawn:
+				grabs.append([still, bot.get_viewport().get_texture().get_image(), note])
+			else:
+				bot.log_line("still %s: skipped (headless); %s" % [still, note])
+		if stood_at < 0 and bot.cell() == to:
+			stood_at = now
+		if stood_at >= 0:
+			if now - stood_at >= int(TR_AFTER_S * 1000.0):
+				break
+			continue
+		if idx < targets.size() - 1:
+			if short > 0:
+				if World.distance(bot.cell(), targets[idx]) <= 1:
+					idx += 1
+					await _pz_click(bot, view, targets[idx], label)
+			elif bot.cell() == targets[idx]:
+				if arrived < 0:
+					arrived = now
+					planned.append([now - t0, targets[idx]])
+				if now - arrived >= int(pause * 1000.0):
+					idx += 1
+					arrived = -1
+					await _pz_click(bot, view, targets[idx], label)
+	var stills := 0
+	for g: Array in grabs:
+		var path: String = str(bot.out_dir).path_join("%s.png" % g[0])
+		var image: Image = g[1]
+		var error := image.save_png(path) if image != null and not image.is_empty() else ERR_UNAVAILABLE
+		stills += 1 if error == OK else 0
+		bot.log_line("still %s: %s (grabbed in the walk, written after it); %s" % [g[0], path if error == OK else "FAILED %d" % error, g[2]])
+		await bot.frames(1)
+	grabs.clear()
+	var offs: Array = hers.map(func(h: Array) -> float: return snappedf(side.call(h[2]), 0.01))
+	bot.log_line("%s: my path %d cells, %d turns, %s at the end (%s), the longest frame %d ms; [ms, tick, cell] %s" % [label, mine.size() - 1,
+		_tr_turns(mine.map(func(m: Array) -> Array: return [m[1], m[2]])), bot.cell(), "stood %.2f s after the first click" % ((stood_at - t0) / 1000.0)
+		if stood_at >= 0 else "NEVER REACHED %s in 40 s" % to, longest, mine])
+	bot.log_line("%s: her path %d cells; her steps %s; her sideways at each %s; [ms, tick, cell] %s" % [label, hers.size() - 1,
+		_tr_steps(hers.map(func(h: Array) -> Array: return [h[1], h[2]])), offs, hers])
+	# My stands: each leg's end, from my reaching it to my next cell (headless 12-12, a 0.3 s stand's gap passed under PZ_STAND_MS), and
+	# any other gap of over PZ_STAND_MS between my cells; the walk's end is its own row.
+	var stands: Array = []
+	for p: Array in planned:
+		var go := -1
+		for m: Array in mine:
+			if int(m[0]) > int(p[0]) and m[2] != p[1]:
+				go = int(m[0])
+				break
+		if go >= 0:
+			stands.append([int(p[0]), go, p[1]])
+	for k in range(1, mine.size()):
+		if int(mine[k][0]) - int(mine[k - 1][0]) > PZ_STAND_MS and not planned.any(func(p: Array) -> bool: return p[1] == mine[k - 1][2]):
+			stands.append([int(mine[k - 1][0]), int(mine[k][0]), mine[k - 1][2]])
+	stands.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
+	if stood_at >= 0:
+		stands.append([int(mine[-1][0]), -1, mine[-1][2]])
+	var aside_at := 0
+	var in_stands: Array = []
+	for s: Array in stands:
+		var stop: int = s[0]
+		var go: int = s[1]
+		var steps := 0
+		var off_ms := -1
+		var back_ms := -1
+		var off_cell := Vector2i(-1, -1)
+		for h: Array in hers:
+			var ms: int = h[0]
+			if ms < stop:
+				continue
+			if go >= 0 and ms >= go + PZ_BACK_MS:
+				break
+			if go < 0 or ms < go:
+				steps += 1
+			var o: float = side.call(h[2])
+			if off_ms < 0 and absf(o) >= 0.5 and (go < 0 or ms < go):
+				off_ms = ms
+				off_cell = h[2]
+			elif off_ms >= 0 and back_ms < 0 and go >= 0 and ms >= go and absf(o) < 0.5:
+				back_ms = ms
+		aside_at += 1 if off_ms >= 0 else 0
+		in_stands.append([stop, go])
+		bot.log_line("%s: my %s at %s from %.2f s%s: her steps in it %d; her first step off my line %s; her return %s" % [label,
+			"stand" if go >= 0 else "stop at the end", s[2], stop / 1000.0, " to %.2f s (%.2f s)" % [go / 1000.0, (go - stop) / 1000.0] if go >= 0 else "",
+			steps, "%.2f s after my stop, to %s (%+.2f)" % [(off_ms - stop) / 1000.0, off_cell, side.call(off_cell)] if off_ms >= 0 else "none",
+			("%.2f s after my next step" % ((back_ms - go) / 1000.0)) if back_ms >= 0 else ("none within %.1f s" % (PZ_BACK_MS / 1000.0) if off_ms >= 0 and go >= 0 else "-")])
+	# Her steps off my line while I walk (outside every stand, and after my first TR_LEAD cells).
+	var lead_ms: int = int(mine[TR_LEAD][0]) if mine.size() > TR_LEAD else 1 << 30
+	var off_walking := 0
+	var was_off := false
+	for h: Array in hers:
+		var ms: int = h[0]
+		var o: float = side.call(h[2])
+		var standing := in_stands.any(func(st: Array) -> bool: return ms >= int(st[0]) and (int(st[1]) < 0 or ms < int(st[1]) + PZ_BACK_MS))
+		if absf(o) >= 0.5 and not was_off and not standing and ms >= lead_ms:
+			off_walking += 1
+		was_off = absf(o) >= 0.5
+	var row := "%s: %s, my stands %d (the end's included), her steps off my line at %d of them, off my line while I walked %d (after my first %d cells), my turns %d, her turns %d, the longest frame %d ms, %d stills" % [
+		case, "stood at its end" if stood_at >= 0 else "NOT AT ITS END", stands.size(), aside_at, off_walking, TR_LEAD,
+		_tr_turns(mine.map(func(m: Array) -> Array: return [m[1], m[2]])), _tr_turns(hers.map(func(h: Array) -> Array: return [h[1], h[2]])), longest, stills]
+	bot.log_line("%s: %s" % [label, row])
+	return row
+
+
+## A click on cell [param c] itself at its own point on the screen; at zoom 1.0 when it is off the screen at the zoom drawn, the zoom put
+## back at once. Logged; false, unpressed, when it is off the screen at 1.0 too.
+func _pz_click(bot: Node, view: Node, c: Vector2i, label: String) -> bool:
+	var zoom0: Variant = view.get("zoom") if view != null else null
+	var widened := false
+	if view != null and is_nan(_lw_screen(bot, c).x):
+		view.set("_zoom_to", 1.0)
+		view.set("zoom", 1.0)
+		await bot.frames(2)
+		widened = true
+	if view != null and is_nan(_lw_screen(bot, c).x):
+		bot.log_line("%s: %s off the screen at zoom 1.0 too, from %s: NOT clicked" % [label, c, bot.cell()])
+		view.set("_zoom_to", zoom0)
+		view.set("zoom", zoom0)
+		return false
+	var pt: Vector2 = _lw_screen(bot, c)
+	await bot.click(c)
+	if widened:
+		view.set("_zoom_to", zoom0)
+		view.set("zoom", zoom0)
+	bot.log_line("%s: clicked %s at the screen's (%s, %s)%s, tick %d, me at %s" % [label, c, pt.x, pt.y, " at zoom 1.0 (off the screen at %s)" % zoom0
+		if widened else "", World.tick, bot.cell()])
+	return true
+
+
 # --- TASK 41, 12-12 (the coordinator's (4)): a kobold digger at its burrow beside me and a goblin, "does it read too small" ------------
 
 ## The digger nearest den 1's stand (DIG950_STAND) at its burrow, with monsters stilled (TOUR_SERVER_ARGS "--test-hp --still-monsters
@@ -17836,10 +18103,10 @@ func _dig41(bot: Node) -> void:
 		shots += 1 if await _dg_snap(bot, view, tag, "at_work", z, side_yaw, dig, null) else 0
 	# The console sets me down clear of a monster (12-12 headless: asked beside it, set 6 to 9 cells off): the last cells walked, clicked.
 	if best >= 0:
-		bot.log_line("%s: walked to %s: %s, at %s" % [tag, g - Vector2i(3, 0), await bot.walk_to(g - Vector2i(3, 0), 0, 30.0), bot.cell()])
+		bot.log_line("%s: walked to %s: %s, at %s" % [tag, g - Vector2i(3, 0), await _dg_walk(bot, view, g - Vector2i(3, 0)), bot.cell()])
 	bot.log_line("%s console: %s" % [tag, str(await bot.admin("foes Tourbot")).strip_edges()])
 	var m_at: Vector2i = m if best >= 0 else dig_at + Vector2i(-1, 0)
-	bot.log_line("%s: walked to %s: %s, at %s" % [tag, m_at, await bot.walk_to(m_at, 0, 30.0), bot.cell()])
+	bot.log_line("%s: walked to %s: %s, at %s" % [tag, m_at, await _dg_walk(bot, view, m_at), bot.cell()])
 	await bot.settled()
 	await bot.until(func() -> bool: return _dg_find(bot, dig_at) != null and _dg_imp(bot, dig_at) != null, 10.0)
 	await bot.seconds(1.0)
@@ -17854,6 +18121,28 @@ func _dig41(bot: Node) -> void:
 		"laid beside it" if imp != null and is_instance_valid(imp) and World.distance(imp.tile, dig_at) <= 1 else "NOT beside it", shots])
 	bot.expect(imp != null, tag + ": the goblin laid")
 	bot.expect(bot.server_lines("SCRIPT ERROR").is_empty(), tag + ": no server script error")
+
+
+## A walk to [param at] at the low camera's zoom 1.0, clicked a cell at a time (bot.walk_to), the zoom put back after: 12-12's Lenovo
+## run walked at 0.4, where the goblin's cell 7 off was off the screen, and ten clicks were refused (bot.click presses only a cell on the
+## screen). False, unclicked, when [param at] is still off the screen at 1.0.
+func _dg_walk(bot: Node, view: Node, at: Vector2i) -> bool:
+	var zoom0: Variant = view.get("zoom") if view != null else null
+	if view != null:
+		view.set("_zoom_to", 1.0)
+		view.set("zoom", 1.0)
+		await bot.frames(3)
+		if is_nan(_lw_screen(bot, bot._leg_toward(at)).x):
+			bot.log_line("VERIFY dig41: the walk to %s from %s: its first leg %s off the screen at zoom 1.0, yaw %s: not walked" % [at, bot.cell(),
+				bot._leg_toward(at), view.get("yaw")])
+			view.set("_zoom_to", zoom0)
+			view.set("zoom", zoom0)
+			return false
+	var ok: bool = await bot.walk_to(at, 0, 30.0)
+	if view != null:
+		view.set("_zoom_to", zoom0)
+		view.set("zoom", zoom0)
+	return ok
 
 
 ## The digger the client draws nearest [param near], or null.
@@ -17985,8 +18274,8 @@ func _lamp41(bot: Node) -> void:
 			await bot.seconds(LM_WAIT_S)
 			var state := _lm_state(view, house)
 			var faults := _lens_faults(bot, view, bot.me(), yaw)
-			var path := await _lk_snap(bot, "lamp41_h%02d_z%02d" % [h, roundi(z * 10)], "%s hour %d: %s; zoom %s, yaw %s%s" % [tag, h, state, view.get("zoom"),
-				view.get("yaw"), "" if faults.is_empty() else "; VOID: " + "; ".join(faults)])
+			var path := await _lk_snap(bot, "lamp41_h%02d_z%02d" % [h, roundi(z * 10)], "%s hour %d: %s; zoom %s, yaw %s, the camera %s m from me%s" % [tag, h,
+				state, view.get("zoom"), view.get("yaw"), _dh_cam_m(bot), "" if faults.is_empty() else "; VOID: " + "; ".join(faults)])
 			shots += 1 if path != "" else 0
 			if z == 1.0:
 				rows.append("h%d: %s" % [h, state])
