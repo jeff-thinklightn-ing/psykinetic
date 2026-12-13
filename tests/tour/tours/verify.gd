@@ -233,6 +233,10 @@ func run(bot: Node) -> void:
 			await _crypt666(bot)
 		"trail41":
 			await _trail41(bot)
+		"dig41":
+			await _dig41(bot)
+		"lamp41":
+			await _lamp41(bot)
 		"lookcrouch":
 			await _lookcrouch(bot)
 		"duelAcC", "duelAcW", "duelArC", "duelArW", "duelFcC", "duelFcW", "duelFrC", "duelFrW":
@@ -17455,20 +17459,29 @@ func _mugside(bot: Node) -> void:
 # --- TASK 41, 12-12 (the coordinator's (1)): her trail, for Jeff's "companion trails you still in a zig zag" ---------------------------
 
 ## Her trail (TASK 41 (1), Jeff's open report "companion trails you still in a zig zag which is quite obvious to me visually"): three
-## walks chosen from the level near Umbrage (_tr_walks: a straight road, a diagonal over open ground off the roads, across the square
-## through SQUARE), each walked twice, at the low camera's nearest zoom (0.4) and at 1.0, from my own low camera turned so the walk goes
-## up and right on the screen (_tr_yaw: both bodies drawn, her sideways steps across it). Each walk clicked ahead as a player clicks
-## (_lw_click), a still each TR_SNAP_MS (trail_<walk>_z<04|10>_NN) from the click to TR_AFTER_S after I stop. Her cells and mine read
-## each frame, with the tick, from the client's copy of the server's (her tile as the server sends it, mine my client's own: the
-## released build prints no cell path); per walk her path and mine, her steps, her sideways offset from my line at each of her cells
-## (+ to the right of the way); then over the whole walk and after my first TR_LEAD cells, each one's turns (a change in the step's
-## way), her largest sideways offset and how often it changes side.
+## walks chosen from the level near Umbrage (_tr_walks: a straight road and a diagonal over open ground off the roads, every cell
+## within TR_CLEAR of the run walkable and each TR_FAR from the level's buildings (12-12's first run walked the road by the houses:
+## the lens in a wall), and
+## across the square through SQUARE), each walked twice, at the low camera's
+## nearest zoom (0.4) and at 1.0, clicked ahead as a player clicks (_lw_click; the click scheme is a new player's). The camera is my
+## own low one, turned so the walk runs down the screen and across it at 45 degrees (toward the lens: she trails behind me, farther
+## from the lens than I am, her sideways steps along the screen's other diagonal); of the two such yaws the first whose lens is clear
+## at the start (_lens_faults on me and on her) is taken. A still each TR_SNAP_MS from the click to TR_AFTER_S after I stop
+## (trail_<walk>_z<04|10>_NN): each drawn frame's image kept in memory and written after the walk, so taking them never stalls my
+## walk (the first Lenovo run, 12-12: a still written in the walk cost 0.4 to 0.7 s and my client's own walk stood through it, 0.6
+## cells/s). Her cells and mine read each frame, with the tick, from the client's copy of the server's (her tile as the server sends
+## it, mine my client's own: the released build prints no cell path); per walk her path and mine, her steps, her sideways offset from
+## my line at each of her cells (+ to the right of the way), my pace by ticks and the longest frame; then over the whole walk and
+## after my first TR_LEAD cells, each one's turns (a change in the step's way), her largest sideways offset and how often it changes
+## side.
 const TR_RUN := 16
 const TR_LEAD := 4
 const TR_SNAP_MS := 250
 const TR_AFTER_S := 2.0
 const TR_ZOOMS := [0.4, 1.0]
-const TR_NEAR := 45
+const TR_NEAR := 80
+const TR_CLEAR := 2
+const TR_FAR := 8
 
 
 func _trail41(bot: Node) -> void:
@@ -17499,13 +17512,36 @@ func _tr_walks(bot: Node, tag: String) -> Array:
 	for r: Dictionary in (Level.load_level("wilds").get("terrain", {}) as Dictionary).get("roads", []):
 		for c: Vector2i in Curves.cells(r["curve"], false):
 			road[c] = true
+	var near_b := {}
 	var open := func(c: Vector2i) -> bool: return World.is_walkable(c) and Companion.building_at(c).is_empty()
+	# The level's buildings where its file lays them (its "buildings" rows' "at"): the joined client's building_at and walkable read the
+	# houses by the square as open ground (12-12: the road's run began a cell from hut H2), so the runs keep TR_FAR from each.
+	var ats: Array = []
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://levels/wilds/level.json"))  # Level.load_level's has none.
+	for b: Dictionary in ((raw as Dictionary).get("buildings", []) if raw is Dictionary else []):
+		var at: Variant = b.get("at")
+		if at is Vector2i or at is Vector2:
+			ats.append(Vector2i(roundi(at.x), roundi(at.y)))
+		elif at is Array and (at as Array).size() == 2:
+			ats.append(Vector2i(roundi(float(at[0])), roundi(float(at[1]))))
+	var clear := func(c: Vector2i) -> bool:
+		if not near_b.has(c):
+			var none := true
+			for dx in range(-TR_CLEAR, TR_CLEAR + 1):
+				for dy in range(-TR_CLEAR, TR_CLEAR + 1):
+					if none and not World.is_walkable(c + Vector2i(dx, dy)):
+						none = false
+			for at: Vector2i in ats:
+				if none and World.distance(c, at) < TR_FAR:
+					none = false
+			near_b[c] = none
+		return near_b[c]
 	var cardinal: Array = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 	var diagonal: Array = [Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]
-	var found: Array = [["road", _tr_line(bot, cardinal, func(c: Vector2i) -> bool: return road.has(c) and open.call(c))],
-		["diagonal", _tr_line(bot, diagonal, func(c: Vector2i) -> bool: return open.call(c) and not road.has(c))],
+	var found: Array = [["road", _tr_line(bot, cardinal, func(c: Vector2i) -> bool: return road.has(c) and open.call(c) and clear.call(c))],
+		["diagonal", _tr_line(bot, diagonal, func(c: Vector2i) -> bool: return open.call(c) and not road.has(c) and clear.call(c))],
 		["square", _tr_across(bot, open)]]
-	bot.log_line("%s: the level's roads %d cells" % [tag, road.size()])
+	bot.log_line("%s: the level's roads %d cells, its buildings %d (each run kept %d from them)" % [tag, road.size(), ats.size(), TR_FAR])
 	for f: Array in found:
 		var d: Dictionary = f[1]
 		if d.is_empty():
@@ -17568,13 +17604,13 @@ func _tr_across(bot: Node, open: Callable) -> Dictionary:
 	return best
 
 
-## The yaw (of 0, 45 .. 315) at which [param walk] goes most nearly up and right on the screen (Main.wasd_vector's up plus right).
-func _tr_yaw(walk: Vector2) -> float:
+## The yaw (of 0, 45 .. 315) at which [param walk] goes most nearly the screen's way [param keys] (Main.wasd_vector: x right, y up).
+func _tr_yaw(walk: Vector2, keys: Vector2) -> float:
 	var best := 0.0
 	var best_dot := -2.0
 	for k in 8:
 		var y := 45.0 * k
-		var d := Main.wasd_vector(Vector2(1, 1), y).normalized().dot(walk.normalized())
+		var d := Main.wasd_vector(keys, y).normalized().dot(walk.normalized())
 		if d > best_dot:
 			best_dot = d
 			best = y
@@ -17588,16 +17624,26 @@ func _tr_walk(bot: Node, view: Node, tag: String, w: Dictionary, zoom: float) ->
 	var to: Vector2i = w["to"]
 	var zn := "z%02d" % roundi(zoom * 10)
 	var label := "%s %s %s" % [tag, wname, zn]
-	var yaw := _tr_yaw(Vector2(to - from))
 	await _pl_go(bot, from)
 	await bot.settled()
-	await _lk_cam(bot, yaw, true)
-	if view != null:
-		view.set("_zoom_to", zoom)
-		view.set("zoom", zoom)
 	var pet: GridEntity = bot.companion()
-	var near: bool = await bot.until(func() -> bool: return is_instance_valid(pet) and World.distance(pet.tile, bot.cell()) <= 2, 10.0)
-	await bot.seconds(1.0)
+	var near := false
+	var yaw := 0.0
+	var start_faults: Array = []
+	for keys: Vector2 in [Vector2(1, -1), Vector2(-1, -1)]:
+		yaw = _tr_yaw(Vector2(to - from), keys)
+		await _lk_cam(bot, yaw, true)
+		if view != null:
+			view.set("_zoom_to", zoom)
+			view.set("zoom", zoom)
+		pet = bot.companion()
+		near = await bot.until(func() -> bool: return is_instance_valid(pet) and World.distance(pet.tile, bot.cell()) <= 2, 10.0)
+		await bot.seconds(1.0)
+		start_faults = _lens_faults(bot, view, bot.me(), yaw) + (_lens_faults(bot, view, pet, yaw) if is_instance_valid(pet) else [])
+		bot.log_line("%s: the view %s (the walk down the screen and %s), yaw %s: the lens %s" % [label, keys, "right" if keys.x > 0 else "left", yaw,
+			"clear" if start_faults.is_empty() else "NOT clear: " + "; ".join(start_faults)])
+		if start_faults.is_empty():
+			break
 	if not is_instance_valid(pet):
 		bot.log_line("%s: NOT WALKED: no companion drawn" % label)
 		return "%s %s: NOT WALKED (no companion)" % [wname, zn]
@@ -17608,41 +17654,63 @@ func _tr_walk(bot: Node, view: Node, tag: String, w: Dictionary, zoom: float) ->
 	var mine: Array = [[World.tick, bot.cell()]]
 	var hers: Array = [[World.tick, pet.tile]]
 	var jumps := 0
+	var grabs: Array = []  # [name, image, note], written after the walk
+	var drawn := DisplayServer.get_name() != "headless" and view != null
 	var clicked := await _lw_click(bot, to, Vector2i(-1, -1), label)
 	var next_click: int = bot.now_msec() + 300
 	var t0: int = bot.now_msec()
+	var last_frame: int = t0
+	var longest := 0
 	var n := 0
 	var stood_at := -1
-	var stills := 0
 	while bot.now_msec() - t0 < 20000 and is_instance_valid(pet):
+		if drawn:
+			await RenderingServer.frame_post_draw
+		else:
+			await bot.frames(1)
+		var now: int = bot.now_msec()
+		longest = maxi(longest, now - last_frame)
+		last_frame = now
 		if bot.cell() != mine[-1][1]:
 			mine.append([World.tick, bot.cell()])
 		if pet.tile != hers[-1][1]:
 			if World.distance(pet.tile, hers[-1][1]) > 1:
 				jumps += 1
 			hers.append([World.tick, pet.tile])
-		if bot.now_msec() - t0 >= TR_SNAP_MS * n:
+		if now - t0 >= TR_SNAP_MS * n:
 			n += 1
 			var faults := _lens_faults(bot, view, pet, yaw)
-			var shot := await _lk_snap(bot, "trail_%s_%s_%02d" % [wname, zn, n], "%s: %.2f s from the click, me at %s, her at %s, her sideways %+.2f from my line, %d cells from me%s" % [
-				label, (bot.now_msec() - t0) / 1000.0, bot.cell(), pet.tile, side.call(pet.tile), World.distance(pet.tile, bot.cell()),
-				"" if faults.is_empty() else "; the lens: " + "; ".join(faults)])
-			if shot != "":
-				stills += 1
-		else:
-			await bot.frames(1)
+			var note := "%s: %.2f s from the click, tick %d, %s; me at %s, her at %s, her sideways %+.2f from my line, %d cells from me%s" % [label,
+				(now - t0) / 1000.0, World.tick, _lw_clips(bot, view), bot.cell(), pet.tile, side.call(pet.tile), World.distance(pet.tile, bot.cell()),
+				"" if faults.is_empty() else "; VOID: " + "; ".join(faults)]
+			var still := "trail_%s_%s_%02d" % [wname, zn, n]
+			if drawn:
+				grabs.append([still, bot.get_viewport().get_texture().get_image(), note])
+			else:
+				bot.log_line("still %s: skipped (headless); %s" % [still, note])
 		if stood_at < 0 and bot.cell() == to:
-			stood_at = bot.now_msec()
-		if stood_at >= 0 and bot.now_msec() - stood_at >= int(TR_AFTER_S * 1000.0):
+			stood_at = now
+		if stood_at >= 0 and now - stood_at >= int(TR_AFTER_S * 1000.0):
 			break
-		if stood_at < 0 and clicked != to and bot.now_msec() >= next_click and (clicked.x < 0 or World.distance(bot.cell(), clicked) <= 2):
+		if stood_at < 0 and clicked != to and now >= next_click and (clicked.x < 0 or World.distance(bot.cell(), clicked) <= 2):
 			clicked = await _lw_click(bot, to, clicked, label)
 			next_click = bot.now_msec() + 300
+	var stills := 0
+	for g: Array in grabs:
+		var path: String = str(bot.out_dir).path_join("%s.png" % g[0])
+		var image: Image = g[1]
+		var error := image.save_png(path) if image != null and not image.is_empty() else ERR_UNAVAILABLE
+		stills += 1 if error == OK else 0
+		bot.log_line("still %s: %s (grabbed in the walk, written after it); %s" % [g[0], path if error == OK else "FAILED %d" % error, g[2]])
+	grabs.clear()
 	if not is_instance_valid(pet):
 		bot.log_line("%s: her body freed mid-walk" % label)
 	var offs: Array = hers.map(func(h: Array) -> float: return snappedf(side.call(h[1]), 0.01))
-	bot.log_line("%s: my path %d cells, %d turns, %s at the end (%s): [tick, cell] %s" % [label, mine.size() - 1, _tr_turns(mine), bot.cell(),
-		"stood %.2f s after the click" % ((stood_at - t0) / 1000.0) if stood_at >= 0 else "NEVER REACHED %s in 20 s" % to, mine])
+	var moved_ticks: int = int(mine[-1][0]) - int(mine[min(1, mine.size() - 1)][0])
+	var pace := (mine.size() - 2) / (moved_ticks / float(World.TICK_RATE)) if mine.size() > 2 and moved_ticks > 0 else 0.0
+	bot.log_line("%s: my path %d cells, %d turns, %s at the end (%s), my pace %.2f cells/s by ticks, the longest frame %d ms: [tick, cell] %s" % [label,
+		mine.size() - 1, _tr_turns(mine), bot.cell(), "stood %.2f s after the click" % ((stood_at - t0) / 1000.0) if stood_at >= 0 else "NEVER REACHED %s in 20 s" % to,
+		pace, longest, mine])
 	bot.log_line("%s: her path %d cells, %d jumps over a cell; her steps %s; [tick, cell] %s" % [label, hers.size() - 1, jumps, _tr_steps(hers), hers])
 	bot.log_line("%s: her sideways from my line %s -> %s (+ right of the way) at each of her cells %s; %d stills" % [label, from, to, offs, stills])
 	# The whole walk, and the walk after my first TR_LEAD cells (she starts beside me, at times a step ahead on the line: her first
@@ -17657,7 +17725,8 @@ func _tr_walk(bot: Node, view: Node, tag: String, w: Dictionary, zoom: float) ->
 			_tr_turns(hs), maxi(ms.size() - 1, 0), _tr_turns(ms), f["largest"], f["at"], f["flips"]]
 		bot.log_line("%s: %s: %s" % [label, part[0], row])
 		rows.append(row)
-	return "%s %s: whole: %s; steady: %s; stills %d" % [wname, zn, rows[0], rows[1], stills]
+	return "%s %s: %s, pace %.2f; whole: %s; steady: %s; stills %d" % [wname, zn, "stood at its end" if stood_at >= 0 else "NOT AT ITS END", pace, rows[0],
+		rows[1], stills]
 
 
 ## Her largest sideways offset ([param side] of a cell) over a [tick, cell] path, where, and how often it changes side (offsets under
@@ -17702,3 +17771,241 @@ func _tr_steps(path: Array) -> String:
 		var d: Vector2i = (path[k][1] as Vector2i) - (path[k - 1][1] as Vector2i)
 		out.append(names.get(Vector2i(signi(d.x), signi(d.y)), "?"))
 	return " ".join(out) if not out.is_empty() else "-"
+
+
+# --- TASK 41, 12-12 (the coordinator's (4)): a kobold digger at its burrow beside me and a goblin, "does it read too small" ------------
+
+## The digger nearest den 1's stand (DIG950_STAND) at its burrow, with monsters stilled (TOUR_SERVER_ARGS "--test-hp --still-monsters
+## --no-companions --test-foe=imp,sword,1,held": none notices or idles, so it stays at work and nobody is hunted; the imp is the goblin,
+## Client3D's MODELS "imp"). The row from the level (its burrow at a copse's edge): two open cells beside it, as nearly opposite as
+## there are, the goblin's g (with g - (3, 0) open: the console's "foes Tourbot", test-only, lays the foe three east of me) and mine m.
+## First stills of it at work from where the console sets me down (asked three cells out past m), then I walk (clicked) to g - (3, 0),
+## the imp is laid, I walk to m; me | digger |
+## goblin, shot side-on from both sides at zoom 1.0 and 0.4 (dig41_<at_work|row>_z<10|04>_y<yaw>). Each still logs the three cells, its pose and clips, the
+## digger at work or not, and each body's drawn box height (its meshes' boxes in the pose drawn, rest boxes for skinned ones: a guide).
+func _dig41(bot: Node) -> void:
+	var tag := "VERIFY dig41"
+	await bot.admin("hour 12")
+	await _pl_go(bot, DIG950_STAND)
+	await bot.settled()
+	var view: Node = bot.main.get("_client3d")
+	await bot.until(func() -> bool: return _dg_find(bot, DIG950_STAND) != null, 20.0)
+	var dig := _dg_find(bot, DIG950_STAND)
+	if dig == null:
+		var kinds: Array = bot.seen().filter(func(e: GridEntity) -> bool: return e is Monster and World.distance(e.tile, bot.cell()) <= 40).map(
+			func(e: GridEntity) -> String: return "%s %s" % [(e as Monster).spawn_spec.get("kind", "?"), e.tile])
+		bot.log_line("%s verdict: NO DIGGER seen from %s (monsters within 40: %s)" % [tag, bot.cell(), kinds])
+		bot.expect(false, tag + ": a digger seen by den 1")
+		return
+	var consts: Dictionary = (view.get_script() as Script).get_script_constant_map() if view != null else {}
+	var models: Dictionary = consts.get("MODELS", {})
+	bot.log_line("%s: the digger at %s, its burrow %s, %d from me at %s; at work %s, pose %s, alert %s; drawn as %s (MODELS height %s), the goblin imp (MODELS height %s)" % [
+		tag, dig.tile, (dig as Monster).burrow_cell(), World.distance(dig.tile, bot.cell()), bot.cell(), Monster.at_work(dig as Monster, 99.0), dig.get("pose"),
+		dig.get("alert"), Monster.drawn_kind(Monster.DIGGER_KIND), (models.get(Monster.drawn_kind(Monster.DIGGER_KIND), {}) as Dictionary).get("height", "?"),
+		(models.get("imp", {}) as Dictionary).get("height", "?")])
+	var shots := 0
+	# Its body is made again after each console move of mine (a move rebuilds the room): found again by its cell each time.
+	var dig_at: Vector2i = dig.tile
+	# The row from the level (its burrow is at a copse's edge): the goblin's cell g and mine m, each open and beside it, as nearly
+	# opposite as there are; g's cell three west of it open too (the console lays the foe three east of me).
+	var open := func(c: Vector2i) -> bool: return World.is_walkable(c) and Companion.building_at(c).is_empty() and c != dig_at
+	var g := Vector2i(-1, -1)
+	var m := Vector2i(-1, -1)
+	var best := -1
+	for dg: Vector2i in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(1, -1), Vector2i(0, 1), Vector2i(0, -1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(-1, 0)]:
+		if not open.call(dig_at + dg) or not open.call(dig_at + dg - Vector2i(3, 0)):
+			continue
+		for dm: Vector2i in [-dg, Vector2i(-dg.x, 0), Vector2i(0, -dg.y), Vector2i(-dg.y, dg.x), Vector2i(dg.y, -dg.x)]:
+			if dm == Vector2i.ZERO or dm == dg or not open.call(dig_at + dm):
+				continue
+			var score := (dg - dm).length_squared()
+			if score > best:
+				best = score
+				g = dig_at + dg
+				m = dig_at + dm
+	bot.log_line("%s: the row planned: me %s, the digger %s, the goblin %s (laid from %s)%s" % [tag, m, dig_at, g, g - Vector2i(3, 0),
+		"" if best >= 0 else ": NO two open cells beside it"])
+	var side_yaw := _dg_side_yaw(Vector2(g - m) if best >= 0 else Vector2(1, 0))
+	await _pl_go(bot, (m if best >= 0 else dig_at) + (m - dig_at) * 3)
+	await bot.settled()
+	bot.log_line("%s: set down at %s (asked %s), %d from it" % [tag, bot.cell(), (m if best >= 0 else dig_at) + (m - dig_at) * 3, World.distance(bot.cell(), dig_at)])
+	dig = _dg_find(bot, dig_at)
+	for z: float in [1.0, 0.4]:
+		shots += 1 if await _dg_snap(bot, view, tag, "at_work", z, side_yaw, dig, null) else 0
+	# The console sets me down clear of a monster (12-12 headless: asked beside it, set 6 to 9 cells off): the last cells walked, clicked.
+	if best >= 0:
+		bot.log_line("%s: walked to %s: %s, at %s" % [tag, g - Vector2i(3, 0), await bot.walk_to(g - Vector2i(3, 0), 0, 30.0), bot.cell()])
+	bot.log_line("%s console: %s" % [tag, str(await bot.admin("foes Tourbot")).strip_edges()])
+	var m_at: Vector2i = m if best >= 0 else dig_at + Vector2i(-1, 0)
+	bot.log_line("%s: walked to %s: %s, at %s" % [tag, m_at, await bot.walk_to(m_at, 0, 30.0), bot.cell()])
+	await bot.settled()
+	await bot.until(func() -> bool: return _dg_find(bot, dig_at) != null and _dg_imp(bot, dig_at) != null, 10.0)
+	await bot.seconds(1.0)
+	dig = _dg_find(bot, dig_at)
+	var imp := _dg_imp(bot, dig_at)
+	bot.log_line("%s: the row: me %s, the digger %s, the goblin %s" % [tag, bot.cell(), dig.tile if dig != null and is_instance_valid(dig) else "NOT SEEN",
+		imp.tile if imp != null else "NOT SEEN"])
+	for z: float in [1.0, 0.4]:
+		for y: float in [side_yaw, fmod(side_yaw + 180.0, 360.0)]:
+			shots += 1 if await _dg_snap(bot, view, tag, "row", z, y, dig, imp) else 0
+	bot.log_line("%s verdict (joined, one client): server script errors %d; the goblin %s; %d stills" % [tag, bot.server_lines("SCRIPT ERROR").size(),
+		"laid beside it" if imp != null and is_instance_valid(imp) and World.distance(imp.tile, dig_at) <= 1 else "NOT beside it", shots])
+	bot.expect(imp != null, tag + ": the goblin laid")
+	bot.expect(bot.server_lines("SCRIPT ERROR").is_empty(), tag + ": no server script error")
+
+
+## The digger the client draws nearest [param near], or null.
+func _dg_find(bot: Node, near: Vector2i) -> GridEntity:
+	var best: GridEntity = null
+	for e: GridEntity in bot.seen():
+		if e is Monster and str((e as Monster).spawn_spec.get("kind", "")) == Monster.DIGGER_KIND and e.spawned and (best == null
+				or World.distance(e.tile, near) < World.distance(best.tile, near)):
+			best = e
+	return best
+
+
+## The test-laid imp nearest [param at], within 6 of it, or null.
+func _dg_imp(bot: Node, at: Vector2i) -> GridEntity:
+	var best: GridEntity = null
+	for e: GridEntity in bot.seen():
+		if e is Monster and str((e as Monster).spawn_spec.get("kind", "")) == "imp" and World.distance(e.tile, at) <= 6 and (
+				best == null or World.distance(e.tile, at) < World.distance(best.tile, at)):
+			best = e
+	return best
+
+
+## The yaw (of 0, 45 .. 315) at which [param row] runs most nearly across the screen to the right: the row seen side-on.
+func _dg_side_yaw(row: Vector2) -> float:
+	var best := 0.0
+	var best_dot := -2.0
+	for k in 8:
+		var d := Main.wasd_vector(Vector2(1, 0), 45.0 * k).normalized().dot(row.normalized())
+		if d > best_dot:
+			best_dot = d
+			best = 45.0 * k
+	return best
+
+
+## A drawn body's height: the top of its visible meshes' boxes over their bottom (skinned meshes by their rest boxes), NAN if none.
+func _dg_height(view: Node, who: GridEntity) -> float:
+	var pup := _fl_puppet(view, who) if view != null else null
+	if pup == null:
+		return NAN
+	var top := -INF
+	var bottom := INF
+	for n: Node in pup.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.mesh == null:
+			continue
+		var box: AABB = mi.global_transform * mi.get_aabb()
+		top = maxf(top, box.end.y)
+		bottom = minf(bottom, box.position.y)
+	return top - bottom if top > bottom else NAN
+
+
+func _dg_snap(bot: Node, view: Node, tag: String, what: String, zoom: float, yaw: float, dig: GridEntity, imp: GridEntity) -> bool:
+	await _lk_cam(bot, yaw, true)
+	if view != null:
+		view.set("_zoom_to", zoom)
+		view.set("zoom", zoom)
+	await bot.seconds(0.8)
+	var faults := _lens_faults(bot, view, dig if dig != null and is_instance_valid(dig) else bot.me(), yaw)
+	var name := "dig41_%s_z%02d_y%03d" % [what, roundi(zoom * 10), int(yaw)]
+	var path := await _lk_snap(bot, name, "%s %s: me %s (drawn %.2f m), the digger %s (drawn %.2f m, at work %s, pose %s), the goblin %s (drawn %.2f m); zoom %s, yaw %s%s" % [
+		tag, what, bot.cell(), _dg_height(view, bot.me()), dig.tile if dig != null and is_instance_valid(dig) else "NOT SEEN",
+		_dg_height(view, dig) if dig != null and is_instance_valid(dig) else NAN, Monster.at_work(dig as Monster, 99.0) if dig != null and is_instance_valid(dig) else false,
+		dig.get("pose") if dig != null and is_instance_valid(dig) else "-",
+		imp.tile if imp != null and is_instance_valid(imp) else "-", _dg_height(view, imp) if imp != null and is_instance_valid(imp) else NAN,
+		view.get("zoom") if view != null else "-", view.get("yaw") if view != null else "-", "" if faults.is_empty() else "; VOID: " + "; ".join(faults)])
+	return path != ""
+
+
+# --- TASK 41, 12-12 (the coordinator's (5)): a house's door lantern and its windows at noon, evening and night (489 amended (9)) -----
+
+## The lived-in house (Client3D._house_lights' row with a door lantern, not a trade's) nearest SQUARE: I stand LM_BACK cells out from
+## its front cell, the low camera turned to look at its front (up the screen), and at each of LM_HOURS (the console's hour) shoot at
+## zoom 1.0 and 0.4 (lamp41_h<hour>_z<10|04>). Each still logs the hour and the sun, the house's lit answer (_window_lit of its row),
+## its light, its lantern's flame and pane (emission on, its energy), and each of its windows' glows (shown, and _window_lit of its
+## row). A still is read at the game's own pick: HOUSE_LIGHT_PICK and the lamps' update both pass before it (LM_WAIT_S).
+const LM_HOURS := [12, 18, 19, 20, 21, 23]
+const LM_BACK := 3
+const LM_WAIT_S := 3.0
+
+
+func _lamp41(bot: Node) -> void:
+	var tag := "VERIFY lamp41"
+	await bot.admin("hour 12")
+	await _pl_go(bot, SQUARE + Vector2i(0, 3))
+	await bot.settled()
+	var view: Node = bot.main.get("_client3d")
+	if view == null:
+		bot.log_line("%s verdict: can't judge (no Client3D)" % tag)
+		return
+	var house: Array = []
+	var lights: Dictionary = view.get("_house_lights")
+	for at: Vector2i in lights:
+		var e: Array = lights[at]
+		if e.size() > 8 and not bool(e[8]) and e[7] != null and is_instance_valid(e[7]) and (house.is_empty()
+				or World.distance((e[2] as Rect2i).get_center(), SQUARE) < World.distance((house[2] as Rect2i).get_center(), SQUARE)):
+			house = e
+	if house.is_empty():
+		bot.log_line("%s verdict: NO lived-in house with a door lantern drawn (%d house lights)" % [tag, lights.size()])
+		bot.expect(false, tag + ": a lived-in house's door lantern")
+		return
+	var rect: Rect2i = house[2]
+	var front: Vector2i = house[6]
+	var out := Vector2(front) - Vector2(rect.position) - Vector2(rect.size - Vector2i.ONE) * 0.5
+	var way := Vector2i(signi(roundi(out.x)), signi(roundi(out.y)))
+	var stand := front
+	for k in range(LM_BACK, 0, -1):
+		if World.is_walkable(front + way * k) and Companion.building_at(front + way * k).is_empty():
+			stand = front + way * k
+			break
+	var yaw := 0.0
+	var best := -2.0
+	for k in 8:
+		var d := Main.wasd_vector(Vector2(0, 1), 45.0 * k).normalized().dot(-Vector2(way).normalized())
+		if d > best:
+			best = d
+			yaw = 45.0 * k
+	bot.log_line("%s: the house %s (row %s), its front cell %s, out %s; I stand at %s, yaw %s (looking at its front)" % [tag, rect, house[1], front, way, stand, yaw])
+	await _pl_go(bot, stand)
+	await bot.settled()
+	var shots := 0
+	var rows: Array = []
+	for h: int in LM_HOURS:
+		bot.log_line("%s console: %s" % [tag, str(await bot.admin("hour %d" % h)).strip_edges()])
+		await bot.seconds(LM_WAIT_S)
+		for z: float in [1.0, 0.4]:
+			await _lk_cam(bot, yaw, true)
+			view.set("_zoom_to", z)
+			view.set("zoom", z)
+			await bot.seconds(LM_WAIT_S)
+			var state := _lm_state(view, house)
+			var faults := _lens_faults(bot, view, bot.me(), yaw)
+			var path := await _lk_snap(bot, "lamp41_h%02d_z%02d" % [h, roundi(z * 10)], "%s hour %d: %s; zoom %s, yaw %s%s" % [tag, h, state, view.get("zoom"),
+				view.get("yaw"), "" if faults.is_empty() else "; VOID: " + "; ".join(faults)])
+			shots += 1 if path != "" else 0
+			if z == 1.0:
+				rows.append("h%d: %s" % [h, state])
+	bot.log_line("%s verdict (joined, one client): server script errors %d; %d stills; %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), shots, " | ".join(rows)])
+	bot.expect(bot.server_lines("SCRIPT ERROR").is_empty(), tag + ": no server script error")
+
+
+## The house's lamp state as drawn now: the clock, its lit answer, its light, the lantern's flame and pane, its windows' glows.
+func _lm_state(view: Node, house: Array) -> String:
+	var now := DayNight.now()
+	var hour := DayNight.hour(now)
+	var sun := DayNight.elevation(now)
+	var lit: bool = view.call("_window_lit", house[1], hour, sun)
+	var light: Variant = house[0]
+	var flame: Variant = house[5]
+	var pane: StandardMaterial3D = view.call("lamp_pane", house[7]) if house[7] != null and is_instance_valid(house[7]) else null
+	var glows: Array = []
+	for g: Array in (view.get("_glows") as Array):
+		if is_instance_valid(g[0]) and str((g[1] as Array)[1]) == str((house[1] as Array)[1]):
+			glows.append("%s %s" % ["shown" if (g[0] as Node3D).visible else "HIDDEN", "lit" if bool(view.call("_window_lit", g[1], hour, sun)) else "out"])
+	return "clock %.2f h, sun %.2f; the house lit %s; its light %s; the lantern's flame %s, pane %s; its windows %d: %s" % [hour, sun, lit,
+		"shown" if light is Node3D and is_instance_valid(light) and (light as Node3D).visible else "hidden",
+		"shown" if flame is Node3D and is_instance_valid(flame) and (flame as Node3D).visible else "hidden",
+		("emission %s x%.2f" % [pane.emission_enabled, pane.emission_energy_multiplier]) if pane != null else "none", glows.size(), glows]
