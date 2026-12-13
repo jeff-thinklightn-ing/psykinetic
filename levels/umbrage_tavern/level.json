@@ -9,6 +9,7 @@
 		"umbrage_tavern_attic"
 	],
 	"ambient": 0.35,
+	"day_floor": 0.55,
 	"walls": "wood",
 	"floors": "wood",
 	"starts": [

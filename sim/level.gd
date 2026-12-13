@@ -1257,6 +1257,10 @@ static func _interior_from(level: Dictionary, config: Dictionary, warnings: Arra
 	# draws the pack's own (pack_noon), else its default.
 	if config.has("day_ambient"):
 		level["terrain"]["day_ambient"] = clampf(float(config["day_ambient"]), 0.0, 1.0)
+	# Its floor's least by day, floor_brightness's units (946 amended (4)): drawn only, as its noon is, read by
+	# Client3D alone; unset, the pack's own, else none.
+	if config.has("day_floor"):
+		level["terrain"]["day_floor"] = clampf(float(config["day_floor"]), 0.0, 1.0)
 	var beds: Array[Dictionary] = []
 	var given: Variant = config.get("beds", [])
 	for entry: Variant in given if given is Array else []:

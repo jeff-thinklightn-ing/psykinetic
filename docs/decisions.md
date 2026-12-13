@@ -63091,6 +63091,30 @@ _floor_least; a ground built between steps takes it at once (_inside_floor_least
 night's floor is main's; the ground floor, the smithy, the mine and every other inside without the key are main's at
 every hour. The sim's light, sight, stealth and the lantern rule are untouched. view_world_test: the uniforms at 12:00,
 21:00 and 03:00 on the three floors and the smithy, and the knob's. The server goes out with the client that carries it.
+946 amended (4): the Mughouse's ground floor by day, a floor-only noon (environment; TASK 43, the coordinator's yes of
+2026-12-12 to environment's proposal A; Jeff's report of 11-15, "the inside reminds me a of a dungeon, no natural light").
+The ground floor has no noon of its own, so 946 amended (3)'s lift never reached it: its boards were drawn from the sim's
+cell light alone, the level's "ambient" 0.35 at every hour (floor_brightness 0.451, 0.174 of the colour), and at noon
+they were the darkest of the house's three floors (the boards' light, computed: 0.167 of their colour against
+upstairs' 0.263). The common room hides it with its candles, its hearth, three windows and the street door; the kitchen
+and the keeper's room have none of those and read dark. Their walls are right (energy 0.9625 at noon), so the noon is
+not raised (it would raise the walls too). A level's optional "day_floor" (floor_brightness's units, 0..1) is the least
+its ground is drawn at by full daylight: Client3D.inside_day_floor reads the look's knob (inside_floor_knob,
+--look-inside-floor=<level>=<f>, set_inside_floor; 0 draws main's floor; off in a template build), else the terrain's
+key, else its pack's (pack_floor, as pack_noon), else none. inside_floor_lift takes it in place of
+floor_brightness(its noon) when set; a keyed floor without it is as 946 amended (3) has it, and a floor with neither is
+main's. The walls' noon (inside_noon), the lantern's share and every night are untouched. The ground floor sets 0.55
+(about upstairs' boards at noon: 0.258 of the colour against 0.263), the value the sweep settles. It follows the day as
+946 amended (3)'s does: day = smoothstep(TWILIGHT_LOW, TWILIGHT_HIGH, the sun's elevation) at the inside's clock step,
+so the least is 0.55 until 17:00, 0.485 at 17:30, 0.312 at 18:00, 0.122 at 18:30, 0.007 at 19:00 and 0 from 19:30 (the
+view's own reads). Under the sim's 0.451 it shows nothing, so the ground floor's boards are main's again from about
+17:45. Level.level_from passes the key through (drawn only: level_test fails on any other reader under sim/, net/,
+server/, builder/ or main.gd, as for "day_ambient"); editor/editor_fields.gd lists it NOT_OFFERED; tools/make_interior.py
+passes it from the spec. levels/umbrage_tavern/level.json and the spec carry it (the level's file by hand:
+make_interior.py would drop the building codes and spots other tools laid). view_world_test: the ground floor's least at
+12:00, 18:00, 21:00 and 03:00, its evening by the half hour, its walls' noon and lantern share as main's, and the floor
+knob at 0, 0.60 and cleared. The look's tour tests/tour/tours/inside_ground.gd (sections g_main, g50, g55, g60). The
+server goes out with the client that carries it.
 
 ## 977. The people's run as a body: the lean from the feet, the arms in, the pelvis and the chest (animation; the coordinator's approval, 2026-11-17)
 

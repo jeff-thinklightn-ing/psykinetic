@@ -12,6 +12,7 @@
 			"name": "The Last Light Mughouse",
 			"size": [18, 14],
 			"ambient": 0.35,
+			"day_floor": 0.55,
 			"rooms": [
 				{"id": "common", "use": "common", "name": "Common room", "rect": [0, 0, 12, 14],
 					"hearth": [0, 6], "counter": [8, 3], "taps": [9, 0],

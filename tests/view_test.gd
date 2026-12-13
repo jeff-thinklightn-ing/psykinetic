@@ -5517,17 +5517,29 @@ func _test_daylight_indoors() -> void:
 	# main's); the ground floor's and the smithy's 0 at every hour (main's _floor_least indoors); the base -1
 	# everywhere (the lift in the albedo's max(), none in EMISSION's). A ground built between steps takes the same
 	# (_inside_floor_least); the look's knob lifts by its own value.
+	# 946 amended (4), TASK 43: the ground floor's day floor ("day_floor" 0.55): its least at noon that value, at 18:00
+	# that times the day, by night 0; its walls' noon (inside_noon 0.70, energy 0.9625) and its lantern's share as main's,
+	# the day floor read by the floor alone; the floor knob (set_inside_floor) at 0 draws main's floor, at 0.60 its own.
 	var lift_read := {}
 	var lift_bad: Array[String] = []
 	var smithy_lit := false
+	var ground_walls := []
 	for name: String in ["umbrage_tavern", "umbrage_tavern_up", "umbrage_tavern_attic", "umbrage_smithy"]:
 		var lift_level := Level.load_level(name)
 		_rig.rebuild(lift_level["terrain"], lift_level["spawn_points"].values()[0])
 		if name == "umbrage_smithy":
-			smithy_lit = _rig._inside_lit() and not Client3D.inside_day_keyed(_rig._terrain)
-		var keyed := Client3D.inside_day_keyed(_rig._terrain)
+			smithy_lit = _rig._inside_lit() and not Client3D.inside_day_keyed(_rig._terrain) and Client3D.inside_day_floor(_rig._terrain) < 0.0
+		var own_floor := Client3D.inside_day_floor(_rig._terrain)
+		var keyed := Client3D.inside_day_keyed(_rig._terrain) or own_floor >= 0.0
+		var noon_least := own_floor if own_floor >= 0.0 else Client3D.floor_brightness(Client3D.inside_noon(_rig._terrain))
+		if name == "umbrage_tavern":
+			ground_walls = [own_floor, Client3D.inside_day_keyed(_rig._terrain), Client3D.inside_noon(_rig._terrain),
+					Client3D.inside_day_energy(_rig._terrain, 0.55), Client3D.inside_lantern_share(_rig._terrain)]
+			if not (is_equal_approx(own_floor, 0.55) and not bool(ground_walls[1]) and is_equal_approx(float(ground_walls[2]), 0.70)
+					and is_equal_approx(float(ground_walls[3]), 0.9625) and is_equal_approx(float(ground_walls[4]), 0.875)):
+				lift_bad.append("the ground floor's walls")
 		var rows: Array[String] = []
-		for hour: float in [12.0, 21.0, 3.0]:
+		for hour: float in [12.0, 18.0, 21.0, 3.0]:
 			DayNight.set_hour(hour)
 			_rig._inside_step = -1
 			_rig._update_inside()
@@ -5543,12 +5555,34 @@ func _test_daylight_indoors() -> void:
 			if not keyed:
 				ok = ok and is_zero_approx(least)
 			elif hour == 12.0:
-				ok = ok and is_equal_approx(least, Client3D.floor_brightness(Client3D.inside_noon(_rig._terrain))) and least > Client3D.FLOOR_DARKEST
+				ok = ok and is_equal_approx(least, noon_least) and least > Client3D.FLOOR_DARKEST
+			elif hour == 18.0:
+				ok = ok and least >= 0.0 and least <= noon_least + 0.0001
 			else:
 				ok = ok and least < Client3D.FLOOR_DARKEST
 			if not ok:
 				lift_bad.append("%s %02d:00" % [name, int(hour)])
 		lift_read[name] = rows
+		if name == "umbrage_tavern":
+			var fade: Array[String] = []
+			for hour: float in [15.0, 16.0, 17.0, 17.5, 18.0, 18.5, 19.0, 19.5, 20.0, 21.0]:
+				DayNight.set_hour(hour)
+				_rig._inside_step = -1
+				_rig._update_inside()
+				fade.append("%.1f %.4f" % [hour, float(_rig._ground_shader_material.get_shader_parameter("sky_floor"))])
+			lift_read["the ground floor's evening"] = fade
+			DayNight.set_hour(12.0)
+			var knob_reads: Array[float] = []
+			for least_set: float in [0.0, 0.60]:
+				_rig.set_inside_floor(name, least_set)
+				_rig._update_inside()
+				knob_reads.append(float(_rig._ground_shader_material.get_shader_parameter("sky_floor")))
+			_rig.set_inside_floor(name, -1.0)
+			_rig._update_inside()
+			var cleared := float(_rig._ground_shader_material.get_shader_parameter("sky_floor"))
+			lift_read["floor knob 0 / 0.60 / cleared"] = "%.4f / %.4f / %.4f" % [knob_reads[0], knob_reads[1], cleared]
+			if not (is_zero_approx(knob_reads[0]) and is_equal_approx(knob_reads[1], 0.60) and is_equal_approx(cleared, 0.55)):
+				lift_bad.append("the floor knob")
 		if name == "umbrage_tavern_up":
 			DayNight.set_hour(12.0)
 			_rig.set_inside_day(name, 0.52)
@@ -5560,12 +5594,13 @@ func _test_daylight_indoors() -> void:
 			if not is_equal_approx(knob_least, Client3D.floor_brightness(0.52)):
 				lift_bad.append("the knob")
 	Client3D.inside_day_knob.clear()
+	Client3D.inside_floor_knob.clear()
 	DayNight.phase = lamp_phase_was
 	DayNight.anchor = lamp_anchor_was
 	DayNight.update()
 	_check(lift_bad.is_empty() and smithy_lit and is_equal_approx(Client3D.floor_brightness(0.46), 0.3 + 0.7 * smoothstep(0.2, 0.7, 0.46)),
-			"the day floor lift (the ground's least sky_floor/sky_floor_roof, sky_floor_base) by floor and hour %s (bad %s; the smithy a lit inside without a noon of its own: %s): keyed floors at noon floor_brightness(day_ambient) (up 0.46: %.4f, attic 0.44: %.4f) over FLOOR_DARKEST %.2f, by night under it; the ground floor and the smithy 0 at every hour"
-			% [lift_read, lift_bad, smithy_lit, Client3D.floor_brightness(0.46), Client3D.floor_brightness(0.44), Client3D.FLOOR_DARKEST])
+			"the day floor lift (the ground's least sky_floor/sky_floor_roof, sky_floor_base) by floor and hour %s (bad %s; the smithy a lit inside without a noon or day floor of its own: %s): keyed floors at noon floor_brightness(day_ambient) (up 0.46: %.4f, attic 0.44: %.4f), the ground floor its day_floor, each over FLOOR_DARKEST %.2f, by night under it; the smithy 0 at every hour; the ground floor's walls as main's [day_floor, noon-keyed, inside_noon, noon energy, lantern share]: %s"
+			% [lift_read, lift_bad, smithy_lit, Client3D.floor_brightness(0.46), Client3D.floor_brightness(0.44), Client3D.FLOOR_DARKEST, ground_walls])
 	# An outdoor level none of it.
 	var wilds := Level.load_level("wilds")
 	_rig.rebuild(wilds["terrain"], wilds["centre"])

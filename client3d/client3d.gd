@@ -3972,6 +3972,10 @@ func setup(terrain: Dictionary, centre := Vector2i.ZERO) -> void:
 			for pair: String in arg.trim_prefix("--look-inside-day=").split(",", false):  # 946 amended (3)'s sweep.
 				if pair.contains("="):
 					inside_day_knob[pair.get_slice("=", 0)] = pair.get_slice("=", 1).to_float()
+		if arg.begins_with("--look-inside-floor=") and not OS.has_feature("template"):
+			for pair: String in arg.trim_prefix("--look-inside-floor=").split(",", false):  # 946 amended (4)'s sweep.
+				if pair.contains("="):
+					inside_floor_knob[pair.get_slice("=", 0)] = pair.get_slice("=", 1).to_float()
 		if arg.begins_with("--look-hands=") and arg.contains(":") and not OS.has_feature("template"):
 			var spec := arg.trim_prefix("--look-hands=")
 			var held_ids := spec.get_slice(":", 1).split(",")
@@ -31912,8 +31916,14 @@ const INSIDE_DAY_AMBIENT := 0.70
 ## (OS.has_feature("template")); it changes only the drawn room's ambient and
 ## its carried lights' dark.
 static var inside_day_knob := {}
+## A look's knob for a floor's day floor (TASK 43's sweep): set by the client flag
+## --look-inside-floor=<level>=<f>[,<level>=<f>...], a level's "day_floor" over its config's (set_inside_floor;
+## 0 draws main's floor, no lift); ignored in a release build. It changes only the drawn ground's least.
+static var inside_floor_knob := {}
 ## pack_noon's answers by level, read once (the pack's files do not change while the game runs).
 static var _pack_noons := {}
+## pack_floor's, the same.
+static var _pack_floors := {}
 ## A carried lantern is out where a floor's noon reaches INSIDE_LANTERN_OUT
 ## times its zone's base ambient (0.8 indoors): the ground floor's 0.70 is
 ## 0.875 of it, its share of the day as before (inside_lantern_share).
@@ -32087,14 +32097,27 @@ static func inside_noon(terrain: Dictionary) -> float:
 ## INSIDE_DAY_AMBIENT's. Never an overlay's or a registered level's own config: the pack's file alone.
 static func pack_noon(level_name: String) -> float:
 	if not _pack_noons.has(level_name):
-		var noon := -1.0
-		var path := Level.DIR + level_name + "/level.json"
-		if level_name != "" and FileAccess.file_exists(path):
-			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-			if parsed is Dictionary and (parsed as Dictionary).has("day_ambient"):
-				noon = clampf(float((parsed as Dictionary)["day_ambient"]), 0.0, 1.0)
-		_pack_noons[level_name] = noon
+		_pack_noons[level_name] = _pack_value(level_name, "day_ambient")
 	return float(_pack_noons[level_name])
+
+
+## [param level_name]'s day floor in its own pack's level.json ("day_floor"), or -1 for none, read once a level
+## (946 amended (4)), as pack_noon reads its noon: an overlay made before the key draws the pack's.
+static func pack_floor(level_name: String) -> float:
+	if not _pack_floors.has(level_name):
+		_pack_floors[level_name] = _pack_value(level_name, "day_floor")
+	return float(_pack_floors[level_name])
+
+
+## [param key] (0..1) in [param level_name]'s own pack level.json, or -1 for none.
+static func _pack_value(level_name: String, key: String) -> float:
+	var path := Level.DIR + level_name + "/level.json"
+	if level_name == "" or not FileAccess.file_exists(path):
+		return -1.0
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if parsed is Dictionary and (parsed as Dictionary).has(key):
+		return clampf(float((parsed as Dictionary)[key]), 0.0, 1.0)
+	return -1.0
 
 
 ## The room's ambient energy at noon (946 amended (3)): [param zone_energy] (its zone's look, ZONE_LOOK)
@@ -32119,8 +32142,27 @@ static func inside_day_keyed(terrain: Dictionary) -> bool:
 ## stays at FLOOR_DARKEST however bright its noon: the walls take the noon's energy whole, the floor's albedo
 ## FLOOR_DARKEST^2.2 of it. By night (day 0) none, so the night's floor is main's; a level without a noon of its own
 ## (inside_day_keyed) none at any hour.
+##
+## A floor with a day floor of its own (inside_day_floor, 946 amended (4), TASK 43: the Mughouse's ground floor, whose
+## walls' noon is right and whose boards are not) is lifted by that, floor_brightness's units, times the day, and its
+## walls keep their noon (inside_noon, not read here).
 static func inside_floor_lift(terrain: Dictionary, day: float) -> float:
-	return floor_brightness(inside_noon(terrain)) * clampf(day, 0.0, 1.0) if inside_day_keyed(terrain) else 0.0
+	var least := inside_day_floor(terrain)
+	if least < 0.0 and inside_day_keyed(terrain):
+		least = floor_brightness(inside_noon(terrain))
+	return maxf(least, 0.0) * clampf(day, 0.0, 1.0)
+
+
+## [param terrain]'s day floor (946 amended (4)): the least its ground is drawn at by full daylight, floor_brightness's
+## units: the look's knob for its level (inside_floor_knob), else its terrain's "day_floor", else its pack's
+## (pack_floor); -1 for none (a keyed floor's then floor_brightness of its noon, a keyless floor's none).
+static func inside_day_floor(terrain: Dictionary) -> float:
+	var level := str(terrain.get("level", ""))
+	if inside_floor_knob.has(level):
+		return clampf(float(inside_floor_knob[level]), 0.0, 1.0)
+	if terrain.has("day_floor"):
+		return clampf(float(terrain["day_floor"]), 0.0, 1.0)
+	return pack_floor(level)
 
 
 ## The ground's least now (the ground shader's sky_floor indoors): _floor_least, and on a lit inside its day
@@ -32149,6 +32191,17 @@ func set_inside_day(level: String, noon: float) -> void:
 		inside_day_knob[level] = noon
 	if _inside_night.size() == 3 and str(_terrain.get("level", "")) == level:
 		_inside_night[2] = inside_day_energy(_terrain, float(ZONE_LOOK.get(str(_terrain.get("zone", "indoors")), ZONE_LOOK["indoors"])[1]))
+		_inside_step = -1
+
+
+## Sets the look's knob for [param level]'s day floor to [param least] (floor_brightness's units; negative clears it;
+## 0 draws main's floor), drawn at the inside's next step (946 amended (4), a tour's mid-run set).
+func set_inside_floor(level: String, least: float) -> void:
+	if least < 0.0:
+		inside_floor_knob.erase(level)
+	else:
+		inside_floor_knob[level] = least
+	if str(_terrain.get("level", "")) == level:
 		_inside_step = -1
 
 
