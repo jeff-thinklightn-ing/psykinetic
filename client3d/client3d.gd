@@ -9440,6 +9440,8 @@ func _fill_step(budget: int, seen_only: bool, near_only := false) -> bool:
 		var middle := Vector2(job[1] * FLOOR_CHUNK) + Vector2.ONE * (FLOOR_CHUNK * 0.5)
 		order.append([0 if seen else 1, middle.distance_squared_to(aim), job])
 	if order.is_empty():
+		if _fill_jobs.is_empty() and _fill_tasks.is_empty():
+			return _free_old_rooms(started, budget)  # The last laid: the old rooms next, as on a step begun with none.
 		return not _fill_tasks.is_empty()
 	order.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or a[0] == b[0] and a[1] < b[1])
 	# The next to the workers, those the camera sees first and then the nearest.
@@ -9492,6 +9494,7 @@ const CHUNK_READ: Array[StringName] = [&"_bed_levels", &"_corners", &"_curve_nea
 ## The bare view the chunks' workers read (660 amended (16)): never in the tree, CHUNK_READ's members set from this
 ## view's; freed by _end_fill_tasks once none of them runs.
 func _chunk_reader_made() -> Client3D:
+	swatch(0, 0)  # The cliffs' colours (a static the first call loads): loaded here, before any worker asks.
 	var reader: Client3D = (get_script() as GDScript).new()
 	for field: StringName in CHUNK_READ:
 		reader.set(field, get(field))

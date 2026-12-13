@@ -18964,8 +18964,8 @@ func _test_threaded_fill() -> void:
 	var stale := Client3D.CHUNK_READ.filter(func(member: StringName) -> bool: return not reads.has(str(member)))
 	var statics: Array = (found["statics"] as Dictionary).keys()
 	_check(reached.has("_ground_chunk_arrays") and reached.has("_cliff_chunk_arrays") and reached.has("_shore_cell")
-			and reached.has("_ledge_cell") and unnamed.is_empty() and stale.is_empty() and statics.is_empty(),
-			"the chunks' workers read only what the reader is given, and write nothing of the view's (%d functions; not in CHUNK_READ: %s; in it but read by none: %s; statics: %s)" % [
+			and reached.has("_ledge_cell") and unnamed.is_empty() and stale.is_empty() and statics == ["_palette"],
+			"the chunks' workers read only what the reader is given, and write nothing of the view's; the one static, the cliffs' palette, loaded before them (%d functions; not in CHUNK_READ: %s; in it but read by none: %s; statics: %s)" % [
 			reached.size(), unnamed, stale, statics])
 	_check(Client3D._fill_lanes(2) == 2 and Client3D._fill_lanes(4) == 2 and Client3D._fill_lanes(8) == 3 and Client3D._fill_lanes(16) == 5,
 			"the workers hold one chunk more than the pool's low-priority threads: 2 on 2 cores, 2 on 4, 3 on 8, 5 on 16 (%d, %d, %d, %d)" % [
@@ -18997,20 +18997,40 @@ func _test_threaded_fill() -> void:
 		await get_tree().process_frame
 		frames += 1
 	await _settled_room()
-	_check(_chunk_meshes() == once and shores > 0 and ledges > 0 and cliffs > 0,
+	var phased := _chunk_meshes()
+	_check(phased == once and shores > 0 and ledges > 0 and cliffs > 0 and Client3D._palette != null,
 			"the wilds filled on workers: each ground and cliff chunk the same mesh and shade as built at once (%d chunks: %d with shore cells, %d with ledge cells, %d of cliffs; %d vertices)" % [
 			once.size() - 1, shores, ledges, cliffs, once["vertices"]])
+	_print_mesh_diff(phased, once)
 	_check(most >= 1 and most <= Client3D._fill_lanes() and reader_made and _rig._fill_tasks.is_empty() and _rig._chunk_reader == null,
 			"made on workers, at most %d at once (%d seen), the reader freed at the fill's end (%d frames)" % [Client3D._fill_lanes(), most, frames])
-	# A crossing mid-fill.
+	# The reader's arrays are the view's own, chunk by chunk (here, on this thread, mid-fill).
 	_rig.rebuild(wilds["terrain"], wilds["centre"], true)
 	var holders := await _mid_fill(_rig)
+	var fields: Dictionary = _rig._fill_ground.get("fields", {})
+	var unlike: Array[String] = []
+	var compared := 0
+	if _rig._chunk_reader != null and not fields.is_empty():
+		for chunk: Vector2i in fields["chunks"]:
+			compared += 1
+			if _rig._chunk_reader._ground_chunk_arrays(fields, chunk) != _rig._ground_chunk_arrays(fields, chunk):
+				unlike.append("Ground_%d_%d" % [chunk.x, chunk.y])
+		for chunk: Vector2i in _rig._fill_cliffs.get("chunks", {}):
+			compared += 1
+			if _rig._chunk_reader._cliff_chunk_arrays(_rig._fill_cliffs, chunk) != _rig._cliff_chunk_arrays(_rig._fill_cliffs, chunk):
+				unlike.append("Cliffs_%d_%d" % [chunk.x, chunk.y])
+	_check(compared > 0 and unlike.is_empty(), "the reader's arrays are the view's own, chunk by chunk (%d compared; unlike: %s)" % [compared, unlike.slice(0, 8)])
+	# A crossing mid-fill.
+	_rig.rebuild(wilds["terrain"], wilds["centre"], true)
+	holders = await _mid_fill(_rig)
 	_rig.rebuild(castle["terrain"], castle["centre"], true)
 	_check(not holders.is_empty() and holders.all(func(holder: Dictionary) -> bool: return holder["drop"])
 			and _rig._fill_tasks.is_empty() and _rig._chunk_reader == null,
 			"a crossing mid-fill: its %d chunks on workers dropped and waited for, the reader freed, before the new room begins" % holders.size())
 	await _settled_room()
-	_check(_chunk_meshes() == castle_once, "none of them laid in the new room: each of its chunks the same as built at once")
+	var crossed := _chunk_meshes()
+	_check(crossed == castle_once, "none of them laid in the new room: each of its chunks the same as built at once")
+	_print_mesh_diff(crossed, castle_once)
 	# A clearing's terrain put in place mid-fill.
 	_rig.rebuild(wilds["terrain"], wilds["centre"], true)
 	holders = await _mid_fill(_rig)
@@ -19020,14 +19040,16 @@ func _test_threaded_fill() -> void:
 	_check(not holders.is_empty() and reader != null and is_same(reader._terrain, was) and not is_same(_rig._terrain, was),
 			"a clearing's terrain put in place mid-fill (%d chunks on workers): the reader keeps the terrain they were begun on" % holders.size())
 	await _settled_room()
-	_check(_chunk_meshes() == once, "and the fill ends on the ground built at once")
+	var cleared := _chunk_meshes()
+	_check(cleared == once, "and the fill ends on the ground built at once")
+	_print_mesh_diff(cleared, once)
 	# A view leaving the tree mid-fill (the game quitting takes each out), and a swap asked of it meanwhile.
 	var later := Client3D.new()
 	later.name = "Neighbour"
 	_main.add_child(later)
 	later.set_process(false)
 	later.build_neighbour(wilds["terrain"], wilds["centre"], _rig._sky_floor, true)
-	holders = await _mid_fill(later)
+	holders = await _mid_fill(later, false)
 	var whole := later.room_whole()
 	_main.remove_child(later)
 	_check(not holders.is_empty() and not whole and holders.all(func(holder: Dictionary) -> bool: return holder["drop"])
@@ -19039,11 +19061,11 @@ func _test_threaded_fill() -> void:
 	_rig.rebuild(_main._terrain, Vector2i.ZERO)
 
 
-## Frames till [param view]'s card has lifted (a neighbour has none) and chunks are on its workers, at most
-## 600: the holders of those on workers.
-func _mid_fill(view: Client3D) -> Array[Dictionary]:
+## Frames till chunks are on [param view]'s workers, after its card has lifted when [param lifted] (a
+## neighbour has no card: its fill is done before its room is), at most 600: the holders of those on workers.
+func _mid_fill(view: Client3D, lifted := true) -> Array[Dictionary]:
 	var frames := 0
-	while (view.building_room or view._fill_tasks.is_empty()) and frames < 600:
+	while (lifted and view.building_room or view._fill_tasks.is_empty()) and frames < 600:
 		await get_tree().process_frame
 		frames += 1
 	var holders: Array[Dictionary] = []
@@ -19069,9 +19091,29 @@ func _chunk_meshes() -> Dictionary:
 		if i >= 0:
 			arrays[Mesh.ARRAY_CUSTOM0] = null
 			arrays.append(_rig._ground_bytes.slice(starts[i], starts[i + 1] if i + 1 < starts.size() else _rig._ground_bytes.size()))
-		out[str(_rig._room.get_path_to(node))] = arrays.hash()
+		out[str(_rig._room.get_path_to(node))] = arrays.map(func(slot: Variant) -> int: return hash(slot))
 	out["vertices"] = vertices
 	return out
+
+
+## Where [param got] and [param wanted] (_chunk_meshes) differ, a few chunks named with their arrays' slots
+## that differ (Mesh.ARRAY_*, the last the ground's shade bytes); nothing when they are the same.
+func _print_mesh_diff(got: Dictionary, wanted: Dictionary) -> void:
+	if got == wanted:
+		return
+	var only_got := got.keys().filter(func(name: String) -> bool: return not wanted.has(name))
+	var only_wanted := wanted.keys().filter(func(name: String) -> bool: return not got.has(name))
+	print("    vertices %s, wanted %s; only here: %s; only wanted: %s" % [got.get("vertices"), wanted.get("vertices"), only_got.slice(0, 6), only_wanted.slice(0, 6)])
+	var shown := 0
+	for name: String in got:
+		if name == "vertices" or not wanted.has(name) or got[name] == wanted[name] or shown >= 6:
+			continue
+		var slots: Array[int] = []
+		for k in mini((got[name] as Array).size(), (wanted[name] as Array).size()):
+			if got[name][k] != wanted[name][k]:
+				slots.append(k)
+		print("    %s: slots %s differ (%d and %d slots)" % [name, slots, (got[name] as Array).size(), (wanted[name] as Array).size()])
+		shown += 1
 
 
 ## The room's build, its ground's fill, the last room's free and the
