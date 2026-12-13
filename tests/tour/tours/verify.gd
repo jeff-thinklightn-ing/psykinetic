@@ -239,6 +239,8 @@ func run(bot: Node) -> void:
 			await _dig41(bot)
 		"lamp41":
 			await _lamp41(bot)
+		"temple41":
+			await _temple41(bot)
 		"lookfoes41":
 			await _lookfoes41(bot)
 		"lookcrouch":
@@ -18495,6 +18497,114 @@ func _lm_state(view: Node, house: Array) -> String:
 		"shown" if light is Node3D and is_instance_valid(light) and (light as Node3D).visible else "hidden",
 		"shown" if flame is Node3D and is_instance_valid(flame) and (flame as Node3D).visible else "hidden",
 		("emission %s x%.2f" % [pane.emission_enabled, pane.emission_energy_multiplier]) if pane != null else "none", glows.size(), glows]
+
+
+# --- TASK 41, 12-12 (the coordinator on part (5)): the temple's own door lantern by day and after dark (489 amended (9)'s second half) --
+
+const TL_HOURS := [12, 20, 23]
+const TL_BACKS := [3, 4, 5, 6, 7]
+
+## The temple's door lantern (Client3D._door_lamps at the front of the building holding the temple's counter, a Chest with temple set)
+## in frame at the low camera's zoom 0.4, the lens clear on me and the lantern on the screen: I stand TL_BACKS cells out from its front
+## cell, the first stand that gives both, the camera turned to look at the front; at each of TL_HOURS (the console's hour) a still
+## (temple41_h<hour>) with the lantern's state as drawn: the clock and sun, the day share its light and pane are faded by
+## (Flames.day_share), its light's energy and whether shown, its pane's emission.
+func _temple41(bot: Node) -> void:
+	var tag := "VERIFY temple41"
+	await bot.admin("hour 12")
+	await _pl_go(bot, SQUARE + Vector2i(0, 3))
+	await bot.settled()
+	var view: Node = bot.main.get("_client3d")
+	if view == null:
+		bot.log_line("%s verdict: can't judge (no Client3D)" % tag)
+		return
+	var counter: GridEntity = null
+	for e: GridEntity in World.entities():
+		if e is Chest and e.spawned and bool((e as Chest).temple):
+			counter = e
+	var lamps: Dictionary = view.get("_door_lamps")
+	var front := Vector2i(-1, -1)
+	if counter != null:
+		for f: Vector2i in lamps:
+			if is_instance_valid(lamps[f]) and (front.x < 0 or World.distance(f, counter.tile) < World.distance(front, counter.tile)):
+				front = f
+	if front.x < 0:
+		bot.log_line("%s verdict: NO temple counter or door lantern (counter %s, %d door lanterns)" % [tag, counter.tile if counter != null else "none", lamps.size()])
+		bot.expect(false, tag + ": the temple's door lantern")
+		return
+	var lamp: Node3D = lamps[front]
+	var b: Dictionary = view.call("building_holding", view.call("_drawn_buildings"), counter.tile)
+	var facing: Vector2i = b.get("facing", Vector2i(0, 1))
+	var y := 0.0
+	var best := -2.0
+	for k in 8:
+		var d := Main.wasd_vector(Vector2(0, 1), 45.0 * k).normalized().dot(-Vector2(facing).normalized())
+		if d > best:
+			best = d
+			y = 45.0 * k
+	bot.log_line("%s: the temple's counter at %s, its building %s facing %s, the door lantern at its front cell %s" % [tag, counter.tile, b.get("rect", "?"), facing, front])
+	var ok := false
+	for back: int in TL_BACKS:
+		var stand := front + facing * back
+		if not World.is_walkable(stand):
+			continue
+		await _pl_go(bot, stand)
+		await bot.settled()
+		await _lk_cam(bot, y, true)
+		view.set("_zoom_to", 0.4)
+		view.set("zoom", 0.4)
+		await bot.seconds(0.5)
+		var faults := _lens_faults(bot, view, bot.me(), y)
+		var cam: Camera3D = view.get("_camera")
+		var lamp_on := is_instance_valid(lamp) and cam != null and not cam.is_position_behind(lamp.global_position) \
+				and Rect2(Vector2.ZERO, view.get_viewport().get_visible_rect().size).has_point(cam.unproject_position(lamp.global_position))
+		bot.log_line("%s: from %s (asked %s), yaw %s: the lens %s; the lantern %s" % [tag, bot.cell(), stand, y, "clear" if faults.is_empty() else "NOT clear: " + "; ".join(faults),
+			"on the screen" if lamp_on else "NOT on the screen"])
+		if faults.is_empty() and lamp_on and bot.cell() == stand:
+			ok = true
+			break
+	if not ok:
+		bot.log_line("%s verdict: NO stand with the lens clear and the lantern in frame" % tag)
+		bot.expect(false, tag + ": a stand with the temple's lantern in frame")
+		return
+	var rows: Array = []
+	for h: int in TL_HOURS:
+		bot.log_line("%s console: %s" % [tag, str(await bot.admin("hour %d" % h)).strip_edges()])
+		await bot.seconds(LM_WAIT_S)
+		await _lk_cam(bot, y, true)
+		view.set("_zoom_to", 0.4)
+		view.set("zoom", 0.4)
+		await bot.seconds(1.0)
+		var state := _tl_state(view, lamp)
+		var faults := _lens_faults(bot, view, bot.me(), y)
+		await _lk_snap(bot, "temple41_h%02d" % h, "%s hour %d: %s; zoom %s, yaw %s, the camera %s m from me%s" % [tag, h, state, view.get("zoom"), view.get("yaw"),
+			_dh_cam_m(bot), "" if faults.is_empty() else "; VOID: " + "; ".join(faults)])
+		rows.append("h%d: %s" % [h, state])
+	bot.log_line("%s verdict (joined, one client): server script errors %d; %s" % [tag, bot.server_lines("SCRIPT ERROR").size(), " | ".join(rows)])
+	bot.expect(bot.server_lines("SCRIPT ERROR").is_empty(), tag + ": no server script error")
+
+
+## The temple's lantern [param lamp] as drawn now: the clock, the sun, the day share, its light (the _fire_lights row nearest it) and its
+## pane (_fire_panes' row for it).
+func _tl_state(view: Node, lamp: Node3D) -> String:
+	var now := DayNight.now()
+	var share := Flames.day_share(float(view.get("_look_daylight")), bool(view.get("_outdoor")), World.fields.canopy_shade if World.fields != null else 0.0)
+	var light: Light3D = null
+	var base := 0.0
+	for f: Array in (view.get("_fire_lights") as Array):
+		var l: Variant = f[0]
+		if l is Light3D and is_instance_valid(l) and (light == null or (l as Light3D).global_position.distance_to(lamp.global_position)
+				< light.global_position.distance_to(lamp.global_position)):
+			light = l
+			base = float(f[1])
+	var pane: StandardMaterial3D = null
+	for p: Array in (view.get("_fire_panes") as Array):
+		if p[1] == lamp:
+			pane = p[0]
+	return "clock %.2f h, sun %.2f; the day share %.2f; its light %s, energy %.2f of %.2f (%.2f m off the lantern); its pane %s" % [DayNight.hour(now),
+		DayNight.elevation(now), share, "shown" if light != null and light.visible else "hidden", light.light_energy if light != null else -1.0, base,
+		light.global_position.distance_to(lamp.global_position) if light != null else -1.0,
+		("emission %s x%.2f" % [pane.emission_enabled, pane.emission_energy_multiplier]) if pane != null else "none found"]
 
 
 # --- TASK 41, 12-12 (the coordinator's (3)): close stills of each kind of creature, several kinds a run ---------------------------------
