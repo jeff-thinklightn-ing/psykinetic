@@ -101,6 +101,9 @@ const DOWN_BELOW := 0.25
 const DOWN_TICKS := 600
 const STALK_STEP_TICKS := 6
 const STARTLE_TICKS := 12
+## A body sent to its herd's new home (rehomed, 740 amended (2)) whose walk
+## was cut short tries again after this (5 s), till it is home.
+const SENT_RETRY_TICKS := 50
 ## A blow from this near (cells) on game unawares fells a "felled_by_surprise"
 ## kind (764): a melee blow, a spear's reach.
 const SURPRISE_REACH := 2
@@ -134,6 +137,9 @@ var _bold_tick := -1
 var _night_bonus := 0
 ## Head up after a step heard, till then (ticks).
 var _heads_up_until := -1
+## Sent to its herd's new home and not there yet (rehomed); its next try.
+var _sent_home := false
+var _sent_retry := 0
 ## Its wander radius as its spawn spec or kind gave it (a predator's by
 ## night is twice it; by day DEN_RADIUS).
 var _roam := WANDER_RADIUS
@@ -341,6 +347,13 @@ func _graze_tick() -> void:
 		return
 	alert = Alert.IDLE
 	_leave_din()
+	if _sent_home and not _returning:
+		# Sent to its herd's new home (rehomed): there, or again after a pause.
+		if World.distance(tile, home) <= wander_radius + 2:
+			_sent_home = false
+		elif World.tick >= _sent_retry:
+			_returning = true
+			_sent_retry = World.tick + SENT_RETRY_TICKS
 	_idle_tick()
 	var standing := World.tick < _idle_until or _idle_goal == NO_TILE
 	pose = Pose.SIT if standing and idle != Idle.NONE else Pose.STAND
@@ -363,6 +376,28 @@ func _leave_din() -> void:
 	if out != NO_TILE:
 		home = out
 		_returning = true
+
+
+## Its herd's home placed out of a din (Herds.keep_clear, 740 amended (2)):
+## home there, walking, not running (as _leave_din sends it). A walk cut
+## short (a body on its next step, no way found) is tried again every
+## SENT_RETRY_TICKS while it grazes, till it is home (_graze_tick); a way
+## shut for good, it grazes where it is, and the next day's turn sends it
+## again.
+func rehomed(to: Vector2i) -> void:
+	home = to
+	spawn_spec["home"] = to
+	_idle_goal = NO_TILE  # One chosen about the old home: walked back to, it would stand there.
+	_idle_path.clear()
+	_returning = true
+	_sent_home = true
+	_sent_retry = World.tick + SENT_RETRY_TICKS
+
+
+## Whether it grazes away from its home, beyond its wander and a step: its
+## walk there not made (Herds.keep_clear's next turn sends it again).
+func astray() -> bool:
+	return not _returning and World.distance(tile, home) > wander_radius + 2
 
 
 ## It keeps its wandering out of the din (740); a hungry predator, or a

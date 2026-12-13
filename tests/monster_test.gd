@@ -125,6 +125,7 @@ func _ready() -> void:
 	_test_band()
 	_test_wild_scent()
 	_test_din()
+	_test_din_band()
 	_test_wild_boar()
 	_test_wild_wolf()
 	_test_wild_remains()
@@ -4984,6 +4985,108 @@ func _test_din() -> void:
 	World._din_tick = -1000000
 
 
+func _test_din_band() -> void:
+	print("\n== a grazing herd's home keeps home_clear past a town's din: placed straight out, its bodies walk there (740 amended (2)) ==")
+	Monster.idling = true
+	var width := 60
+	var rows: Array[String] = ["#".repeat(width)]
+	for y in 11:
+		rows.append("#" + ".".repeat(width - 2) + "#")
+	rows.append("#".repeat(width))
+	# A shut pocket in the band, (16..18, 8..10): a body homed there has no way out.
+	for y in range(8, 11):
+		rows[y] = rows[y].substr(0, 15) + "#...#" + rows[y].substr(20)
+	for y in [7, 11]:
+		rows[y] = rows[y].substr(0, 15) + "#####" + rows[y].substr(20)
+	var town_at := Vector2i(5, 6)
+	var cells: Array[String] = []
+	for y in 2 * rows.size() - 1:
+		cells.append(".".repeat(2 * width - 1))
+	Level.register("mt_band", Level.image_from_rows(cells), null, {"outdoor": true, "places": {
+		"square": {"at": [town_at.x, town_at.y], "kind": "stockpile", "holder": "town", "radius": 2, "worth": 0}}})
+	_build(rows, {}, {}, "mt_band")
+	var was_holdings := World.holdings
+	var was_towns := World.towns
+	var names: Array[String] = ["mt_band"]
+	World.holdings = Holdings.new(WorldMap.build(names), Factions.read(), {})
+	World.towns = null
+	World._din_tick = -1000000
+	var radius := float(World.din_at(town_at).get("radius", -1.0))
+	var band := 12.0
+	var herd_rules := {"home_clear": band, "species": {"deer": {"size": [1, 1], "mix": {"deer": 1}}, "wolf": {"size": [1, 1], "mix": {"wolf": 1}, "prey": ["deer"]}}}
+	var herd_areas := {"mt_band": {"floor": {}, "outdoor": true, "herds": {}, "peopled": [], "safe_paths": {}, "fords": {}}}
+	var herds := Herds.new({}, herd_areas, herd_rules)
+	herds.spawn = func(spec: Dictionary) -> Variant:
+		var doe := EntityFactory.build(SPECS["d"].merged({"name": spec["name"], "props": Level.MONSTER_TYPES["deer"], "tile": spec["tile"]})) as Animal
+		_room.add_child(doe)
+		World.spawn(doe, spec["tile"])
+		doe.spawn_spec["group"] = spec["group"]
+		doe.home = spec["home"]
+		doe.sight_range = 0
+		return doe
+	herds.free_near = func(cell: Vector2i, _reach: int) -> Vector2i: return cell
+	herds.bodies_in = func(_area: String) -> Variant: return World.entities()
+	var in_band := town_at + Vector2i(roundi(radius + band / 2.0), 0)
+	var past := town_at + Vector2i(roundi(radius + band + 2.0), 0)
+	_check(not herds.may_home("mt_band", "deer", in_band) and herds.may_home("mt_band", "deer", past) and herds.may_home("mt_band", "wolf", in_band),
+			"no deer home in the band, %.0f past the din's %.0f; past it, yes; a wolf's rules its own" % [band, radius])
+	# Seeded in the din (as at boot, before the zone opened): placed straight out with its first body, not drawn.
+	var seeded := herds._add_group("mt_band", "deer", town_at + Vector2i(3, 0), 1.0)
+	herds._make_body(seeded)
+	var aim := town_at + Vector2i(roundi(radius + band + 2.0), 0)
+	var placed: Vector2i = seeded["home"]
+	_check(Vector2(placed - town_at).length() > radius + band and World.distance(placed, aim) <= Herds.CLEAR_SEARCH + 1,
+			"a herd seeded in the din is placed straight out past the band with its first body (%s, aimed %s)" % [placed, aim])
+	# One in the band with a body out (the box's rim herds): at the day's turn its home moves and the body walks there.
+	var rim := herds._add_group("mt_band", "deer", in_band + Vector2i(0, -4), 1.0)
+	var made_before := World.entities().size()
+	var saved_band: float = herds.rules["home_clear"]
+	herds.rules["home_clear"] = 0.0  # Made where it stood, as main's code made it.
+	herds._make_body(rim)
+	herds.rules["home_clear"] = saved_band
+	var doe: Animal = null
+	for e in World.entities():
+		if e is Animal and str((e as Animal).spawn_spec.get("group", "")) == rim["id"]:
+			doe = e
+	var rim_home: Vector2i = rim["home"]
+	doe._idle_goal = rim_home + Vector2i(1, 0)  # A stroll chosen about its old home, as the turn finds it.
+	herds.keep_clear("mt_band")
+	var moved: Vector2i = rim["home"]
+	var ran := false
+	for i in 300:
+		World.step()
+		ran = ran or doe.alert == Monster.Alert.FLEEING
+	var off := Vector2(doe.tile - town_at).length()
+	var strayed := 0
+	for i in 300:
+		World.step()
+		strayed = maxi(strayed, World.distance(doe.tile, moved))
+	_check(strayed <= doe.wander_radius + 2, "and it grazes about its new home, not back to a stroll chosen about the old (%d at most from it)" % strayed)
+	_check(made_before < World.entities().size() and doe != null and moved != rim_home and doe.home == moved and Vector2(moved - town_at).length() > radius + band
+			and off > radius + band - 4.5 and not ran,
+			"a rim herd's home moves past the band at the day's turn, and its body walks there, never running (home %s to %s, body %.1f off)" % [rim_home, moved, off])
+	# A body with no way out: it grazes on, no error, and the next turn sends it again.
+	var shut := herds._add_group("mt_band", "deer", Vector2i(17, 9), 1.0)
+	herds.rules["home_clear"] = 0.0
+	herds._make_body(shut)
+	herds.rules["home_clear"] = saved_band
+	var penned: Animal = null
+	for e in World.entities():
+		if e is Animal and str((e as Animal).spawn_spec.get("group", "")) == shut["id"]:
+			penned = e
+	herds.keep_clear("mt_band")
+	for i in 100:
+		World.step()
+	var stuck: bool = penned != null and penned.tile.x >= 16 and penned.tile.x <= 18 and penned.tile.y >= 8 and penned.tile.y <= 10 and penned.home == shut["home"] and shut["home"] != Vector2i(17, 9)
+	var astray: bool = penned != null and penned.astray()
+	herds.keep_clear("mt_band")
+	_check(stuck and astray and penned._returning and penned.alert != Monster.Alert.FLEEING,
+			"a body penned in from its new home grazes on and is sent again at the next turn (at %s, home %s)" % [penned.tile if penned else Vector2i(-1, -1), shut["home"]])
+	World.holdings = was_holdings
+	World.towns = was_towns
+	World._din_tick = -1000000
+
+
 func _test_wild_scent() -> void:
 	print("
 == downwind of you it smells you before it sees you; upwind it does not ==")
@@ -7361,6 +7464,9 @@ func _test_balance_wolves() -> void:
 	for i in 200:
 		World.step()
 	_check(stock.count("t/fold", "sheep") == 5 and not wolf._hungry, "fed, at night it lets the fold be")
+	# Herds' first tick turns its day (new budgets, the pack fed again), and World ticks herds every
+	# WORLD_TICK_STEPS: on whatever step the rows before left it, it fell in the 400 below. Turned now.
+	herds.tick()
 	herds._pack_fed["%s/wolf" % area] = 0.2
 	var took := false
 	for i in 400:

@@ -197,6 +197,7 @@
 	"herds": {
 		"out_per_group": 6, "out_per_zone": 24, "seed": 0.5, "sample": 4,
 		"take_share": 0.05, "camp_eats": 0.5, "camp_prey": ["deer", "boar", "rabbit"], "hunter_prey": ["deer", "boar", "rabbit"], "starve": 0.1,
+		"home_clear": 12,
 		"species": {
 			"deer": {"size": [4, 7], "mix": {"deer": 4, "stag": 1}, "density": 1.5, "breed": 0.03, "roam": 12},
 			"rabbit": {"size": [3, 6], "mix": {"rabbit": 1}, "density": 3.0, "breed": 0.08, "roam": 8},

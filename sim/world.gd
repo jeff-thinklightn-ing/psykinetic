@@ -13476,6 +13476,23 @@ func din_at(cell: Vector2i, predator := false, players := true) -> Dictionary:
 	return best
 
 
+## The town din source whose radius and [param band] past it cover
+## [param cell], nearest it, {} for none (740 amended (2): Herds' homes keep
+## home_clear past a town's din).
+func town_din_within(cell: Vector2i, band: float) -> Dictionary:
+	_din_sources()
+	var best := {}
+	var best_d := INF
+	for each in _din:
+		if each["kind"] != "town":
+			continue
+		var d := Vector2(cell - (each["from"] as Vector2i)).length()
+		if d <= float(each["radius"]) + band and d < best_d:
+			best = each
+			best_d = d
+	return best
+
+
 ## A cell out of [param din] (din_at's) away from its source, past its edge,
 ## walkable, free and in no din; NO_CELL if none near.
 func out_of_din(cell: Vector2i, din: Dictionary, predator := false) -> Vector2i:

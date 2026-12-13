@@ -45195,6 +45195,65 @@ _test_din: a standing inn's reach, a planned one counting nothing, a herd
 home refused in the din, one there moved out with its first body, a
 building rising moving a herd. Server only, protocol unchanged, no new
 class_name. One CHANGELOG bullet in voice's words.
+
+740 amended (2) (the decision-number script's label; the coordinator's
+TASK 61, Jeff's report of 10-30, "deer cluster round the town", still
+open: playtest saw one herd of four stand all day by Umbrage's east road).
+Measured on saturn through Main, a fresh wilds, a newcomer at the store,
+three seeds (the same every time: Herds draws homes by hash(area/species),
+not the world's seed): no grazing body ever stood in the town's din, but
+sixteen grazed about its rim, 37.9 to 39.6 from the store and 10.3 cells
+from the nearest town building. Main seeds every area's herds at boot
+(949, build_all_now) before any zone is open, where _in_din answers false,
+so three groups were homed inside the din (wilds_deer_79 27 from the
+store, wilds_rabbit_87 17, wilds_rabbit_92 31); _make_body then moved each
+to World.out_of_din's aim, radius + 2, and there it passed may_home for
+good. A fourth (wilds_deer_81) was drawn 9 past the rim, by the east road
+post. Now a grazing herd's home keeps the rules' home_clear (economy.json
+herds, one figure, 12; Jeff's to change) past a town's din as well as out
+of the din itself (Herds._kept_off, World.town_din_within: the circle about
+the store, no per-building rule). A home found in it is placed, not drawn
+(_clear_of): straight out from the din's source at radius + home_clear + 2,
+the nearest cell there where it may home (CLEAR_AIMS further out if none),
+at its first body (_make_body), at the boot's first tick and at each day's
+turn (keep_clear, in _daily, for every group, bodies out or none; _daily's
+own draw, _rehome, now never answers a din). Placed near, a herd stays
+within a player's recall of the town (Main.recall_tiles 70; Herds
+recall_near, 754), so the groups with bodies out while he is in town are
+the ones they were, their spare 0 as before (spare, 469), and the town
+hunters' and camps' budget (take_share of the spare, 483; taken nearest
+the store first, 497) is unchanged: 1.15 at the boot's turn and 1.28 at
+the next day's on main and on the take, a player at the store. A herd's
+bodies out take its new home and walk there, not running (Animal.rehomed:
+its stroll about the old home dropped, else it walked back to it and
+stood); a walk cut short (a body on its next step) is tried again every
+SENT_RETRY_TICKS (5 s) till it is home, and a way shut for good leaves it
+grazing where it is, sent again at the next turn, no error line. The sum
+for 12: homes at least 49.8 from the store (37.8 + 12), bodies wander 4.2
+about theirs, so a grazing body stands at least about 45.6 from the store
+and, the town's farthest building 27.8 off, about 17.8 from it at worst
+(it is not out of a newcomer's sight of the outer houses, VIEW_TILES 30;
+27 would be, the coordinator's choice put to Jeff). Measured on the take,
+three seeds and a day (60000 ticks): 0 group homes in the din or the band
+from the boot's turn on (tick 299, after the first bodies, after the day's
+turn); the nearest grazing body to the store 47.5 to 49.3 (main 37.9 to
+39.6), to a town building 22.1 to 25.2 (main 10.3 to 16.2). A world saved
+on main's code with the four on the rim, booted on the take: their homes
+51.9 to 59.0 off at the first turn, no error line (main does not keep herd
+bodies over a restart: they came back to their groups and were made again
+at the new homes); live, the band set on a running world with the four's
+17 bodies out on the rim: all 17 home within 150 ticks of the turn, never
+fleeing. monster_test _test_din_band (each part but the stroll fails on
+main's code): no home in the band, one past it; a herd seeded in the din
+placed straight out with its first body; a rim herd's home moved at the
+turn and its body walking there, never running, and grazing about it
+after; a body penned from its new home grazing on and sent again at the
+next turn. _test_balance_wolves' hungry fold row ticks the herds once before it
+sets the pack hungry (World ticks herds every WORLD_TICK_STEPS, and the
+first tick turns the day, feeding the pack: the rows before now ended on
+a step that put it inside that row). Server only, levels/economy.json
+read by the server, protocol unchanged, no new class_name. One CHANGELOG
+bullet in voice's words.
 ## 623, terrain's side: the horizon under the low camera
 
 Jeff on the low camera: "the hills are readable the landmarks visible.

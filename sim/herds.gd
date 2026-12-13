@@ -41,6 +41,10 @@ const DEFAULT_GROUND_PER_TICK := 300
 const FLOOR_PER_TICK := 5000
 ## Draws for a home away from people (397 amended) before giving up.
 const HOME_DRAWS := 16
+## A home moved out of a din (740 amended (2)): the aims tried straight out
+## from it, cells past the first, and the square searched about each.
+const CLEAR_AIMS: Array[int] = [0, 4, 8, 12]
+const CLEAR_SEARCH := 3
 
 var rules := {}
 ## Area name -> {floor: {cell: true}, outdoor: bool}, as WorldMap has them.
@@ -198,8 +202,8 @@ func barred(area: String, species: String) -> bool:
 ## (Chebyshev) from every place and link pad of the area, and (763,
 ## economy's side: Jeff's safe paths) at least its path_keep_off cells from
 ## every cell of the area's roads and dirt tracks (its "safe_paths"). A
-## grazing herd's never in a town's or a fire's din (740 amended (1)):
-## _in_din.
+## grazing herd's never in a town's or a fire's din (740 amended (1)), nor
+## within the rules' home_clear past a town's (740 amended (2)): _in_din.
 func may_home(area: String, species: String, cell: Vector2i) -> bool:
 	if barred(area, species):
 		return false
@@ -226,15 +230,85 @@ func may_home(area: String, species: String, cell: Vector2i) -> bool:
 ## Whether [param cell] of [param area] is in a town's or a fire's din
 ## (World.din_at's, as a predator heeds it: no fight's, no player's) for a
 ## grazing [param species] (740 amended (1): a home there kept its herd in a
-## ring at the town's edge, among Umbrage's outer houses). A hunter's
-## (its rule names "prey") never: wolves keep their own rules. Read for the
-## open zone only, the one whose din World makes; an area elsewhere is
-## weighed when it opens (_make_body moves a home found in it).
+## ring at the town's edge, among Umbrage's outer houses), or within the
+## rules' home_clear past a town's (740 amended (2)): _kept_off's.
 func _in_din(area: String, species: String, cell: Vector2i) -> bool:
+	return not _kept_off(area, species, cell).is_empty()
+
+
+## The din a grazing [param species]' home at [param cell] of [param area]
+## keeps off, {} for none: a town's, out to its radius and home_clear past
+## it (740 amended (2): Jeff's "animals should keep distance from noise and
+## fire"; a home moved to the din's edge, and one drawn just past it, kept
+## sixteen of Umbrage's deer and rabbits grazing about its outer houses),
+## else a fire's. A hunter's (its rule names "prey") none: wolves keep
+## their own rules. Read for the open zone only, the one whose din World
+## makes; an area elsewhere is weighed when it opens (keep_clear at the
+## day's turn, the first tick included, and _make_body).
+func _kept_off(area: String, species: String, cell: Vector2i) -> Dictionary:
 	if _species(species).has("prey") or World.zone == null or World.zone.name != area:
-		return false
+		return {}
+	var town := World.town_din_within(cell, float(rules.get("home_clear", 0.0)))
+	if not town.is_empty():
+		return town
 	var din := World.din_at(cell, true)
-	return not din.is_empty() and str(din.get("kind", "")) in ["town", "fire"]
+	return din if not din.is_empty() and str(din.get("kind", "")) == "fire" else {}
+
+
+## A home for [param species] in [param area] out of [param din] (_kept_off's)
+## for one at [param cell]: placed, not drawn (740 amended (2)), straight
+## out from the din's source at its radius, home_clear past a town's, and 2
+## more, the nearest cell there where it may home (a few aims further out
+## if none); World.NO_CELL if none. Placed near, its herd stays within a
+## player's recall of the town, so the town hunters' share is as it was
+## (spare, _new_budgets, _nearest_spare, recall_near).
+func _clear_of(area: String, species: String, cell: Vector2i, din: Dictionary) -> Vector2i:
+	var from: Vector2i = din["from"]
+	var way := Vector2(cell - from)
+	if way.length() < 0.5:
+		way = Vector2(1, 0)
+	var band := float(rules.get("home_clear", 0.0)) if str(din.get("kind", "")) == "town" else 0.0
+	for past: int in CLEAR_AIMS:
+		var aim := from + Vector2i((way.normalized() * (float(din["radius"]) + band + 2.0 + past)).round())
+		for reach in CLEAR_SEARCH + 1:
+			for dy in range(-reach, reach + 1):
+				for dx in range(-reach, reach + 1):
+					if maxi(absi(dx), absi(dy)) != reach:
+						continue
+					var at := aim + Vector2i(dx, dy)
+					if World.is_walkable(at) and not World.is_fire(at) and may_home(area, species, at):
+						return at
+	return World.NO_CELL
+
+
+## [param area]'s grazing homes out of the dins and home_clear past a town's
+## (740 amended (2)), at the day's turn (the first tick's too): a home kept
+## off is placed out (_clear_of), and its bodies out take it and walk there,
+## not running (Animal.rehomed), whoever is near. One that found no way, or
+## none placed, tries again at the next turn. Only for the open zone.
+func keep_clear(area: String) -> void:
+	if World.zone == null or World.zone.name != area:
+		return
+	var list: Variant = bodies_in.call(area) if bodies_in.is_valid() else _bodies_in(area)
+	for each in groups_in(area):
+		var species := str(each["species"])
+		var off := _kept_off(area, species, each["home"])
+		if not off.is_empty():
+			var to := _clear_of(area, species, each["home"], off)
+			if to != World.NO_CELL:
+				each["home"] = to
+		if int(each["out"]) <= 0:
+			continue
+		for body: Variant in list if list is Array else []:
+			if not (is_instance_valid(body) and takes(body) and (body as Animal).spawned):
+				continue
+			var animal := body as Animal
+			if str(animal.spawn_spec.get("group", "")) != str(each["id"]):
+				continue
+			if animal.home != each["home"] and _in_din(area, species, animal.home) and not _in_din(area, species, each["home"]):
+				animal.rehomed(each["home"])
+			elif animal.home == each["home"] and animal.astray():
+				animal.rehomed(each["home"])  # Its way not found at the last turn: again.
 
 
 ## [param area]'s groups of a species it no longer keeps (barred) dropped,
@@ -669,6 +743,7 @@ func _daily(day: int) -> void:
 			if int(each["out"]) > 0:
 				reconcile(area)
 				break
+		keep_clear(area)
 	var ids: Array = _groups.keys()
 	ids.sort()
 	var draw := RandomNumberGenerator.new()
@@ -689,7 +764,8 @@ func _daily(day: int) -> void:
 			each["count"] = float(each["count"]) - part
 			_add_group(str(each["area"]), str(each["species"]), _roam_cell(each, reach, draw), part)
 		each["home"] = _roam_cell(each, reach, draw)
-		if not may_home(str(each["area"]), str(each["species"]), each["home"]):
+		# One kept off a din keep_clear could not place stays for the next turn: placed, never drawn.
+		if not may_home(str(each["area"]), str(each["species"]), each["home"]) and not _in_din(str(each["area"]), str(each["species"]), each["home"]):
 			_rehome(each, draw)
 	# Each area's count, for release's grep (397 amended (2)): no names.
 	for area: String in _areas_with_groups():
@@ -812,10 +888,12 @@ static func _bodies_in(area: String) -> Variant:
 ## One of [param each]'s kept animals made a body near its home: false
 ## (nothing made) if there is no room there.
 func _make_body(each: Dictionary) -> bool:
-	if _in_din(str(each["area"]), str(each["species"]), each["home"]):
-		# Its herd's home in a town's or fire's din (740 amended (1): a home
+	var off := _kept_off(str(each["area"]), str(each["species"]), each["home"])
+	if not off.is_empty():
+		# Its herd's home in a town's or fire's din, or home_clear past a town's
+		# (740 amended (1), (2): seeded at boot before the zone opened, a home
 		# roamed there, or a building risen on it): the herd moves out first.
-		var moved := World.out_of_din(each["home"], World.din_at(each["home"], true), true)
+		var moved := _clear_of(str(each["area"]), str(each["species"]), each["home"], off)
 		if moved != World.NO_CELL:
 			each["home"] = moved
 	var home: Vector2i = each["home"]
