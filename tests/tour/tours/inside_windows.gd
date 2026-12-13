@@ -15,6 +15,9 @@ extends "res://tests/tour/tours/inside_ground.gd"
 ## pressed, 671), each still's line as inside_day's and a WINDOW AT line: the window's floor cell and the cell outside
 ## it on the screen (bot.screen_point, "-" off it). The attic has no windows (its spec's list is empty): logged, no still.
 ## Headless (no Client3D) nothing is read: the floors are visited and logged.
+##
+## Section "after" (TOUR_ONLY or remote_shot.sh's --tour-only; 946 amended (6), run on main and on the build): the
+## near-wall stands AFTER_STANDS and inside_ground's four rooms by the hour (_after).
 
 const WTAG := "INSIDE_WINDOWS"
 ## [floor tag, level, a cell to arrive on].
@@ -28,13 +31,29 @@ const INSIDES := [
 const HOURS_SEEN := [12, 21]
 
 
+## The after-run's stands (section "after"): [floor tag, level, stand, cell, the window it looks at].
+const AFTER_STANDS := [
+	["ground", "umbrage_tavern", "north3", Vector2i(11, 3), Vector3i(11, -1, 1)],
+	["ground", "umbrage_tavern", "west3", Vector2i(3, 1), Vector3i(-1, 1, 0)],
+	["ground", "umbrage_tavern", "keeper", Vector2i(14, 8), Vector3i(17, 9, 0)],
+	["up", "umbrage_tavern_up", "north3", Vector2i(11, 3), Vector3i(11, -1, 1)],
+	["up", "umbrage_tavern_up", "west3", Vector2i(3, 1), Vector3i(-1, 1, 0)],
+]
+
+
 func run(bot: Node) -> void:
 	Client3D.inside_floor_knob.clear()
 	Client3D.inside_day_knob.clear()
+	var only := OS.get_environment("TOUR_ONLY")
+	if only != "" and not bot.expect(only == "after", "a section this tour has (after)", only):
+		return
 	var view: Node = bot.main.get("_client3d")
-	bot.log_line("%s a 3D view: %s%s; no knob (each level.json's own)" % [WTAG, view != null, "" if view != null else " (headless: floors visited and logged, nothing read)"])
+	bot.log_line("%s section \"%s\"; a 3D view: %s%s; no knob (each level.json's own)" % [WTAG, only, view != null, "" if view != null else " (headless: floors visited and logged, nothing read)"])
 	bot.log_line("%s console: %s" % [WTAG, await bot.admin("day_minutes 100000")])
 	bot.log_line("%s console: %s" % [WTAG, await bot.admin("hour 12")])
+	if only == "after":
+		await _after(bot)
+		return
 	for inside: Array in INSIDES:
 		var level: String = inside[1]
 		var arrive: Vector2i = inside[2]
@@ -69,6 +88,50 @@ func run(bot: Node) -> void:
 				_window_at(bot, base + "_inside", w)
 				await _overhead(bot, false)
 		bot.log_line("%s console: %s" % [WTAG, await bot.admin("hour 12")])
+	bot.log_line("%s done: server script errors %d" % [WTAG, bot.server_lines("SCRIPT ERROR").size()])
+
+
+## The after-run (946 amended (6), the coordinator's terms 2 and 3): at noon, the lantern out, each AFTER_STANDS stand
+## (the console's move) in the low view at its nearest zoom, yaw 0 and yaw 180 (one of the two sees the window's wall
+## from outside, a near wall), after the floor's WINDOWS lines; then inside_ground's four rooms at 12:00, 18:00 and
+## 21:00 (its stills and CELLS lines, the level's own day floor), for the floor means beside main's.
+func _after(bot: Node) -> void:
+	var logged := {}
+	await _lantern(bot, false)
+	for stand: Array in AFTER_STANDS:
+		var level: String = stand[1]
+		var cell: Vector2i = stand[3]
+		bot.log_line("%s %s: to %s %s: %s" % [WTAG, stand[0], stand[2], cell, await bot.admin("move Tourbot %d %d %s" % [cell.x, cell.y, level])])
+		await bot.until(func() -> bool: return bot.zone() == level and bot.cell() == cell, 20.0)
+		await bot.settled()
+		if not bot.expect(bot.zone() == level, "%s on %s (%s)" % [WTAG, stand[0], level], "me %s in %s" % [bot.cell(), bot.zone()]):
+			continue
+		await bot.seconds(2.0)
+		var view: Node = bot.main.get("_client3d")
+		if view == null:
+			continue
+		if not logged.has(level):
+			logged[level] = _windows(bot, view, stand[0])
+		var sides := Terrain.edge_cells(stand[4])
+		var w := {"key": stand[4], "inner": sides[0], "outer": sides[1], "shut_by_roll": false, "open": "? (not an inside window)"}
+		for each: Dictionary in logged[level]:
+			if each["key"] == stand[4]:
+				w = each
+		await _zoom(bot, _low_nearest(view))
+		for yaw: float in [0.0, 180.0]:
+			var name := "after_%s_%s_y%d" % [stand[0], stand[2], int(yaw)]
+			await _still(bot, name, yaw)
+			_window_at(bot, name, w)
+	bot.log_line("%s to the four rooms: %s" % [WTAG, await bot.admin("move Tourbot %d %d %s" % [MUG_DOOR.x, MUG_DOOR.y, GROUND])])
+	await bot.until(func() -> bool: return bot.zone() == GROUND, 20.0)
+	await bot.settled()
+	for hour: int in HOURS:
+		bot.log_line("%s console: %s" % [WTAG, await bot.admin("hour %d" % hour)])
+		await bot.seconds(2.0)
+		for stand: Array in STANDS:
+			await _to_stand(bot, GROUND, stand[0], stand[1])
+			bot.expect(bot.cell() == stand[1], "%s at the %s stand %s" % [GTAG, stand[0], stand[1]], "me %s" % [bot.cell()])
+			await _ground_stills(bot, stand[0], hour)
 	bot.log_line("%s done: server script errors %d" % [WTAG, bot.server_lines("SCRIPT ERROR").size()])
 
 
