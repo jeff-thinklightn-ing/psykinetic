@@ -36,6 +36,7 @@ func _ready() -> void:
 	_test_here()
 	_test_ways()
 	_test_in_use()
+	_test_lead_unasked()
 	_test_off()
 	FirstSteps.forced = -1
 	_test_switch()
@@ -584,8 +585,17 @@ func _test_stray_and_fight() -> void:
 	_check(_said.is_empty(), "no second call")
 	fs.stray["tick"] = World.tick - World.TICK_RATE * 2
 	_put(player, _main._nearest_free(pet.tile + Vector2i(0, 1)))
+	pet._keeper_spoke_tick = -100000
+	pet._last_unasked_tick = -100000
+	player.step_until = -100000.0
+	_said.clear()
 	_tick()
-	_check(fs.stray.is_empty() and pet.guide != null and pet.guide.going(), "back by her side, the walk resumes")
+	_check(fs.stray.is_empty() and (pet.guide == null or not pet.guide.going()) and str(fs.offer.get("kind", "")) == "temple"
+			and _said.size() == 1 and _in_deck(_said[0], "go.temple", pet),
+		"back by her side (TASK 52): no walk taken up; at her lull her offer once more, and she waits (%s; %s)" % [_said, _why(pet, player)])
+	fs.offer = {}
+	_main._guide_offers.erase(pet.keeper_id)
+	_main._start_guide(pet, player, to)
 	_said.clear()
 	_main._guide_done(pet, "danger")
 	_check(_said.is_empty() and pet.guide == null, "a fight starting mid-walk ends it with no line")
@@ -596,6 +606,168 @@ func _test_stray_and_fight() -> void:
 	_said.clear()
 	_tick()
 	_check(fs.stray.is_empty() and _said.is_empty() and not _main._guides.has(pet.keeper_id), "not back in 20 s: dropped, quietly")
+
+
+## TASK 52 (playtest's blind loop 1 on v0.1.256, C:/dev/review/playtest/t50_loop1/server.log): her lead never takes
+## his body unasked. The pond: his cast stepped off her Mughouse walk, and the walk taken up again at his side a
+## second later walked him off the bank at every cast ("reels in (moved)", ticks 2404 to 2446, ten times). The fire:
+## a stray pending, he cooked, and the walk taken up again walked him to the Mughouse's door ("You stop cooking: you
+## moved", ticks 3103 to 3150). The walk began with "Let's go fishing." read as a yes to her Mughouse offer.
+func _test_lead_unasked() -> void:
+	print("\n== TASK 52: her lead never takes his body unasked: a stray offered once more, a yes his own, his own feet count ==")
+	var pet := _companion()
+	var player := _player()
+	var record: PlayerRecord = _main._record_of(pet) if pet != null else null
+	if pet == null or player == null or record == null:
+		_check(false, "(a player and their companion)")
+		return
+	var keep: FirstSteps = pet.first_steps
+	var pack_was: PackedStringArray = player.slots.duplicate()
+	var routes: Array[Array] = []
+	var send_was: Callable = _main._world_news.send
+	_main._world_news.send = func(peer: int, data: Dictionary) -> void:
+		if data.has("guide_route") and peer == player.owner_peer and not (data["guide_route"]["path"] as Array).is_empty():
+			routes.append(data["guide_route"]["path"])
+		send_was.call(peer, data)
+	var mug := func() -> bool: return pet.guide != null and pet.guide.going() and str(pet.guide.goal.get("first", "")) == "mughouse"
+	# (c), at the pond's bank as in the log, her Mughouse offer standing.
+	_a_rod(player)
+	var fs := _mughouse_open(record, pet, player, Vector2i(221, 225))
+	_check(str(fs.offer.get("chain", "")) == "mughouse", "her Mughouse offer stands, he at the pond's bank %s (%s)" % [player.tile, _why(pet, player)])
+	_says("Let's go fishing.")
+	_check(not mug.call() and str(fs.offer.get("chain", "")) == "mughouse",
+		"(c) \"Let's go fishing.\" with her Mughouse offer standing is the fishing ask alone: no walk to the Mughouse, her offer still stands (walk %s, offer %s)" % [
+			pet.guide.goal.get("key") if pet.guide != null else "none", fs.offer])
+	_says("yes")
+	_check(mug.call(), "(c) and \"yes\" still takes her offer: she sets off for the Mughouse (walk %s)" % [pet.guide.goal.get("key") if pet.guide != null else "none"])
+	# The pond: his click on the water steps off her walk (his client's own click: "guide" stop "moved"), he casts,
+	# she by him; the 60 ticks after.
+	_main._guide_done(pet, "moved")
+	_put(player, _main._nearest_free(Vector2i(221, 225)))
+	_put(pet, _main._nearest_free(player.tile + Vector2i(-1, 0)))
+	var cast: bool = World.try_fish(player, Vector2i(223, 226))
+	routes.clear()
+	var led := 0
+	var out := 0
+	for i in 60:
+		World.step()
+		if i % World.TICK_RATE == 0:
+			_tick()
+		led += 1 if mug.call() else 0
+		out += 0 if World._fishing.has(player) else 1
+	_check(cast and led == 0 and routes.is_empty() and out == 0,
+		"the pond (ticks 2404 to 2446): his cast steps off her walk; 60 ticks on she leads him nowhere, no route steers his body, his line stays in the water (cast %s, ticks led %d, routes %d, ticks out of the water %d)" % [
+			cast, led, routes.size(), out])
+	_check(fs.offer.is_empty() and not fs.stray.is_empty(), "(a) while he fishes she makes no offer: her walk stepped off waits (offer %s, stray %s)" % [fs.offer, not fs.stray.is_empty()])
+	World.try_fish(player)  # Reeled in, of his own.
+	player.step_until = -100000.0
+	pet._keeper_spoke_tick = -100000  # (Her quiet after his words, quiet_s, run out.)
+	pet._last_unasked_tick = -100000
+	_said.clear()
+	_tick()
+	_check(fs.stray.is_empty() and str(fs.offer.get("chain", "")) == "mughouse" and not mug.call() and _said.size() == 1 and _in_deck(_said[0], "offer.mughouse", pet),
+		"(a) at nothing of his own, at her lull: her Mughouse offer once more, in its deck's words, and she waits, walking nowhere (%s; %s)" % [_said, _why(pet, player)])
+	# The fire: a stray pending, he cooks at the square's fire, she beside him.
+	var fire := Vector2i(194, 211)
+	fs = _mughouse_open(record, pet, player, fire + Vector2i(1, 1))
+	_says("yes")
+	var walked: bool = mug.call()
+	_main._guide_done(pet, "moved")
+	_put(player, _main._nearest_free(fire + Vector2i(1, 1)))
+	_put(pet, _main._nearest_free(player.tile + Vector2i(1, 0)))
+	World.put_item(player, player, World.free_slot_for(player, "fish"), World.items.mint("fish", "built"))
+	var states: Array[StringName] = []
+	var on_cook := func(by: GridEntity, state: StringName, _uid: int) -> void:
+		if by == player:
+			states.append(state)
+	World.cooking_changed.connect(on_cook)
+	var cooking: bool = World.try_cook(player, Array(player.slots).find("fish"))
+	routes.clear()
+	led = 0
+	for i in World.COOK_TICKS + 20:
+		World.step()
+		if i % World.TICK_RATE == 0:
+			_tick()
+		led += 1 if mug.call() else 0
+	World.cooking_changed.disconnect(on_cook)
+	_check(walked and World.is_fire(fire) and cooking and led == 0 and routes.is_empty() and states.has(&"done") and not states.has(&"broken"),
+		"the fire (ticks 3103 to 3150): a stray pending, he cooks beside her; she leads him nowhere, no route steers his body, it cooks (walked %s, fire %s, cooking %s, ticks led %d, routes %d, %s)" % [
+			walked, World.is_fire(fire), cooking, led, routes.size(), states])
+	# (b) a walk not asked sends no route; an asked one does.
+	var temple: Dictionary = _main._first_dest("temple", pet, player, record)
+	var sent := []
+	for asked: bool in [false, true]:
+		_lull(pet, player)
+		_main._start_guide(pet, player, temple)
+		if pet.guide != null and not asked:
+			pet.guide.set("asked", false)
+		routes.clear()
+		for i in 80:  # He stands; she walks on, and past her lead gap his route to her heel goes out (Guide._heel).
+			World.step()
+		sent.append(routes.size())
+	_check(sent[0] == 0 and sent[1] > 0, "(b) a walk not asked steers no body of his: no route sent; an asked one's are (%s)" % [sent])
+	# His own feet: her Mughouse offer standing, a walk of hers stepped off, the pond's once more to come.
+	fs = _mughouse_open(record, pet, player, Vector2i(196, 214))
+	var door: Vector2i = (_main._guide_offers.get(pet.keeper_id, {}).get("to", {}) as Dictionary).get("cell", Main.NONE)
+	_put(player, _main._nearest_free(door))
+	_put(pet, _main._nearest_free(player.tile + Vector2i(1, 0)))
+	_said.clear()
+	_tick()
+	_check(door != Main.NONE and fs.next_step() == "rod" and fs.offer.is_empty() and not mug.call() and not str(_main.first_logged).is_empty() and str(_main.first_logged).contains("arrived_own"),
+		"on his own feet to the Mughouse's door, her offer standing: the step counts as arrived, the chain on to the rod, no walk (next %s; %s; logged %s)" % [
+			fs.next_step(), _said, _main.first_logged])
+	fs = _mughouse_open(record, pet, player, Vector2i(196, 214))
+	door = (_main._guide_offers.get(pet.keeper_id, {}).get("to", {}) as Dictionary).get("cell", Main.NONE)
+	_says("yes")
+	_main._guide_done(pet, "moved")
+	_put(player, _main._nearest_free(door))
+	_tick()
+	_check(fs.next_step() == "rod" and fs.stray.is_empty() and not mug.call(), "on his own feet to the door after stepping off her walk: arrived, the chain on (next %s)" % [fs.next_step()])
+	fs = _fresh_card(record)
+	fs.card["done"] = ["mughouse", "rod"]
+	fs.card.erase("told")
+	fs.card["again"] = ["pond"]
+	fs.again_tick = World.tick + 10000
+	var water: Dictionary = _main._first_dest("pond", pet, player, record)
+	_put(player, _main._nearest_free(water.get("cell", Vector2i(221, 225))))
+	_put(pet, _main._nearest_free(player.tile + Vector2i(1, 0)))
+	_tick()
+	_check(not water.is_empty() and fs.next_step() == "catch" and not fs.pond.is_empty(),
+		"on his own feet to the pond, its offer lapsed and its once more to come: the pond counts as arrived, the catch next (next %s)" % [fs.next_step()])
+	# Fishing at her pond on his own, its step next (playtest's t50_bank: the pond offered after 112 s of his
+	# fishing at it): she never offers the place he stands in; the step is met.
+	fs = _fresh_card(record)
+	fs.card["done"] = ["mughouse", "rod"]
+	fs.card.erase("told")
+	fs.was_inside = true
+	_lull(pet, player, Vector2i(221, 225))
+	player.step_until = -100000.0
+	var fishing: bool = World.try_fish(player, Vector2i(223, 226))
+	_said.clear()
+	_tick()
+	_check(fishing and not _said.any(func(line: String) -> bool: return _in_deck(line, "offer.pond", pet)) and fs.offer.is_empty() and fs.next_step() == "catch",
+		"fishing at her pond on his own, its step next: she does not offer the pond, the step is met (next %s; %s; %s)" % [fs.next_step(), _said, _why(pet, player)])
+	World.try_fish(player)  # Reeled in.
+	_main._world_news.send = send_was
+	for i in player.slots.size():
+		if i < pack_was.size() and pack_was[i].is_empty() and not player.slots[i].is_empty():
+			World._take_out(player, i)
+	_restore_run_a(keep, record, [], [])
+	_lull(pet, player)
+
+
+## A fresh card at its first step, the Mughouse's, its offer made at a lull by [param at] (TASK 52's rows).
+func _mughouse_open(record: PlayerRecord, pet: Companion, player: Player, at: Vector2i) -> FirstSteps:
+	var fs := _fresh_card(record)
+	fs.card["done"] = []
+	fs.card.erase("told")
+	pet.first_words = false
+	fs.first_words_tick = World.tick - 1000
+	_lull(pet, player, at)
+	player.step_until = -100000.0
+	_said.clear()
+	_tick()
+	return fs
 
 
 func _test_travel() -> void:

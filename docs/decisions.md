@@ -61988,6 +61988,33 @@ next_offer_s after the last. Third, a join with none standing counts nothing. Fo
 once. Fifth, the Mughouse's offer standing into the Mughouse is not a lapse. Sixth, a dig offer at a join is dropped
 uncounted. Server only; protocol unchanged; no new class_name; no levels/ file; no bullet (the coordinator lists it in the
 cut's checklist as a mend without a line).
+
+945 amended (7): her lead never takes his body unasked (TASK 52, the coordinator's terms; the script's label).
+Playtest's blind loop 1 on v0.1.256 (C:/dev/review/playtest/t50_loop1/server.log): "Let's go fishing." at the pond's bank
+was read as a yes to her Mughouse offer (Guide.AGREES opens on "let's go"), and once his cast stepped off that walk,
+_first_stray took it up again a second later because he stood by her, and his client walked his body along her route
+(695): "reels in (moved)" at all ten casts (ticks 2404 to 2446, again and again), and at the square's fire "You stop
+cooking: you moved" as he was walked to the Mughouse's door (ticks 3103 to 3150). The stray's resume fired after any
+stray, asked or not: she follows him, so he was always near her. Now: (a) a walk stepped off is never taken up again
+unasked. At her next lull, with him at nothing of his own (a line in the water, cooking or tending a wound, a fight,
+his own steps in the last 3 s, as well as her lull's talk and windows), she makes its offer once more in its own deck's
+words (a walk asked another way: offer.<kind>, else go.<kind>) and waits; his yes, "lead on" or the map's guide take it
+up, and it lapses as any offer, its once more spent. Away from her for stray_wait_s it is dropped, as before. (b) A walk
+carries asked (his words, his yes to her offer, the map's guide, "lead on"); one not asked sends his client no route,
+so it never steers his body. (c) A yes by its first words is no yes to her offer when what it says past its yes words
+carries an order that does not name the offer's place (Companion.order_in) or names another place ("Yes, let's go."
+says nothing past them): "Let's go fishing." to her
+Mughouse offer is the fishing ask alone; to her pond offer, still a yes. (d) His own feet: reaching a chain step's place
+while its offer stands, its walk is stepped off, or its once more is to come counts as arrived (her arrival line if she
+is near, "[firststeps] arrived_own"), the chain going on with no walk; and fishing, or standing at her pond, when the
+pond's step comes up meets it, never offered (playtest's t50_bank: the pond offered after 112 s of his fishing at it).
+After a chain step's last lapse the chain has ended, as 945 amended (4) has it. companions' first_steps_test rows fail
+on main and pass here: the pond, the fire, (a), (b), (c) and (d). Watched joined: playtest's headless joined runs of
+this take beside v0.1.256 (C:/dev/review/playtest/t52_pond_v256, t52_pond_mend, t52_loop1, t52_l1fs2): "reels in
+(moved)" at 10 of 10 casts and 11 resumes on v0.1.256, none and none here with 9 fish; the fire cooked; "again" once,
+then she waited; "arrived_own" at the Mughouse's door; "there pond" with no pond offer. Server only; protocol unchanged; no new class_name; no
+levels/ file.
+
 ## 940. A town's people heard idle: a cleared throat, a sniff, a shifted foot
 
 (sound; the label from tools/decision_number.sh; the coordinator's approval 11-15 after sound's look at

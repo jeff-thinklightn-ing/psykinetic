@@ -9,6 +9,7 @@ notes (decision 324).
 
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+- Step off a walk your companion is leading, to cast a line or to cook, and they let you be; once you're free they make their offer again and wait for your yes, and reaching the place on your own counts as getting there (945 amended (7)).
 
 ## v0.1.256
 

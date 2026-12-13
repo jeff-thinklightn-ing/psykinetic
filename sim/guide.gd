@@ -63,6 +63,9 @@ var _ordered := NONE
 ## with the path (cells, from the one after its own to the heel), empty when
 ## the walk ends, and this walk. Main sets it; unset, none is sent.
 var send_route := Callable()
+## TASK 52: started by his words, his yes to her offer, the map's guide or "lead on" (Main._start_guide); a walk
+## not asked steers no body of his (no route sent).
+var asked := true
 var _hp := Vector2i(-1, -1)
 ## Leading that reads as leading (decision 708): the cells she stood on
 ## this area (his route ends lead_gap of them behind her, not beside her),

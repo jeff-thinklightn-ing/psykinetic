@@ -11503,6 +11503,8 @@ func _first_steps_tend(pet: Companion, player: Player, record: PlayerRecord) -> 
 	var now := World.tick
 	if not fs.offer.is_empty() and now - int(fs.offer["tick"]) > FirstSteps.ticks("lapse_s", 90):
 		_first_lapsed(pet, player)
+	if _first_own_arrival(pet, player, record):
+		return
 	if not fs.stray.is_empty():
 		_first_stray(pet, player)
 		return
@@ -11586,6 +11588,16 @@ func _first_chain(pet: Companion, player: Player, record: PlayerRecord) -> bool:
 				fs.end_chain()
 				return false
 			var water := _first_dest("pond", pet, player, record)
+			if World._fishing.has(player) or not water.is_empty() and player.zone == str(water.get("area", player.zone)) \
+					and World.distance(player.tile, water["cell"]) <= FIRST_NEAR:
+				# TASK 52 (playtest's t50_bank: the pond offered after 112 s of his fishing at it): fishing, or at her
+				# pond, on his own feet: the step met, never offered; the catch's next.
+				fs.pond = water.duplicate() if not water.is_empty() and World.distance(player.tile, water["cell"]) <= FIRST_NEAR \
+					else {"first": "pond", "key": "", "area": player.zone, "cell": player.tile}
+				fs.pass_step("pond")
+				fs.next_chain_tick = now + FirstSteps.ticks("next_offer_s", 30)
+				_first_log("there pond %s t%d" % [str(player.tile), now])
+				return false
 			if water.is_empty():
 				fs.end_chain()  # No water she could lead to: the chain ends (no catch without the pond).
 				return false
@@ -12021,6 +12033,10 @@ func _first_offer(pet: Companion, player: Player, kind: String, key: String, to:
 		return
 	var now := World.tick
 	fs.offer = {"kind": kind, "tick": now, "chain": fs.next_step() if chain else "", "unasked": not chain}
+	# TASK 52: the offer's words on its goal, for her once more after a stray (_first_stray).
+	to["offer_key"] = key
+	to["offer_chain"] = chain
+	to["offer_fill"] = fill
 	_guide_offers[pet.keeper_id] = {"day": Townsfolk.day_of(World.steps), "to": to, "tick": now}
 	if not chain:
 		fs.last_unasked_tick = now
@@ -12163,8 +12179,40 @@ func _first_steps_said(player: Player, pet: Companion, line: String) -> bool:
 		fs.offer = {}
 		_start_guide(pet, player, second)
 		return false  # Her voice answers as she sets off (guide_note).
-	if RegEx.create_from_string(Guide.AGREES).search(line) != null:
+	if RegEx.create_from_string(Guide.AGREES).search(line) != null and not _names_other(player, pet, line, _guide_offers[pet.keeper_id].get("to", {})):
 		fs.offer = {}  # _guide_said takes the yes up.
+	return false
+
+
+## TASK 52: whether [param line], a yes by its first words, is about something else than her offer of [param to]
+## (judged on what it says past its yes words): an order she takes from it that does not name the offer's place (Companion.order_in: "Let's go fishing." to her
+## Mughouse is the fishing ask), or a place named that is not the offer's (by name, Guide.named_in over the places
+## she knows, or by its words, FirstSteps.names). Then it is no yes to her offer.
+func _names_other(player: Player, pet: Companion, line: String, to: Dictionary) -> bool:
+	var kind := str(to.get("first", ""))
+	# What the line says past its yes words ("Yes, let's go." says nothing more; "Let's go fishing." says fishing).
+	var agrees := RegEx.create_from_string(Guide.AGREES)
+	for i in 6:
+		var yes := agrees.search(line)
+		if yes == null or yes.get_end() <= 0:
+			break
+		line = line.substr(yes.get_end())
+	if line.strip_edges().is_empty() or RegEx.create_from_string("\\w").search(line) == null:
+		return false
+	var held: Array[String] = []
+	held.assign(player.slots)
+	var carried: Array[String] = []
+	carried.assign(pet.slots)
+	if not Companion.order_in(line, held, carried).is_empty() and (kind.is_empty() or not FirstSteps.names(line, kind)):
+		return true  # An order of its own, not naming her offer's place ("Let's go fishing." to her pond is her pond).
+	var record := _record_of(pet)
+	if record != null:
+		var named := Guide.named_in(line, Guide.destinations(record.companion, World.holdings, _world_map))
+		if not named.is_empty() and str(named.get("key", "")) != str(to.get("key", "")):
+			return true
+	for other: String in FirstSteps.PLACE_WORDS:
+		if other != kind and FirstSteps.names(line, other) and (kind.is_empty() or not FirstSteps.names(line, kind)):
+			return true
 	return false
 
 
@@ -12220,27 +12268,11 @@ func _first_walk_done(pet: Companion, walk: Guide, why: String) -> bool:
 		_dig_card(fs, _record_of(pet))["done"] = true  # A yes walked (950): brought to it, or met in a fight on the way.
 	match why:
 		"arrived":
-			# Every place her first steps lead to has its arrival deck (945 amended (3)): the hut's, the temple's
-			# and the mound's fell to her free voice, which may say nothing (run A on guide-look-6, the hut).
-			var key := "arrive." + kind
 			pet.guide = null
 			_guides.erase(pet.keeper_id)
 			party_log.add("%s has brought %s to %s." % [Companion._name_of(pet), _display_name(player) if is_instance_valid(player) else "",
 				walk.goal["name"]])
-			var place := str(walk.goal.get("key", kind))
-			if not _first_say(pet, key, "arrived", place, at, Companion.Weight.NEEDED, str(walk.goal.get("taker", ""))):
-				_first_log("arrived_unsaid %s %s t%d" % [place, str(at), World.tick])  # Held (a fight, her quiet): logged, the step passed.
-			if kind in FirstSteps.PLACES and is_instance_valid(player) and player.zone == pet.zone \
-					and World.distance(player.tile, pet.tile) <= FIRST_HEARD:
-				fs.reached(kind, Townsfolk.day_of(World.steps))  # Brought there with her: seen (945 amended (3)), the Mughouse's door too.
-			if fs.next_step() == kind:
-				fs.pass_step(kind)
-				fs.next_chain_tick = World.tick + FirstSteps.ticks("next_offer_s", 30)
-				fs.was_inside = false
-				if kind == "pond":
-					fs.pond = walk.goal.duplicate()
-			if kind == "rod":
-				fs.stall = walk.goal.duplicate()  # The pond waits here for the rod bought (945 amended (4)).
+			_first_arrived(pet, player, walk.goal, "arrived")
 			return true
 		"moved":
 			if not is_instance_valid(player):
@@ -12256,19 +12288,105 @@ func _first_walk_done(pet: Companion, walk: Guide, why: String) -> bool:
 	return false
 
 
-## A player who stepped off her walk (945): back within FIRST_NEAR of her
-## within stray_wait_s, the walk resumes; else it is dropped, quietly (a
-## chain step's passed on, as a lapse).
+## Her first steps' place [param goal] reached (945): by her walk ([param how] "arrived"), or by her player on his own
+## feet while its step was open (TASK 52, "arrived_own": her offer standing, her walk stepped off, or its once more
+## to come). Her arrival line (each place has its deck, 945 amended (3)); the place seen with her near; the chain's
+## step passed, its next in next_offer_s.
+func _first_arrived(pet: Companion, player: Player, goal: Dictionary, how: String) -> void:
+	var fs := pet.first_steps
+	var kind := str(goal.get("first", ""))
+	var at: Vector2i = goal["cell"]
+	var place := str(goal.get("key", kind))
+	var near := is_instance_valid(player) and player.zone == pet.zone and World.distance(player.tile, pet.tile) <= FIRST_HEARD
+	if not near or not _first_say(pet, "arrive." + kind, how, place, at, Companion.Weight.NEEDED, str(goal.get("taker", ""))):
+		_first_log("%s_unsaid %s %s t%d" % [how, place, str(at), World.tick])  # Held (a fight, her quiet, away): logged, the step passed.
+	if kind in FirstSteps.PLACES and near:
+		fs.reached(kind, Townsfolk.day_of(World.steps))  # Brought there with her: seen (945 amended (3)), the Mughouse's door too.
+	if fs.next_step() == kind:
+		fs.pass_step(kind)
+		fs.next_chain_tick = World.tick + FirstSteps.ticks("next_offer_s", 30)
+		fs.was_inside = false
+		if kind == "pond":
+			fs.pond = goal.duplicate()
+	if kind == "rod":
+		fs.stall = goal.duplicate()  # The pond waits here for the rod bought (945 amended (4)).
+
+
+## TASK 52: her chain's step [param goal] reached on his own feet while it was open (her offer standing, her walk
+## stepped off) or its once more still to come: arrived, no walk (_first_arrived); her offer, stray and stopped walk
+## to it ended. True if so.
+func _first_own_arrival(pet: Companion, player: Player, record: PlayerRecord) -> bool:
+	var fs := pet.first_steps
+	var step := fs.next_step()
+	if not step in ["mughouse", "rod", "pond"]:
+		return false
+	var goal: Dictionary = {}
+	if str((fs.stray.get("goal", {}) as Dictionary).get("first", "")) == step:
+		goal = fs.stray["goal"]
+	elif str(fs.offer.get("chain", "")) == step and _guide_offers.has(pet.keeper_id):
+		goal = _guide_offers[pet.keeper_id].get("to", {})
+	elif step in (fs.card.get("again", []) if fs.card.get("again") is Array else []):
+		goal = _first_dest(step, pet, player, record)
+	if goal.is_empty() or not goal.get("cell") is Vector2i or str(goal.get("first", step)) != step:
+		return false
+	var there := (step == "mughouse" and _first_inside(player.zone)) \
+		or (player.zone == str(goal.get("area", player.zone)) and World.distance(player.tile, goal["cell"]) <= FIRST_NEAR)
+	if not there:
+		return false
+	goal = goal.duplicate()
+	goal["first"] = step
+	fs.stray = {}
+	fs.offer = {}
+	_guide_offers.erase(pet.keeper_id)
+	var walk: Guide = _guides.get(pet.keeper_id)
+	if walk != null and str(walk.goal.get("first", "")) == step:
+		_guides.erase(pet.keeper_id)
+		if pet.guide == walk:
+			pet.guide = null
+	_first_arrived(pet, player, goal, "arrived_own")
+	return true
+
+
+## Whether [param player] is at something of his own (TASK 52): a line in the water, cooking or tending a wound,
+## a fight round her, or his own steps in the last OWN_STEPS_S.
+func _keeper_at_own(pet: Companion, player: Player) -> bool:
+	return World._fishing.has(player) or World._cooking.has(player) or World._bandaging.has(player) or pet.in_fight() \
+		or player.step_until >= World.tick - OWN_STEPS_S * World.TICK_RATE
+
+
+## TASK 52: seconds since his own last step within which he is still at a walk of his own.
+const OWN_STEPS_S := 3
+
+
+## A player who stepped off her walk (945; TASK 52: never walked on again unasked, playtest's t50 loop 1, where the
+## walk taken up again at his side walked him off the pond at every cast). At her next lull, with him at nothing of
+## his own, she makes her offer once more (its own deck line) and waits: his yes, "lead on" or the map's guide take it
+## up, as any offer; it lapses as any offer, its once more spent (the chain's step passes). Reaching the place on his
+## own feet first counts as arrived (_first_own_arrival). Away from her (beyond FIRST_NEAR) for stray_wait_s, it is
+## dropped, quietly (a chain step's passed on, as a lapse).
 func _first_stray(pet: Companion, player: Player) -> void:
 	var fs := pet.first_steps
 	var goal: Dictionary = fs.stray["goal"]
-	if pet.zone == player.zone and World.distance(pet.tile, player.tile) <= FIRST_NEAR \
-			and World.tick - int(fs.stray["tick"]) >= World.TICK_RATE:
+	if _first_lull(pet, player) and not _keeper_at_own(pet, player):
 		fs.stray = {}
-		_start_guide(pet, player, goal)
-		print("[firststeps] resume %s %s t%d" % [str(goal.get("key", "")), str(goal.get("cell", "")), World.tick])
+		var walk: Guide = _guides.get(pet.keeper_id)
+		if walk != null and walk.goal.get("first") == goal.get("first"):
+			_guides.erase(pet.keeper_id)
+			if pet.guide == walk:
+				pet.guide = null
+		var kind := str(goal.get("first", ""))
+		var chain := bool(goal.get("offer_chain", kind == fs.next_step()))
+		if chain and kind in FirstSteps.AGAIN_STEPS:
+			var again: Array = fs.card.get_or_add("again", [])
+			if not kind in again:
+				again.append(kind)  # Her once more is this: a lapse of it passes the step.
+		# Its own offer's words; a walk asked another way (her "Where to?" choices): her chain's, else her unasked one's.
+		var decks: Dictionary = FirstSteps.table().get("decks", {})
+		var key := str(goal.get("offer_key", "offer." + kind if decks.has("offer." + kind) else "go." + kind))
+		_first_offer(pet, player, kind, key, goal, chain, str(goal.get("offer_fill", "")), "again")
 		return
-	if World.tick - int(fs.stray["tick"]) < FirstSteps.ticks("stray_wait_s", 20):
+	if pet.zone == player.zone and World.distance(pet.tile, player.tile) <= FIRST_NEAR \
+			or World.tick - int(fs.stray["tick"]) < FirstSteps.ticks("stray_wait_s", 20):
 		return
 	fs.stray = {}
 	var walk: Guide = _guides.get(pet.keeper_id)
@@ -12446,7 +12564,8 @@ func _guide_said(player: Player, pet: Companion, line: String) -> bool:
 	# Yes to her own offer to lead (551 amended (3)): she sets off.
 	var offered: Dictionary = _guide_offers.get(record.player_id, {})
 	if offered.has("tick") and World.tick - int(offered["tick"]) <= roundi(Guide.OFFER_S * World.TICK_RATE) \
-			and not Guide.asks(line) and RegEx.create_from_string(Guide.AGREES).search(line) != null:
+			and not Guide.asks(line) and RegEx.create_from_string(Guide.AGREES).search(line) != null \
+			and not _names_other(player, pet, line, offered.get("to", {})):
 		_start_guide(pet, player, offered["to"])
 		return true
 	if Guide.asks_resume(line):
@@ -12488,7 +12607,9 @@ func _nearest_known(pet: Companion, known: Array[Dictionary]) -> Dictionary:
 ## [param pet] sets off leading [param player] to [param to] (Guide's
 ## destination), her voice told so once; unless the road there is not safe
 ## (551 phase 2), or she refused it earlier today: her voice told why.
-func _start_guide(pet: Companion, player: Player, to: Dictionary) -> void:
+## [param asked] (TASK 52): started by his words, his yes to her offer, the map's guide or "lead on"; a walk that
+## is not steers no body of his (_send_guide_route sends it no route).
+func _start_guide(pet: Companion, player: Player, to: Dictionary, asked := true) -> void:
 	# Her want's place, or a fishing place: the walk ends on its bank.
 	var record := _record_of(pet)
 	var wanted := _want_place(record, pet)
@@ -12497,6 +12618,9 @@ func _start_guide(pet: Companion, player: Player, to: Dictionary) -> void:
 			wanted["named"] = true  # The found place she names is her want's (803 amended (14), look_named_leadc).
 		if to.has("first"):
 			wanted["first"] = to["first"]  # Her first steps' walk (945).
+			for word: String in ["offer_key", "offer_chain", "offer_fill"]:
+				if to.has(word):
+					wanted[word] = to[word]
 		to = wanted
 	elif not to.has("bank") and World.holdings != null and to.get("kind") == "place" \
 			and str(World.holdings.place(str(to.get("key", ""))).get("kind", "")) == "fishing":
@@ -12525,6 +12649,8 @@ func _start_guide(pet: Companion, player: Player, to: Dictionary) -> void:
 		party_log.add("%s won't lead the way to %s: it isn't safe." % [Companion._name_of(pet), to["name"]])
 		return
 	_guide_offers.erase(pet.keeper_id)
+	if pet.first_steps != null:
+		pet.first_steps.stray = {}  # Led again, asked: no once more of a walk stepped off (TASK 52).
 	var walk: Guide = _guides.get(pet.keeper_id)
 	if walk != null and walk.goal.get("key") == to.get("key"):
 		# The same water asked again: her walk goes on under the name it has
@@ -12539,6 +12665,7 @@ func _start_guide(pet: Companion, player: Player, to: Dictionary) -> void:
 	else:
 		walk = Guide.new(to)
 	walk.bind(pet, player)
+	walk.asked = asked
 	walk.send_route = _send_guide_route  # (Unbound: a walk holding itself would never be freed.)
 	_guides[pet.keeper_id] = walk
 	pet.guide = walk
@@ -12555,6 +12682,8 @@ func _start_guide(pet: Companion, player: Player, to: Dictionary) -> void:
 ## ...]}, empty when the walk ends; their client steers it as a click's
 ## route, and their own key or click stops it ("guide" {"stop": "moved"}).
 func _send_guide_route(path: Array, walk: Guide) -> void:
+	if not walk.asked:
+		return  # TASK 52: a lead he did not ask for never steers his body.
 	if not is_instance_valid(walk.leader) or not is_instance_valid(walk.pet) or _world_news == null or not _world_news.send.is_valid():
 		return
 	_world_news.send.call(walk.leader.owner_peer, {"full": false, "guide_route": {"companion": Companion._name_of(walk.pet),
@@ -16870,7 +16999,8 @@ func _yes_to_her_offer(player: Player, pet: Companion, line: String) -> bool:
 	var offered: Dictionary = _guide_offers.get(pet.keeper_id, {})
 	if not offered.has("tick") or World.tick - int(offered["tick"]) > roundi(Guide.OFFER_S * World.TICK_RATE):
 		return false
-	if Guide.asks(line) or RegEx.create_from_string(Guide.AGREES).search(line) == null:
+	if Guide.asks(line) or RegEx.create_from_string(Guide.AGREES).search(line) == null \
+			or _names_other(player, pet, line, offered.get("to", {})):
 		return false
 	var standing: Dictionary = _standing.get(player.player_id, {})
 	return standing.is_empty() or _standing_for(player.player_id, str(standing.get("worker", ""))).is_empty()
