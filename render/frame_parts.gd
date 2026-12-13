@@ -50,6 +50,48 @@ static var _measuring := false
 static var _stamps: Dictionary = {}
 static var _view_start := 0
 static var _hooked := false
+## Step 3: what the view built this window (builder: count; count()), and
+## the two windows before it ([older, newer]), so an upload paid in a later
+## draw is seen beside the stall.
+static var _built: Dictionary = {}
+static var _built_before: Array = [{}, {}]
+static var _render_was: Array = []
+
+
+## One more of [param name] built (a mesh, a MultiMesh or a body) this window.
+static func count(name: StringName) -> void:
+	_built[name] = int(_built.get(name, 0)) + 1
+
+
+## The render's figures now: [video, texture, buffer memory bytes, draw
+## calls, objects drawn] (the last drawn frame's draw calls and objects).
+static func render_info() -> Array:
+	return [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)]
+
+
+## Step 3's words for a long frame: [param render_was] and [param render_now]
+## (render_info), [param resources] the resources made (Performance's count),
+## [param built] this window's builds and [param before] the two windows'.
+static func described_render(render_was: Array, render_now: Array, resources: int, built: Dictionary, before: Array) -> String:
+	var mb := func(i: int) -> float: return (int(render_now[i]) - int(render_was[i])) / 1048576.0
+	return "; video memory %+.1f MB (texture %+.1f, buffer %+.1f), resources %+d, draw calls %d, objects drawn %d; built: %s, the two frames before: %s" % [
+			mb.call(0), mb.call(1), mb.call(2), resources, int(render_now[3]), int(render_now[4]), _built_words(built),
+			_built_words(before[0]) + " | " + _built_words(before[1])]
+
+
+static func _built_words(built: Dictionary) -> String:
+	if built.is_empty():
+		return "none"
+	var names: Array = built.keys()
+	names.sort()
+	var words: Array[String] = []
+	for name: StringName in names:
+		words.append("%s %d" % [name, int(built[name])])
+	return ", ".join(words)
 
 
 ## The stamp [param name] taken now (the last wins).
@@ -136,7 +178,8 @@ static func close(frame_msec: float, compiles: int, viewport: RID) -> String:
 		RenderingServer.viewport_set_measure_render_time(viewport, true)
 		_measuring = true
 	var counts: Array = [int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), int(Performance.get_monitor(Performance.OBJECT_COUNT)),
-			compiles, int(Performance.get_monitor(Performance.MEMORY_STATIC))]
+			compiles, int(Performance.get_monitor(Performance.MEMORY_STATIC)), int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT))]
+	var render_now := render_info()
 	var line := ""
 	if frame_msec > LONG_MSEC and not is_inf(frame_msec) and not _before.is_empty():
 		var made: Array = []
@@ -150,12 +193,16 @@ static func close(frame_msec: float, compiles: int, viewport: RID) -> String:
 			"setup": RenderingServer.get_frame_setup_time_cpu(),
 		}
 		line = describe(frame_msec, _parts, _messages, _notes, engine, made, cut(_view_start, _stamps, now_usec))
+		line += described_render(_render_was if not _render_was.is_empty() else render_now, render_now, int(made[4]), _built, _built_before)
 		print(line)
 		lines += 1
 	_parts = {}
 	_messages = {}
 	_notes = {}
 	_stamps = {}
+	_built_before = [_built_before[1], _built]
+	_built = {}
+	_render_was = render_now
 	_before = counts
 	_view_start = now_usec
 	_mark = Time.get_ticks_usec()

@@ -458,6 +458,7 @@ func _show(chunk: Vector2i, near: bool) -> void:
 
 ## A drawn mesh and its shadow-only twin from [param arrays].
 func _piece(arrays: Array, piece_name: String) -> Node3D:
+	if FrameParts.on: FrameParts.count(&"tree_piece")  # TASK 48 probe step 3.
 	var piece := Node3D.new()
 	piece.name = piece_name
 	var surface := []

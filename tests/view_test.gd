@@ -23189,6 +23189,10 @@ func _test_frame_parts() -> void:
 	var cut_line := FrameParts.describe(450.0, parts, messages, notes, engine, [42, 300, 0, 2097152], cuts)
 	_check(cut_line.ends_with("; cut: view 1.0, children 0.5, main 0.5, after_main 0.5, draw 10.0, poll 0.5, before_view 1.0 ms; within: bot 2.5, net_tick 400.0"),
 		"the cut and the named parts on the line: %s" % cut_line.substr(want.length()))
+	# Step 3: the render's memory and draws, and what the view built this frame and in the two before.
+	var render_words := FrameParts.described_render([0, 0, 0, 0, 0], [2097152, 1048576, 1048576, 800, 1200], 3, {&"scatter": 2}, [{}, {&"body": 1}])
+	_check(render_words == "; video memory +2.0 MB (texture +1.0, buffer +1.0), resources +3, draw calls 800, objects drawn 1200; built: scatter 2, the two frames before: none | body 1",
+		"the render's memory, draws and builds on the line: %s" % render_words)
 
 
 func _check(ok: bool, label: String) -> void:

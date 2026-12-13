@@ -243,6 +243,11 @@ func run(bot: Node) -> void:
 			# TASK 48: the frame-parts probe on for this run (the laptop runner passes no environment of its own).
 			FrameParts.on = true
 			bot.log_line("VERIFY pause48: the frame-parts probe on (a [frame] line for each frame over %.0f ms)" % FrameParts.LONG_MSEC)
+			# Step 3 (the coordinator, 12-13): a stand of 60 s straight after the join, no walk and no click: do the stalls come to a
+			# player standing still, or only as the view moves.
+			bot.log_line("VERIFY pause48: the standing minute begins (no walk, no click)")
+			await bot.seconds(60.0)
+			bot.log_line("VERIFY pause48: the standing minute ends")
 			await _pause41(bot, PZ_D_WALKS, "VERIFY pause48")
 		"dig41":
 			await _dig41(bot)

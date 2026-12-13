@@ -6982,6 +6982,7 @@ func camera_pose() -> Array:
 
 ## A flat annulus in the ground plane, radii in units.
 func _make_ring(inner: float, outer: float) -> ArrayMesh:
+	if FrameParts.on: FrameParts.count(&"ring")  # TASK 48 probe step 3.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in RING_SEGMENTS:
@@ -7707,6 +7708,7 @@ static func telegraph_band_alpha(point: Vector2, struck: Array[Vector2i], feathe
 ## (telegraph_band_polygons, the floor and the edges as World has them),
 ## each piece at its own cell's height.
 func _telegraph_ground_mesh(struck: Array[Vector2i]) -> ArrayMesh:
+	if FrameParts.on: FrameParts.count(&"telegraph")  # TASK 48 probe step 3.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var floor_ok := func(cell: Vector2i) -> bool: return World.is_walkable(cell)
@@ -14328,6 +14330,7 @@ func _scatter_chunk(chunk: Vector2i) -> void:
 
 ## One kind's scatter in [param chunk], from its plan: a MultiMesh.
 func _scatter_build(chunk: Vector2i, kind: String, items: Array) -> void:
+	if FrameParts.on: FrameParts.count(&"scatter")  # TASK 48 probe step 3.
 	if _room == null:
 		return
 	var multimesh := MultiMesh.new()
@@ -17040,6 +17043,7 @@ func _ground_meshes_start(fields: Dictionary) -> Dictionary:
 ## The ground's [param chunk] built and drawn (its index the next in
 ## _ground_meshes, its bytes the next in _ground_bytes).
 func _ground_mesh_chunk(state: Dictionary, chunk: Vector2i) -> void:
+	if FrameParts.on: FrameParts.count(&"ground_chunk")  # TASK 48 probe step 3.
 	var fields: Dictionary = state["fields"]
 	var cells: Array = fields["cells"]
 	var floor_count: int = fields["floor_count"]
@@ -20399,6 +20403,7 @@ func _cliffs_start() -> Dictionary:
 
 ## The cliffs' faces of [param chunk]'s cells, then the ledges' in it, one mesh.
 func _cliff_chunk(state: Dictionary, chunk_at: Vector2i) -> void:
+	if FrameParts.on: FrameParts.count(&"cliff_chunk")  # TASK 48 probe step 3.
 	var floor_cells: Dictionary[Vector2i, bool] = state["floor_cells"]
 	var water: Dictionary[Vector2i, bool] = state["water"]
 	var sides: Dictionary = state["sides"]
@@ -25173,6 +25178,7 @@ func _update_blood() -> void:
 ## by the cell, lying on its slope, fading out over their last BLOOD_FADE_MS;
 ## none on water, none indoors. Marks past their time are dropped here too.
 func _draw_blood() -> void:
+	if FrameParts.on: FrameParts.count(&"blood")  # TASK 48 probe step 3.
 	_blood_due = 0
 	var now := Time.get_ticks_msec()
 	var level := World.zone.name if World.zone != null else ""
@@ -25378,6 +25384,7 @@ func _draw_tracks() -> void:
 
 
 func _draw_tracks_now() -> void:
+	if FrameParts.on: FrameParts.count(&"prints")  # TASK 48 probe step 3.
 	_tracks_due = 0
 	var now := Time.get_ticks_msec()
 	var level := World.zone.name if World.zone != null else ""
@@ -30450,6 +30457,7 @@ static func body_of(entity: GridEntity) -> StringName:
 
 
 func _make_puppet(entity: GridEntity) -> Node3D:
+	if FrameParts.on: FrameParts.count(&"body")  # TASK 48 probe step 3.
 	_free_name_for(entity)
 	var puppet := Node3D.new()
 	puppet.name = entity.name
