@@ -2691,6 +2691,11 @@ var building_room := false
 var arrival_awaited := false
 ## The meadow floor while the ground fills (984; MEADOW_FLOOR_LIFT), freed when the fill ends.
 var _meadow_floor: MeshInstance3D
+## TASK 54/55 probe (measure only, never lands): a shown room's build after a cut, timed from the build's start to the card's lift,
+## to the ground in the camera's view whole (no chunk unbuilt in its frustum, none dithering in), to the fill's end.
+var _cut54 := {}
+## TASK 55 probe (measure only, never lands): the fill's main-thread part each frame, the frames' lengths, the workers' chunks.
+var _fill55 := {}
 ## Told when a rebuild's room is whole.
 signal room_built
 ## The card mend (perf's side; the coordinator's approval, 11-15): the room's first draws
@@ -4070,6 +4075,8 @@ func _process(delta: float) -> void:
 	if building_room:
 		return  # Half a room (decision 660): nothing to ease, fade or grow yet.
 	_end_warm_ups()
+	if not _cut54.is_empty() and _cut54.has("t1"):
+		_watch_cut54()
 	_sync_puppets()
 	_place_window_light()
 	WetLook.update(self, delta)  # Bodies wet from water and rain, and drying (775).
@@ -8771,6 +8778,9 @@ func _room_built() -> void:
 		_apply_camera_mode()  # Outdoors or under stone now (623).
 		_start_warm_ups()
 	building_room = false
+	if not _neighbour and not _cut54.is_empty():
+		_cut54["t1"] = Time.get_ticks_usec()
+		_cut54["f1"] = Engine.get_frames_drawn()
 	room_built.emit()
 
 
@@ -9009,6 +9019,10 @@ func _leave_as_built() -> void:
 ## [member _build_generation]).
 func _build_room_over_frames(generation: int) -> void:
 	building_room = true
+	if not _neighbour:
+		_cut54 = {"t0": Time.get_ticks_usec(), "f0": Engine.get_frames_drawn(), "card_aim": Vector2i(roundi(_camera_target.x), roundi(_camera_target.z)),
+				"card": [], "after": [], "low": _low, "zoom": zoom}
+		_fill55 = {"t0": Time.get_ticks_usec(), "card_part": [], "part": [], "frames": [], "work": [], "merge": []}
 	if not _neighbour:
 		# The view where the card will lift: what it sees is built first.
 		_apply_camera_mode()
@@ -9421,7 +9435,22 @@ func _exit_tree() -> void:
 ## True while there is more to do this way. A chunk built in sight after the
 ## card has lifted dithers in; earlier rooms are freed a slice a frame after.
 ## [param near_only] (984): only chunks touching World.NEAR_TILES of the camera's aim.
+## TASK 55 probe: _fill_step's own time each call (a frame's fill part), and after the lift the frames' lengths.
 func _fill_step(budget: int, seen_only: bool, near_only := false) -> bool:
+	var t := Time.get_ticks_usec()
+	var more := _fill_step_55(budget, seen_only, near_only)
+	if not _neighbour and not _fill55.is_empty():
+		var now := Time.get_ticks_usec()
+		(_fill55["card_part" if building_room else "part"] as Array).append(now - t)
+		if not building_room:
+			if _fill55.has("last"):
+				(_fill55["frames"] as Array).append(t - int(_fill55["last"]))
+			_fill55["last"] = t
+			_fill55.get_or_add("lift", t)
+	return more
+
+
+func _fill_step_55(budget: int, seen_only: bool, near_only := false) -> bool:
 	var started := Time.get_ticks_usec()
 	var since := started - _fill_step_at
 	_fill_step_at = started
@@ -9436,6 +9465,9 @@ func _fill_step(budget: int, seen_only: bool, near_only := false) -> bool:
 		WorkerThreadPool.wait_for_task_completion(task[1])
 		_fill_worker_free()
 		var done: Dictionary = task[2]
+		if not _neighbour and not _fill55.is_empty():
+			for t: Array in done["times"]:
+				(_fill55["work"] as Array).append([t[0], t[1], done["thread"], t[2]])
 		var made: Array = done["made"]
 		for k in (done["jobs"] as Array).size():
 			if k < made.size():
@@ -9467,7 +9499,7 @@ func _fill_step(budget: int, seen_only: bool, near_only := false) -> bool:
 			if _chunk_reader == null:
 				_chunk_reader = _chunk_reader_made()
 			var holder := {"drop": false, "jobs": batch, "made": [], "usec": clampi(since, FILL_BATCH_LEAST_USEC, FILL_BATCH_MOST_USEC),
-					"fields": _fill_ground.get("fields", {}), "cliffs": _fill_cliffs}
+					"fields": _fill_ground.get("fields", {}), "cliffs": _fill_cliffs, "thread": 0, "times": []}
 			var task := WorkerThreadPool.add_task(_chunk_reader._chunk_task.bind(holder), false, "ground chunks")
 			_fill_tasks.append([batch, task, holder])
 			_fill_worker_view = get_instance_id()
@@ -9476,10 +9508,15 @@ func _fill_step(budget: int, seen_only: bool, near_only := false) -> bool:
 	while not _fill_made.is_empty() and Time.get_ticks_usec() - started < budget:
 		var each: Array = _fill_made.pop_front()
 		var job: Array = each[0]
+		var built54 := Time.get_ticks_usec()
 		if job[0] == "ground":
 			_ground_chunk_merge(_fill_ground, job[1], each[1])
+			if not _neighbour and not _cut54.is_empty():
+				(_cut54["card" if building_room else "after"] as Array).append(Time.get_ticks_usec() - built54)
 		else:
 			_cliff_chunk_merge(each[1])
+		if not _neighbour and not _fill55.is_empty():
+			(_fill55["merge"] as Array).append(Time.get_ticks_usec() - built54)
 		if not building_room and _chunk_seen(job[1], frustum):
 			_appear(job[0], job[1])
 	if _fill_jobs.is_empty() and _fill_tasks.is_empty() and _fill_made.is_empty():
@@ -9493,10 +9530,13 @@ func _fill_step(budget: int, seen_only: bool, near_only := false) -> bool:
 func _chunk_task(holder: Dictionary) -> void:
 	var started := Time.get_ticks_usec()
 	var made: Array = holder["made"]
+	holder["thread"] = OS.get_thread_caller_id()
 	for job: Array in holder["jobs"]:
 		if holder["drop"] or not made.is_empty() and Time.get_ticks_usec() - started >= int(holder["usec"]):
 			return
+		var t54 := Time.get_ticks_usec()
 		made.append(_ground_chunk_arrays(holder["fields"], job[1]) if job[0] == "ground" else _cliff_chunk_arrays(holder["cliffs"], job[1]))
+		(holder["times"] as Array).append([t54, Time.get_ticks_usec(), job[0]])
 
 
 ## What the chunks' workers read (660 amended (16); listed by following _ground_chunk_arrays' and _cliff_chunk_arrays'
@@ -9602,6 +9642,117 @@ func _add_meadow_floor() -> void:
 	_room.add_child(_meadow_floor)
 
 
+## (TASK 55 probe: no lanes; one batch at a time on the take, none on main.)
+static func _fill_lanes() -> int:
+	return 1
+
+
+## TASK 55 probe: ms of a list of µs: count, mean, p95, most.
+static func _stat55(list: Array) -> String:
+	if list.is_empty():
+		return "none"
+	var sorted := list.duplicate()
+	sorted.sort()
+	var total := 0
+	for v: int in sorted:
+		total += v
+	return "%d: mean %.2f, p95 %.2f, most %.2f ms" % [sorted.size(), total / 1000.0 / sorted.size(), sorted[mini(int(sorted.size() * 0.95), sorted.size() - 1)] / 1000.0, sorted.back() / 1000.0]
+
+
+## TASK 55 probe: the fill's line at its end.
+func _print_fill55() -> void:
+	var f := _fill55
+	_fill55 = {}
+	var part: Array = f["part"]
+	var over := part.filter(func(v: int) -> bool: return v > FILL_BUDGET_USEC).size()
+	var frames: Array = f["frames"]
+	var long := frames.filter(func(v: int) -> bool: return v > 50000).size()
+	var work: Array = f["work"]
+	var workers := "none (main)"
+	if not work.is_empty():
+		var threads := {}
+		var spans: Array = []
+		var ground: Array = []
+		var cliff: Array = []
+		for w: Array in work:
+			threads[w[2]] = true
+			spans.append([int(w[0]), 1])
+			spans.append([int(w[1]), -1])
+			(ground if w[3] == "ground" else cliff).append(int(w[1]) - int(w[0]))
+		spans.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or a[0] == b[0] and a[1] < b[1])
+		var at := 0
+		var most := 0
+		for s: Array in spans:
+			at += int(s[1])
+			most = maxi(most, at)
+		workers = "%d threads, at most %d at once (lanes %d); on a worker, ground %s; cliff %s" % [threads.size(), most, _fill_lanes(), _stat55(ground), _stat55(cliff)]
+	print("[fill55] zone %s: low %s zoom %.2f; the fill after the lift %d ms over %d frames; main thread's fill part a frame after the lift %s (over FILL_BUDGET %d); under the card %s; frame lengths after the lift (asleep-screen caveat, TASK 48) %s (over 50 ms %d); chunks laid on the main thread %s; workers %s" % [
+			str(get_tree().current_scene.get("map_name")), _low, zoom, (Time.get_ticks_usec() - int(f.get("lift", Time.get_ticks_usec()))) / 1000, part.size(),
+			_stat55(part), over, _stat55(f["card_part"]), _stat55(frames), long, _stat55(f["merge"]), workers])
+
+
+## TASK 54 probe: each frame after the lift, the ground chunks in the camera's view not yet built (on a worker counts) or still
+## dithering in; the line once the view's ground is whole and the fill has ended.
+func _watch_cut54() -> void:
+	var frustum: Array[Plane] = _camera.get_frustum() if _camera != null else []
+	var aim := Vector2(_camera_target.x, _camera_target.z)
+	if not _cut54.has("aim") and Vector2(_cut54["card_aim"]).distance_to(aim) <= 3.0 and Engine.get_frames_drawn() - int(_cut54["f1"]) < 120:
+		return  # The camera not yet cut to the player (t54a: the first frame after the lift still looked at the card's aim).
+	var pending: Array = _fill_jobs.duplicate()
+	var tasks: Variant = get("_fill_tasks")
+	if tasks != null:
+		for task: Array in tasks:
+			pending.append_array(task[0])
+	var waiting: Variant = get("_fill_made")
+	if waiting != null:
+		for each: Array in waiting:
+			pending.append(each[0])
+	var unbuilt := 0
+	var unbuilt_near := 0
+	for job: Array in pending:
+		if job[0] == "ground" and _chunk_seen(job[1], frustum):
+			unbuilt += 1
+			if (Vector2(job[1] * FLOOR_CHUNK) + Vector2.ONE * (FLOOR_CHUNK * 0.5)).distance_to(aim) <= World.NEAR_TILES + FLOOR_CHUNK * 0.71:
+				unbuilt_near += 1
+	var dithering := 0
+	var in_view := unbuilt
+	for chunk: Vector2i in _ground_drawn:
+		if _chunk_seen(chunk, frustum):
+			in_view += 1
+			if _ground_appear != null and _ground_drawn[chunk].material_override == _ground_appear:
+				dithering += 1
+	var now := Time.get_ticks_usec()
+	if not _cut54.has("aim"):
+		_cut54["aim"] = Vector2i(roundi(aim.x), roundi(aim.y))
+		_cut54["view_chunks"] = in_view
+		_cut54["unbuilt_at_lift"] = unbuilt
+		_cut54["unbuilt_near_at_lift"] = unbuilt_near
+		_cut54["tc"] = now
+		_cut54["fc"] = Engine.get_frames_drawn()
+		_cut54["curve"] = []
+	var curve: Array = _cut54["curve"]
+	if curve.is_empty() or int(curve.back()[1]) != unbuilt or int(curve.back()[2]) != dithering:
+		curve.append([(now - int(_cut54["t0"])) / 1000, unbuilt, dithering])
+	if unbuilt_near == 0 and dithering == 0 and not _cut54.has("t2n"):
+		_cut54["t2n"] = now
+		_cut54["f2n"] = Engine.get_frames_drawn()
+	if unbuilt == 0 and dithering == 0 and not _cut54.has("t2"):
+		_cut54["t2"] = now
+		_cut54["f2"] = Engine.get_frames_drawn()
+	if not (_cut54.has("t2") and _cut54.has("t3")):
+		return
+	var c := _cut54
+	_cut54 = {}
+	var ms := func(t: String) -> String: return "+%d ms (%d frames)" % [(int(c[t]) - int(c["t0"])) / 1000, int(c.get("f" + t.substr(1), c["f0"])) - int(c["f0"])]
+	var stat := func(list: Array) -> String:
+		if list.is_empty():
+			return "0"
+		return "%d at %.1f ms mean, %.1f most" % [list.size(), list.reduce(func(a: int, b: int) -> int: return a + b, 0) / 1000.0 / list.size(), list.max() / 1000.0]
+	print("[cut54] zone %s: low %s zoom %.2f; the card's build aimed at %s, the view after at %s; card lifted %s; the view cut to the player %s; the view's ground whole %s (within NEAR_TILES %s); fill done +%d ms; ground chunks in the view after the lift %d, of them unbuilt at the lift %d (near %d); built under the card %s, after %s; in the view unbuilt, dithering by ms: %s" % [
+			str(get_tree().current_scene.get("map_name")), c["low"], c["zoom"], c["card_aim"], c["aim"], ms.call("t1"), ms.call("tc"), ms.call("t2"), ms.call("t2n"),
+			(int(c["t3"]) - int(c["t0"])) / 1000, c["view_chunks"], c["unbuilt_at_lift"], c["unbuilt_near_at_lift"], stat.call(c["card"]), stat.call(c["after"]), str(c["curve"].slice(0, 60))])
+
+
 ## Whether the camera sees [param chunk] (its column CHUNK_LOW to CHUNK_HIGH
 ## against [param frustum]'s planes, Camera3D.get_frustum: out is +normal).
 func _chunk_seen(chunk: Vector2i, frustum: Array) -> bool:
@@ -9692,6 +9843,10 @@ func _fill_finished() -> void:
 	if is_instance_valid(_meadow_floor):
 		_meadow_floor.queue_free()  # Every chunk built: nothing left for it to stand in for (984).
 	_meadow_floor = null
+	if not _neighbour and not _cut54.is_empty():
+		_cut54["t3"] = Time.get_ticks_usec()
+	if not _neighbour and not _fill55.is_empty():
+		_print_fill55()
 	# 660 amended (14): a seeded fill's cells are shaded already and their
 	# shades kept (_seed_shades): only what the light touched since is done.
 	# Carried heat is in no touched set, so with a carrier in the zone the
