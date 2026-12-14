@@ -183,11 +183,17 @@ func _test_tabs() -> void:
 	var shown: Array[String] = []
 	for tab in tabs.get_children():
 		shown.append((tab as Button).text)
-	_check(shown == ["", "Old Rook", ""] and (tabs.get_child(0) as Button).tooltip_text == "Gravecutter"
-		and (tabs.get_child(1) as Button).tooltip_text == "", "the open tab its words, the rest theirs on hover")
+	_check(shown == ["", "Old Rook", ""], "the open tab its words, the rest their picture alone")
+	var over: Array = []
+	tabs.hovered.connect(func(i: int, words: String, _rect: Rect2) -> void: over.append([i, words]))
+	(tabs.get_child(0) as Button).mouse_entered.emit()
+	(tabs.get_child(1) as Button).mouse_entered.emit()
+	(tabs.get_child(0) as Button).mouse_exited.emit()
+	_check(over == [[0, "Gravecutter"], [1, ""], [0, ""]] and (tabs.get_child(0) as Button).tooltip_text == "",
+		"a closed tab's words come by hovered, as the window's own caption; the open one's none; no Godot tooltip")
 	tabs._choose(2)
 	_check((tabs.get_child(2) as Button).text == "Whisper" and (tabs.get_child(1) as Button).text == ""
-		and (tabs.get_child(1) as Button).tooltip_text == "Old Rook" and tabs.names() == three, "a click moves the words; names() keeps all")
+		and tabs.names() == three, "a click moves the words; names() keeps all")
 	tabs.set_tabs(heads)
 	_check(tabs.names() == heads and (tabs.get_child(1) as Button).text == "Donate", "the head's places keep every word")
 	tabs.queue_free()

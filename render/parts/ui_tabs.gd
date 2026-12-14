@@ -9,10 +9,14 @@ extends HBoxContainer
 ## given, the strip shows even for one tab, since the tab names what the rows under it are for.
 ## The picture's size and its gap to the words are the Tab type's (icon_max_width, h_separation).
 ## With pictures, only the open tab shows its words; the others show their picture alone, their words on
-## hover (the tab's tooltip): three things' names side by side outrun the store's half and the docked
-## window (the coordinator's approval of the store66 sheets, 12-13).
+## hover: three things' names side by side outrun the store's half and the docked window (the coordinator's
+## approval of the store66 sheets, 12-13). The hover is the window's own caption, the one its squares show
+## (BarterPanel's Tip, at once, over the thing), not Godot's tooltip: the part says so by hovered.
 
 signal chosen(index: int)
+## The pointer on a pictured tab that is not open (its words and rect), or off it ("" words): the window shows its
+## caption as for a square (StoreView.square_hovered's way).
+signal hovered(index: int, words: String, rect: Rect2)
 
 var current := -1
 var _group := ButtonGroup.new()
@@ -44,6 +48,8 @@ func set_tabs(names: Array[String], open := 0, pictures: Array[Texture2D] = []) 
 		tab.button_group = _group
 		tab.focus_mode = Control.FOCUS_NONE
 		tab.pressed.connect(func() -> void: _choose(i))
+		tab.mouse_entered.connect(func() -> void: _hover(i, true))
+		tab.mouse_exited.connect(func() -> void: _hover(i, false))
 		add_child(tab)
 	visible = names.size() > 1 or not pictures.is_empty() and not names.is_empty()
 	current = -1
@@ -75,14 +81,25 @@ func _choose(index: int) -> void:
 		return
 	current = index
 	_show_words()
+	hovered.emit(index, "", Rect2())  # Its words are on it now: no caption.
 	chosen.emit(index)
 
 
-## Pictured tabs: the open one its words, the rest their words on hover alone. Tabs without pictures keep theirs.
+## Pictured tabs: the open one its words, the rest none (hovered gives them). Tabs without pictures keep theirs.
 func _show_words() -> void:
 	if not _pictured:
 		return
 	for i in get_child_count():
 		var tab := get_child(i) as Button
 		tab.text = _names[i] if i == current else ""
-		tab.tooltip_text = "" if i == current else _names[i]
+
+
+## A pictured tab's words over it while the pointer is on it and it is not open.
+func _hover(index: int, over: bool) -> void:
+	if not _pictured or index >= _names.size():
+		return
+	var tab := get_child(index) as Button
+	if over and index != current:
+		hovered.emit(index, _names[index], tab.get_global_rect())
+	else:
+		hovered.emit(index, "", Rect2())
