@@ -4534,7 +4534,9 @@ func _consider_name(entity: GridEntity, slot: int) -> void:
 	name["text"] = text
 	var strength := Items.strength_from(due["deeds"])
 	items.set_name(uid, name, strength, entity.zone, entity.tile)
-	_log("named: %s's %s is %s%s" % [entity.name, id, text, " (%s)" % strength if not strength.is_empty() else ""])
+	# The thing's kind and its row alone (284 amended (2), 472 amended (1)): the name is "{holder}'s
+	# {thing}", a player's or a companion's name, and the holder's node names a player.
+	_log("named: a %s (item %d) took its name%s" % [id, uid, " (%s)" % strength if not strength.is_empty() else ""])
 	_show_notes(entity)
 	item_named.emit(entity, uid, text)
 

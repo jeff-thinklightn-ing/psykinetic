@@ -16520,6 +16520,24 @@ dagger too) and of 417 (any thing could take a bane or a grudge).
   use to grow: it counts what it fells now" (World.item_grew "character").
 - A save from before: a named, blessed or tallied thing has grown already.
 Protocol unchanged (all of it is the server's book and the notes' text).
+
+472 amended (1) (items'; the coordinator, from playtest's W3: a newcomer bought a sword at Rolf's and landed
+about 52 blows in 25 minutes, and no name came). Items.read_naming built Items.naming() from held_days, deeds
+and strengths alone and dropped the catalog's deeds_alone. So World._consider_name's naming.get("deeds_alone",
+0) was always 0, and since 472 only held_days (7 world days, 10.5 hours in the world at 90-minute days) with
+10 deeds named anything: deeds_alone never worked, and no server log kept under the review folder shows a thing
+named by deeds. read_naming now returns deeds_alone (0 when the catalog has none: no such route). Deeds were
+counted all along, so on the first day after this ships every player's, companion's and named enemy's held
+thing already past 20 deeds takes its name at its next deed: the rule catching up, which stands (the
+coordinator: no "new deeds only" rule). From then on a named thing has its character: it counts what it fells
+and may become a bane or take a grudge (415, 417), and its name's strength changes how its verb works (365).
+The server's "named:" line now gives only the thing's kind and its book row ("named: a sword (item 295) took
+its name"): the name is "{holder}'s {thing}", a player's or a companion's name, and the line named the
+holder's node too (284 amended (2)). items_test _test_named_by_deeds, through the real path with the
+catalog's own numbers and lore's agreed form: a sword from the stall is nameless at 19 landed deeds and named
+at the 20th, and the line holds no holder's name; it fails on main (the catalog's deeds_alone read as
+nothing). Server side; protocol unchanged; no new class_name. No bullet in this commit (playtest watches a
+newcomer's sword take its name joined first).
 ## 471. Snagfin, a goblin merchant: the monster leaves the wilds (enemy-ai's side)
 
 Jeff: "snagfin could be an friendly goblin merchant - somewhat outcast but

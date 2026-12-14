@@ -519,7 +519,7 @@ static func set_growth_for_test(values: Dictionary) -> void:
 
 
 ## The catalog's "naming" (decision 365), read on first use: {held_days,
-## deeds, strengths: {id: {from: a DEEDS kind, its numbers}}}. A strength
+## deeds, deeds_alone (472), strengths: {id: {from: a DEEDS kind, its numbers}}}. A strength
 ## from no known deed is warned about and left out.
 static func naming() -> Dictionary:
 	if _naming.is_empty():
@@ -542,8 +542,10 @@ static func read_naming(text: String) -> Dictionary:
 				push_warning("Items: strength %s is from no deed (%s); left out" % [id, ", ".join(DEEDS)])
 				continue
 			strengths[str(id)] = row.duplicate()
+	# deeds_alone (472): named by that many deeds however short the holding; 0, no such route.
+	# Dropped here from 472 till 472 amended (1), so only held_days with deeds named anything.
 	return {"held_days": maxf(float(given.get("held_days", 2.0)), 0.0), "deeds": maxi(int(given.get("deeds", 10)), 0),
-		"strengths": strengths}
+		"deeds_alone": maxi(int(given.get("deeds_alone", 0)), 0), "strengths": strengths}
 
 
 ## For tests: naming's numbers replaced by [param values] until reset.

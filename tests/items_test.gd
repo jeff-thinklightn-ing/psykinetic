@@ -78,6 +78,7 @@ func _ready() -> void:
 	_test_bless()
 	_test_reforge()
 	_test_names()
+	_test_named_by_deeds()
 	_test_curse()
 	_test_arrows()
 	_test_loot()
@@ -3642,6 +3643,75 @@ func _test_names() -> void:
 	Items._naming = {}
 	Lore.reload()
 
+
+## 472 amended (1) (playtest's W3: a sword bought at Rolf's, 52 blows landed
+## in 25 minutes, no name): Items.read_naming dropped the catalog's
+## deeds_alone, so only held_days (7 world days) with deeds named anything.
+## Through the real path, the catalog's own numbers and lore's agreed form: a
+## sword from the stall is nameless at 19 landed deeds and named at the 20th,
+## and the server's line names the thing's kind and row, never its holder.
+func _test_named_by_deeds() -> void:
+	print("\n== 472 amended (1): 20 deeds name a thing however short the holding ==")
+	Items._naming = {}
+	Lore.reload()
+	World.name_least = "agreed"
+	_check(int(Items.naming().get("deeds_alone", 0)) == 20 and is_equal_approx(float(Items.naming()["held_days"]), 7.0) and int(Items.naming()["deeds"]) == 10,
+		"the catalog's naming read whole: deeds_alone 20, held_days 7, deeds 10 (%s)" % [Items.naming()])
+	var host := _player(Net.local_id)
+	for slot in [Player.RIGHT_HAND, Player.LEFT_HAND]:  # The hands only: later rows read the host's own kit.
+		if not host.slots[slot].is_empty():
+			World.items.end(World.take_item(host, host, slot), "gone")
+	var beside := World.NO_CELL
+	for direction: Vector2i in World.DIRECTIONS:
+		if beside == World.NO_CELL and World.is_free(host.tile + direction) and World.can_melee(host.tile, host.tile + direction):
+			beside = host.tile + direction
+	_check(beside != World.NO_CELL, "room beside the host")
+	if beside == World.NO_CELL:
+		return
+	_check(_main._hand_item(host.player_id, "sword", "Rolf", true) and host.slots[Items.RIGHT_HAND] == "sword", "a sword from the stall in his right hand")
+	var sword := host.slot_items[Items.RIGHT_HAND]
+	var imp := _main._spawn({"script": "res://sim/monster.gd", "shape": "capsule", "name": "DeedImp%d" % World.tick,
+		"tile": beside, "kind": "imp", "props": {"mass": 40.0, "sight_range": 0}}) as GridEntity
+	imp.acts = false
+	var who := World._carrier_of(host)[0]
+	var deeds := func() -> int:
+		var done := 0
+		for row: Dictionary in World.items.history(sword)["carriers"]:
+			if row["who"] == who:
+				for kind: String in row["deeds"]:
+					done += int(row["deeds"][kind])
+		return done
+	var blow := func() -> void:
+		imp.hp = imp.max_hp
+		World._relocate(imp, beside)
+		host.next_attack_tick = 0
+		host.stamina = host.max_stamina
+		World.try_attack(host, imp)
+		for t in 12:
+			World.step()
+			if host.wind_up.is_empty() and t >= 1:
+				break
+	var tries := 0
+	while deeds.call() < 19 and tries < 80:
+		blow.call()
+		tries += 1
+	_check(deeds.call() == 19 and World.items.name_of(sword).is_empty(), "19 landed deeds, held minutes: no name yet (%d deeds, %d blows)" % [deeds.call(), tries])
+	while deeds.call() < 20 and tries < 90:
+		blow.call()
+		tries += 1
+	var named := "%s's sword" % World._label_of(host)
+	_check(deeds.call() == 20 and World.items.name_of(sword).get("text") == named,
+		"the 20th: named %s, a newcomer's held minutes enough (%s)" % [named, World.items.name_of(sword)])
+	var line := ""
+	for each: String in World.recent_logs:
+		if each.begins_with("named: "):
+			line = each
+	_check(line == "named: a sword (item %d) took its name" % sword or line.begins_with("named: a sword (item %d) took its name (" % sword),
+		"the server's line: the kind and its row (\"%s\")" % line)
+	_check(not World._label_of(host) in line and not String(host.name) in line, "no holder's name in it")
+	World.despawn(imp)
+	World.items.end(World.take_item(host, host, Items.RIGHT_HAND), "gone")
+	Items._naming = {}
 
 func _test_curse() -> void:
 	print("\n== a named thing kept from its namer, not given, is ill-starred until it is back (decision 370) ==")
