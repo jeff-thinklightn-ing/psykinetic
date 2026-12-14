@@ -2250,6 +2250,7 @@ func _open_barter_with(resident: GridEntity) -> void:
 		var counter := _shop_counter_near(resident)
 		barter_panel.open(counter, person)
 		World.command(player, "barter", {"shop": str(counter.get_path())})
+		_ask_counter(counter)
 	else:
 		barter_panel.open(resident, person)
 		World.command(player, "barter", {"resident": str(resident.get_path())})
@@ -2275,6 +2276,7 @@ func _open_person(body: GridEntity) -> void:
 		var counter := _shop_counter_near(body)
 		barter_panel.open(counter, who)
 		World.command(player, "barter", {"shop": str(counter.get_path())})
+		_ask_counter(counter)
 	elif trade:
 		barter_panel.open(body, who)
 		World.command(player, "barter", {"resident": str(body.get_path())})
@@ -2321,12 +2323,14 @@ func _refresh_barter() -> void:
 			var counter := _shop_counter_near(body)
 			if counter != null:
 				World.command(me, "barter", {"shop": str(counter.get_path())})
+				_ask_counter(counter)
 		else:
 			World.command(me, "barter", {"resident": str(body.get_path())})
 	elif barter_panel.person != null:
 		World.command(me, "offers", {"entity": str(body.get_path())})
 	elif barter_panel.with != null and is_instance_valid(barter_panel.with) and barter_panel.with.is_inside_tree():
 		World.command(me, "barter", {"shop": str(barter_panel.with.get_path())})
+		_ask_counter(barter_panel.with)
 
 
 ## Rolf's offers within this long of the Locker tab don't open his store window again (807 amended (7); an older server sends them with
@@ -10676,27 +10680,49 @@ func _on_counter_work_done(job: Dictionary) -> void:
 		if not is_instance_valid(player) or World.owner_of(player) != owner:
 			continue
 		for entity: GridEntity in World.get_entities():
-			if not World.counter_kind(entity).is_empty() and World.reaches(player, entity) and World.counter_place(entity) == town:
+			if not World.counter_kind(entity).is_empty() and World.counter_reach(player, entity) and World.counter_place(entity) == town:
 				_send_counter(player, entity)
 
 
 ## The store window fed a counter's work (economy's "counter" message for
 ## the open counter; 765: the window holds it, CounterPanel's before).
 func _on_counter_told(data: Dictionary) -> void:
-	if barter_panel == null or pack_panel == null or not is_instance_valid(pack_panel.other):
+	var counter := _window_counter()
+	if barter_panel == null or counter == null:
 		return
-	if str(data.get("counter", "")) != str(pack_panel.other.get_path()):
+	if str(data.get("counter", "")) != str(counter.get_path()):
 		return
-	if not barter_panel.is_open() or barter_panel.with != pack_panel.other:
-		barter_panel.open(pack_panel.other, "")
+	if not barter_panel.is_open() or barter_panel.with != counter:
+		barter_panel.open(counter, "")
 	barter_panel.show_counter(data)
+
+
+## The counter whose work the open window shows (TASK 66): the chest the window is on when that is a counter (a merchant's window opens on
+## the counter he fronts, 560, so the pack holds no chest open there: the rows' keys read it from the window, which kept the keeper's
+## own window from ever asking for them), else the chest the pack holds open (765), else null.
+func _window_counter() -> GridEntity:
+	if barter_panel != null and is_instance_valid(barter_panel.with) and not World.counter_kind(barter_panel.with).is_empty():
+		return barter_panel.with
+	if pack_panel != null and is_instance_valid(pack_panel.other):
+		return pack_panel.other
+	return null
+
+
+## The counter's work asked for, quietly (economy's "counter" {do: look}): the rows the store window shows under its goods when the
+## counter is a shop's and the keeper fronts it (TASK 66). Nothing for a body that is no counter.
+func _ask_counter(counter: GridEntity) -> void:
+	var player := _local_player()
+	if player == null or counter == null or not is_instance_valid(counter) or World.counter_kind(counter).is_empty() or not counter.is_inside_tree():
+		return
+	World.command(player, "counter", {"counter": str(counter.get_path()), "do": "look"})
 
 
 func _order_at_counter(slot: int, effect: String, to_id: String) -> void:
 	var player := _local_player()
-	if player == null or pack_panel == null or not is_instance_valid(pack_panel.other):
+	var counter := _window_counter()
+	if player == null or counter == null:
 		return
-	var args := {"counter": str(pack_panel.other.get_path()), "do": "order", "slot": slot, "effect": effect}
+	var args := {"counter": str(counter.get_path()), "do": "order", "slot": slot, "effect": effect}
 	if not to_id.is_empty():
 		args["to_id"] = to_id
 	World.command(player, "counter", args)
@@ -10704,9 +10730,10 @@ func _order_at_counter(slot: int, effect: String, to_id: String) -> void:
 
 func _collect_at_counter(uid: int) -> void:
 	var player := _local_player()
-	if player == null or pack_panel == null or not is_instance_valid(pack_panel.other):
+	var counter := _window_counter()
+	if player == null or counter == null:
 		return
-	World.command(player, "counter", {"counter": str(pack_panel.other.get_path()), "do": "collect", "uid": uid})
+	World.command(player, "counter", {"counter": str(counter.get_path()), "do": "collect", "uid": uid})
 
 
 ## The client's counter screen's data.
@@ -20148,7 +20175,7 @@ func _on_command(entity: GridEntity, command_name: String, args: Dictionary) -> 
 	elif command_name == "counter" and entity is Player:
 		# A temple's or a shop's counter's work (decision 438): look, order, collect.
 		var counter := get_node_or_null(NodePath(str(args.get("counter", "")))) as GridEntity
-		if counter == null or not World.reaches(entity, counter) or World.counter_kind(counter).is_empty():
+		if counter == null or World.counter_kind(counter).is_empty() or not World.counter_reach(entity, counter):
 			return
 		# A shop's counter shut by a threat (762); the temple's never: its work, revival and return go on.
 		var shut := World.towns.threatened(World.counter_place(counter)) if World.towns != null and World.counter_kind(counter) == "shop" else ""

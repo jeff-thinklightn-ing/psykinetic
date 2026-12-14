@@ -5281,6 +5281,8 @@ func counter_view(by: GridEntity, counter: GridEntity, why := "") -> Dictionary:
 			out["jobs"].append({"slot": slot, "uid": uid, "id": id, "effect": "bless", "to_id": id, "price": price,
 				"materials": {}, "steps": int(production.rules.get("bless", {}).get("steps", 600)), "ok": whyn.is_empty(), "why": whyn})
 			continue
+		if items.name_of(uid).is_empty():
+			continue  # TASK 66: a remaking is listed only for a named thing; counter_order keeps _reforge_refusal's guard.
 		for to_id in Items.reforge_targets(id):
 			var cost := Items.reforge_cost(id, to_id)
 			var price := reforge_fee(to_id)
@@ -5345,7 +5347,7 @@ func ore_refusal(short: int) -> String:
 ## [param to_id]) on what is in their [param slot] at [param counter]: ""
 ## if it was taken, else why not.
 func counter_order(by: GridEntity, counter: GridEntity, slot: int, effect: String, to_id := "") -> String:
-	if not Net.is_authority() or not reaches(by, counter) or slot < 0 or slot >= by.slots.size() or str(by.slots[slot]).is_empty():
+	if not Net.is_authority() or not counter_reach(by, counter) or slot < 0 or slot >= by.slots.size() or str(by.slots[slot]).is_empty():
 		return "nothing to hand over"
 	var kind := counter_kind(counter)
 	if effect == "bless" and kind == "temple":
@@ -5392,7 +5394,7 @@ func counter_order(by: GridEntity, counter: GridEntity, slot: int, effect: Strin
 ## a shield; 438 amended), else their first free slot: "" if they did,
 ## else why not.
 func counter_collect(by: GridEntity, counter: GridEntity, uid: int) -> String:
-	if not Net.is_authority() or not reaches(by, counter) or towns == null:
+	if not Net.is_authority() or not counter_reach(by, counter) or towns == null:
 		return "nothing to collect here"
 	var town := counter_place(counter)
 	var owner := owner_of(by)
@@ -5646,6 +5648,12 @@ func barter_reach(by: GridEntity, shop: GridEntity) -> bool:
 		if "merchant" in who.get("trades", []) or str(who.get("type", "")) == "merchant":
 			return true
 	return false
+
+
+## Whether [param by] can work counter [param counter]'s work: a shop's by barter_reach (TASK 66: from its merchant's window; the chest is undrawn,
+## reached through its keeper), the temple's by reaches.
+func counter_reach(by: GridEntity, counter: GridEntity) -> bool:
+	return barter_reach(by, counter) if counter_kind(counter) == "shop" else reaches(by, counter)
 
 
 ## What the last try_barter moved (856 amended (1), M3: nothing a keeper does is
