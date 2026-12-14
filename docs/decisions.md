@@ -56731,10 +56731,7 @@ reads voice's words, the list noted his short once (ore_wanted raised by it); th
 the want raised once; the order refused in the same words, one entry; off, or the words unset, the plain line. A local run
 that changed day_minutes mid-run re-laid a period (the period's index is the clock over its steps); never on the box. The
 bullet in voice's words, each clause seen joined in playtest's runs (the counter's refusal left out until a run sees it).
-The greyed row's words were not watched joined, and ship on blessing_test's rows alone: the counter refuses "only a named
-thing" before it reads the ore, and neither of playtest's newcomers had one: in TASK 64's second run his sword, bought at
-8 minutes, fell well short of naming's 20 deeds, and in its third run his sword took no name after 131 strikes in 25
-minutes (no "named:" line in the server's log), so the counter was not opened and no newcomer has met the line. Server only; levels/economy.json read by the server; protocol unchanged; no class_name; the package switched on.
+The greyed row's words were not met in TASK 64's second and third runs (no newcomer's thing took a name), and were seen joined in its sixth, on ui's TASK 66 take (client.log 607: the merchant's window, "the town lacks 1 ore: it's dug in Hollowfell's workings"); on main no player in Umbrage can open that window until TASK 66 lands (the counter chest is undrawn since 734 amended (7)), so this cut ships them watched by blessing_test's rows. Server only; levels/economy.json read by the server; protocol unchanged; no class_name; the package switched on.
 
 835, companions' side (the label seeded by tools/decision_number.sh; TASK 63 (b), the coordinator's design approved
 with its terms T1 and T2; economy's hook as agreed with economy, 835 amended (1)): she wants to dig ore for a town short
@@ -56829,6 +56826,24 @@ over matching the sentence in code, which the table already names. The lines wit
 by her player's client arms Y with its prompt, and Y walks him to Rolf's stall; a typed "Yes." too; the two pick
 lines arm nothing. Client and server code alike; protocol unchanged; no new class_name; no levels/ file; no bullet
 (behind the workings switch).
+
+835 amended (9) (economy, TASK 63, the coordinator's ruling after playtest's TASK 64 sixth run; label from
+tools/decision_number.sh): the stall's keeper takes ore whoever else is home. W6 had a smith home for the first time in
+any run, a player's companion working as Umbrage's smith, and Rolf refused the newcomer's two sacks ("Ore goes to the
+smith, at the forge."; gold +0, the town's ore 0/20): Main.receiver_for names the first smith worker not away, and
+person_takes lets the keeper take a raw only when he is its receiver or vendor.takes lists it, with no ask whether the
+smith's body can be reached. Every run before had no smith, where Rolf is the receiver; the box's Umbrage has a resident
+smith. levels/economy.json vendor.takes is now ["fish", "ore"] (856's machinery): Rolf quotes and takes ore at the
+store's price beside any smith, banked through World.donate into the same town store, so the window's Ore N/20, the
+upkeep, World.handed_in (her "dug" deed) and the want fall as in the runs where Rolf was the path; the store chest's
+pointer names him; a resident smith still takes it too, and the smith's work draws its ore from that store as before.
+Ore could not be handed to a companion working as smith at all (Main.give takes a Resident's body only, and her worker
+has none to give to), and it no longer matters for ore: Rolf takes it. economy_test _test_keeper_takes_ore: the shipped
+rules list ore; with a resident's smith worker home, and then a companion's ("companion:<name>", W6's case), the smith
+is ore's receiver, the keeper quotes the sack, the pointer names Rolf, and given to him 5 ore are banked in the town's
+store, paid as quoted, handed_in fired. Rolf's word on a raw he takes by vendor.takes (856's takes_say, "Fresh ones. I'll take those.") was every raw's and would have been said of the ore: takes_say is now read by raw ({"fish": ...}, the fish's alone; a plain string, as older rules, still every raw's) in Main._keeper_takes_line, and for ore he says only the vendor's thanks (residents.json "vendor": "That's {count} {item} on the shelf. Thanks." or "Into the store with {count} {item}."); a line of his own for ore may come from voice later. Rows: ore taken, his fish line not said; fish taken, said as before; a plain string read as every raw's. Server only; levels/economy.json read by the server (no drawn level); protocol unchanged; no class_name; no
+bullet (835's "Rolf buys the sacks you bring back" is now true on every world). Left for after the cut: the keeper's
+refusal for any other raw still never asks whether its receiver's body can be reached (asleep, inside, a companion).
 
 ## 838. Layout sense in every generated map: the hold and Hollowfell laid to every rule
 

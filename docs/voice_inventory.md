@@ -3795,7 +3795,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | I've no use for that. | `camp_traders.say.wont` |
 |  | First one's on me. | `vendor.free_words` |
 |  | First one's on me. | `vendor.free_say` |
-|  | Fresh ones. I'll take those. | `vendor.takes_say` |
+|  | Fresh ones. I'll take those. | `vendor.takes_say.fish` |
 |  | in the kitchen shed | `receives.pointers.where.kitchen` |
 |  | Ore goes to the smith. | `receives.pointers.ore.smith` |
 |  | Wood goes to the carpenter. | `receives.pointers.wood.carpenter` |

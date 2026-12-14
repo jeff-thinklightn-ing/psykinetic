@@ -21736,8 +21736,8 @@ func give(player: Player, args: Dictionary) -> Array:
 	if _taken_back > 0:
 		_keeper_says(body, "back", player)  # Starter gear handed back (807 amended (5)): no thanks owed, his own word.
 	_taken_back = 0
-	if body.worker_id.begins_with(Offers.VENDOR) and _keeper_took_raw(body.worker_id, _given_ids):
-		_keeper_takes_said(body, player)
+	if body.worker_id.begins_with(Offers.VENDOR):
+		_keeper_takes_said(body, player, _keeper_takes_line(body.worker_id, _given_ids))
 	_send_offers(body, player.player_id, player.owner_peer)
 	if bool(args.get("barter", false)) and not body.worker_id.begins_with(Offers.VENDOR):
 		_send_barter(player, body, "", body.worker_id)  # A maker's window (ui): its pack list fresh for Sell.
@@ -21802,11 +21802,26 @@ func _keeper_took_raw(worker: String, ids: Array) -> bool:
 	return false
 
 
-## The stall's keeper's word on the raws he took (856, vendor.takes_say,
-## voice's: "Fresh ones. I'll take those."), once a visit: not again to the
+## The stall's keeper's word on what he took (856, vendor.takes_say: 835 amended (9), by raw, {"fish": "Fresh
+## ones. I'll take those."}, the fish's alone; a plain string, older rules, every raw's): the first of [param ids]
+## (give_to's _given_ids) that he took by keeper_takes and whose raw has a line; "" for none (ore says nothing yet).
+func _keeper_takes_line(worker: String, ids: Array) -> String:
+	var town := worker.trim_prefix(Offers.VENDOR)
+	var say: Variant = World.economy.rules.get("vendor", {}).get("takes_say", "")
+	for id: Variant in ids:
+		var yields := Items.yield_of(str(id))
+		var raw := str(yields.keys()[0]) if not yields.is_empty() else ""
+		if raw.is_empty() or not keeper_takes(town, raw):
+			continue
+		var line := str((say as Dictionary).get(raw, "")) if say is Dictionary else str(say)
+		if not line.is_empty():
+			return line
+	return ""
+
+
+## The stall's keeper says [param line] (_keeper_takes_line's), once a visit: not again to the
 ## same player within KEEPER_TAKES_QUIET steps.
-func _keeper_takes_said(keeper: Resident, player: Player) -> void:
-	var line := str(World.economy.rules.get("vendor", {}).get("takes_say", ""))
+func _keeper_takes_said(keeper: Resident, player: Player, line: String) -> void:
 	var last := int(_keeper_takes_at.get(player.player_id, -KEEPER_TAKES_QUIET))
 	if line.is_empty() or World.tick - last < KEEPER_TAKES_QUIET:
 		return

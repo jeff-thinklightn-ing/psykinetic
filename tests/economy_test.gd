@@ -1461,6 +1461,53 @@ func _test_keeper_takes_fish(host: Player, me: String) -> void:
 	_test_held_take(host, me)
 
 
+## 835 amended (9), playtest's W6 (a player's companion working as Umbrage's smith, and Rolf refused the
+## sacks: "Ore goes to the smith, at the forge."): economy.json's vendor.takes has ore, so with a smith home,
+## a resident's worker or a companion's, the stall's keeper still quotes and takes a sack of ore at the
+## store's price, banked in the town's store as any hand-in (World.handed_in), and the pointer names him.
+func _test_keeper_takes_ore(host: Player, me: String) -> void:
+	var rule: Dictionary = World.economy.rules["vendor"]
+	var shipped: Array = Production.read_rules(Economy.PATH)["vendor"].get("takes", [])
+	_check("ore" in shipped, "economy.json's vendor.takes has ore (%s)" % [shipped])
+	var handed := []
+	var hear := func(place: String, _who: String, what: String, count: int, raw: bool, _short: float, _paid: int, _depot: bool) -> void:
+		if raw and what == "ore":
+			handed.append([place, count])
+	World.handed_in.connect(hear)
+	rule["takes"] = shipped.duplicate()
+	for smith: Array in [["ec_ore_smith", "a resident's worker"], ["companion:Cael", "a companion working as smith (W6)"]]:
+		World.production.add_worker(smith[0], "Odo" if smith[0] == "ec_ore_smith" else "Cael", ["smith"], STORE,
+			"placeholder" if smith[0] == "ec_ore_smith" else smith[0])
+		_check(_main.receiver_for(STORE, "ore") == smith[0], "%s is home: ore's receiver is the smith (%s)" % [smith[1], _main.receiver_for(STORE, "ore")])
+		_main._hand_item(me, "ore_sack", "test")
+		var rows: Array = _main.person_takes(host, Offers.VENDOR + STORE).filter(func(row: Dictionary) -> bool: return row["what"] == "ore_sack")
+		_check(rows.size() == 1 and rows[0]["raw"] == "ore" and int(rows[0]["gold"]) >= 1,
+			"%s home: the keeper quotes the sack at the store's price (%s)" % [smith[1], rows])
+		_check(_main.depot_pointer(STORE, "ore_sack") == "That goes to Rolf at the stall.", "%s home: the pointer names Rolf (%s)" % [smith[1], _main.depot_pointer(STORE, "ore_sack")])
+		var gold := World.gold_of(me)
+		var store := World.stockpile.count(STORE, "ore")
+		handed.clear()
+		var given: Array = _main.give_to(host, Offers.VENDOR + STORE, "Rolf", [int(rows[0]["uid"])] if not rows.is_empty() else [])
+		_check(given.size() == 1 and World.count_of(host, "ore_sack") == 0 and World.gold_of(me) == gold + (int(rows[0]["gold"]) if not rows.is_empty() else -1)
+			and World.stockpile.count(STORE, "ore") == store + 5 and handed == [[STORE, 5]],
+			"%s home: given to Rolf, 5 ore banked in the town's store, paid what was quoted, handed_in fired (ore %d -> %d; %s)"
+				% [smith[1], store, World.stockpile.count(STORE, "ore"), handed])
+		_check(_main._keeper_takes_line(Offers.VENDOR + STORE, _main._given_ids) == "" and _main._given_ids == ["ore_sack"],
+			"%s home: Rolf's fish line is not said of the ore (%s)" % [smith[1], _main._keeper_takes_line(Offers.VENDOR + STORE, _main._given_ids)])
+		World.production.remove_worker(smith[0])
+	World.handed_in.disconnect(hear)
+	# His word is the fish's alone (economy.json takes_say by raw); a plain string, older rules, is every raw's.
+	var said: Variant = Production.read_rules(Economy.PATH)["vendor"].get("takes_say")
+	rule["takes_say"] = said
+	_check(said is Dictionary and _main._keeper_takes_line(Offers.VENDOR + STORE, ["fish"]) == "Fresh ones. I'll take those."
+		and _main._keeper_takes_line(Offers.VENDOR + STORE, ["ore_sack"]) == "" and _main._keeper_takes_line(Offers.VENDOR + STORE, ["ore_sack", "fish"]) == "Fresh ones. I'll take those.",
+		"fish taken: his line, as before; ore taken: nothing said (%s)" % [said])
+	rule["takes_say"] = "Old words."
+	_check(_main._keeper_takes_line(Offers.VENDOR + STORE, ["ore_sack"]) == "Old words.", "a plain takes_say is every raw's he takes")
+	rule.erase("takes_say")
+	rule.erase("takes")
+
+
 ## 856 amended (2) (the coordinator's, playtest's pelt in a fist): a trophy
 ## its buyer takes from the pack only, held in a hand with none in the pack,
 ## is named by held_take, so his window's word (receives.pointers.held,
@@ -1561,6 +1608,7 @@ func _test_person_takes(host: Player) -> void:
 	_check(_main.depot_pointer(STORE, "wood_bundle") == "Wood goes to the carpenter." and _main.depot_pointer(STORE, "sword") == "That goes to Rolf at the stall.",
 		"the pointers: wood to the carpenter, gear to Rolf (%s, %s)" % [_main.depot_pointer(STORE, "wood_bundle"), _main.depot_pointer(STORE, "sword")])
 	_test_keeper_takes_fish(host, me)
+	_test_keeper_takes_ore(host, me)
 	_test_rows_pay_what_they_quote(host, me)
 	# A thing held is never offered as a gift (802 amended (4); playtest's pick in hand).
 	_main._hand_item(me, "sword", "test")
