@@ -49282,6 +49282,22 @@ hit, and a knife ringing off). Client and server together (an older
 client only walks at the click; an older server rings a sword off the seam); protocol unchanged; no
 new class_name.
 
+769 amended (14) (items'; the coordinator, from playtest's second run, which watched (13) joined:
+server 853 to 892). The record of a pick taken to hand went stale when his hands changed on the
+cell. At tick 468 the pick came to hand and the rod and shield went out. Then, by hand on the same
+cell, a knife (478) and a sword (589) went into his hand, and at 610 the seam's click took the pick
+again with the sword out. At the step off (769) the rod and shield came back and the sword stayed in
+the pack: World.pick_to_hand kept the first take's record (only if none was kept), so a later take
+on that cell was read against hands he no longer had. Now every take that moves anything replaces
+the record with what his hands held at that take, and World._tend_picks ends a record as soon as the
+pick is not in his right hand (put away by hand: nothing to put back), so what comes back is what
+he last held. mine_test _test_pick_record_renewed plays that sequence (the rod and shield out, the
+knife then the sword by hand, the click again, the step off: the sword back in hand, the pick in its
+square, the rod, shield and knife where his own hand put them); on main it fails 3 checks and gives
+the run's result. No bullet yet (its weapon clause is watched again on this mend). The authority's
+World alone (a joined game needs the server; a client's own host play its build); protocol
+unchanged; no new class_name.
+
 ## 771. The night watch
 
 Jeff (2026-11-01, activities-and-growth.md): "town is dull at night, theres nothing to do for player";

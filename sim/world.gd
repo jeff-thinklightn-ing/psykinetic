@@ -8987,6 +8987,9 @@ var _pick_put: Dictionary[GridEntity, Dictionary] = {}
 ## in the left (a shield, a torch) to the first free one; with no room for
 ## it, try_equip's own line is told and nothing moves. Both go back on its
 ## first step off the cell or at once when it is struck (_tend_picks).
+## Each take that moves anything keeps what the hands held at that take,
+## never an older take's (769 amended (14), playtest's second run: a sword
+## taken up by hand on the cell stayed in the pack and the rod came back).
 ## True with a pick in a hand (one already there: nothing moved).
 func pick_to_hand(by: GridEntity) -> bool:
 	var from := pick_slot(by)
@@ -9010,8 +9013,9 @@ func pick_to_hand(by: GridEntity) -> bool:
 					square = slot
 					break
 		out.append([held, hand, square])
-	if not _pick_put.has(by):
-		_pick_put[by] = {"pick": id, "pick_slot": from, "out": out, "tile": by.tile, "from": tick}
+	# A take that moved anything is read against the hands he held now: an older record on this
+	# cell (the pick put away by hand, another thing taken up) is stale (769 amended (14)).
+	_pick_put[by] = {"pick": id, "pick_slot": from, "out": out, "tile": by.tile, "from": tick}
 	return true
 
 
@@ -9065,6 +9069,8 @@ func _tend_picks() -> void:
 	for by: GridEntity in _pick_put.keys():
 		if not is_instance_valid(by) or not _alive(by):
 			_pick_put.erase(by)
+		elif by.slots.size() <= Items.RIGHT_HAND or by.slots[Items.RIGHT_HAND] != str(_pick_put[by]["pick"]):
+			_pick_put.erase(by)  # The pick put away by hand: nothing to put back (769 amended (14)).
 		elif by.hurt_tick >= int(_pick_put[by]["from"]):
 			_end_dig(by)
 			_pick_back(by)

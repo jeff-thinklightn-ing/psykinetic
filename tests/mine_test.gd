@@ -24,6 +24,7 @@ func _ready() -> void:
 	_test_knife_rings()
 	_test_pick_from_pack()
 	_test_pick_refused()
+	_test_pick_record_renewed()
 	_test_kept_and_refilled()
 	_test_workings()
 	_test_mine_look()
@@ -196,6 +197,57 @@ func _test_pick_from_pack() -> void:
 	World.tick += 1
 	_order(player, seam)
 	_check(player.slots[Items.RIGHT_HAND] == "pick" and not World._pick_put.has(player), "a pick already in hand: nothing moved, nothing kept")
+
+
+## 769 amended (14), playtest's second run (server 853 to 892): the pick
+## taken to hand (the rod and the shield out), then by hand on the same cell
+## a knife and a sword into his hand, then the seam clicked again (the sword
+## out): the step off gives back the sword, what he last held, not the rod
+## and the shield of the first take. The pick put away by hand ends the
+## first take's record at once.
+func _test_pick_record_renewed() -> void:
+	print("\n== 769 amended (14): hands changed on the cell: what comes back is what he last held ==")
+	var e := _build(["#####", "##s##", "#.P.#", "#...#", "#####"])
+	var player: Player = e["P"][0]
+	var seam: Seam = e["s"][0]
+	var start := player.tile
+	_give(player, "fishing_rod")
+	World.put_item(player, player, Items.LEFT_HAND, World.items.mint("shield", "built"))
+	var pack := Items.pack_slots_of(player.slots)
+	var pick_at: int = pack[0]
+	var knife_at: int = pack[1]
+	var sword_at: int = pack[2]
+	World.put_item(player, player, pick_at, World.items.mint("pick", "built"))
+	World.put_item(player, player, knife_at, World.items.mint("knife", "built"))
+	World.put_item(player, player, sword_at, World.items.mint("sword", "built"))
+	_order(player, seam)
+	var shield_at := player.slots.find("shield")
+	_check(player.slots[Items.RIGHT_HAND] == "pick" and player.slots[pick_at] == "fishing_rod" and Items.is_pack(shield_at),
+			"the first take: the pick in hand, the rod in its square, the shield in the pack (%s)" % [player.slots])
+	World.cancel_wind_up(player)  # Its blow long struck in the run (ticks 468 to 478).
+	player._clear_action()
+	World.tick += 1
+	_check(World.try_equip(player, player, knife_at).is_empty() and player.slots[Items.RIGHT_HAND] == "knife" and player.slots[knife_at] == "pick",
+			"by hand on the cell: the knife into his hand, the pick to its square (%s)" % [player.slots])
+	World._tend_picks()
+	_check(not World._pick_put.has(player), "the pick put away by hand: the first take's record ended")
+	World.tick += 1
+	_check(World.try_equip(player, player, sword_at).is_empty() and player.slots[Items.RIGHT_HAND] == "sword" and player.slots[sword_at] == "knife",
+			"by hand: the sword into his hand, the knife to its square (%s)" % [player.slots])
+	World._tend_picks()
+	World.tick += 1
+	_order(player, seam)
+	_check(player.slots[Items.RIGHT_HAND] == "pick" and player.slots[knife_at] == "sword" and player.tile == start,
+			"the seam clicked again: the pick in hand, the sword in its square (%s)" % [player.slots])
+	World._tend_picks()
+	player.next_move_tick = 0.0
+	_check(World.try_move(player, Vector2i(0, 1)) and player.tile != start, "a step off the cell (%s)" % player.tile)
+	World._tend_picks()
+	_check(player.slots[Items.RIGHT_HAND] == "sword" and player.slots[knife_at] == "pick" and player.slots[Items.LEFT_HAND].is_empty(),
+			"stepped off: the sword back in hand, the pick in its square, the left hand empty (%s)" % [player.slots])
+	_check(player.slots[pick_at] == "fishing_rod" and player.slots[shield_at] == "shield" and player.slots[sword_at] == "knife",
+			"the rod, the shield and the knife left where his own hand put them (%s)" % [player.slots])
+	_check(not World._pick_put.has(player), "nothing kept to put back")
 
 
 ## 769 amended (13): with the shield and no pack square for it, try_equip's
