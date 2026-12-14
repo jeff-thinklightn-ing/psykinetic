@@ -240,6 +240,12 @@ func flash_refused() -> void:
 
 
 func _process(delta: float) -> void:
+	# The engine switches processing on at ready for any script with a _process, past _init's set_process(false):
+	# with no refusal showing there is nothing to time, so a state given before the square entered the tree
+	# stays (ui's find, TASK 66: a picked target was back at rest a frame later).
+	if state != "refused":
+		set_process(false)
+		return
 	_refused_left -= delta
 	if _refused_left <= 0.0:
 		set_process(false)

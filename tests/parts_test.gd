@@ -150,6 +150,24 @@ func _test_refused() -> void:
 	_check(slot.state == "picked", "then the state it had")
 	slot.queue_free()
 	await get_tree().process_frame
+	# A state given before the square enters the tree stays there (the engine turns processing on at ready).
+	for name: String in ["picked", "in_hand", "ready"]:
+		var early := UiSlot.new()
+		early.set_state(name)
+		add_child(early)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_check(early.state == name and early.theme_type_variation == UiSlot.STATES[name] and not early.is_processing(),
+			"a square set %s before it is shown is still %s two frames on" % [name, name])
+		early.queue_free()
+	# And a refusal shown in the tree still times out to the state it had.
+	var timed := UiSlot.new()
+	add_child(timed)
+	timed.set_state("picked")
+	timed.flash_refused()
+	await get_tree().create_timer(UiSlot.REFUSED_SECONDS + 0.2).timeout
+	_check(timed.state == "picked" and not timed.is_processing(), "a refusal in the tree times out to the state it had")
+	timed.queue_free()
 
 
 func _test_tabs() -> void:
