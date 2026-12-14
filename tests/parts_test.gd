@@ -188,8 +188,11 @@ func _test_tabs() -> void:
 	tabs.hovered.connect(func(i: int, words: String, _rect: Rect2) -> void: over.append([i, words]))
 	(tabs.get_child(0) as Button).mouse_entered.emit()
 	(tabs.get_child(1) as Button).mouse_entered.emit()
+	(tabs.get_child(2) as Button).mouse_entered.emit()
 	(tabs.get_child(0) as Button).mouse_exited.emit()
-	_check(over == [[0, "Gravecutter"], [1, ""], [0, ""]] and (tabs.get_child(0) as Button).tooltip_text == "",
+	(tabs.get_child(2) as Button).mouse_exited.emit()
+	# Each tab's own index and words (every connection carries its own, not the loop's last).
+	_check(over == [[0, "Gravecutter"], [1, ""], [2, "Whisper"], [0, ""], [2, ""]] and (tabs.get_child(0) as Button).tooltip_text == "",
 		"a closed tab's words come by hovered, as the window's own caption; the open one's none; no Godot tooltip")
 	tabs._choose(2)
 	_check((tabs.get_child(2) as Button).text == "Whisper" and (tabs.get_child(1) as Button).text == ""
