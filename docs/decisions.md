@@ -56913,6 +56913,19 @@ name him, he has a row, and a Give banks the yield in the town's store, paid as 
 again takes it back and the keeper's row goes. Server only (levels/economy.json read by the server, no drawn level);
 protocol unchanged; no class_name. Not ruled here: a resident taker asleep or indoors (listed).
 
+835 amended (11) (economy, TASK 67, the coordinator's ruling after playtest's W9; label from tools/decision_number.sh):
+Rolf's word on a raw he takes is once a visit for that raw. In W9, joined, he said the fish's line at the morning's
+sale and nothing on the first ore 720 s later: Main._keeper_takes_at was kept by the player alone, and World.tick is the
+zone's own count (World.enter swaps it; World.step steps a zone only while a player is in it), so the town's zone counted
+under KEEPER_TAKES_QUIET's ten minutes across the trip to Hollowfell and back. The mark is now kept by player and raw
+("<player id>|<raw>": tick, in memory only, never saved, printed or sent). Main._keeper_takes_lines gives every raw of
+a Give he took with a line, each once, in the order given; Main._keeper_takes_due says the first not said to that
+player within the quiet and marks it; _keeper_takes_line is the first line, as before. economy_test, in
+_test_keeper_takes_ore: fish then ore within the quiet, both said; ore again, and fish with ore, held; another player's
+first ore said; past ore's quiet, his ore word again, the fish still held (with the mark by player alone, the ore rows
+fail as W9 did). Server only; protocol unchanged; no class_name; no levels/ file; no bullet until playtest hears the ore
+word joined.
+
 ## 838. Layout sense in every generated map: the hold and Hollowfell laid to every rule
 
 Release's number; the roadmap's step 4 (dungeon leads), the coordinator's plan and passes on the

@@ -21737,7 +21737,7 @@ func give(player: Player, args: Dictionary) -> Array:
 		_keeper_says(body, "back", player)  # Starter gear handed back (807 amended (5)): no thanks owed, his own word.
 	_taken_back = 0
 	if body.worker_id.begins_with(Offers.VENDOR):
-		_keeper_takes_said(body, player, _keeper_takes_line(body.worker_id, _given_ids))
+		_keeper_takes_said(body, player, _keeper_takes_lines(body.worker_id, _given_ids))
 	_send_offers(body, player.player_id, player.owner_peer)
 	if bool(args.get("barter", false)) and not body.worker_id.begins_with(Offers.VENDOR):
 		_send_barter(player, body, "", body.worker_id)  # A maker's window (ui): its pack list fresh for Sell.
@@ -21806,27 +21806,49 @@ func _keeper_took_raw(worker: String, ids: Array) -> bool:
 ## ones. I'll take those."}; 835 amended (10), ore's, voice's; a plain string, older rules, every raw's): the first of [param ids]
 ## (give_to's _given_ids) that he took by keeper_takes and whose raw has a line; "" for none (fish and ore have one).
 func _keeper_takes_line(worker: String, ids: Array) -> String:
+	var lines := _keeper_takes_lines(worker, ids)
+	return str(lines[0][1]) if not lines.is_empty() else ""
+
+
+## Every raw of [param ids] the stall's keeper took by keeper_takes that has a line, each once, in the
+## order given: [[raw, line], ...] (_keeper_takes_line's first; _keeper_takes_said's to choose from).
+func _keeper_takes_lines(worker: String, ids: Array) -> Array:
 	var town := worker.trim_prefix(Offers.VENDOR)
 	var say: Variant = World.economy.rules.get("vendor", {}).get("takes_say", "")
+	var out: Array = []
+	var seen := {}
 	for id: Variant in ids:
 		var yields := Items.yield_of(str(id))
 		var raw := str(yields.keys()[0]) if not yields.is_empty() else ""
-		if raw.is_empty() or not keeper_takes(town, raw):
+		if raw.is_empty() or seen.has(raw) or not keeper_takes(town, raw):
 			continue
+		seen[raw] = true
 		var line := str((say as Dictionary).get(raw, "")) if say is Dictionary else str(say)
 		if not line.is_empty():
-			return line
+			out.append([raw, line])
+	return out
+
+
+## The stall's keeper says the first of [param lines] (_keeper_takes_lines') he has not said to
+## [param player] within KEEPER_TAKES_QUIET steps, for its raw (835 amended (11)).
+func _keeper_takes_said(keeper: Resident, player: Player, lines: Array) -> void:
+	var line := _keeper_takes_due(player.player_id, lines)
+	if not line.is_empty():
+		_resident_says(keeper, line, "", player)
+
+
+## The line of [param lines] ([[raw, line], ...]) the keeper says now to player [param player_id],
+## marked said; "" for none. Once a visit for each raw (835 amended (11), playtest's W9: fish sold
+## in the morning held his first word on ore, the mark kept by player alone, and the town's zone
+## counts no steps while its player is away, so a trip to Hollowfell and back fell inside the quiet).
+func _keeper_takes_due(player_id: String, lines: Array) -> String:
+	for each: Array in lines:
+		var key := "%s|%s" % [player_id, each[0]]
+		if World.tick - int(_keeper_takes_at.get(key, -KEEPER_TAKES_QUIET)) < KEEPER_TAKES_QUIET:
+			continue
+		_keeper_takes_at[key] = World.tick
+		return str(each[1])
 	return ""
-
-
-## The stall's keeper says [param line] (_keeper_takes_line's), once a visit: not again to the
-## same player within KEEPER_TAKES_QUIET steps.
-func _keeper_takes_said(keeper: Resident, player: Player, line: String) -> void:
-	var last := int(_keeper_takes_at.get(player.player_id, -KEEPER_TAKES_QUIET))
-	if line.is_empty() or World.tick - last < KEEPER_TAKES_QUIET:
-		return
-	_keeper_takes_at[player.player_id] = World.tick
-	_resident_says(keeper, line, "", player)
 
 
 ## The item ids give_to last banked (856, for _keeper_took_raw), read before
@@ -21834,7 +21856,8 @@ func _keeper_takes_said(keeper: Resident, player: Player, line: String) -> void:
 var _given_ids: Array = []
 ## A visit, for the keeper's word on what he took (856): ten minutes.
 const KEEPER_TAKES_QUIET := 10 * 60 * World.TICK_RATE
-## When the stall's keeper last said takes_say to each player (856): {player id: tick}; not saved.
+## When the stall's keeper last said takes_say to each player of each raw (856; 835 amended (11)):
+## {"<player id>|<raw>": tick}; in memory only, not saved, never printed or sent.
 var _keeper_takes_at: Dictionary = {}
 
 

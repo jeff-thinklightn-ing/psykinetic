@@ -1505,6 +1505,28 @@ func _test_keeper_takes_ore(host: Player, me: String) -> void:
 	_check(said is Dictionary and _main._keeper_takes_line(Offers.VENDOR + STORE, ["fish"]) == "Fresh ones. I'll take those."
 		and _main._keeper_takes_line(Offers.VENDOR + STORE, ["ore_sack"]) == ORE_SAY and _main._keeper_takes_line(Offers.VENDOR + STORE, ["fish", "ore_sack"]) == "Fresh ones. I'll take those.",
 		"fish taken: his line, as before; ore taken: ore's; the first given that has one is said (%s)" % [said])
+	# Once a visit for each raw (835 amended (11), playtest's W9): fish then ore within the quiet, both said;
+	# a second ore within it, held; another player's first ore said; past the quiet, said again.
+	var keeper := Offers.VENDOR + STORE
+	var fish_lines: Array = _main._keeper_takes_lines(keeper, ["fish"])
+	var ore_lines: Array = _main._keeper_takes_lines(keeper, ["ore_sack", "ore_sack"])
+	_check(ore_lines == [["ore", ORE_SAY]] and _main._keeper_takes_lines(keeper, ["ore_sack", "fish", "ore_sack"]).size() == 2,
+		"his lines by raw, each once, in the order given (%s)" % [ore_lines])
+	var quiet_ids := ["ec_quiet_a", "ec_quiet_b"]
+	var fish_said: String = _main._keeper_takes_due(quiet_ids[0], fish_lines)
+	var ore_said: String = _main._keeper_takes_due(quiet_ids[0], ore_lines)
+	var ore_again: String = _main._keeper_takes_due(quiet_ids[0], ore_lines)
+	var both_again: String = _main._keeper_takes_due(quiet_ids[0], _main._keeper_takes_lines(keeper, ["fish", "ore_sack"]))
+	var other: String = _main._keeper_takes_due(quiet_ids[1], ore_lines)
+	_check(fish_said == "Fresh ones. I'll take those." and ore_said == ORE_SAY and ore_again == "" and both_again == "" and other == ORE_SAY,
+		"fish then ore within the quiet: both said; ore again, and fish with ore, held; another player's first ore said (%s)"
+			% [[fish_said, ore_said, ore_again, both_again, other]])
+	_main._keeper_takes_at["%s|ore" % quiet_ids[0]] = World.tick - Main.KEEPER_TAKES_QUIET
+	_check(_main._keeper_takes_due(quiet_ids[0], _main._keeper_takes_lines(keeper, ["fish", "ore_sack"])) == ORE_SAY,
+		"past ore's quiet, his ore word again, the fish still held")
+	for key: String in _main._keeper_takes_at.keys():
+		if key.get_slice("|", 0) in quiet_ids:
+			_main._keeper_takes_at.erase(key)
 	rule["takes_say"] = {"fish": "Fresh ones. I'll take those."}
 	_check(_main._keeper_takes_line(Offers.VENDOR + STORE, ["ore_sack"]) == "", "a raw he takes with no line of its own: nothing said")
 	rule["takes_say"] = "Old words."
