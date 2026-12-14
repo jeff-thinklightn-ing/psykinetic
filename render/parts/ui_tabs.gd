@@ -8,11 +8,17 @@ extends HBoxContainer
 ## remake, its picture and its own name, ui-design's C:/dev/review/ui-design/store66/): pictures
 ## given, the strip shows even for one tab, since the tab names what the rows under it are for.
 ## The picture's size and its gap to the words are the Tab type's (icon_max_width, h_separation).
+## With pictures, only the open tab shows its words; the others show their picture alone, their words on
+## hover (the tab's tooltip): three things' names side by side outrun the store's half and the docked
+## window (the coordinator's approval of the store66 sheets, 12-13).
 
 signal chosen(index: int)
 
 var current := -1
 var _group := ButtonGroup.new()
+## Every tab's words as given (a pictured tab not open shows none of its own).
+var _names: Array[String] = []
+var _pictured := false
 
 
 func _init() -> void:
@@ -26,6 +32,8 @@ func set_tabs(names: Array[String], open := 0, pictures: Array[Texture2D] = []) 
 		remove_child(old)
 		old.queue_free()
 	_group = ButtonGroup.new()
+	_names = names.duplicate()
+	_pictured = not pictures.is_empty()
 	for i in names.size():
 		var tab := Button.new()
 		tab.theme_type_variation = &"Tab"
@@ -49,6 +57,7 @@ func show_tab(index: int) -> void:
 		return
 	current = index
 	(get_child(index) as Button).set_pressed_no_signal(true)
+	_show_words()
 
 
 ## Tab [param index]'s picture, once it is drawn (an ItemIcons texture arrives a frame or more late).
@@ -58,14 +67,22 @@ func set_picture(index: int, picture: Texture2D) -> void:
 
 
 func names() -> Array[String]:
-	var out: Array[String] = []
-	for tab in get_children():
-		out.append((tab as Button).text)
-	return out
+	return _names.duplicate()
 
 
 func _choose(index: int) -> void:
 	if index == current:
 		return
 	current = index
+	_show_words()
 	chosen.emit(index)
+
+
+## Pictured tabs: the open one its words, the rest their words on hover alone. Tabs without pictures keep theirs.
+func _show_words() -> void:
+	if not _pictured:
+		return
+	for i in get_child_count():
+		var tab := get_child(i) as Button
+		tab.text = _names[i] if i == current else ""
+		tab.tooltip_text = "" if i == current else _names[i]

@@ -176,6 +176,20 @@ func _test_tabs() -> void:
 	tabs.set_picture(0, picture)
 	_check((tabs.get_child(0) as Button).icon == picture and tabs.names() == things, "its picture once drawn, its words as given")
 	_check(tabs.get_theme_constant(&"icon_max_width", &"Tab") > 0, "the picture's size is the Tab type's")
+	# Several things: the open tab its words, the rest their picture, their words on hover; a click moves the words.
+	var three: Array[String] = ["Gravecutter", "Old Rook", "Whisper"]
+	var three_pictures: Array[Texture2D] = [picture, picture, picture]
+	tabs.set_tabs(three, 1, three_pictures)
+	var shown: Array[String] = []
+	for tab in tabs.get_children():
+		shown.append((tab as Button).text)
+	_check(shown == ["", "Old Rook", ""] and (tabs.get_child(0) as Button).tooltip_text == "Gravecutter"
+		and (tabs.get_child(1) as Button).tooltip_text == "", "the open tab its words, the rest theirs on hover")
+	tabs._choose(2)
+	_check((tabs.get_child(2) as Button).text == "Whisper" and (tabs.get_child(1) as Button).text == ""
+		and (tabs.get_child(1) as Button).tooltip_text == "Old Rook" and tabs.names() == three, "a click moves the words; names() keeps all")
+	tabs.set_tabs(heads)
+	_check(tabs.names() == heads and (tabs.get_child(1) as Button).text == "Donate", "the head's places keep every word")
 	tabs.queue_free()
 
 
