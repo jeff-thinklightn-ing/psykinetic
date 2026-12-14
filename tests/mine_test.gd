@@ -25,6 +25,7 @@ func _ready() -> void:
 	_test_pick_from_pack()
 	_test_pick_refused()
 	_test_pick_record_renewed()
+	_test_weapon_while_digging()
 	_test_kept_and_refilled()
 	_test_workings()
 	_test_mine_look()
@@ -248,6 +249,37 @@ func _test_pick_record_renewed() -> void:
 	_check(player.slots[pick_at] == "fishing_rod" and player.slots[shield_at] == "shield" and player.slots[sword_at] == "knife",
 			"the rod, the shield and the knife left where his own hand put them (%s)" % [player.slots])
 	_check(not World._pick_put.has(player), "nothing kept to put back")
+
+
+## 857 amended (1): a weapon arriving while the pick is out to dig does not
+## take its hand (the dig's own hand-back keeps it); once the dig's things are
+## back, a weapon arriving over a pick held does.
+func _test_weapon_while_digging() -> void:
+	print("\n== 857 amended (1): mid-dig a weapon arriving leaves the pick in hand ==")
+	var e := _build(["#####", "##s##", "#.P.#", "#...#", "#####"])
+	var player: Player = e["P"][0]
+	var seam: Seam = e["s"][0]
+	_give(player, "sword")
+	var square: int = Items.pack_slots_of(player.slots)[0]
+	World.put_item(player, player, square, World.items.mint("pick", "built"))
+	_order(player, seam)
+	_check(player.slots[Items.RIGHT_HAND] == "pick" and World._pick_put.has(player), "the pick taken up to dig (%s)" % [player.slots])
+	var dagger := World.items.mint("dagger", "built")
+	var slot: int = World.arrival_slot(player, dagger)
+	_check(slot != Items.RIGHT_HAND and player.slots[Items.RIGHT_HAND] == "pick" and player.slots[square] == "sword",
+		"mid-dig, a dagger arriving: not the right hand (%d), the pick in hand, the sword in its square (%s)" % [slot, player.slots])
+	World.items.end(dagger, "gone")
+	World.cancel_wind_up(player)
+	player._clear_action()
+	player.next_move_tick = 0.0
+	World.try_move(player, Vector2i(0, 1))
+	World._tend_picks()
+	_check(player.slots[Items.RIGHT_HAND] == "sword" and not World._pick_put.has(player), "stepped off: the sword back in hand (%s)" % [player.slots])
+	World.try_transfer(player, player, square, player, Items.RIGHT_HAND)  # By hand: the pick held, the sword to its square.
+	var second := World.items.mint("dagger", "built")
+	_check(player.slots[Items.RIGHT_HAND] == "pick" and World.arrival_slot(player, second) == Items.RIGHT_HAND and Items.is_pack(player.slots.find("pick")),
+		"the pick held by hand, no dig: a dagger arriving takes the right hand, the pick to the pack (%s)" % [player.slots])
+	World.items.end(second, "gone")
 
 
 ## 769 amended (13): with the shield and no pack square for it, try_equip's

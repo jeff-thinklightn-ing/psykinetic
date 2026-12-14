@@ -7028,7 +7028,7 @@ func _near_slot(by: GridEntity, uid: int) -> int:
 func _pick_unit(by: GridEntity, cell: Vector2i, index: int, slot := -1) -> bool:
 	var uid := ground_uids(cell)[index]
 	if slot < 0:
-		slot = room_for(by, uid)
+		slot = arrival_slot(by, uid)  # A weapon over a tool (857 amended (1)).
 	if slot < 0:
 		return false
 	take_from_ground(cell, index)
@@ -7094,16 +7094,54 @@ func room_for(entity: GridEntity, uid: int) -> int:
 	return free_slot_for(entity, items.id_of(uid))
 
 
+## A tool that comes to a player's hand on its own when used, and is no
+## weapon to fight with (857 amended (1)): the rod (use "fish", 805 amended
+## (11)) and a digging tool (Seam.bites, 769 amended (13)).
+func hand_tool(id: String) -> bool:
+	return not id.is_empty() and (str(Items.def(id).get("use", "")) == "fish" or Seam.bites(id))
+
+
+## room_for, for a thing arriving in [param entity]'s slots (bought at a
+## stall, given, a find, picked up), and room made for it (857 amended (1),
+## playtest's second run: a bought sword went to his free left hand and he
+## fought with the rod in his right): a player's weapon (not a shield, not a
+## hand_tool), while his right hand holds a hand_tool, sends the tool to a
+## free pack square and takes the right hand, if its hands allow it. Not
+## while the tool was taken up to fish or dig (_fishing, _rod_put, _pick_put:
+## their own hand-backs); not onto a stack it joins. Else room_for's slot.
+func arrival_slot(entity: GridEntity, uid: int) -> int:
+	var slot := room_for(entity, uid)
+	var id := items.id_of(uid)
+	if not entity is Player or not has_hands(entity) or entity.slots.size() <= Items.LEFT_HAND \
+			or not Items.wielded(id) or Items.has_tag(id, "shield") or hand_tool(id) \
+			or not hand_tool(entity.slots[Items.RIGHT_HAND]) \
+			or (slot >= 0 and not entity.slots[slot].is_empty()) \
+			or _fishing.has(entity) or _rod_put.has(entity) or _pick_put.has(entity):
+		return slot
+	var free := free_pack_slot(entity)
+	if free < 0:
+		return slot
+	var trial := entity.slots.duplicate()
+	trial[free] = trial[Items.RIGHT_HAND]
+	trial[Items.RIGHT_HAND] = id
+	if not hands_allow(entity, trial) or not try_transfer(entity, entity, Items.RIGHT_HAND, entity, free):
+		return slot
+	return Items.RIGHT_HAND
+
+
 ## The slot [param entity] would take [param id] into, pack first (the
 ## coordinator's rule for the store, 857): a wielded thing (Items.wielded:
 ## a weapon, a shield, the rod) to a free hand that can hold it (the right
 ## first; a two-handed thing both hands free), else the first free pack
 ## slot; anything else (a pelt, a fish, herbs, a kit) to the first free pack
-## slot, a hand only when the pack is full; -1 for none.
+## slot, a hand only when the pack is full; -1 for none. A player's tool
+## (hand_tool: the rod, the pick) to the pack as a pelt is (857 amended (1)):
+## it comes to hand itself at the water (805 amended (11)) and the seam (769
+## amended (13)).
 func free_slot_for(entity: GridEntity, id: String) -> int:
 	if has_hands(entity):
 		var packed := free_pack_slot(entity)
-		if packed >= 0 and not Items.wielded(id):
+		if packed >= 0 and (not Items.wielded(id) or (entity is Player and hand_tool(id))):
 			return packed
 		for hand in [Items.RIGHT_HAND, Items.LEFT_HAND]:
 			if entity.slots[hand].is_empty():

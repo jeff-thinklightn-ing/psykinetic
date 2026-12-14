@@ -25183,7 +25183,7 @@ func _hand_item(player_id: String, item_id: String, from_name: String, starter :
 		var uid := World.items.mint(item_id, "made", from_name, World.zone.name, entity.tile)
 		if starter:
 			World.mark_starter(uid)  # Before it finds a stack (736): marked alone, never the stack it joins.
-		var slot := World.room_for(entity, uid)  # Onto a stack of its kind first (decision 619).
+		var slot := World.arrival_slot(entity, uid)  # Onto a stack of its kind first (decision 619); a weapon over a tool, 857 amended (1).
 		if slot < 0 or not World.put_item(entity, entity, slot, uid):
 			World.put_on_ground(uid, entity.tile)
 		return true
@@ -29208,7 +29208,7 @@ func _take_row(player: Player, record: PlayerRecord, key: String, chest: Chest, 
 		var kept := 0
 		for n in count:
 			var uid := _mint_find(id, place, zone_name, tile, chest)
-			var slot := World.room_for(player, uid)  # Onto a stack of its kind first (decision 619).
+			var slot := World.arrival_slot(player, uid)  # Onto a stack of its kind first (decision 619); a weapon over a tool, 857 amended (1).
 			if slot < 0 or not World.put_item(player, player, slot, uid):
 				World.items.end(uid, "unmade", "no room", zone_name, tile)
 				break
@@ -29297,7 +29297,7 @@ func _give_cache(player: Player, record: PlayerRecord, key: String, table: Strin
 		for n in int(row["count"]):
 			var id: String = row["id"]
 			var uid := _mint_find(id, place, zone_name, tile, from)
-			var slot := World.room_for(player, uid)  # Onto a stack of its kind first (decision 619).
+			var slot := World.arrival_slot(player, uid)  # Onto a stack of its kind first (decision 619); a weapon over a tool, 857 amended (1).
 			var into := kept
 			if slot < 0 or not World.put_item(player, player, slot, uid):
 				if World.put_on_ground(uid, player.tile) == World.NO_CELL:

@@ -92,6 +92,7 @@ func _ready() -> void:
 	_test_charm()  # Before fishing: its steps would shift the timed checks.
 	_test_fishing()  # Last: its casts' ticks, and it clears the host (805 amended (3)).
 	_test_pack_first()
+	_test_weapon_over_tool()
 
 	DirAccess.remove_absolute(Net.state_path)
 	Net.state_path = ""
@@ -4632,6 +4633,16 @@ func _test_fishing_that_works(host: Player, water: Vector2i, caught: Array) -> v
 	_steps(1)
 	_check(host.fishing.is_empty() and World.fish_broke_why == "hurt" and host.slots[Items.RIGHT_HAND] == "sword",
 		"struck mid-cast: reeled in, the sword back in hand at once (%s, %s)" % [World.fish_broke_why, Array(host.slots)])
+	# 857 amended (1): mid-cast a weapon given does not take the rod's hand (its own hand-back keeps it): the left as before.
+	_check(World.try_fish(host, water) and host.slots[Items.RIGHT_HAND] == "fishing_rod" and _main._hand_item(host.player_id, "dagger", "test")
+			and host.slots[Items.RIGHT_HAND] == "fishing_rod" and host.slots[Items.LEFT_HAND] == "dagger" and host.slots[packed] == "sword",
+		"mid-cast, a dagger given: to the free left hand, the rod left in his right (%s)" % [Array(host.slots)])
+	var probe := World.items.mint("knife", "built")
+	_check(World.hand_tool("fishing_rod") and World.arrival_slot(host, probe) != Items.RIGHT_HAND and host.slots[Items.RIGHT_HAND] == "fishing_rod",
+		"and arrival_slot mid-cast names no right hand, nothing moved (%s)" % [Array(host.slots)])
+	World.items.end(probe, "gone")
+	host.hurt_tick = World.tick
+	_steps(1)
 	# Empty hands, the rod alone in the pack: its square is kept for it, the
 	# perch to the next free one, and the rod back in its own (805 amended
 	# (19), playtest's pondbeast run: the first perch took the rod's square).
@@ -4820,8 +4831,9 @@ func _test_pack_first() -> void:
 	var first_pack := World.free_pack_slot(host)
 	_check(World.free_slot_for(host, "bear_pelt") == first_pack and World.free_slot_for(host, "fish") == first_pack,
 		"empty hands: a pelt and a fish go to the pack's first square (%d), not the fist" % first_pack)
-	_check(World.free_slot_for(host, "sword") == Items.RIGHT_HAND and World.free_slot_for(host, "fishing_rod") == Items.RIGHT_HAND,
-		"a sword and the rod to the right hand, ready")
+	_check(World.free_slot_for(host, "sword") == Items.RIGHT_HAND and World.free_slot_for(host, "fishing_rod") == first_pack
+			and World.free_slot_for(host, "pick") == first_pack,
+		"a sword to the right hand, ready; the rod and the pick to the pack (857 amended (1): they come to hand at the water and the seam)")
 	var fish := _give(host, "fish", World.free_slot_for(host, "fish"))
 	_check(World.slot_of_unit(host, fish) == first_pack and host.slots[Items.RIGHT_HAND].is_empty(), "the fish in the pack, the hands empty")
 	var second := World.items.mint("fish", "caught")
@@ -4890,6 +4902,45 @@ func _test_pack_first() -> void:
 			World.items.end(World.take_from_ground(each, at), "gone")
 	_clear(pet)
 	World.set_slots(pet, had, had_uids)
+	_clear(host)
+
+## 857 amended (1), playtest's second run (server 163, 424 to 429): the rod
+## bought at Rolf's went to his right hand, the sword bought after to his
+## free left, and he fought with the rod. Now a player's tool arriving (the
+## rod, the pick) goes to the pack; a weapon arriving (bought, given, picked
+## up) while his right hand holds a tool sends the tool to a free pack square
+## and takes the right hand; a shield still goes to the left hand.
+func _test_weapon_over_tool() -> void:
+	print("\n== 857 amended (1): a tool arriving to the pack; a weapon arriving over a tool takes the right hand ==")
+	var host := _player(Net.local_id)
+	_clear(host)
+	var first_pack := World.free_pack_slot(host)
+	_check(_main._hand_item(host.player_id, "fishing_rod", "test", true) and host.slots[first_pack] == "fishing_rod"
+			and host.slots[Items.RIGHT_HAND].is_empty(), "a rod from the stall, empty hands: to the pack, the hands left empty (%s)" % [Array(host.slots)])
+	_check(_main._hand_item(host.player_id, "pick", "test", true) and Items.is_pack(Array(host.slots).find("pick"))
+			and host.slots[Items.RIGHT_HAND].is_empty(), "a pick from the stall: to the pack too (%s)" % [Array(host.slots)])
+	_clear(host)
+	_give(host, "fishing_rod", Items.RIGHT_HAND)
+	_check(_main._hand_item(host.player_id, "sword", "test", true) and host.slots[Items.RIGHT_HAND] == "sword"
+			and host.slots[first_pack] == "fishing_rod" and host.slots[Items.LEFT_HAND].is_empty(),
+		"the rod in his right hand, a sword from the stall: the sword to the right hand, the rod to the pack (%s)" % [Array(host.slots)])
+	_check(_main._hand_item(host.player_id, "shield", "test", true) and host.slots[Items.LEFT_HAND] == "shield" and host.slots[Items.RIGHT_HAND] == "sword",
+		"a shield after it: to the left hand (%s)" % [Array(host.slots)])
+	_clear(host)
+	_give(host, "fishing_rod", Items.RIGHT_HAND)
+	_check(_main._hand_item(host.player_id, "shield", "test", true) and host.slots[Items.LEFT_HAND] == "shield" and host.slots[Items.RIGHT_HAND] == "fishing_rod",
+		"the rod in hand, a shield: to the left hand as before, the rod stays (%s)" % [Array(host.slots)])
+	_clear(host)
+	_give(host, "pick", Items.RIGHT_HAND)
+	_check(_main._hand_item(host.player_id, "sword", "test") and host.slots[Items.RIGHT_HAND] == "sword" and host.slots[first_pack] == "pick",
+		"a pick in his right hand (not taken up to dig), a sword given: the sword to hand, the pick to the pack (%s)" % [Array(host.slots)])
+	_clear(host)
+	_give(host, "fishing_rod", Items.RIGHT_HAND)
+	var lying := World.items.mint("sword", "built")
+	var cell := World.put_on_ground(lying, host.tile)
+	_check(cell == host.tile and World._pick_unit(host, cell, Array(World.ground_uids(cell)).find(lying))
+			and host.slots[Items.RIGHT_HAND] == "sword" and host.slots[first_pack] == "fishing_rod",
+		"a sword picked up from his feet, the rod in hand: the sword to hand, the rod to the pack (%s)" % [Array(host.slots)])
 	_clear(host)
 
 

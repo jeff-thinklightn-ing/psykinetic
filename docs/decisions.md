@@ -57729,6 +57729,29 @@ sword and the rod to the right hand, a stack joined in the pack, a full pack's p
 to his pack with his free hand left free, a full companion's catch into her keeper's pack, neither with room: at
 her feet with his empty hand left empty). Server only; protocol unchanged; no new class_name; no bullet (a
 pelt no longer in the fist is how it should always have been; voice may want one).
+
+857 amended (1) (items'; the coordinator, from playtest's second run of the iron loop: server 163, 424 to 429).
+The rod the newcomer got at Rolf's stall went into his right hand, as this rule sends anything wielded to a
+free hand. The sword he bought next went into his free left hand. The shield's double click put the shield in
+his left hand and the sword in the pack, so he dug and fought with the rod in his right hand, and the first
+seam's fight took him from 17 hp to 3. Nobody told him, and nothing should have had to. Now, for a player only:
+a tool that arrives (World.hand_tool: the rod, use "fish", or a digging tool, Seam.bites) goes to the pack, and
+to a hand only when the pack is full, as a pelt does (World.free_slot_for). Both come to hand by themselves when
+used: the rod at the water (805 amended (11)), the pick at the seam (769 amended (13)). A weapon that arrives
+(bought at a stall, given, a find, picked up: World.arrival_slot, called by Main._hand_item, Main's two find
+paths and World._pick_unit) while his right hand holds a hand_tool sends the tool to a free pack square and
+takes the right hand, if his hands allow it. Not for a shield (to the left hand as before), not onto a stack it
+joins, and not while the tool was taken up to fish or dig (World._fishing, _rod_put, _pick_put), whose own
+hand-backs keep it. Unchanged: try_equip (the double click: a one-hander already takes the right hand and sends
+the tool to its square), the counter buy (World.try_buy, the pack first), and companions (she needs her pick
+in her own hands, 769 amended (10)). items_test _test_pack_first (the rod and the pick to the pack, not the
+right hand), _test_weapon_over_tool (from the stall: the rod and the pick to the pack; the rod in hand, a sword
+takes the right hand and the rod goes to the pack; a shield after it to the left; the rod in hand, a shield to
+the left and the rod stays; a pick held, a sword given; a sword picked up over the rod), the fishing rows
+(mid-cast a dagger given goes to the left hand, the rod stays); mine_test _test_weapon_while_digging (mid-dig
+the pick stays in hand; held by hand with no dig, a dagger takes the right hand). Server side (the
+authority's World); protocol unchanged; no new class_name. No bullet unless voice words one from a joined run.
+
 ## 856. A new player's first money: the first rod free, and Rolf takes fish
 
 The coordinator's go (2026-11-10), from economy's blind runs on v0.1.210: a new player starts with an
