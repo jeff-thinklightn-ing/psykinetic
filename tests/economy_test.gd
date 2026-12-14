@@ -1330,12 +1330,12 @@ func _test_print_names() -> void:
 	var said := "\n".join(printed.lines)
 	_check(paid == 8 and player_back > 0 and hers_back > 0 and stayer_back > 0, "the loan paid, three returns opened")
 	_check(not pid in said.to_lower() and not pid.left(8) in said.to_lower(), "no printed line carries the id or its first letters:\n%s" % said)
-	_check("debt:%s banked 8 gold" % tag in said and "(from a player paid 8 of Bram's debt to the town)" in said,
-		"the debt's banking: by debt:<its tag>, the from words with the same tag")
+	_check(("[stockpile] 8 gold banked at %s," % TOWN) in said and not "debt to the town" in said and not "debt:" in said,
+		"the debt's banking: what, how many and where; no by and no from (835 amended (10))")
 	_check(said.count("%s (player) to be brought back" % tag) == 1 and said.count("%s (companion) to be brought back" % tag) == 1
 		and said.count("%s (resident) to be brought back" % tag) == 1, "a player, their companion and their staying companion brought back: one tag, the pair's")
-	_check(not "Wren" in said and "folk:companion:%s banked 3 gold" % tag in said and "(from %s bought food" % tag in said,
-		"a staying companion's name, in her worker id and the from words, by the tag, with the World's zone not hers")
+	_check(not "Wren" in said and ("[stockpile] 3 gold banked at %s," % TOWN) in said and not "bought food" in said,
+		"a staying companion's banking: no name, no by and no from, with the World's zone not hers (835 amended (10))")
 	var last: Dictionary = economy.stockpile.ledger(TOWN).back()
 	_check(last["by"] == "folk:companion:Wren" and last["from"] == "Wren bought food from the store for 3 gold", "the ledger keeps by and from as written (%s)" % [last])
 
@@ -1475,10 +1475,12 @@ func _test_keeper_takes_ore(host: Player, me: String) -> void:
 			handed.append([place, count])
 	World.handed_in.connect(hear)
 	rule["takes"] = shipped.duplicate()
+	rule["takes_say"] = Production.read_rules(Economy.PATH)["vendor"].get("takes_say")
 	for smith: Array in [["ec_ore_smith", "a resident's worker"], ["companion:Cael", "a companion working as smith (W6)"]]:
 		World.production.add_worker(smith[0], "Odo" if smith[0] == "ec_ore_smith" else "Cael", ["smith"], STORE,
 			"placeholder" if smith[0] == "ec_ore_smith" else smith[0])
-		_check(_main.receiver_for(STORE, "ore") == smith[0], "%s is home: ore's receiver is the smith (%s)" % [smith[1], _main.receiver_for(STORE, "ore")])
+		var receiver: String = smith[0] if smith[0] == "ec_ore_smith" else Offers.VENDOR + STORE  # 835 amended (10): she is never the one.
+		_check(_main.receiver_for(STORE, "ore") == receiver, "%s is home: ore's receiver is %s (%s)" % [smith[1], receiver, _main.receiver_for(STORE, "ore")])
 		_main._hand_item(me, "ore_sack", "test")
 		var rows: Array = _main.person_takes(host, Offers.VENDOR + STORE).filter(func(row: Dictionary) -> bool: return row["what"] == "ore_sack")
 		_check(rows.size() == 1 and rows[0]["raw"] == "ore" and int(rows[0]["gold"]) >= 1,
@@ -1492,20 +1494,76 @@ func _test_keeper_takes_ore(host: Player, me: String) -> void:
 			and World.stockpile.count(STORE, "ore") == store + 5 and handed == [[STORE, 5]],
 			"%s home: given to Rolf, 5 ore banked in the town's store, paid what was quoted, handed_in fired (ore %d -> %d; %s)"
 				% [smith[1], store, World.stockpile.count(STORE, "ore"), handed])
-		_check(_main._keeper_takes_line(Offers.VENDOR + STORE, _main._given_ids) == "" and _main._given_ids == ["ore_sack"],
-			"%s home: Rolf's fish line is not said of the ore (%s)" % [smith[1], _main._keeper_takes_line(Offers.VENDOR + STORE, _main._given_ids)])
+		_check(_main._keeper_takes_line(Offers.VENDOR + STORE, _main._given_ids) == ORE_SAY and _main._given_ids == ["ore_sack"],
+			"%s home: Rolf's ore line, not the fish's, is said of the ore (%s)" % [smith[1], _main._keeper_takes_line(Offers.VENDOR + STORE, _main._given_ids)])
 		World.production.remove_worker(smith[0])
 	World.handed_in.disconnect(hear)
-	# His word is the fish's alone (economy.json takes_say by raw); a plain string, older rules, is every raw's.
+	# His word by raw (economy.json takes_say: the fish's, and ore's since 835 amended (10)); a raw with none says
+	# nothing; a plain string, older rules, is every raw's.
 	var said: Variant = Production.read_rules(Economy.PATH)["vendor"].get("takes_say")
 	rule["takes_say"] = said
 	_check(said is Dictionary and _main._keeper_takes_line(Offers.VENDOR + STORE, ["fish"]) == "Fresh ones. I'll take those."
-		and _main._keeper_takes_line(Offers.VENDOR + STORE, ["ore_sack"]) == "" and _main._keeper_takes_line(Offers.VENDOR + STORE, ["ore_sack", "fish"]) == "Fresh ones. I'll take those.",
-		"fish taken: his line, as before; ore taken: nothing said (%s)" % [said])
+		and _main._keeper_takes_line(Offers.VENDOR + STORE, ["ore_sack"]) == ORE_SAY and _main._keeper_takes_line(Offers.VENDOR + STORE, ["fish", "ore_sack"]) == "Fresh ones. I'll take those.",
+		"fish taken: his line, as before; ore taken: ore's; the first given that has one is said (%s)" % [said])
+	rule["takes_say"] = {"fish": "Fresh ones. I'll take those."}
+	_check(_main._keeper_takes_line(Offers.VENDOR + STORE, ["ore_sack"]) == "", "a raw he takes with no line of its own: nothing said")
 	rule["takes_say"] = "Old words."
 	_check(_main._keeper_takes_line(Offers.VENDOR + STORE, ["ore_sack"]) == "Old words.", "a plain takes_say is every raw's he takes")
 	rule.erase("takes_say")
 	rule.erase("takes")
+
+
+## Rolf's line on ore taken (economy.json vendor.takes_say.ore, voice's; 835 amended (10)).
+const ORE_SAY := "Hollowfell ore, is it? That's welcome."
+
+
+## 835 amended (10) (TASK 67, the coordinator's ruling: the ore rule made general): a companion
+## working in the town as carpenter or cook (companion_traits' trades) has no body a player can
+## hand to, so the raws her trade takes go to the stall's keeper while no resident holds it:
+## his quote, the pointer, the takers map and the pack's tooltip name him, and a Give banks it in
+## the town's store, paid as quoted. A resident of the trade home again takes it back.
+func _test_companion_trade_keeper(host: Player, me: String) -> void:
+	print("\n== a companion's trade: the stall's keeper takes its raws till a resident holds it (835 amended (10)) ==")
+	var receives: Dictionary = World.economy.rules["receives"]
+	for row: Array in [["carpenter", "wood", "wood_bundle"], ["cook", "food", "food_sack"], ["cook", "meat", "meat"]]:
+		var raw: String = row[1]
+		var item: String = row[2]
+		var set_away: Array[String] = []
+		for who: Dictionary in World.production.town_workers(STORE):  # The test town's own takers of it, stood aside.
+			if not bool(who["away"]) and (who["trades"] as Array).any(func(trade: Variant) -> bool: return trade in receives[raw]):
+				World.production.set_away(str(who["id"]), true)
+				set_away.append(str(who["id"]))
+		World.production.add_worker("companion:Cael", "Cael", [row[0]], STORE, "companion:Cael")
+		var label := "a companion %s, %s" % [row[0], raw]
+		_check(_main.receiver_for(STORE, raw) == Offers.VENDOR + STORE, "%s: the receiver is the stall's keeper (%s)" % [label, _main.receiver_for(STORE, raw)])
+		_check(_main.depot_pointer(STORE, item) == "That goes to Rolf at the stall.", "%s: the pointer names Rolf (%s)" % [label, _main.depot_pointer(STORE, item)])
+		var takers: Dictionary = _main.takers_of(STORE)
+		_check(str(takers["takers"].get(raw, {}).get("trade", "")) == "vendor" and Main.taker_line(takers, item) == "For Rolf at the stall",
+			"%s: the takers map and the pack's tooltip name him (%s, %s)" % [label, takers["takers"].get(raw, {}), Main.taker_line(takers, item)])
+		_main._hand_item(me, item, "test")
+		var rows: Array = _main.person_takes(host, Offers.VENDOR + STORE).filter(func(each: Dictionary) -> bool: return each["what"] == item)
+		_check(rows.size() == 1 and rows[0]["raw"] == raw, "%s: the keeper has a row for it (%s)" % [label, rows])
+		var gold := World.gold_of(me)
+		var had := World.stockpile.count(STORE, raw)
+		var brings := int(Items.yield_of(item)[raw])
+		var given: Array = _main.give_to(host, Offers.VENDOR + STORE, "Rolf", [int(rows[0]["uid"])] if not rows.is_empty() else [])
+		_check(given.size() == 1 and World.count_of(host, item) == 0 and World.stockpile.count(STORE, raw) == had + brings
+			and World.gold_of(me) == gold + (int(rows[0]["gold"]) if not rows.is_empty() else -1),
+			"%s: given to Rolf, %d banked in the town's store, paid as quoted (%d -> %d)" % [label, brings, had, World.stockpile.count(STORE, raw)])
+		World.production.add_worker("ec_comp_res", "Odo", [row[0]], STORE, "placeholder")
+		_check(_main.receiver_for(STORE, raw) == "ec_comp_res" and _main.depot_pointer(STORE, item) != "That goes to Rolf at the stall."
+			and str(_main.takers_of(STORE)["takers"].get(raw, {}).get("trade", "")) == row[0],
+			"%s: a resident %s home again takes it back (%s, %s)" % [label, row[0], _main.receiver_for(STORE, raw), _main.depot_pointer(STORE, item)])
+		_main._hand_item(me, item, "test")
+		_check(_main.person_takes(host, Offers.VENDOR + STORE).filter(func(each: Dictionary) -> bool: return each["what"] == item).is_empty(),
+			"%s: with the resident home the keeper has no row for it" % label)
+		var left := Array(host.slots).find(item)
+		if left >= 0:
+			World.items.end(World.take_item(host, host, left), "gone")
+		World.production.remove_worker("ec_comp_res")
+		World.production.remove_worker("companion:Cael")
+		for id: String in set_away:
+			World.production.set_away(id, false)
 
 
 ## 856 amended (2) (the coordinator's, playtest's pelt in a fist): a trophy
@@ -1609,6 +1667,7 @@ func _test_person_takes(host: Player) -> void:
 		"the pointers: wood to the carpenter, gear to Rolf (%s, %s)" % [_main.depot_pointer(STORE, "wood_bundle"), _main.depot_pointer(STORE, "sword")])
 	_test_keeper_takes_fish(host, me)
 	_test_keeper_takes_ore(host, me)
+	_test_companion_trade_keeper(host, me)
 	_test_rows_pay_what_they_quote(host, me)
 	# A thing held is never offered as a gift (802 amended (4); playtest's pick in hand).
 	_main._hand_item(me, "sword", "test")

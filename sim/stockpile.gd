@@ -231,8 +231,10 @@ func deposit(place: String, what: String, amount := 1, by := "", from := "", by_
 	store["resources"][what] = int(store["resources"].get(what, 0)) + amount
 	_record(store, what, amount, by, from)
 	deposited.emit(place, by, by_id, what, amount)
-	print(World.masked("[stockpile] %s banked %d %s at %s (from %s), step %d" % [log_name(by) if by != "" else "someone", amount,
-		what, place, from if from != "" else "nowhere said", now()]))
+	# 284 amended (2), 835 amended (10) (TASK 67): no by and no from in the line. Both are a player's or a
+	# companion's name on the hand-in and donate paths (the label World._bank_thing is given, or
+	# Main._display_name); the ledger keeps them.
+	print("[stockpile] %d %s banked at %s, step %d" % [amount, what, place, now()])
 	return true
 
 
@@ -273,8 +275,7 @@ func bank(place: String, uid: int, by := "", from := "", zone := "", tile := Vec
 		book.note(uid, event, "%s by %s" % [place, by if by != "" else "someone"], zone, tile)
 	_record(store, book.id_of(uid), 1, by, from, uid)
 	deposited.emit(place, by, by_id, book.id_of(uid), 1)
-	print(World.masked("[stockpile] %s banked %s (#%d) at %s (from %s), step %d" % [log_name(by) if by != "" else "someone",
-		Items.name_of(book.id_of(uid)), uid, place, from if from != "" else "nowhere said", now()]))
+	print("[stockpile] %s (#%d) banked at %s, step %d" % [Items.name_of(book.id_of(uid)), uid, place, now()])  # No by, no from (deposit's line).
 	return true
 
 

@@ -3354,7 +3354,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1237)
+## Lines in the data (1238)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3774,7 +3774,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | {player} was lost in a forest and {she} knew the way out | `how_we_met[6]` |
 |  | they were hired for the same job and the employer never paid either of them | `how_we_met[7]` |
 
-### levels/economy.json (46)
+### levels/economy.json (47)
 
 | | Line | Key |
 |---|---|---|
@@ -3798,6 +3798,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | First one's on me. | `vendor.free_words` |
 |  | First one's on me. | `vendor.free_say` |
 |  | Fresh ones. I'll take those. | `vendor.takes_say.fish` |
+|  | Hollowfell ore, is it? That's welcome. | `vendor.takes_say.ore` |
 |  | in the kitchen shed | `receives.pointers.where.kitchen` |
 |  | Ore goes to the smith. | `receives.pointers.ore.smith` |
 |  | Wood goes to the carpenter. | `receives.pointers.wood.carpenter` |

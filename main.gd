@@ -21803,8 +21803,8 @@ func _keeper_took_raw(worker: String, ids: Array) -> bool:
 
 
 ## The stall's keeper's word on what he took (856, vendor.takes_say: 835 amended (9), by raw, {"fish": "Fresh
-## ones. I'll take those."}, the fish's alone; a plain string, older rules, every raw's): the first of [param ids]
-## (give_to's _given_ids) that he took by keeper_takes and whose raw has a line; "" for none (ore says nothing yet).
+## ones. I'll take those."}; 835 amended (10), ore's, voice's; a plain string, older rules, every raw's): the first of [param ids]
+## (give_to's _given_ids) that he took by keeper_takes and whose raw has a line; "" for none (fish and ore have one).
 func _keeper_takes_line(worker: String, ids: Array) -> String:
 	var town := worker.trim_prefix(Offers.VENDOR)
 	var say: Variant = World.economy.rules.get("vendor", {}).get("takes_say", "")
@@ -22430,7 +22430,12 @@ const DONATE_AWAY := "You can donate only at the town's store or depot."
 ## Who in [param town] takes raw [param raw] a player gives (economy.json
 ## "receives"): the first resident of the town whose trade is listed for it,
 ## in the list's order, else the starter stall's keeper ("vendor:" + town)
-## where the town has one; "" for nobody. Gear goes to the keeper.
+## where the town has one; "" for nobody. Gear goes to the keeper. A
+## companion working in the town ("companion:<name>", Towns.note_companion_in)
+## is never the one: she has no body a player can hand to, so a raw only she
+## takes goes to the keeper, as one nobody takes does, until a resident holds
+## the trade again (835 amended (10), TASK 67: a companion carpenter or cook
+## left wood, food and meat with nobody to take them).
 func receiver_for(town: String, raw: String, workers = null) -> String:
 	if World.economy == null or World.production == null:
 		return ""
@@ -22438,7 +22443,7 @@ func receiver_for(town: String, raw: String, workers = null) -> String:
 	var here: Array = workers if workers is Array else World.production.town_workers(town)  # 802 amended (7): no copy of each worker.
 	for trade: Variant in trades:
 		for who: Dictionary in here:
-			if str(trade) in who["trades"] and not bool(who["away"]):
+			if str(trade) in who["trades"] and not bool(who["away"]) and not str(who["id"]).begins_with("companion:"):
 				return str(who["id"])
 	return Offers.VENDOR + town if town in World.economy.rules.get("vendor", {}).get("towns", []) else ""
 

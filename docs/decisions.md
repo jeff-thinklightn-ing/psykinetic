@@ -56856,6 +56856,35 @@ store, paid as quoted, handed_in fired. Rolf's word on a raw he takes by vendor.
 bullet (835's "Rolf buys the sacks you bring back" is now true on every world). Left for after the cut: the keeper's
 refusal for any other raw still never asks whether its receiver's body can be reached (asleep, inside, a companion).
 
+835 amended (10) (economy, TASK 67, the coordinator's call after v0.1.260 went out; label from tools/decision_number.sh):
+three things. First, the stockpile's two lines on a thing banked (Stockpile.deposit's, Stockpile.bank's) named the
+player twice on every hand-in, sale and donate: their "by" and "from" are World._label_of a player's body (World._bank,
+donate, _sold) or Main._display_name (the store chest, a resident's gift), and Stockpile.log_name tags only an id, so a
+player's name passed through it as it stood; with the iron loop on the box it was two names a sack (W7's server log,
+twice a sale). 284 amended (2): no server print names a player or a companion. Both lines now give only what was
+banked, how many and where, and the step ("[stockpile] 5 ore banked at umbrage/store, step S"; gear as its name and
+"#uid"); the ledger keeps by and from as before. No other print on the hand-in, sale or donate paths names one
+(Main.give, give_to, _on_handed_in, World._bank_thing, Economy.bank_sale and Towns.note_recent print nothing; World's
+"slots:" and "shop:" lines go through World._log's mask and print a Player node's name, a kind the budget counts).
+tools/print_names.py did not catch it: it reads a player's name only where the print itself writes record.name,
+player_name or Main._display_name, and takes any log_name(...) as a tag, so a name handed in through a parameter
+("by", "from") and printed inside log_name was never a hit; sim/stockpile.gd had no budget line, so none falls. Second,
+the ore rule made general (the coordinator's ruling): a companion working in a town ("companion:<name>",
+Towns.note_companion_in; companion_traits' trades are carpenter, cook and smith) has no body a player can hand to, so
+Main.receiver_for no longer names her: a raw only she takes falls to the stall's keeper, as a raw nobody's trade takes
+always has, and his quote, the store chest's pointer, Give, the takers map and the pack's tooltip all follow, since each
+asks receiver_for; a resident of the trade home again is the receiver once more. This is the ruling's "the keeper takes
+it as vendor.takes does" by the older fallback rather than by keeper_takes, so his takes_say lines stay the listed
+raws'; and in a town with no stall, a raw only a companion takes now has nobody ("Nobody here takes that.") where it
+named her trade, whom nobody could reach. Third, Rolf's own word on ore taken, voice's: vendor.takes_say.ore "Hollowfell
+ore, is it? That's welcome.", heard once a visit as the fish's is. economy_test: the ore rows (a companion smith home:
+the keeper is the receiver; his ore line, not the fish's, is said), the takes_say rows (fish, ore, the first with a
+line; a raw with no line says nothing), and _test_companion_trade_keeper, for a companion carpenter (wood), and cook
+(food, meat): with the town's own takers stood aside, the receiver is the keeper, the pointer, takers map and tooltip
+name him, he has a row, and a Give banks the yield in the town's store, paid as quoted; a resident of the trade home
+again takes it back and the keeper's row goes. Server only (levels/economy.json read by the server, no drawn level);
+protocol unchanged; no class_name. Not ruled here: a resident taker asleep or indoors (listed).
+
 ## 838. Layout sense in every generated map: the hold and Hollowfell laid to every rule
 
 Release's number; the roadmap's step 4 (dungeon leads), the coordinator's plan and passes on the
