@@ -167,6 +167,15 @@ func _test_tabs() -> void:
 	var one: Array[String] = ["Store"]
 	tabs.set_tabs(one)
 	_check(not tabs.visible, "one place shows no strip")
+	# TASK 66: a named thing's tab, its picture before its words; one alone still shows (it names the rows under it).
+	var picture := PlaceholderTexture2D.new()
+	var things: Array[String] = ["Gravecutter"]
+	var pictures: Array[Texture2D] = [null]
+	tabs.set_tabs(things, 0, pictures)
+	_check(tabs.visible and (tabs.get_child(0) as Button).icon == null, "a thing's tab shows alone, its picture not drawn yet")
+	tabs.set_picture(0, picture)
+	_check((tabs.get_child(0) as Button).icon == picture and tabs.names() == things, "its picture once drawn, its words as given")
+	_check(tabs.get_theme_constant(&"icon_max_width", &"Tab") > 0, "the picture's size is the Tab type's")
 	tabs.queue_free()
 
 
