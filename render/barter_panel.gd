@@ -154,6 +154,17 @@ const WONT_TAKE_LINE := "%s won't take that."
 const ENOUGH_LINE := "The town has enough of that."
 const ASLEEP_LINE := "%s is asleep. Come back by day."
 const STORE_TAB := "Store"
+## The smith's remaking in the keeper's window (TASK 66, voice's words of 11-12; ui-design's store66 mock).
+const REMAKE_HEAD := "To remake"
+const REMAKE_FEE := "Fee"
+const REMAKE_FROM := "From the town"
+const REMAKE_ORDER := "Remake"
+const REMAKE_FORGE := "At the forge"
+## A target's hover: the result, from the thing it is made of.
+const REMAKE_FROM_YOURS := "%s, from your %s"
+## The docked window's remaking squares a line (store66's docked sheets) and the share of the screen's height his goods and the section may take.
+const DOCK_REMAKE_COLUMNS := 3
+const DOCK_PART_SHARE := 0.34
 const LOCKER_TAB := "Locker"
 ## How long a click waits for the server to answer before the line stops expecting it, msec.
 const ANSWER_MSEC := 3000
@@ -211,6 +222,9 @@ var take: Dictionary = {}
 var wares_pick: Dictionary = {}
 var care_pay := ""
 var jobs_pick: Dictionary = {}
+## The remaking section's open thing (its pack slot, -1 for none) and its picked target (an item id, "" for none).
+var remake_slot := -1
+var remake_to := ""
 
 var _open := false
 ## 802: whose window it is (null: a counter's or a chest's, no person).
@@ -276,6 +290,11 @@ var _asks_scroll: ScrollContainer
 var _foot_row: HBoxContainer
 var _focus_due := false
 var _grid: GridContainer
+## TASK 66: the docked window's one scrolling part (his goods and the remaking section together above the chat band) and the section.
+var _part_scroll: ScrollContainer
+var _dock_remake: RemakeSection
+## The refusal the chat last said for the picked remaking, so a pick says it once.
+var _remake_said := ""
 var _hover: Label
 var _button: Button
 var _foot: Label
@@ -421,7 +440,20 @@ func _ready() -> void:
 	_grid.columns = COLUMNS
 	_grid.add_theme_constant_override("h_separation", UiTheme.constant("slot_gap"))
 	_grid.add_theme_constant_override("v_separation", UiTheme.constant("slot_gap"))
-	column.add_child(_grid)
+	_part_scroll = ScrollContainer.new()
+	_part_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_part_scroll.theme_type_variation = &"QuietScroll"
+	column.add_child(_part_scroll)
+	var part := VBoxContainer.new()
+	part.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_part_scroll.add_child(part)
+	part.add_child(_grid)
+	_dock_remake = RemakeSection.new()  # TASK 66: the smith's remaking under his goods in the docked window (store66's docked sheets).
+	_dock_remake.square_pressed.connect(_on_store_square)
+	_dock_remake.square_hovered.connect(_on_store_hover)
+	_dock_remake.tab_pressed.connect(open_remake)
+	_dock_remake.order_pressed.connect(remake_order)
+	part.add_child(_dock_remake)
 	_outcome = VBoxContainer.new()
 	_outcome.add_theme_constant_override("separation", 2)
 	_outcome.visible = false
@@ -484,6 +516,8 @@ func _ready() -> void:
 	_store_view.square_pressed.connect(_on_store_square)
 	_store_view.square_hovered.connect(_on_store_hover)
 	_store_view.tab_pressed.connect(_on_store_tab)
+	_store_view.remake_tab_pressed.connect(open_remake)
+	_store_view.remake_pressed.connect(remake_order)
 	_store_view.close_pressed.connect(func() -> void: closed.emit())  # The close mark: Main closes as Esc does.
 	add_child(_store_view)
 	move_child(_tip, -1)  # The name over a square draws over the window.
@@ -1302,6 +1336,155 @@ func job_at(slot: int) -> Dictionary:
 	return {}
 
 
+## Whether the counter message holds work to show (jobs, work in hand, work ready).
+func _has_work_rows() -> bool:
+	for key: String in ["jobs", "working", "waiting"]:
+		var rows: Variant = counter.get(key, [])
+		if rows is Array and not (rows as Array).is_empty():
+			return true
+	return false
+
+
+## Whether the window shows a shop counter's work as its remaking section (TASK 66): the store's and the keeper's windows keep their
+## own layout and carry it, so it is no window of its own (_counter_work); a temple's counter work is still the old counter window.
+func _remaking() -> bool:
+	return _open and str(counter.get("kind", "")) == "shop" and _has_work_rows()
+
+
+## The things the counter lists a remaking for, in pack order: [{slot, uid, item, text}], text the thing's own name (its pack note's
+## first line, as the pack says it), else its kind's. The server lists a named thing only.
+func remake_things() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var seen := {}
+	var player: GridEntity = pack.player if pack != null else null
+	for each: Variant in counter.get("jobs", []):
+		if not each is Dictionary or str(each.get("effect", "")) != "reforge" or seen.has(int(each.get("slot", -1))):
+			continue
+		var slot := int(each.get("slot", -1))
+		seen[slot] = true
+		var item := str(each.get("id", ""))
+		var note := ""
+		if is_instance_valid(player) and slot >= 0 and slot < player.slot_notes.size():
+			note = str(player.slot_notes[slot]).get_slice("\n", 0)
+		out.append({"slot": slot, "uid": int(each.get("uid", 0)), "item": item,
+			"text": note if not note.is_empty() else Items.name_of(item).capitalize()})
+	return out
+
+
+## The open thing's targets, the counter's jobs for its slot.
+func remake_targets() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for each: Variant in counter.get("jobs", []):
+		if each is Dictionary and str(each.get("effect", "")) == "reforge" and int(each.get("slot", -1)) == remake_slot:
+			out.append(each)
+	return out
+
+
+## The picked target's job ({} for none).
+func remake_job() -> Dictionary:
+	for each: Dictionary in remake_targets():
+		if str(each.get("to_id", "")) == remake_to:
+			return each
+	return {}
+
+
+## The open thing and the pick kept, or the first thing's and its first target when they are gone (the first tab opens with the window).
+func _settle_remake() -> void:
+	var things := remake_things()
+	var found := false
+	for each: Dictionary in things:
+		found = found or int(each["slot"]) == remake_slot
+	if not found:
+		remake_slot = int(things[0]["slot"]) if not things.is_empty() else -1
+		remake_to = ""
+	if remake_job().is_empty():
+		var targets := remake_targets()
+		remake_to = str(targets[0].get("to_id", "")) if not targets.is_empty() else ""
+
+
+## A tab of the remaking section pressed: that thing's targets, the first one picked.
+func open_remake(slot: int) -> void:
+	if not _open or slot == remake_slot:
+		return
+	remake_slot = slot
+	remake_to = ""
+	_rebuild()
+
+
+## A target pressed: picked (the Fee and what it takes shown for it).
+func pick_remake(to_id: String) -> void:
+	if not _open or to_id == remake_to:
+		return
+	remake_to = to_id
+	_rebuild()
+
+
+## The Remake button: the picked target ordered, when it is ok, the fee is in the purse and the keeper is near.
+func remake_order() -> void:
+	var job := remake_job()
+	if not _open or job.is_empty() or not bool(job.get("ok", false)) or int(job.get("price", 0)) > purse or not near:
+		return
+	order_asked.emit(remake_slot, "reforge", remake_to)
+	_rebuild()
+
+
+## The refusal for the picked target as the foot says it: the server's words, the first letter raised and a stop added.
+func remake_why() -> String:
+	var job := remake_job()
+	if job.is_empty() or bool(job.get("ok", false)):
+		return ""
+	var why := str(job.get("why", ""))
+	if why.is_empty():
+		return ""
+	why = why.substr(0, 1).to_upper() + why.substr(1)
+	return why if why.ends_with(".") else why + "."
+
+
+## The remaking section StoreView draws ({} for none): {head, things [{id, text, item, open}], targets [square specs], fee, fee_short,
+## from [{item, count, short}], order, lit, forge_head, forge [square specs]}. A refusal is the cause in rust (the fee's figure, the
+## town's lack), the order unlit and the why in the foot; never a dimmed square (854: "never greyed").
+func remake_state() -> Dictionary:
+	if not _remaking():
+		return {}
+	_settle_remake()
+	var out := {"head": REMAKE_HEAD, "things": [], "targets": [], "fee": 0, "fee_short": false, "from": [], "order": REMAKE_ORDER,
+		"lit": false, "forge_head": REMAKE_FORGE, "forge": []}
+	var source := ""
+	for each: Dictionary in remake_things():
+		if int(each["slot"]) == remake_slot:
+			source = str(each["item"])
+		out["things"].append({"id": str(each["slot"]), "text": each["text"], "item": each["item"], "open": int(each["slot"]) == remake_slot})
+	for each: Dictionary in remake_targets():
+		var to_id := str(each.get("to_id", ""))
+		var price := int(each.get("price", 0))
+		out["targets"].append({"kind": "target", "key": to_id, "item": to_id, "price": price, "short": price > purse, "picked": to_id == remake_to,
+			"words": REMAKE_FROM_YOURS % [Items.name_of(to_id), Items.name_of(source).to_lower()]})
+	var job := remake_job()
+	if not job.is_empty():
+		var why := str(job.get("why", "")).to_lower()
+		var fee := int(job.get("price", 0))
+		out["fee"] = fee
+		out["fee_short"] = fee > purse or why.begins_with("the fee is")
+		var materials: Variant = job.get("materials", {})
+		if materials is Dictionary:
+			for raw: Variant in materials:
+				var lacks := not bool(job.get("ok", true)) and why.contains("lacks") and why.contains(str(raw))
+				out["from"].append({"item": _material_item(str(raw)), "count": int(materials[raw]), "short": lacks})
+		out["lit"] = bool(job.get("ok", false)) and fee <= purse and near
+	for each: Variant in counter.get("working", []):
+		if each is Dictionary:
+			var item := str(each.get("id", ""))
+			out["forge"].append({"kind": "working", "key": int(each.get("uid", 0)), "item": item, "time": time_words(int(each.get("left_seconds", 0))),
+				"words": "%s, in hand" % Items.name_of(item).capitalize()})
+	for each: Variant in counter.get("waiting", []):
+		if each is Dictionary:
+			var item := str(each.get("id", ""))
+			var words := str(each.get("words", ""))
+			out["forge"].append({"kind": "ready", "key": int(each.get("uid", 0)), "item": item,
+				"words": words if not words.is_empty() else "%s, ready" % Items.name_of(item).capitalize()})
+	return out
+
+
 ## What the picks come to: {verb, count, noun, gold (signed, the player's
 ## side), total ([kind, amount] chips), signed (a Trade's), ok}; {} for none.
 func action() -> Dictionary:
@@ -1648,6 +1831,7 @@ func _rebuild() -> void:
 			pack.suppressed = true
 		_box.visible = false
 		_total.visible = false
+		_dock_remake.show_state({}, DOCK_REMAKE_COLUMNS, 0.0, 0.0, false)  # The store window carries the section; the docked window's is put away.
 		_store_view.visible = true
 		_hide_tip()
 		_store_view.show_state(_store_state())
@@ -1708,7 +1892,8 @@ func _rebuild() -> void:
 				box.face.add_theme_stylebox_override("panel", PackPanel.selected_style())
 			if held or not care_hands(pay) > 0 or pay == "gold" and purse < price:
 				box.modulate.a = 0.5
-	for each: Variant in ([] if giving else counter.get("jobs", [])):
+	var remaking := _remaking()  # TASK 66: a shop counter's work is the remaking section below, not squares among the goods.
+	for each: Variant in ([] if giving or remaking else counter.get("jobs", [])):
 		if each is Dictionary:
 			var effect := str(each.get("effect", ""))
 			var pays: Array = [["gold", int(each.get("price", 0))]]
@@ -1719,13 +1904,13 @@ func _rebuild() -> void:
 			var job_box := _add_box("job", int(each.get("slot", -1)), str(each.get("id", "")), effect, pays, str(SERVICE_NAMES.get(effect, effect)),
 				not bool(each.get("ok", true)))
 			job_box.set_meta("why", str(each.get("why", "")))
-	for each: Variant in counter.get("working", []):
+	for each: Variant in ([] if remaking else counter.get("working", [])):
 		if each is Dictionary:
 			var item := str(each.get("id", ""))
 			var working := _add_box("working", int(each.get("uid", 0)), item, str(each.get("effect", "")),
 				[["time", time_words(int(each.get("left_seconds", 0)))]], "%s, in hand" % Items.name_of(item).capitalize())
 			working.icon.modulate.a = 0.45
-	for each: Variant in counter.get("waiting", []):
+	for each: Variant in ([] if remaking else counter.get("waiting", [])):
 		if each is Dictionary:
 			var item := str(each.get("id", ""))
 			# Its own words where the server gives them (734 amended (7): one from the old chests), else ready.
@@ -1752,6 +1937,18 @@ func _rebuild() -> void:
 	var why := job_why if not job_why.is_empty() else str(data.get("why", counter.get("why", "")))
 	if not ask_why.is_empty():
 		why = ask_why
+	var section: Dictionary = remake_state() if remaking and person != null and talks else {}
+	if not section.is_empty():
+		# The docked window has no foot: what the server says of the picked remaking is one plain dim line of the chat, said once.
+		why = ""
+		var said := remake_why()
+		if said != _remake_said:
+			_remake_said = said
+			add_plain(said)
+	else:
+		_remake_said = ""
+	_dock_remake.icon_of = _icon
+	_dock_remake.show_state(section, DOCK_REMAKE_COLUMNS, StoreView.side(), float(StoreView._gap(&"square_gap", &"slot_gap")), false)
 	_why.text = why
 	_why.visible = not why.is_empty() and (trades or not ask_why.is_empty())
 	if pack != null and giving:
@@ -1780,6 +1977,41 @@ func _rebuild() -> void:
 		pack.set_prices(prices)
 		pack.held_open = _holds_pack()
 	_box.visible = _sheet_since < 0
+	_fit_part()
+
+
+## His goods and the remaking section scroll together in one part above the chat band (TASK 66, the coordinator's lean): as tall as they
+## are while a window without the section is, and no taller than DOCK_PART_SHARE of the screen's height when the section is under them.
+func _fit_part() -> void:
+	var part := _part_scroll.get_child(0) as Control
+	var want := part.get_combined_minimum_size().y
+	var limit := get_viewport_rect().size.y * DOCK_PART_SHARE if _dock_remake.visible else INF
+	_part_scroll.custom_minimum_size.y = minf(want, limit)
+
+
+## A plain dim line in the chat (the player's side: what happened, as the trader mock draws it), after the person's lines.
+func add_plain(text: String) -> void:
+	if not _open or person == null or text.strip_edges().is_empty():
+		return
+	var label := RichTextLabel.new()
+	label.fit_content = true
+	label.scroll_active = false
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.custom_minimum_size.x = CHAT_LINE_WIDTH
+	label.theme_type_variation = &"Chat"
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.push_color(TalkPanel.ASIDE)
+	label.add_text(text)
+	label.pop()
+	label.set_meta("words", text)
+	_chat.add_child(label)
+	while _chat.get_child_count() > CHAT_KEPT:
+		var oldest := _chat.get_child(0)
+		_chat.remove_child(oldest)
+		oldest.queue_free()
+	_chat_scroll.visible = true
+	_size_chat.call_deferred()
 
 
 ## A counter's material ("ore") as the item its chip pictures ("ore_sack").
@@ -2006,11 +2238,9 @@ func _layout_store() -> bool:
 ## counter of kind "shop" too, with none of them (economy's fish_home tour, v0.1.210: its window was titled "The smith's
 ## counter"): that is no counter work, and neither the title nor the layout follows it.
 func _counter_work() -> bool:
-	for key: String in ["jobs", "working", "waiting"]:
-		var rows: Variant = counter.get(key, [])
-		if rows is Array and not (rows as Array).is_empty():
-			return true
-	return false
+	if _remaking():
+		return false  # TASK 66: a shop counter's work is the remaking section of the keeper's window, never a window of its own.
+	return _has_work_rows()
 
 
 ## Whether the window is the person's, docked at the screen's foot (a townsperson who hears typed words, her talk and her goods; not a
@@ -2098,13 +2328,17 @@ func _store_state() -> Dictionary:
 	var refused := _foot_refused
 	if giving and not gifts_carried and foot.is_empty() and not wares.is_empty():
 		foot = DONATE_NOTHING_LINE % _keeper_name()  # He says what he takes back (voice).
+	var remake := remake_state()
+	if foot.is_empty() and not remake.is_empty() and not remake_why().is_empty():
+		foot = remake_why()
+		refused = true
 	if asleep and person != null:
 		foot = ASLEEP_LINE % merchant
 		refused = true
 	elif not near:
 		foot = STEP_CLOSER
 		refused = true
-	return {"title": title_words(merchant, ""), "trusted": data.get("trusted") == true, "tabs": tabs,
+	return {"title": title_words(merchant, ""), "trusted": data.get("trusted") == true, "tabs": tabs, "remake": remake,
 		"goods_head": ("%s's goods" % merchant if not merchant.is_empty() else "Goods") if not giving else "",
 		"goods": goods, "mine_head": "Your pack", "mine": mine, "gold": purse,
 		"lines": _donate_lines(), "foot": foot, "refused": refused,
@@ -2372,6 +2606,10 @@ func _on_store_square(kind: String, key: Variant) -> void:
 			_buy_ware(str(key))
 		"good":
 			_buy_good(int(key))
+		"target":
+			pick_remake(str(key))
+		"ready":
+			collect_asked.emit(int(key))
 		"mine":
 			if giving:
 				_donate(int(key))

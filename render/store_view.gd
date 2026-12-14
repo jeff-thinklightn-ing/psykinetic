@@ -23,6 +23,9 @@ signal square_pressed(kind: String, key: Variant)
 signal square_hovered(kind: String, key: Variant, words: String, rect: Rect2)
 ## A tab pressed: "store", "donate" or "locker".
 signal tab_pressed(id: String)
+## A thing's tab of the remaking section pressed (its pack slot), and the Remake order (TASK 66).
+signal remake_tab_pressed(slot: int)
+signal remake_pressed
 ## The close at the head's right end pressed (UiClose; Esc does the same).
 signal close_pressed
 
@@ -30,6 +33,8 @@ signal close_pressed
 const COLUMNS := 4
 ## The goods' rows seen before the half scrolls.
 const GOODS_ROWS := 4
+## The goods' rows seen while the remaking section sits under them (store66's mock: the goods first, then the work).
+const REMAKE_GOODS_ROWS := 2
 ## How long a refused square shows its rust rim, seconds.
 const REFUSED_SECONDS := 1.0
 ## The bar's word (voice's, the mock's): its band reads on hover.
@@ -53,6 +58,7 @@ var _goods_head: Label
 var _goods_scroll: ScrollContainer
 var _goods: GridContainer
 var _lines: VBoxContainer
+var _remake: RemakeSection
 var _mine_head: Label
 var _gold: Label
 var _mine: GridContainer
@@ -125,6 +131,13 @@ func _ready() -> void:
 	left.add_child(_goods_scroll)
 	_goods = _grid_of()
 	_goods_scroll.add_child(_goods)
+	_remake = RemakeSection.new()  # TASK 66: the smith's remaking under the goods, as store66 draws it.
+	_remake.icon_of = icon_of
+	_remake.square_pressed.connect(func(kind: String, key: Variant) -> void: square_pressed.emit(kind, key))
+	_remake.square_hovered.connect(func(kind: String, key: Variant, words: String, rect: Rect2) -> void: square_hovered.emit(kind, key, words, rect))
+	_remake.tab_pressed.connect(func(slot: int) -> void: remake_tab_pressed.emit(slot))
+	_remake.order_pressed.connect(func() -> void: remake_pressed.emit())
+	left.add_child(_remake)
 	_lines = VBoxContainer.new()
 	left.add_child(_lines)
 	var right := VBoxContainer.new()
@@ -218,8 +231,14 @@ func show_state(state: Dictionary) -> void:
 	set_lines(state.get("lines", []))
 	var gap := float(_gap(&"square_gap", &"slot_gap"))
 	var column := COLUMNS * (side() + gap) - gap
-	# Both halves are the same height whatever is in them: four rows of squares, the goods scrolling inside.
-	_goods_scroll.custom_minimum_size = Vector2(column, GOODS_ROWS * (side() + gap) - gap)
+	# Both halves are the same height whatever is in them: four rows of squares, the goods scrolling inside; the remaking section
+	# under them (TASK 66) takes two of the goods' rows, the goods first.
+	var remake: Dictionary = state.get("remake", {})
+	var goods_rows := ceili(float((state.get("goods", []) as Array).size()) / COLUMNS)
+	var rows := GOODS_ROWS if remake.is_empty() else clampi(goods_rows, 1, REMAKE_GOODS_ROWS)
+	_goods_scroll.custom_minimum_size = Vector2(column, rows * (side() + gap) - gap)
+	_remake.icon_of = icon_of
+	_remake.show_state(remake, COLUMNS, side(), gap, true)
 	_load.share = float(state.get("load_share", 0.0))
 	_load.tooltip_text = str(state.get("load_words", ""))
 	_load.queue_redraw()
@@ -392,3 +411,13 @@ func lines_shown() -> Array[String]:
 			if not line.is_queued_for_deletion():
 				out.append((line as Label).text)
 	return out
+
+
+## The remaking section as drawn (tests): RemakeSection.shown's shape.
+func remake_shown() -> Dictionary:
+	return _remake.shown() if _remake != null else {"shown": false}
+
+
+## The remaking section (tests).
+func remake_section() -> RemakeSection:
+	return _remake

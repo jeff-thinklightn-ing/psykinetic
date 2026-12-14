@@ -48,6 +48,8 @@ func _ready() -> void:
 	_test_card_page()
 	_test_counter_panel()
 	_test_merchant_counter()
+	_test_remake_section()
+	await _test_docked_remake()
 	await _test_world_map()
 	_test_town_sheet()  # After the map's test: the sheet's names build the map's graph (place_words).
 	_test_town_window()
@@ -2206,10 +2208,10 @@ func _test_merchant_counter() -> void:
 	_main._on_counter_told({"counter": path, "kind": "shop", "why": "", "waiting": [], "working": [],
 		"jobs": [{"slot": 0, "uid": 1, "id": "hammer", "effect": "reforge", "to_id": "sword", "price": 12, "materials": {"ore": 2},
 			"ok": false, "why": "the town lacks 2 ore"}]})
-	_check(panel.with == counter and panel.merchant == "Margery" and panel.boxes_shown().size() == 1 and panel.boxes_shown()[0].begins_with("job 0"),
-		"told: the merchant's window gets the row, and is neither reopened nor renamed (%s, %s)" % [panel.merchant, panel.boxes_shown()])
+	_check(panel.with == counter and panel.merchant == "Margery" and panel.counter.get("jobs", []).size() == 1,
+		"told: the merchant's window gets the row, and is neither reopened nor renamed (%s, %s)" % [panel.merchant, panel.counter])
 	_main._on_counter_told({"counter": "/root/Elsewhere", "kind": "shop", "why": "", "waiting": [], "working": [], "jobs": []})
-	_check(panel.boxes_shown().size() == 1, "another counter's work is not this window's")
+	_check(panel.counter.get("jobs", []).size() == 1, "another counter's work is not this window's")
 	seen.clear()
 	_main._order_at_counter(0, "reforge", "sword")
 	_main._collect_at_counter(7)
@@ -2224,6 +2226,164 @@ func _test_merchant_counter() -> void:
 	_main.pack_panel.other = kept_other
 	counter.free()
 	panel.close()
+
+
+func _test_remake_section() -> void:
+	print("== the keeper's window with the smith's remaking (TASK 66, store66's mock): the section, its picks, the rust way ==")
+	var panel: BarterPanel = _main.barter_panel
+	var pack: PackPanel = _main.pack_panel
+	var me: Player = _main._local_player()
+	if panel == null or pack == null or me == null:
+		print("  (no barter panel or player in this scene: its checks skipped)")
+		return
+	var had_slots: Array = me.slots.duplicate()
+	var had_notes: PackedStringArray = me.slot_notes
+	var stocked: Array = []
+	stocked.resize(Items.CARRIED)
+	stocked.fill("")
+	stocked[0] = "sword"
+	World.set_slots(me, stocked)
+	me.slot_notes = PackedStringArray(["Gravecutter"])
+	pack.player = me
+	var ordered: Array = []
+	panel.order_asked.connect(func(slot: int, effect: String, to_id: String) -> void: ordered.append([slot, effect, to_id]))
+	var collected: Array = []
+	panel.collect_asked.connect(func(uid: int) -> void: collected.append(uid))
+	panel.open(null, "Edda")
+	panel.show_barter({"shop": "", "town": "Umbrage", "gold": 24, "goods": [{"uid": 101, "id": "sword", "price": 10}], "buys": {}, "pack": [], "why": ""})
+	var view: StoreView = panel._store_view
+	var jobs := [{"slot": 0, "uid": 31, "id": "sword", "effect": "reforge", "to_id": "spear", "price": 2, "materials": {"ore": 1}, "ok": true, "why": ""},
+		{"slot": 0, "uid": 31, "id": "sword", "effect": "reforge", "to_id": "dagger", "price": 1, "materials": {"ore": 1}, "ok": true, "why": ""}]
+	panel.show_counter({"kind": "shop", "gold": 24, "jobs": jobs, "working": [], "waiting": [], "why": ""})
+	var shown := view.remake_shown()
+	_check(panel._layout_store() and not panel._counter_work() and view.visible and shown["shown"],
+		"told remaking: the window stays the store window (it did not drop to the old counter window), the section drawn (%s)" % [shown])
+	_check(shown["tabs"] == ["Gravecutter"] and shown["targets"] == ["spear 2 true", "dagger 1 false"] and shown["fee"] == "2" and shown["from"].size() == 1 and shown["order_lit"],
+		"a tab for the named thing by its own name, its targets with their fees, the first picked, the Fee and what it takes, the order lit (%s)" % [shown])
+	panel.pick_remake("dagger")
+	shown = view.remake_shown()
+	_check(shown["targets"] == ["spear 2 false", "dagger 1 true"] and shown["fee"] == "1", "another target picked: its fee (%s)" % [shown])
+	panel.remake_order()
+	_check(ordered == [[0, "reforge", "dagger"]], "Remake asks the slot, the effect and the target (%s)" % [ordered])
+	# The rust way: a refusal greys nothing; the cause is in rust, the order unlit, the why in the foot.
+	var refused_jobs: Array = jobs.duplicate(true)
+	for job: Dictionary in refused_jobs:
+		job["ok"] = false
+		job["why"] = "there is no smith at the forge now"
+	panel.show_counter({"kind": "shop", "gold": 24, "jobs": refused_jobs, "working": [], "waiting": [], "why": ""})
+	shown = view.remake_shown()
+	_check(shown["targets"].size() == 2 and not shown["order_lit"] and view.foot_shown() == "There is no smith at the forge now." and view.foot_is_refused(),
+		"no smith: the squares stay (never greyed), the order unlit, the server's why in the foot in rust (%s, \"%s\")" % [shown, view.foot_shown()])
+	ordered.clear()
+	panel.remake_order()
+	_check(ordered.is_empty(), "a refused target is never ordered")
+	for job: Dictionary in refused_jobs:
+		job["why"] = "the fee is 30 gold"
+		job["price"] = 30
+	panel.show_counter({"kind": "shop", "gold": 24, "jobs": refused_jobs, "working": [], "waiting": [], "why": ""})
+	_check(view.remake_section().fee_short() and view.foot_shown() == "The fee is 30 gold.", "a fee past the purse: its figure in rust (%s)" % [view.foot_shown()])
+	for job: Dictionary in refused_jobs:
+		job["why"] = "the town lacks 1 ore: it's dug in Hollowfell's workings"
+		job["price"] = 2
+	panel.show_counter({"kind": "shop", "gold": 24, "jobs": refused_jobs, "working": [], "waiting": [], "why": ""})
+	var chips := view.remake_section().from_chips()
+	_check(not chips.is_empty() and chips[0].short and not view.remake_section().fee_short() and view.foot_shown().begins_with("The town lacks 1 ore"),
+		"the town short of ore: the ore's count in rust, the fee not (%s)" % [view.foot_shown()])
+	# At the forge: work in hand and work ready; one click on the ready one collects.
+	panel.show_counter({"kind": "shop", "gold": 24, "jobs": [], "why": "",
+		"working": [{"uid": 3, "id": "sword", "effect": "reforge", "left": 900, "left_seconds": 240}],
+		"waiting": [{"uid": 4, "id": "dagger", "effect": "reforge"}]})
+	shown = view.remake_shown()
+	_check(shown["shown"] and shown["tabs"].is_empty() and shown["forge"] == ["working 3", "ready 4"] and shown["targets"].is_empty(),
+		"no named thing left: no \"To remake\", the forge's two squares (%s)" % [shown])
+	panel._on_store_square("ready", 4)
+	_check(collected == [4], "one click on the ready square collects it")
+	# Nothing to show: the window as 852 drew it.
+	panel.show_counter({"kind": "shop", "gold": 24, "jobs": [], "working": [], "waiting": [], "why": ""})
+	_check(not view.remake_shown()["shown"] and panel._layout_store(), "no named thing and no work: the section is gone, 852's window unchanged")
+	# A temple's work is still the old counter window.
+	panel.show_counter({"kind": "temple", "gold": 24, "why": "", "jobs": [{"slot": 0, "uid": 31, "id": "sword", "effect": "bless", "price": 6, "ok": true}],
+		"working": [], "waiting": []})
+	_check(panel._counter_work() and not panel._layout_store(), "a temple's counter: the old counter window, as before")
+	panel.close()
+	me.slot_notes = had_notes
+	World.set_slots(me, had_slots)
+
+
+func _test_docked_remake() -> void:
+	print("== the docked person window with the smith's remaking (TASK 66, ruling A): the section above the chat, the why a dim chat line ==")
+	var me: Player = _main._local_player()
+	var window: BarterPanel = _main.barter_panel
+	var pack: PackPanel = _main.pack_panel
+	if me == null or window == null or pack == null:
+		print("  (no player in this scene: skipped)")
+		return
+	var keeper: Resident = load(Main.RESIDENT).new()
+	keeper.name = "UiDockEdda"
+	keeper.person = "Edda"
+	keeper.trade = "merchant"
+	var cell: Vector2i = _main._beside(me.tile, Vector2i(-1000, -1000))
+	if cell == Main.NONE or not World.spawn(keeper, cell):
+		_check(false, "a merchant stands beside the player")
+		return
+	if not keeper.is_inside_tree():
+		_main.add_child(keeper)
+	var had_slots: Array = me.slots.duplicate()
+	var had_notes: PackedStringArray = me.slot_notes
+	var stocked: Array = []
+	stocked.resize(Items.CARRIED)
+	stocked.fill("")
+	stocked[0] = "sword"
+	World.set_slots(me, stocked)
+	me.slot_notes = PackedStringArray(["Gravecutter"])
+	pack.player = me
+	window.close()
+	pack.shown = false
+	window.open(null, "Edda")
+	window.set_person(keeper, true, true)
+	window.show_barter({"shop": "", "town": "Umbrage", "gold": 24, "goods": [{"uid": 101, "id": "sword", "price": 10}], "buys": {}, "pack": [], "why": ""})
+	var jobs := [{"slot": 0, "uid": 31, "id": "sword", "effect": "reforge", "to_id": "spear", "price": 2, "materials": {"ore": 1}, "ok": true, "why": ""},
+		{"slot": 0, "uid": 31, "id": "sword", "effect": "reforge", "to_id": "dagger", "price": 1, "materials": {"ore": 1}, "ok": true, "why": ""}]
+	window.show_counter({"kind": "shop", "gold": 24, "jobs": jobs, "working": [], "waiting": [], "why": ""})
+	for i in 3:
+		await get_tree().process_frame
+	var section := window._dock_remake.shown()
+	_check(window.docked() and not window._layout_store() and window._box.visible and section["shown"],
+		"told remaking: the window stays docked, no drop to the old counter box, the section drawn (%s; docked %s store %s box %s open %s person %s talks %s trades %s work %s care %s)" % [section, window.docked(), window._layout_store(), window._box.visible, window.is_open(), window.person, window.talks, window.trades, window._counter_work(), window.care()])
+	_check(section["tabs"] == ["Gravecutter"] and section["targets"] == ["spear 2 true", "dagger 1 false"] and section["order_lit"],
+		"the tab by the thing's own name, the targets, the first picked, the order lit (%s; remake_to %s slot %s; %s)" % [section, window.remake_to, window.remake_slot, window._dock_remake._targets.get_children().map(func(n: Node) -> String: return "%s/%s/%s" % [n.name, n.get("state"), n.theme_type_variation])])
+	var kinds: Array = []
+	for box: Node in window._grid.get_children():
+		kinds.append(str(box.get("kind")))
+	_check(not kinds.has("job") and not kinds.has("working") and not kinds.has("ready") and kinds.has("good"),
+		"his goods are the grid's squares, the work is the section's, never squares among the goods twice (%s)" % [kinds])
+	_check(window._part_scroll.get_child(0).get_children().has(window._grid) and window._dock_remake.get_parent() == window._part_scroll.get_child(0),
+		"his goods and the section are one part, above the chat band")
+	var capped: float = get_viewport().get_visible_rect().size.y * BarterPanel.DOCK_PART_SHARE
+	_check(window._part_scroll.custom_minimum_size.y <= capped + 0.5, "the part is no taller than its share of the screen (%.0f of %.0f)" % [window._part_scroll.custom_minimum_size.y, capped])
+	# The rust way, in the docked window: no foot; the server's why is one dim chat line, said once.
+	var refused_jobs: Array = jobs.duplicate(true)
+	for job: Dictionary in refused_jobs:
+		job["ok"] = false
+		job["why"] = "there is no smith at the forge now"
+	window.show_counter({"kind": "shop", "gold": 24, "jobs": refused_jobs, "working": [], "waiting": [], "why": ""})
+	window.show_counter({"kind": "shop", "gold": 24, "jobs": refused_jobs, "working": [], "waiting": [], "why": ""})
+	section = window._dock_remake.shown()
+	_check(section["targets"].size() == 2 and not section["order_lit"] and window.chat_shown().count("There is no smith at the forge now.") == 1,
+		"no smith: the squares stay, the order unlit, the why once as a plain chat line (%s, %s)" % [section, window.chat_shown()])
+	for job: Dictionary in refused_jobs:
+		job["why"] = "the fee is 30 gold"
+		job["price"] = 30
+	window.show_counter({"kind": "shop", "gold": 24, "jobs": refused_jobs, "working": [], "waiting": [], "why": ""})
+	_check(window._dock_remake.fee_short(), "a fee past the purse: its figure in rust in the Fee line")
+	window.show_counter({"kind": "shop", "gold": 24, "jobs": [], "working": [], "waiting": [], "why": ""})
+	_check(window.docked() and not window._dock_remake.shown()["shown"], "no named thing: the trader's window as it was, the section gone")
+	window.close()
+	pack.shown = false
+	me.slot_notes = had_notes
+	World.set_slots(me, had_slots)
+	World.despawn(keeper)
+	keeper.queue_free()
 
 
 func _test_world_map() -> void:
