@@ -23358,11 +23358,13 @@ func _keep_want_glad(record: PlayerRecord, pet: Companion) -> void:
 	if pet.want_glad_key == key:
 		if pet.want_glad.is_empty() and pet.want_glad_says.is_empty():
 			record.companion.erase("want_glad")
+			record.companion.erase("want_glad_at")
 			pet.want_glad_key = ""
 		return
 	pet.want_glad_key = key
 	pet.want_glad = Companion.want_said(key, "done", record.name)
 	pet.want_glad_says = Companion.want_said(key, "glad_says", record.name)
+	pet.want_glad_at = int(record.companion.get("want_glad_at", World.steps))  # 803 amended (16): due from its meeting.
 
 
 ## Her open want told at a quiet moment (803 amended (11)): "told" kept on
@@ -23413,7 +23415,11 @@ func _want_deed(record: PlayerRecord, event: String, why: String) -> void:
 		pet.want_glad = Companion.want_said(str(want["key"]), "done", record.name)
 		pet.want_glad_says = Companion.want_said(str(want["key"]), "glad_says", record.name)
 		pet.want_glad_key = str(want["key"])
+		pet.want_glad_at = World.steps
+		pet._glad_asked = false
+		pet._glad_fallback = false
 	card["want_glad"] = str(want["key"])  # 803 amended (15): kept on her record till said.
+	card["want_glad_at"] = World.steps  # 803 amended (16): due now, said within seconds or let go.
 	_bond(record, "want_met", "a wish met, with you")
 
 

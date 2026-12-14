@@ -51905,6 +51905,36 @@ ended in silence, the floats alone.
   behind the workings switch and not holding the iron switch-on (the box's mind is voiced). No bullet (voice and
   companions: a player with the mind on sees no difference).
 
+803 amended (16) (companions, the script's label; the coordinator's approval of companions' reading of playtest's
+t64_w1): her thanks as the want is met, not minutes later. In the run (main ec66765b5, no model) the pond was met at
+tick 485 and her fixed glad line was not heard in the 6.4 minutes after: a newcomer's first-steps chain (mughouse,
+rod, pond, catch) shuts every quiet moment but her first words until it ends (the pond is met inside it), and every
+line of hers (Companion._say) puts her next quiet moment gap_s (150 to 300 s) times backoff and talk_m off, so even
+past the chain the glad line came minutes after her last line. A voiced mind's glad focus waited the same (the box).
+- Her glad word is due as the want is met: _want_deed keeps "want_glad" and "want_glad_at" (World.steps) on her
+  record. Companion._tend_glad, each tick outside the quiet moments' pacing (the chain, gap_s, backoff, talk_m and
+  per_hour hold it not), says it at the first tick she may speak at all: calm (no fight, the settle after one,
+  nothing hostile in sight), her player up and in hearing, 917's floor clear, his last word GLAD_AFTER_HIM_S (3)
+  behind, no errand, not resting, and no ask of hers out (never while another ask of hers is out: the box's mind is
+  one queue). Her first words first while they are due with it inside GLAD_SOON_S (20); past it, her thanks first.
+  Not said by GLAD_LET_GO_S (60): let go, mind-logged "quiet moment: glad" with outcome "let go", her record done
+  with it. Said, her next quiet moment is put off no further than the floor, and her hour's count is not touched;
+  the chain's next line waits only the floor.
+- A mind with no voice of its own says her fixed line (glad_says, 803 amended (15)). A voiced mind is asked of it at
+  the same moment (GLAD_TRIGGER, not a quiet moment's trigger, so her quiet moments' backoff is unmoved), once per
+  want met, never retried. A voiced mind whose glad ask comes back silent or failed says the fixed line, as her
+  untold want does (803 amended (12)); a voiced mind that answers never says it (the coordinator's term changed, by
+  the coordinator, from 803 amended (15)'s "no fixed line on the voiced path").
+- The glad focus is gone from _quiet_pick_focus and the fixed line from _quiet_moment: _tend_glad alone says it.
+- Tests (companion_test's _test_glad_plain, failing on main): inside a newcomer's chain with her next quiet moment
+  minutes off and her hour's moments spent, a mind with no voice says the fixed line at once, the gap and the count
+  unmoved, logged, her record done with it; her first words due with it: held for them, then said; past 20 s, said
+  first; past 60 s, let go and logged; a voiced mind not asked while another ask of hers waits, then asked once, its
+  own words, never the fixed line; its ask silent: the fixed line; kept through a save with its time, said by a new
+  node. record_keys_test's sample has want_glad_at. Server only; protocol unchanged; no new class_name; no levels/
+  file; no bullet in this commit: voice's line is held till a joined run has heard her thanks with the mind off and
+  on.
+
 ## 804. Gains: what the player gains, shown as it happens
 
 ui's, the coordinator's design (approved 2026-11-04, Jeff: "the player needs to learn early

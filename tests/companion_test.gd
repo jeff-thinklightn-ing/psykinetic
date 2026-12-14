@@ -2161,9 +2161,11 @@ func _test_wants() -> void:
 			and needs["safety"] >= safety_was + 0.39 and pet.want_words == "" and pet.want_glad.begins_with("sat by a fire with")
 			and Standing.score(record.companion, record.player_id) > bond_was,
 			"met: its need up a tenth from the fire and three from the want, a big gain, her bond, her glad word to come (%s)" % [_main.last_want_met])
-	var glad := pet._quiet_pick_focus()
-	_check(glad.get("key") == "glad" and Companion.focus_text(glad).begins_with("You have just done what you wanted: you sat by a fire with")
-		and pet.want_glad == "", "her next quiet moment speaks of it, once (%s)" % Companion.focus_text(glad))
+	var glad_focus := pet._quiet_pick_focus()
+	_check(pet.want_glad.begins_with("sat by a fire with") and pet.want_glad_key == "fire" and pet.want_glad_at == World.steps
+			and glad_focus.get("key") != "glad",
+		"her glad word due as it is met (803 amended (16): _tend_glad), never left for a quiet moment (%s)" % [glad_focus])
+	pet._glad_done()
 	_main._tend_want(record, day)
 	_check(not record.companion.has("want"), "resting a day before the next")
 	# Lapses: unmet after lapse_days, gone unseen.
@@ -2216,18 +2218,22 @@ func _test_first_want_told() -> void:
 		"in a fight her quiet moment waits: nothing said, still untold (%s)" % _quiet_row(held))
 
 
-## 803 amended (15), playtest's t64_iron2 (the game's mind off): a want met,
-## a mind with no voice of its own says her fixed glad line (voice's
-## "glad_says") at her next quiet moment, once, ahead of anything else; a
-## voiced mind is asked of it as before, never the fixed line besides; kept
-## on her record till said, so a restart (a new node) still says it.
+## 803 amended (15) and (16), playtest's t64_iron2 and t64_w1: a want met,
+## her glad word due at once, said at the first tick she may speak, outside
+## her quiet moments' pacing (the first-steps chain, the gap, per_hour): a
+## mind with no voice of its own says her fixed line (voice's "glad_says"); a
+## voiced mind is asked once, in its own words, and says the fixed line only
+## when its answer comes back silent or failed; her first words first; never
+## asked while another ask of hers is out; not said by GLAD_LET_GO_S, let go;
+## kept on her record till said, so a new node of hers still says it.
 func _test_glad_plain() -> void:
-	print("\n== a want met: her fixed glad line at her next quiet moment, a mind with no voice only; kept on her record till said (803 amended (15)) ==")
+	print("\n== a want met: her thanks within seconds, outside her quiet moments' pacing; her fixed line for a mind with no voice, or a voiced one's failed ask (803 amended (15), (16)) ==")
 	_kill_monsters()
 	var owner := _player()
 	var pet := _companion()
 	var record: PlayerRecord = _main._records[Net.player_id]
-	var keys := ["want", "wants_met", "want_rest", "want_glad", "needs", "needs_today", "standing", "bond_day", "bond_today", "bond_carry", "bond_best"]
+	var keys := ["want", "wants_met", "want_rest", "want_glad", "want_glad_at", "needs", "needs_today", "standing", "bond_day", "bond_today",
+		"bond_carry", "bond_best"]
 	var card_was := {}
 	for key: String in keys:
 		if record.companion.has(key):
@@ -2237,41 +2243,124 @@ func _test_glad_plain() -> void:
 	_put(pet, owner.tile + Vector2i(1, 0))
 	_settle(pet)
 	var mind_was: CompanionMind = pet.mind
+	var greets_was := Companion.greets
+	var words_was := pet.first_words
+	var forced_was := FirstSteps.forced
+	var fs_was: Dictionary = pet.first_steps.card.duplicate(true) if pet.first_steps != null else {}
 	var line := Companion.want_said("pond", "glad_says", record.name)
 	var lines_all := Companion.want_templates().all(func(each: Variant) -> bool: return not str(each.get("glad_says", "")).is_empty())
-	var rows := {}
-	for kind: String in ["counting", "ollama"]:
-		_glad_met(record, pet)
-		var kept: bool = str(record.companion.get("want_glad", "")) == "pond" and pet.want_glad_says == line
-		var row := _glad_quiet(pet, kind)
-		_main._set_want_words(record)
-		row["kept"] = kept
-		row["cleared"] = not record.companion.has("want_glad")
-		row["logged"] = MindLog.last.get(Companion._name_of(pet), {}).duplicate()
-		row["again"] = _glad_quiet(pet, kind)["said"]
-		rows[kind] = row
-	var plain: Dictionary = rows["counting"]
-	var voiced: Dictionary = rows["ollama"]
-	_check(lines_all and plain["kept"] and plain["asked"].is_empty() and plain["said"] == [line] and plain["cleared"] and plain["again"].is_empty()
-			and plain["logged"].get("trigger") == Companion.QUIET_TRIGGER + ": glad" and plain["logged"].get("outcome") == "plain line",
-		"the pond met, a mind with no voice: her fixed glad line at her next quiet moment, once, logged; done with on her record (%s)" % [plain])
-	_check(voiced["asked"] == [Companion.QUIET_TRIGGER + ": glad"] and not line in voiced["said"] and voiced["cleared"],
-		"a voiced mind: asked of it in its own words as before, never the fixed line (%s)" % [voiced])
-	# A restart before her quiet moment: her record keeps it; a new node of hers says it.
+	var said: Array[String] = []
+	var heard := func(text: String) -> void: said.append(text)
+	pet.said.connect(heard)
+	# A mind with no voice, inside a newcomer's chain, her next quiet moment minutes off and her hour's quiet moments spent.
+	var mind := _glad_mind(pet, "counting", {"say": "Never asked.", "stance": ""})
+	pet.first_words = false
+	FirstSteps.forced = 1
+	var chained := pet.first_steps != null
+	if chained:
+		pet.first_steps.card = {"done": ["mughouse", "rod"]}
+		chained = pet.first_steps.chain_running()
+	_glad_met(record, pet)
+	var far := World.tick + 3000
+	pet._quiet_next_tick = far
+	for i in 12:
+		pet._quiet_ticks.append(World.tick)
+	said.clear()
+	pet._tend_glad()
+	var plain_said := said.duplicate()
+	var plain_log: Dictionary = MindLog.last.get(Companion._name_of(pet), {}).duplicate()
+	var pacing_kept: bool = pet._quiet_next_tick == far and pet._quiet_ticks.size() == 12
+	_main._set_want_words(record)
+	var plain_cleared := not record.companion.has("want_glad") and not record.companion.has("want_glad_at")
+	_check(lines_all and chained and plain_said == [line] and mind.voice_asks.is_empty() and pacing_kept and plain_cleared
+			and plain_log.get("trigger") == Companion.QUIET_TRIGGER + ": glad" and plain_log.get("outcome") == "plain line",
+		"the pond met inside a newcomer's chain, a mind with no voice: her fixed line at the next tick, her next quiet moment and her hour's count unmoved, logged, her record done with it (%s; chain %s)" % [plain_said, chained])
+	pet._quiet_ticks.clear()
+	pet._quiet_next_tick = World.tick
+	if pet.first_steps != null:
+		pet.first_steps.card = {}
+	# Her first words first while they are due with it; then her thanks. Past GLAD_SOON_S, her thanks first.
+	_glad_met(record, pet)
+	pet.first_words = true
+	Companion.greets = true
+	said.clear()
+	pet._tend_glad()
+	var held_for_greeting := said.is_empty()
+	pet.first_words = false
+	pet._tend_glad()
+	var after_greeting := said.duplicate()
+	_glad_met(record, pet)
+	pet.first_words = true
+	pet.want_glad_at = World.steps - Companion.GLAD_SOON_S * World.TICK_RATE - 1
+	said.clear()
+	pet._last_speech_tick = -1000
+	pet._tend_glad()
+	var past_soon := said.duplicate()
+	pet.first_words = false
+	Companion.greets = greets_was
+	_check(held_for_greeting and after_greeting == [line] and past_soon == [line],
+		"her first words due with it: her thanks wait for them, then come; past %d s, her thanks first (%s, %s)" % [Companion.GLAD_SOON_S, after_greeting, past_soon])
+	# Not said within GLAD_LET_GO_S (a fight, him away): let go, logged so, her record done with it.
+	_glad_met(record, pet)
+	pet.want_glad_at = World.steps - Companion.GLAD_LET_GO_S * World.TICK_RATE - 1
+	said.clear()
+	pet._tend_glad()
+	var gone_log: Dictionary = MindLog.last.get(Companion._name_of(pet), {}).duplicate()
+	_main._set_want_words(record)
+	_check(said.is_empty() and gone_log.get("outcome") == "let go" and not record.companion.has("want_glad"),
+		"not said within %d s: let go, logged so, her record done with it (%s)" % [Companion.GLAD_LET_GO_S, gone_log.get("outcome")])
+	# A voiced mind: asked once, at the same moment, in its own words; never while another ask of hers is out.
+	var voiced := _glad_mind(pet, "ollama", {"say": "A good bit of fishing, that.", "stance": ""})
+	_glad_met(record, pet)
+	pet._pending_voice = {"trigger": "held", "heard": ""}
+	pet._tend_glad()
+	var waited: bool = voiced.voice_asks.is_empty()
+	pet._pending_voice = {}
+	said.clear()
+	pet._tend_glad()
+	var own_said := said.duplicate()
+	pet._last_speech_tick = -1000
+	pet._tend_glad()
+	var glad_asks := voiced.voice_asks.filter(func(ask: Dictionary) -> bool: return str(ask["trigger"]) == Companion.GLAD_TRIGGER)
+	_main._set_want_words(record)
+	_check(waited and glad_asks.size() == 1 and str(glad_asks[0]["messages"].back()["content"]).contains("you went fishing with")
+			and not line in own_said and not record.companion.has("want_glad"),
+		"a voiced mind: not asked while another ask of hers waits; then asked once, its own words said, never the fixed line (%s)" % [own_said])
+	# Its ask silent: her fixed line in its place (the coordinator's, as her untold want's).
+	var silent := _glad_mind(pet, "ollama", {"say": "", "stance": ""})
+	_glad_met(record, pet)
+	said.clear()
+	pet._tend_glad()
+	pet._last_speech_tick = -1000
+	pet._tend_glad()
+	var silent_asks := silent.voice_asks.filter(func(ask: Dictionary) -> bool: return str(ask["trigger"]) == Companion.GLAD_TRIGGER)
+	_check(silent_asks.size() == 1 and said == [line],
+		"a voiced mind whose ask comes back silent: her fixed line in its place, asked once (%s)" % [said])
+	# A restart before it: her record keeps it; a new node of hers says it.
+	_glad_mind(pet, "counting", {"say": "", "stance": ""})
 	_glad_met(record, pet)
 	var saved := PlayerRecord.from_dict(JSON.parse_string(JSON.stringify(record.to_dict())))
-	pet.want_glad = ""
-	pet.want_glad_says = ""
+	pet._glad_done()
 	pet.want_glad_key = ""
+	pet.want_glad_at = -1
 	_main._set_want_words(record)
-	var again := _glad_quiet(pet, "counting")
-	_check(str(saved.companion.get("want_glad", "")) == "pond" and again["said"] == [line],
-		"kept on her record through a save; on a new node of hers, said at her next quiet moment (%s)" % [again])
+	said.clear()
+	pet._last_speech_tick = -1000
+	pet._tend_glad()
+	_check(str(saved.companion.get("want_glad", "")) == "pond" and saved.companion.get("want_glad_at") == record.companion.get("want_glad_at", -2)
+			and said == [line],
+		"kept on her record through a save, with when it was met; on a new node of hers, said (%s)" % [said])
+	pet.said.disconnect(heard)
 	pet.mind = mind_was
 	pet.wish_answerable = answerable_was
-	pet.want_glad = ""
-	pet.want_glad_says = ""
+	pet.first_words = words_was
+	FirstSteps.forced = forced_was
+	if pet.first_steps != null:
+		pet.first_steps.card = fs_was
+	pet._glad_done()
 	pet.want_glad_key = ""
+	pet.want_glad_at = -1
+	pet._quiet_ticks.clear()
 	for key: String in keys:
 		record.companion.erase(key)
 		if card_was.has(key):
@@ -2279,43 +2368,33 @@ func _test_glad_plain() -> void:
 	_main._set_want_words(record)
 
 
-## Her pond want met by a fish (Main._want_deed), told before.
+## Her pond want met by a fish (Main._want_deed), told before; her floor and
+## his last word behind her.
 func _glad_met(record: PlayerRecord, pet: Companion) -> void:
 	var day := int(World.steps / maxi(DayNight.day_steps, 1))
 	record.companion["wants_met"] = {}
 	record.companion["want_rest"] = day
 	record.companion["want"] = {"key": "pond", "need": "leisure", "since": day, "told": true}
 	record.companion.erase("want_glad")
-	pet.want_glad = ""
-	pet.want_glad_says = ""
+	record.companion.erase("want_glad_at")
+	pet._glad_done()
 	pet.want_glad_key = ""
 	_main._set_want_words(record)
 	_main._want_deed(record, "fished", "went fishing with you")
+	pet._fight_tick = -100000
+	pet._fight_ended_tick = -100000
+	pet._keeper_spoke_tick = -100000
+	pet._last_speech_tick = -1000
+	pet._held_line = {}
 
 
-## Her next quiet moment with a mind of [param kind] (a voiced one answers a
-## line of its own): what her voice was asked and what she said.
-func _glad_quiet(pet: Companion, kind: String) -> Dictionary:
+## A mind of [param kind] answering [param answer], set on her.
+func _glad_mind(pet: Companion, kind: String, answer: Dictionary) -> CountingMind:
 	var mind := CountingMind.new()
 	mind.kind = kind
-	mind.voice_answer = {"say": "A good bit of fishing, that.", "stance": ""}
+	mind.voice_answer = answer
 	pet.mind = mind
-	pet._fight_tick = -100000
-	pet._keeper_spoke_tick = -100000
-	pet._quiet_backoff = 1
-	pet._quiet_last_focus = ""
-	pet._quiet_ticks.clear()
-	pet._last_speech_tick = -1000
-	var said: Array[String] = []
-	var heard := func(text: String) -> void: said.append(text)
-	pet.said.connect(heard)
-	World.step()
-	pet._quiet_next_tick = World.tick
-	for i in 6:
-		World.step()
-	pet.said.disconnect(heard)
-	var asked: Array = mind.voice_asks.filter(func(ask: Dictionary) -> bool: return str(ask["trigger"]).begins_with(Companion.QUIET_TRIGGER))
-	return {"asked": asked.map(func(ask: Dictionary) -> String: return str(ask["trigger"])), "said": said.duplicate()}
+	return mind
 
 
 func _quiet_row(row: Dictionary) -> String:

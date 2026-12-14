@@ -48,9 +48,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3210)
+## Lines in the code (3213)
 
-### companions (Pip, Wren, Nix) (732)
+### companions (Pip, Wren, Nix) (735)
 
 | | Line | Where |
 |---|---|---|
@@ -218,6 +218,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | holding your ground | `sim/companion.gd` COURSE_WORDS |
 |  | pressing the attack | `sim/companion.gd` COURSE_WORDS |
 |  | Loyal and cautious. Guards the one she travels with, and says little, in short, plain sentences. | `sim/companion.gd` dont_know() |
+|  | A wish of yours was just met. | `sim/companion.gd` GLAD_TRIGGER |
 |  | %s has asked you to talk less. Say you will, in your own words and in good spirit; you don't mind, and you'll still speak when there's something worth saying. | `sim/companion.gd` TALK_LESS_ACK |
 |  | talk to me more | `sim/companion.gd` TALK_MORE |
 |  | chat with me | `sim/companion.gd` TALK_MORE |
@@ -675,7 +676,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | her voice gave none (%s) | `sim/companion.gd` _want_answered() |
 |  | her player new to her | `sim/companion.gd` _say_first_words() |
 |  | after her first words | `sim/companion.gd` _say_first_words() |
-|  | a mind with no voice of its own | `sim/companion.gd` _tell_glad_plainly() |
+|  | not said within %d s of the want met | `sim/companion.gd` _tend_glad() |
+|  | a mind with no voice of its own | `sim/companion.gd` _tend_glad() |
+|  | her voice gave none | `sim/companion.gd` _tend_glad() |
 |  | ; talk: answered %d of %d (said %d, did %d), unanswered %d | `sim/companion.gd` talk_report() |
 |  | , gap x median %.2f, range %.2f-%.2f | `sim/companion.gd` talk_report() |
 |  | , set less %d more %d | `sim/companion.gd` talk_report() |

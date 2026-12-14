@@ -374,6 +374,8 @@ static func companion_from(pet: Variant) -> Dictionary:
 			"hi": float(rate.get("hi", 2.0))}
 	if pet.get("want_rest") is float or pet.get("want_rest") is int:
 		out["want_rest"] = int(pet["want_rest"])
+	if pet.get("want_glad_at") is float or pet.get("want_glad_at") is int:
+		out["want_glad_at"] = int(pet["want_glad_at"])  # 803 amended (16): when her want was met (World.steps).
 	# Her water lines' memory (805 amended (22)): her rod lines' days, her sit line's day and the deck said.
 	var water: Variant = pet.get("water_lines")
 	if water is Dictionary:

@@ -868,6 +868,23 @@ var want_glad := ""
 ## words "" again), so a restart or a new node of hers keeps it.
 var want_glad_says := ""
 var want_glad_key := ""
+## 803 amended (16): when her want was met (World.steps; Main keeps it on her
+## record, "want_glad_at"). Her glad word is due from then, said at the first
+## tick she may speak (_tend_glad), outside her quiet moments' pacing.
+var want_glad_at := -1
+## Her voice asked of it (once a want met, never again); its answer failed
+## or silent, her fixed line is owed in its place.
+var _glad_asked := false
+var _glad_fallback := false
+## Said within GLAD_SOON_S where she can speak at all (her first words, due
+## with it, waited for so long); not said by GLAD_LET_GO_S, let go.
+const GLAD_SOON_S := 20
+const GLAD_LET_GO_S := 60
+## Her player's last word this recent holds it (not player_quiet_s's wait).
+const GLAD_AFTER_HIM_S := 3
+## Her voice's ask for it (not a quiet moment's: her quiet moments' backoff
+## and gap are never moved by it).
+const GLAD_TRIGGER := "A wish of yours was just met."
 var want_told := false
 ## Her open want in her own plain words (the template's "says", voice's;
 ## 803 amended (12)), said when her voice gives no line where she would
@@ -4013,6 +4030,8 @@ func _watch() -> void:
 		var trigger := _pending_stance
 		_pending_stance = ""
 		_ask_stance(trigger)
+	if not fight:
+		_tend_glad()  # 803 amended (16): her thanks as a want is met, outside the quiet moments' pacing.
 	if not _pending_voice.is_empty() and mind != null and not mind.busy("voice"):
 		var waiting := _pending_voice
 		_pending_voice = {}
@@ -4290,7 +4309,7 @@ func _quiet_moment() -> void:
 	var greeting := first_words and greets
 	if not greeting and first_steps != null and FirstSteps.on() and first_steps.chain_running():
 		return  # 945: a newcomer's chain says her next (Main._first_steps_tick); her idle lines wait for its end.
-	if not voiced and not greeting and want_glad_says.is_empty() and (want_words.is_empty() or want_told or want_line().is_empty()):
+	if not voiced and not greeting and (want_words.is_empty() or want_told or want_line().is_empty()):
 		return
 	if greeting and _first_words_at < 0:
 		_first_words_at = World.tick + FIRST_WORDS_WAIT_S * World.TICK_RATE  # 929: her player's view not yet told built (viewed).
@@ -4324,12 +4343,6 @@ func _quiet_moment() -> void:
 	if greeting:
 		_quiet_ticks.append(World.tick)
 		_say_first_words()
-		return
-	if not voiced and not want_glad_says.is_empty():
-		# 803 amended (15): a want just met, her fixed glad line, ahead of an untold want; once.
-		_quiet_ticks.append(World.tick)
-		_quiet_next_tick = World.tick + int(_quiet_gap("gap_s") * _quiet_backoff * talk_m())
-		_tell_glad_plainly()
 		return
 	if not voiced or (want_plain and not want_told and not want_words.is_empty()):
 		if not want_answerable():
@@ -4494,11 +4507,6 @@ func _quiet_pick_focus() -> Dictionary:
 	if not options.is_empty() and options[0]["key"] == "woke":
 		_woke_words = ""
 		return options[0]  # Just woken, that comes first (pair 5: told "the boar died" instead, she mixed up who slept).
-	if not want_glad.is_empty():
-		var glad := {"key": "glad", "words": want_glad + "."}
-		want_glad = ""
-		want_glad_says = ""  # A voiced mind's own words on it (803 amended (15)): never its fixed line besides.
-		return glad  # A want just met (803 amended (4)): her own word on it, next.
 	# A wish whose yes could do nothing here is not hers to raise (929).
 	var answerable := want_words.is_empty() or want_answerable()
 	if not want_words.is_empty() and not want_told and answerable:
@@ -8859,16 +8867,84 @@ func _tell_want_plainly(why: String) -> bool:
 	return true
 
 
-## Her fixed glad line said plainly (803 amended (15)), a mind with no voice
-## of its own: logged "quiet moment: glad", then her glad words done with.
-func _tell_glad_plainly() -> bool:
-	var line := want_glad_says
-	if line.is_empty() or not _say(line, true, false, Weight.IDLE):
-		return false
+## Her glad word on a want just met (803 amended (15), (16)), each tick
+## outside her quiet moments' pacing (the first-steps chain, gap_s, backoff,
+## talk_m and per_hour hold it not): due from want_glad_at, said at the first
+## tick she may speak at all (calm, her player up and in hearing, 917's floor
+## clear, his last word GLAD_AFTER_HIM_S behind, no errand, no ask of hers
+## out: the box's mind is one queue), her first words first while they are
+## due with it inside GLAD_SOON_S; not said by GLAD_LET_GO_S, let go. A mind
+## with no voice of its own says her fixed line (glad_says); a voiced mind is
+## asked of it once, in its own words, and says the fixed line only when that
+## ask comes back silent or failed (the coordinator's, as her untold want's,
+## 803 amended (12)). Never moves her next quiet moment beyond the floor.
+func _tend_glad() -> void:
+	if want_glad_key.is_empty() or (want_glad.is_empty() and want_glad_says.is_empty()):
+		return
+	var age := World.steps - want_glad_at if want_glad_at >= 0 else 0
+	if age > GLAD_LET_GO_S * World.TICK_RATE:
+		_log({"kind": "quiet", "companion": _name_of(self), "trigger": QUIET_TRIGGER + ": glad", "outcome": "let go",
+			"note": "not said within %d s of the want met" % GLAD_LET_GO_S})
+		_glad_done()
+		return
+	if mind == null or not _alive(keeper) or World.is_downed(keeper) or quiet():
+		return
+	if first_words and greets and age < GLAD_SOON_S * World.TICK_RATE:
+		return  # Her first words first, then her thanks.
+	if not _held_line.is_empty() or World.tick - _fight_ended_tick < SETTLE_TICKS or _hostile_within(SIGHT_RANGE) \
+			or not heard_by_anyone() or _on_errand() or current_intent in [Intent.REST, Intent.SLEEP] \
+			or World.tick - _last_speech_tick < FLOOR_TICKS or World.tick - _keeper_spoke_tick < GLAD_AFTER_HIM_S * World.TICK_RATE \
+			or mind.busy("voice") or not _pending_voice.is_empty():
+		return
+	var voiced := quiet_minds.any(func(prefix: String) -> bool: return mind.kind.begins_with(prefix))
+	if voiced and not _glad_asked:
+		_glad_asked = true
+		var words := want_glad
+		want_glad = ""  # Asked once, never again.
+		var next_was := _quiet_next_tick
+		_quiet_focus = focus_text({"key": "glad", "words": words + "."})
+		_ask_voice(GLAD_TRIGGER, "", true)
+		_quiet_focus = ""
+		_quiet_next_tick = maxi(next_was, World.tick + FLOOR_TICKS)
+		return
+	if voiced and not _glad_fallback:
+		return  # Her voice's answer to come (_log): said, done; silent or failed, the fixed line owed.
+	_tell_glad_plainly("a mind with no voice of its own" if not voiced else "her voice gave none")
+
+
+## Her glad word done with (said, asked and answered, or let go); Main's
+## record drops it (_keep_want_glad).
+func _glad_done() -> void:
 	want_glad = ""
 	want_glad_says = ""
+	_glad_asked = false
+	_glad_fallback = false
+
+
+## Her voice's answer to her glad ask (803 amended (16)): said, done; any
+## other outcome (silent, dropped, no answer, not asked), her fixed line owed.
+func _glad_answered(outcome: String) -> void:
+	if outcome == "said":
+		_glad_done()
+	else:
+		_glad_fallback = true
+
+
+## Her fixed glad line said plainly (803 amended (15), (16)): logged "quiet
+## moment: glad", then her glad words done with; her next quiet moment put
+## off no further than the floor.
+func _tell_glad_plainly(why: String) -> bool:
+	var line := want_glad_says
+	var next_was := _quiet_next_tick
+	if line.is_empty():
+		_glad_done()
+		return false
+	if not _say(line, true, false, Weight.NEEDED):
+		return false
+	_quiet_next_tick = maxi(next_was, World.tick + FLOOR_TICKS)
+	_glad_done()
 	_log({"kind": "quiet", "companion": _name_of(self), "trigger": QUIET_TRIGGER + ": glad", "outcome": "plain line",
-		"say": line, "note": "a mind with no voice of its own"})
+		"say": line, "note": why})
 	return true
 
 
@@ -8908,6 +8984,8 @@ func _log(entry: Dictionary) -> void:
 		_count_voice(entry)
 		if str(entry.get("trigger", "")) == QUIET_TRIGGER + ": want" and entry.has("outcome"):
 			answered = str(entry["outcome"])
+		if str(entry.get("trigger", "")) == GLAD_TRIGGER and entry.has("outcome") and _glad_asked:
+			_glad_answered(str(entry["outcome"]))
 		if str(entry.get("trigger", "")).begins_with(QUIET_TRIGGER) and entry.has("outcome") and entry["outcome"] != "not asked":
 			# Let pass ("..."), the next waits longer, up to max_gap_s; said, as before.
 			var widest := maxi(int(float(quiet_rules().get("max_gap_s", 600)) * World.TICK_RATE / float(_quiet_gap_mid())), 1)
