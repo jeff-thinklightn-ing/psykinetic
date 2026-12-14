@@ -141,6 +141,7 @@ func _first_half() -> void:
 	_test_wants()
 	_test_first_want_told()
 	_test_glad_plain()
+	_test_want_told_as_opened()
 	_test_talk_rate()
 	_test_tomb()
 	_test_break_hold()
@@ -2263,6 +2264,7 @@ func _test_glad_plain() -> void:
 	_glad_met(record, pet)
 	var far := World.tick + 3000
 	pet._quiet_next_tick = far
+	pet._quiet_ticks.clear()
 	for i in 12:
 		pet._quiet_ticks.append(World.tick)
 	said.clear()
@@ -2388,6 +2390,179 @@ func _test_glad_plain() -> void:
 	_main._set_want_words(record)
 
 
+## 803 amended (18): her new untold want told as it opens, as her next quiet
+## moment brought forward (counted in her hour's, the next a gap on); held
+## by a fight or his word under WANT_AFTER_HIM_S, the clock running; held by
+## her first-steps chain or her thanks owed, the clock waiting (a want
+## opened in the chain, the chain ended four minutes on: told within the
+## minute after); not told by WANT_LET_GO_S, let go, left untold; a voiced
+## mind asked once by her quiet moment's want ask; "at" kept through a save
+## and dropped once she is done with it.
+func _test_want_told_as_opened() -> void:
+	print("\n== her new want told as it opens, her next quiet moment brought forward (803 amended (18)) ==")
+	_kill_monsters()
+	var owner := _player()
+	var pet := _companion()
+	var record: PlayerRecord = _main._records[Net.player_id]
+	var keys := ["want", "wants_met", "want_rest", "want_glad", "want_glad_at"]
+	var card_was := {}
+	for key: String in keys:
+		if record.companion.has(key):
+			card_was[key] = record.companion[key].duplicate(true) if record.companion[key] is Dictionary else record.companion[key]
+	var answerable_was: Callable = pet.wish_answerable
+	pet.wish_answerable = func() -> bool: return true
+	_put(pet, owner.tile + Vector2i(1, 0))
+	_settle(pet)
+	owner.hp = owner.max_hp
+	pet.hp = pet.max_hp
+	var mind_was: CompanionMind = pet.mind
+	var words_was := pet.first_words
+	var forced_was := FirstSteps.forced
+	var fs_was: Dictionary = pet.first_steps.card.duplicate(true) if pet.first_steps != null else {}
+	var next_was := pet._quiet_next_tick
+	var said: Array[String] = []
+	var heard := func(text: String) -> void: said.append(text)
+	pet.said.connect(heard)
+	pet.first_words = false
+	FirstSteps.forced = 0
+	_glad_mind(pet, "counting", {"say": "Never asked.", "stance": ""})
+	# A mind with no voice: told at once, her plain line, counted in her hour's quiet moments, the next a gap on.
+	_want_opened(record, pet, World.steps)
+	var line := pet.want_line()
+	pet._quiet_next_tick = World.tick
+	pet._quiet_ticks.clear()
+	said.clear()
+	pet._tend_want_told()
+	var counted := pet._quiet_ticks.size()
+	var next_on := pet._quiet_next_tick - World.tick
+	_main._set_want_words(record)
+	var want: Dictionary = record.companion.get("want", {})
+	_check(said == [line] and counted == 1 and next_on > Companion.FLOOR_TICKS * 5 and bool(want.get("told", false)) and not want.has("at"),
+		"a mind with no voice: her new want told at once, plainly, counted as her quiet moment, the next %d ticks on; told and its opening dropped on her record (%s)" % [next_on, said])
+	# Held by a fight's settling and his word under WANT_AFTER_HIM_S; told once they pass. Her hour's quiet moments spent: it waits.
+	_want_opened(record, pet, World.steps)
+	said.clear()
+	pet._fight_ended_tick = World.tick
+	pet._tend_want_told()
+	pet._fight_ended_tick = -100000
+	pet._keeper_spoke_tick = World.tick - (Companion.WANT_AFTER_HIM_S - 5) * World.TICK_RATE
+	pet._tend_want_told()
+	pet._keeper_spoke_tick = -100000
+	for i in 12:
+		pet._quiet_ticks.append(World.tick)
+	pet._tend_want_told()
+	pet._quiet_ticks.clear()
+	var offer_was: Dictionary = pet.first_steps.offer if pet.first_steps != null else {}
+	if pet.first_steps != null:
+		pet.first_steps.offer = {"kind": "dig"}  # Her dig offer standing: Y is armed on it.
+	pet._tend_want_told()
+	if pet.first_steps != null:
+		pet.first_steps.offer = offer_was
+	pet.wish_answerable = func() -> bool: return false  # No yes to it here (929): looked for again in 30 s.
+	pet._tend_want_told()
+	var looked_later := pet._want_look_tick > World.tick
+	pet.wish_answerable = func() -> bool: return true
+	pet._tend_want_told()
+	var held := said.duplicate()
+	pet._want_look_tick = -1
+	pet._tend_want_told()
+	_check(held.is_empty() and looked_later and said == [line],
+		"held by a fight's settling, his word under %d s, her hour's quiet moments spent, an offer of hers standing and no yes to it here (looked for again in 30 s); then told (%s, %s)" % [Companion.WANT_AFTER_HIM_S, held, said])
+	# Opened in her first-steps chain, the chain ended four minutes on: the clock waited, told within the minute after.
+	_want_opened(record, pet, World.steps - 240 * World.TICK_RATE)
+	var chained := pet.first_steps != null
+	if chained:
+		FirstSteps.forced = 1
+		pet.first_steps.card = {"done": ["mughouse", "rod"]}
+		chained = pet.first_steps.chain_running()
+	said.clear()
+	pet._tend_want_told()
+	var in_chain := said.duplicate()
+	var free_in_chain := pet._want_free_at
+	FirstSteps.forced = 0
+	pet._keeper_spoke_tick = World.tick
+	pet._tend_want_told()
+	var free_at := pet._want_free_at
+	pet._keeper_spoke_tick = -100000
+	pet._tend_want_told()
+	_check(chained and in_chain.is_empty() and free_in_chain == -1 and free_at == World.steps and said == [line],
+		"opened in her chain, the chain ended four minutes on: held, its clock waiting, then told within the minute after (%s, %s)" % [in_chain, said])
+	# Her thanks for the last want owed: those first, the clock waiting.
+	_want_opened(record, pet, World.steps)
+	pet.want_glad_key = "fire"
+	pet.want_glad_says = "Thanks."
+	said.clear()
+	pet._tend_want_told()
+	var glad_free := pet._want_free_at
+	pet._glad_done()
+	pet.want_glad_key = ""
+	pet._tend_want_told()
+	_check(glad_free == -1 and said == [line], "her thanks owed: they first, the clock waiting; then her want told (%s)" % [said])
+	# Not told within WANT_LET_GO_S of being free to be: let go, logged, left untold for her quiet moments; its opening dropped.
+	_want_opened(record, pet, World.steps)
+	pet._keeper_spoke_tick = World.tick
+	pet._tend_want_told()
+	pet._want_free_at = World.steps - Companion.WANT_LET_GO_S * World.TICK_RATE - 1
+	said.clear()
+	pet._tend_want_told()
+	var gone: Dictionary = MindLog.last.get(Companion._name_of(pet), {}).duplicate()
+	pet._keeper_spoke_tick = -100000
+	pet._tend_want_told()
+	_main._set_want_words(record)
+	want = record.companion.get("want", {})
+	_check(said.is_empty() and gone.get("outcome") == "let go" and not pet.want_told and not bool(want.get("told", true)) and not want.has("at"),
+		"not told within %d s of being free to be: let go, logged so, untold for her quiet moments, its opening dropped (%s)" % [Companion.WANT_LET_GO_S, gone.get("outcome")])
+	# A voiced mind: asked once, by her quiet moment's want ask, its own words said.
+	var voiced := _glad_mind(pet, "ollama", {"say": "I have been wishing for a quiet spell of fishing.", "stance": ""})
+	_want_opened(record, pet, World.steps)
+	said.clear()
+	pet._tend_want_told()
+	pet._last_speech_tick = -1000
+	pet._tend_want_told()
+	var want_asks := voiced.voice_asks.filter(func(ask: Dictionary) -> bool: return str(ask["trigger"]) == Companion.QUIET_TRIGGER + ": want")
+	_check(want_asks.size() == 1 and str(want_asks[0]["messages"].back()["content"]).contains(Companion.QUIET_OPENERS["want"]) and pet.want_told
+			and not line in said,
+		"a voiced mind: asked once, by her quiet moment's want ask, its own words told (%s)" % [said])
+	# Kept through a save: her record's want keeps when it opened.
+	_glad_mind(pet, "counting", {"say": "", "stance": ""})
+	_want_opened(record, pet, World.steps - 7)
+	var saved := PlayerRecord.from_dict(JSON.parse_string(JSON.stringify(record.to_dict())))
+	_check(int(saved.companion.get("want", {}).get("at", -1)) == World.steps - 7, "her new want's opening kept through a save")
+	pet.said.disconnect(heard)
+	pet.mind = mind_was
+	pet.wish_answerable = answerable_was
+	pet.first_words = words_was
+	FirstSteps.forced = forced_was
+	if pet.first_steps != null:
+		pet.first_steps.card = fs_was
+	pet._quiet_ticks.clear()
+	pet._quiet_next_tick = next_was
+	for key: String in keys:
+		record.companion.erase(key)
+		if card_was.has(key):
+			record.companion[key] = card_was[key]
+	_main._set_want_words(record)
+
+
+## Her pond want opened untold at [param at] (World.steps), as Main's
+## _tend_want opens one; her floor and his last word behind her.
+func _want_opened(record: PlayerRecord, pet: Companion, at: int) -> void:
+	var day := int(World.steps / maxi(DayNight.day_steps, 1))
+	record.companion["want"] = {"key": "pond", "need": "leisure", "since": day, "told": false, "at": at}
+	record.companion.erase("want_glad")
+	record.companion.erase("want_glad_at")
+	pet._glad_done()
+	pet.want_glad_key = ""
+	pet.want_told = false
+	pet.want_open_key = ""
+	_main._set_want_words(record)
+	pet._fight_tick = -100000
+	pet._fight_ended_tick = -100000
+	pet._keeper_spoke_tick = -100000
+	pet._last_speech_tick = -1000
+	pet._held_line = {}
+
+
 ## Her pond want met by a fish (Main._want_deed), told before; her floor and
 ## his last word behind her.
 func _glad_met(record: PlayerRecord, pet: Companion) -> void:
@@ -2446,6 +2621,9 @@ func _first_quiet_moment(kind: String, answer: Dictionary, fight := false, again
 	pet.want_glad = ""
 	pet.want_glad_says = ""  # 803 amended (15): nor her fixed line carried to what follows.
 	_main._tend_want(record, int(World.steps / maxi(DayNight.day_steps, 1)))
+	if record.companion.get("want") is Dictionary:
+		record.companion["want"].erase("at")  # Her quiet moment's rows: a want with no opening, not told as it opens (803 amended (18)'s own rows).
+		_main._set_want_words(record)
 	var mind := CountingMind.new()
 	mind.kind = kind
 	var mind_was: CompanionMind = pet.mind

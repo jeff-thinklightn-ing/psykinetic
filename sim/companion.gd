@@ -890,6 +890,24 @@ const GLAD_AFTER_HIM_S := 3
 ## Her voice's ask for it (not a quiet moment's: her quiet moments' backoff
 ## and gap are never moved by it).
 const GLAD_TRIGGER := "A wish of yours was just met."
+## 803 amended (18): her untold want, newly opened, told as it opens
+## (_tend_want_told), outside her quiet moments' wait. want_open_key: the want
+## and when it opened ("key@steps", Main's, from her record's want "at");
+## want_open_at: when it opened (World.steps), -1 once told, asked or let go
+## (Main then drops "at" from her record: once a want, never again).
+var want_open_key := ""
+var want_open_at := -1
+## The first step her want was free of the long holds not hers to hurry
+## (her first-steps chain, her first words due, her thanks owed): the
+## let-go counts from it, not from the opening.
+var _want_free_at := -1
+## Not before this tick is a yes to it looked for again (as her quiet moment's 30 s).
+var _want_look_tick := -1
+## Her player's last word, or others' talk near her, this recent holds it.
+const WANT_AFTER_HIM_S := 10
+## Not told within this of it being free to be: let go, left untold for her
+## quiet moments to tell, as before.
+const WANT_LET_GO_S := 90
 var want_told := false
 ## Her open want in her own plain words (the template's "says", voice's;
 ## 803 amended (12)), said when her voice gives no line where she would
@@ -4037,6 +4055,7 @@ func _watch() -> void:
 		_ask_stance(trigger)
 	if not fight:
 		_tend_glad()  # 803 amended (16): her thanks as a want is met, outside the quiet moments' pacing.
+		_tend_want_told()  # 803 amended (18): her new want told as it opens, as her next quiet moment brought forward.
 	if not _pending_voice.is_empty() and mind != null and not mind.busy("voice"):
 		var waiting := _pending_voice
 		_pending_voice = {}
@@ -4355,6 +4374,7 @@ func _quiet_moment() -> void:
 			return
 		_quiet_ticks.append(World.tick)
 		_quiet_next_tick = World.tick + int(_quiet_gap("gap_s") * _quiet_backoff * talk_m())
+		want_open_at = -1  # 803 amended (18): her quiet moment has it; not told again as it opened.
 		_tell_want_plainly("a mind with no voice of its own" if not voiced else "a want told plainly (835)")
 		return
 	var focus := _quiet_pick_focus()
@@ -4364,6 +4384,8 @@ func _quiet_moment() -> void:
 	_quiet_ticks.append(World.tick)
 	_quiet_next_tick = World.tick + int(_quiet_gap("gap_s") * _quiet_backoff * talk_m())
 	_quiet_last_focus = focus["key"]
+	if focus["key"] == "want":
+		want_open_at = -1  # 803 amended (18): her quiet moment asks it; not asked again as it opened.
 	_reply_quiet = {"tick": World.tick, "cell": focus.get("at", World.NO_CELL), "likes": focus["key"] == "likes"}
 	_quiet_focus = focus_text(focus)
 	_ask_voice("%s: %s" % [QUIET_TRIGGER, focus["key"]])
@@ -8931,6 +8953,76 @@ func _tend_glad() -> void:
 	if voiced and not _glad_fallback:
 		return  # Her voice's answer to come (_log): said, done; silent or failed, the fixed line owed.
 	_tell_glad_plainly("a mind with no voice of its own" if not voiced else "her voice gave none")
+
+
+## Her untold want, newly opened, told as it opens (803 amended (18); the
+## coordinator's TASK 68: in the runs her ore ask came 2.4 to 11.7 minutes
+## after the want opened, riding her quiet moments' wait). Each tick outside
+## a fight, once a want: her next quiet moment brought forward, so counted
+## in _quiet_ticks (per_hour full, it waits) and the one after it set by
+## gap_s x backoff x talk_m, never more lines an hour than before. Held,
+## the clock stopped, by the long holds not hers to hurry: her first-steps
+## chain (its pond step carries her wish), her first words due (they carry
+## it), her thanks for the last want owed (those first); WANT_LET_GO_S counts
+## from the first step free of them. Held, the clock running, by the short
+## ones: a fight, his word or others' talk near her under WANT_AFTER_HIM_S,
+## and her quiet moments' own guards (calm, settled, him up and in hearing,
+## 917's floor, no errand, rest or watch, no ask of hers out, no offer of
+## hers standing (her player's yes arms on her last line), a yes to it to be
+## had here, 929). A quiet moment of hers that takes it up ends this too. A mind with no voice of its own (or a want told
+## plainly, 835) says her plain line; a voiced mind is asked once, by her
+## quiet moment's own want ask, so _want_answered's plain line follows a
+## silent, dropped or failed answer as before. Not told by the let-go: let
+## go, logged, left untold for her quiet moments.
+func _tend_want_told() -> void:
+	if want_open_at < 0:
+		return
+	if want_told or want_words.is_empty() or want_line().is_empty():
+		want_open_at = -1  # Told otherwise (her first words, a quiet moment), or none to tell.
+		return
+	if (first_steps != null and FirstSteps.on() and first_steps.chain_running()) or (first_words and greets) \
+			or (not want_glad_key.is_empty() and not (want_glad.is_empty() and want_glad_says.is_empty())):
+		return  # Not hers to hurry: the clock waits.
+	if _want_free_at < 0:
+		_want_free_at = World.steps
+	if World.steps - _want_free_at > WANT_LET_GO_S * World.TICK_RATE:
+		want_open_at = -1
+		_log({"kind": "quiet", "companion": _name_of(self), "trigger": QUIET_TRIGGER + ": want", "outcome": "let go",
+			"note": "not told within %d s of being free to be; left to her quiet moments" % WANT_LET_GO_S})
+		return
+	if mind == null or not _alive(keeper) or World.is_downed(keeper) or quiet():
+		return
+	var after := WANT_AFTER_HIM_S * World.TICK_RATE
+	if not _held_line.is_empty() or World.tick - _fight_ended_tick < SETTLE_TICKS or _hostile_within(SIGHT_RANGE) \
+			or not heard_by_anyone() or _on_errand() or current_intent in [Intent.REST, Intent.SLEEP] or order in ["rest", "watch"] \
+			or (speech_floor and not _idle_ok()) or World.tick - _last_speech_tick < maxi(FLOOR_TICKS, SPEECH_INTERVAL_TICKS) \
+			or World.tick - _keeper_spoke_tick < after or World.tick - _others_spoke_tick() < after \
+			or mind.busy("voice") or not _pending_voice.is_empty() \
+			or (first_steps != null and not first_steps.offer.is_empty()):
+		return  # An offer of hers standing too: her player's yes is armed by her last line (a dig offer's Y).
+	var hour := 3600 * World.TICK_RATE
+	_quiet_ticks = _quiet_ticks.filter(func(at: int) -> bool: return World.tick - at < hour)
+	if _quiet_ticks.size() >= int(quiet_rules().get("per_hour", 12)):
+		return  # Her hour's quiet moments spent: it waits, as her quiet moments do.
+	# A yes to it to be had here (929), asked last and every 30 s, as her quiet moment asks it: it may say a
+	# line of its own (the ore's stall shut for the night, _ore_wish_ready's morning line, once an opening).
+	if World.tick < _want_look_tick:
+		return
+	if not want_answerable():
+		_want_look_tick = World.tick + 30 * World.TICK_RATE
+		return
+	var voiced := quiet_minds.any(func(prefix: String) -> bool: return mind.kind.begins_with(prefix))
+	want_open_at = -1  # Once a want.
+	_quiet_ticks.append(World.tick)
+	_quiet_next_tick = maxi(_quiet_next_tick, World.tick + int(_quiet_gap("gap_s") * _quiet_backoff * talk_m()))
+	if not voiced or want_plain:
+		_tell_want_plainly("told as it opened (803 amended (18))" if voiced else "a mind with no voice of its own, told as it opened")
+		return
+	_quiet_last_focus = "want"
+	_reply_quiet = {"tick": World.tick, "cell": World.NO_CELL, "likes": false}
+	_quiet_focus = focus_text({"key": "want", "words": want_words + "."})
+	_ask_voice(QUIET_TRIGGER + ": want")
+	_quiet_focus = ""
 
 
 ## Her glad word done with (said, asked and answered, or let go); Main's

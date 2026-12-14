@@ -36,7 +36,7 @@ func _ready() -> void:
 		"standing": {"p": {"score": -7, "met": 1, "since": 2, "why": ["let you bleed out"], "own": true}},
 		"bond_day": 3, "bond_best": 2, "bond_carry": 0.5, "games": {"hers": 1, "theirs": 2},
 		"needs": {"leisure": 0.6, "faith": 0.3}, "need_weights": {"wonder": 1.3}, "needs_day": 4, "needs_today": {"day": 4, "deeds": ["fire"]},
-		"want": {"key": "town", "need": "company", "since": 4, "told": false, "morning": true}, "wants_met": {"fire": 3}, "want_rest": 5,
+		"want": {"key": "town", "need": "company", "since": 4, "told": false, "at": 1200, "morning": true}, "wants_met": {"fire": 3}, "want_rest": 5,
 		"ore_heard": "hollowfell", "ore_dug": "hollowfell", "want_glad": "pond", "want_glad_at": 900,
 		"talk_rate": {"m": 0.9, "base": 1.0, "lo": 0.6, "hi": 2.0},
 		"water_lines": {"self_days": {"Too good a spot to walk past.": 2}, "sit_day": 1, "sit_said": ["Nice spot. I'll sit a while."]},

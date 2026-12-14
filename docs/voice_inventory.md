@@ -48,9 +48,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3214)
+## Lines in the code (3217)
 
-### companions (Pip, Wren, Nix) (737)
+### companions (Pip, Wren, Nix) (740)
 
 | | Line | Where |
 |---|---|---|
@@ -681,6 +681,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | ; her voice's answer, still out, dropped when it comes | `sim/companion.gd` _tend_glad() |
 |  | a mind with no voice of its own | `sim/companion.gd` _tend_glad() |
 |  | her voice gave none | `sim/companion.gd` _tend_glad() |
+|  | not told within %d s of being free to be; left to her quiet moments | `sim/companion.gd` _tend_want_told() |
+|  | told as it opened (803 amended (18)) | `sim/companion.gd` _tend_want_told() |
+|  | a mind with no voice of its own, told as it opened | `sim/companion.gd` _tend_want_told() |
 |  | ; talk: answered %d of %d (said %d, did %d), unanswered %d | `sim/companion.gd` talk_report() |
 |  | , gap x median %.2f, range %.2f-%.2f | `sim/companion.gd` talk_report() |
 |  | , set less %d more %d | `sim/companion.gd` talk_report() |

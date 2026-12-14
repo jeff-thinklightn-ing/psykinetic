@@ -359,6 +359,8 @@ static func companion_from(pet: Variant) -> Dictionary:
 		out["want"] = {"key": str(want.get("key", "")), "need": str(want.get("need", "")), "since": int(want.get("since", 0))}
 		if want.has("told"):
 			out["want"]["told"] = bool(want["told"])  # 803 amended (11); none on an older want: counted told.
+		if want.get("at") is int or want.get("at") is float:
+			out["want"]["at"] = int(want["at"])  # 803 amended (18): when it opened, till she has told it as it opened.
 		if want.get("morning") == true:
 			out["want"]["morning"] = true  # 835, companions' side: Rolf's morning line said for this opening.
 	var wants_met: Variant = pet.get("wants_met")

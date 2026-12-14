@@ -23330,6 +23330,7 @@ func _tend_want(record: PlayerRecord, day: int) -> void:
 		if not picked.is_empty():
 			picked["since"] = day
 			picked["told"] = false  # Not yet told (803 amended (11)); a want saved before it has none and counts told.
+			picked["at"] = World.steps  # 803 amended (18): when it opened, for her telling it as it opens.
 			card["want"] = picked
 			_want_trace("open", str(picked["key"]))
 	_set_want_words(record)
@@ -23365,6 +23366,32 @@ func _set_want_words(record: PlayerRecord) -> void:
 			pet.want_says_by[state] = Companion.want_said(str(want["key"]), "says_" + state, record.name)
 	pet.want_told = want is Dictionary and bool(want.get("told", true))
 	_keep_want_glad(record, pet)
+	_keep_want_open(record, pet)
+
+
+## Her new want's opening, kept on her record's want ("at", 803 amended
+## (18)) till she has told it, been asked of it or let it go as it opened
+## (want_open_at -1 on the node that had it): then dropped, so a restart or
+## a new node of hers never tends it again; on a node without it, given.
+## A want saved before it has no "at": told at her quiet moments, as before.
+func _keep_want_open(record: PlayerRecord, pet: Companion) -> void:
+	var want: Variant = record.companion.get("want")
+	if not want is Dictionary or not want.has("at") or pet.want_told:
+		if want is Dictionary:
+			want.erase("at")
+		pet.want_open_key = ""
+		pet.want_open_at = -1
+		return
+	var key := "%s@%d" % [want.get("key", ""), int(want["at"])]
+	if pet.want_open_key == key:
+		if pet.want_open_at < 0:
+			want.erase("at")
+			pet.want_open_key = ""
+		return
+	pet.want_open_key = key
+	pet.want_open_at = int(want["at"])
+	pet._want_free_at = -1
+	pet._want_look_tick = -1
 
 
 ## Her glad word on a want just met, kept on her record (803 amended (15)):
@@ -23591,7 +23618,8 @@ func _ore_noted(town: String, player_id: String, _short: int) -> void:
 		return
 	if want is Dictionary:
 		_want_trace("lapse", str(want.get("key", "")), "gave_way")
-	card["want"] = {"key": "ore", "need": str(ahead.get("need", "")), "since": int(World.steps / maxi(DayNight.day_steps, 1)), "told": false}
+	card["want"] = {"key": "ore", "need": str(ahead.get("need", "")), "since": int(World.steps / maxi(DayNight.day_steps, 1)), "told": false,
+		"at": World.steps}
 	_want_trace("open", "ore", "turned_away")
 	_set_want_words(record)
 	if pet._tell_want_plainly("turned away for want of ore (835)"):

@@ -51964,6 +51964,34 @@ past the chain the glad line came minutes after her last line. A voiced mind's g
   back: let go, dropped, nothing said, no fixed line after. Server only; protocol unchanged; no new class_name; no
   levels/ file; no bullet.
 
+803 amended (18) (companions, the script's label; the coordinator's TASK 68 and its approval of companions' design,
+  with its own change to the let-go's clock): her new untold want is told as it opens, within about a minute, not at
+  her quiet moments' pace (in the v0.1.260 runs her ore ask came 2.4 to 11.7 minutes after the want opened). Her
+  record's want gains "at" (World.steps as it opens, at both openings: _tend_want's pick and the ore's turning away);
+  PlayerRecord keeps it; Main._keep_want_open gives it to a node of hers (want_open_key, want_open_at) and drops it
+  once she has told it, been asked of it or let it go, so a restart or a new node never tends it again. A want saved
+  before it has no "at" and is told at her quiet moments, as before. Companion._tend_want_told runs each tick outside a
+  fight, beside _tend_glad, once a want. It is her next quiet moment brought forward (the coordinator took this over
+  the floor alone): counted in _quiet_ticks, waiting while per_hour is spent, and the next set no sooner than gap_s x
+  backoff x talk_m on, so she says no more lines an hour than before. The long holds not hers to hurry (her first-steps
+  chain, her first words due, her thanks for the last want owed) stop the clock: WANT_LET_GO_S (90 s) counts from the
+  first step free of them, "at" kept as the opening (the coordinator's change: a want opened in a newcomer's chain
+  would otherwise be let go before she could speak). The short holds run against it: a fight's settling, nothing
+  hostile in sight, his word or others' talk near her under WANT_AFTER_HIM_S (10 s), him up and in hearing, 917's
+  floor and the speech interval, no errand, rest or watch, no ask of hers out or waiting, no offer of hers standing (her
+  player's Y is armed by her last line: told over her dig offer, it disarmed Y there, companion_b's row), a yes to it
+  to be had here (929), looked for last and every 30 s, as her quiet moment does (it can say a line of its own: the
+  ore's stall shut for the night says its morning line; looked for each tick first, that line came over her dig
+  offer). A quiet moment of hers that takes the want up first ends the tend. A mind with no voice of its own, or a want told plainly (835), says her plain line (_tell_want_plainly); a
+  voiced mind is asked once by her quiet moment's own want ask ("quiet moment: want", focus "want"), so
+  _want_answered's plain line follows a silent, dropped or failed answer as before. Not told by the let-go: logged
+  "let go", left untold for her quiet moments. companion_test: told at once, counted, the next a gap on, told and its
+  opening dropped on her record; held by a fight's settling, his word and a spent hour, then told; opened in the chain,
+  the chain ended four minutes on, held with its clock waiting, then told within the minute after; her thanks owed
+  first; let go at 90 s, untold; a voiced mind asked once; "at" kept through a save. Her quiet moment's own rows
+  (_first_quiet_moment) open a want with no "at", as an older want, so they stay about her quiet moments.
+  record_keys_test's want sample has "at". Server only; protocol unchanged; no new class_name; no levels/ file; no new line; no bullet.
+
 ## 804. Gains: what the player gains, shown as it happens
 
 ui's, the coordinator's design (approved 2026-11-04, Jeff: "the player needs to learn early
