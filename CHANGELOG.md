@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Towns: a click on the store's merchant in Umbrage opens a window with a part for remaking each named weapon you carry: a tab for each, what it can become and the fee, the ore or wood it takes from the town, Remake to order it, and below, what is at the forge, taken with a click once ready (765 amended (4)).
 - A click on the roof, walls or door of Umbrage's chapel walks you up to it, and a click on the stair inside takes you down to the barrow (935 amended (15)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
