@@ -4032,6 +4032,19 @@ func _test_seam_click() -> void:
 	slots[Items.RIGHT_HAND] = "sword"
 	player.slots = slots
 	_check(not _main.mines_on_click(player, seam), "a sword does not bite: the seam is the ground")
+	# 769 amended (13), playtest's whole-loop run: the pick in the pack, the sword in hand, a click digs (the server takes it to hand).
+	var square: int = Items.pack_slots_of(slots)[0]
+	var square_was := slots[square]
+	slots[square] = "pick"
+	player.slots = slots
+	player.action_target = null
+	_check(_main.mines_on_click(player, seam), "the pick in the pack, a sword in hand: the seam mines (World.pick_slot %d)" % World.pick_slot(player))
+	_main._plain_left(player, seam, seam.tile, World.can_target(player, seam))
+	_check(player.action_target == seam, "and a click on it goes to it and strikes, not a walk (%s)" % [player.action_target])
+	slots[square] = square_was
+	slots[Items.RIGHT_HAND] = "knife"
+	player.slots = slots
+	_check(not _main.mines_on_click(player, seam), "a knife does not bite (769 amended (13), the coordinator's ruling): the seam is the ground")
 	player.action_target = null
 	player.slots = slots_was
 	World.despawn(seam)

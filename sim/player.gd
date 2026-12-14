@@ -298,6 +298,12 @@ func _pursue_action() -> void:
 		var order := action_order
 		var target := action_target
 		var direction := action_direction
+		if order == Order.ATTACK and target is Seam and not Seam.bites(World.wielded(self)) and World.pick_slot(self) >= 0:
+			# 769 amended (13): a pick in the pack to hand to dig, as a rod to cast; refused (no square for the
+			# left hand's thing), told why and nothing struck.
+			if not World.pick_to_hand(self):
+				_clear_action()
+				return
 		var fires := World.blow_of(self, order, target, direction)  # As _test_blow_stands reckons it (688 amended (13)).
 		if _red_holds(fires):
 			return

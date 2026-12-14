@@ -8861,7 +8861,7 @@ func pick_state() -> String:
 	return "his" if _alive(keeper) and has_pick(keeper) else "none"
 
 
-## Whether [param body] carries a pick (Seam.bites: an item tagged "tool"),
+## Whether [param body] carries a pick (Seam.bites: an item tagged "dig"),
 ## in its hands or its pack.
 static func has_pick(body: GridEntity) -> bool:
 	if body == null or not is_instance_valid(body):

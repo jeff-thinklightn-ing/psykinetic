@@ -21,6 +21,9 @@ func _ready() -> void:
 	_test_recess()
 	_test_rings_without_a_tool()
 	_test_mined()
+	_test_knife_rings()
+	_test_pick_from_pack()
+	_test_pick_refused()
 	_test_kept_and_refilled()
 	_test_workings()
 	_test_mine_look()
@@ -76,7 +79,7 @@ func _test_mined() -> void:
 	var player: GridEntity = e["P"][0]
 	var seam: Seam = e["s"][0]
 	_give(player, "pick")
-	_check(Seam.bites("pick") and not Seam.bites("sword") and not Seam.bites(""), "the pick bites (a tool), the sword and no item not")
+	_check(Seam.bites("pick") and not Seam.bites("sword") and not Seam.bites(""), "the pick bites (its \"dig\" tag), the sword and no item not")
 	_blow(player, seam)
 	_check(seam.hp == Seam.BLOWS - 1 and World.ground_at(player.tile).is_empty(), "one blow: %d hp, nothing yet" % seam.hp)
 	for i in Seam.BLOWS - 1:
@@ -96,6 +99,128 @@ func _test_mined() -> void:
 	World.seam_rang.disconnect(on_rang)
 	_check(rang["n"] == 1 and World.ground_uids(player.tile).size() == Seam.SACKS, "rubble: the pick rings off it, nothing more")
 	_check(seam.spawned and World.get_entity_at(seam.tile) == seam, "the rubble still holds its cell")
+
+
+## 769 amended (13), the coordinator's ruling (TASK 65): the pick alone
+## bites (its "dig" tag); a knife, a "tool" too, dug till then, faster than
+## the pick: now it rings off, and carrying one is no pick to a companion.
+func _test_knife_rings() -> void:
+	print("\n== 769 amended (13): a knife rings off; the pick alone bites ==")
+	var e := _build(["#####", "##s##", "#.P.#", "#####"])
+	var player: GridEntity = e["P"][0]
+	var seam: Seam = e["s"][0]
+	_check(not Seam.bites("knife") and Seam.bites("pick"), "Seam.bites: not the knife, the pick")
+	_give(player, "knife")
+	_check(World.wielded(player) == "knife" and World.pick_slot(player) < 0, "a knife in hand is wielded, and no pick (%d)" % World.pick_slot(player))
+	var rang := {"n": 0}
+	var on_rang := func(_seam: Seam, _by: GridEntity) -> void: rang["n"] += 1
+	World.seam_rang.connect(on_rang)
+	_blow(player, seam)
+	World.seam_rang.disconnect(on_rang)
+	_check(seam.hp == Seam.BLOWS and rang["n"] == 1, "a knife's blow: no wear, it rings (%d hp, rang %d)" % [seam.hp, rang["n"]])
+	_check(not Companion.has_pick(player), "has_pick: false over a knife")
+	_give(player, "pick")
+	_check(Companion.has_pick(player), "has_pick: true over the pick")
+
+
+## 769 amended (13) (playtest's whole-loop run: the pick in his pack, a
+## click on the ore only walked him there): an attack order at a seam with
+## the pick in the pack takes it to hand once in reach (try_equip's swap: the
+## sword to the pick's square, the shield to a free one) and the blow bites;
+## a blow on him, or his first step off the cell, puts the sword and the
+## shield back in his hands and the pick back in its square. Moved by hand
+## since: nothing undone.
+func _test_pick_from_pack() -> void:
+	print("\n== 769 amended (13): a seam ordered with the pick in the pack: to hand, the blow bites, back as he leaves ==")
+	var e := _build(["#####", "##s##", "#.P.#", "#...#", "#####"])
+	var player: Player = e["P"][0]
+	var seam: Seam = e["s"][0]
+	var start := player.tile
+	_give(player, "sword")
+	World.put_item(player, player, Items.LEFT_HAND, World.items.mint("shield", "built"))
+	var square: int = Items.pack_slots_of(player.slots)[1]
+	World.put_item(player, player, square, World.items.mint("pick", "built"))
+	_check(World.pick_slot(player) == square and World.wielded(player) == "sword", "the pick in pack square %d, the sword wielded" % square)
+	_order(player, seam)
+	_check(player.slots[Items.RIGHT_HAND] == "pick" and player.slots[Items.LEFT_HAND].is_empty() and player.slots[square] == "sword",
+			"in reach: the pick in hand, the sword in its square (%s)" % [player.slots])
+	var shield_at := player.slots.find("shield")
+	_check(Items.is_pack(shield_at) and shield_at != square, "the shield in a free pack square (%d), nothing dropped (%s)" % [shield_at, World.ground_at(player.tile)])
+	_blow(player, seam)
+	_check(seam.hp == Seam.BLOWS - 1, "the blow bites: %d hp" % seam.hp)
+	World._tend_picks()
+	_check(player.slots[Items.RIGHT_HAND] == "pick", "digging on the same cell, the pick stays in hand")
+	player.hurt_tick = World.tick
+	World._tend_picks()
+	_check(player.slots[Items.RIGHT_HAND] == "sword" and player.slots[Items.LEFT_HAND] == "shield" and player.slots[square] == "pick" and player.slots[shield_at].is_empty(),
+			"struck: the sword and the shield back in hand at once, the pick in its square (%s)" % [player.slots])
+	# The coordinator's condition: struck mid-dig with a click waiting (made while the pick winds up),
+	# the dig ends with the blow, as a rod's cast: 20 ticks on the sword is still his.
+	player.hurt_tick = -100000
+	World.tick += 1
+	_order(player, seam)
+	_check(player.slots[Items.RIGHT_HAND] == "pick" and not player.wind_up.is_empty(), "dug again: the pick in hand, its blow winding up at the seam")
+	player.next_attack_tick = World.tick + 10
+	World.order_attack(player, seam)
+	_check(player.action_target == seam, "a second click waits: an order at the seam stands")
+	var hp_was := seam.hp
+	player.hurt_tick = World.tick
+	for i in 20:
+		World.step()
+	_check(player.slots[Items.RIGHT_HAND] == "sword" and player.slots[Items.LEFT_HAND] == "shield" and player.slots[square] == "pick",
+			"struck mid-dig, 20 ticks on: the sword and the shield still in hand, the pick in its square (%s)" % [player.slots])
+	_check(player.action_target == null and player.action_order == GridEntity.Order.NONE and player.wind_up.is_empty() and seam.hp == hp_was,
+			"no order at the seam, its blow given up, no wear (%s, %d hp)" % [player.action_target, seam.hp])
+	_check(not World._pick_put.has(player), "nothing kept to put back")
+	player.hurt_tick = -100000
+	World.tick += 1
+	_order(player, seam)
+	_check(player.slots[Items.RIGHT_HAND] == "pick" and player.slots[square] == "sword", "a fresh click digs again: the pick to hand again")
+	player.next_move_tick = 0.0
+	_check(World.try_move(player, Vector2i(0, 1)) and player.tile != start, "a step off the cell (%s)" % player.tile)
+	World._tend_picks()
+	_check(player.slots[Items.RIGHT_HAND] == "sword" and player.slots[Items.LEFT_HAND] == "shield" and player.slots[square] == "pick",
+			"stepped off: the sword and the shield back in hand, the pick in its square (%s)" % [player.slots])
+	_put(player, start)
+	World.tick += 1
+	_order(player, seam)
+	var free := World.free_pack_slot(player)
+	World.try_transfer(player, player, square, player, free)  # The sword moved by hand while he digs.
+	player.next_move_tick = 0.0
+	World.try_move(player, Vector2i(0, 1))
+	World._tend_picks()
+	_check(player.slots[Items.RIGHT_HAND] == "pick" and player.slots[free] == "sword",
+			"the sword moved by hand: nothing undone, the pick stays in hand (%s)" % [player.slots])
+	_check(not World._pick_put.has(player), "and nothing kept to put back")
+	_put(player, start)
+	World.tick += 1
+	_order(player, seam)
+	_check(player.slots[Items.RIGHT_HAND] == "pick" and not World._pick_put.has(player), "a pick already in hand: nothing moved, nothing kept")
+
+
+## 769 amended (13): with the shield and no pack square for it, try_equip's
+## own line is told; nothing moves, nothing is struck, the order dropped.
+func _test_pick_refused() -> void:
+	print("\n== 769 amended (13): no square for the shield: refused, told, nothing moved ==")
+	var e := _build(["#####", "##s##", "#.P.#", "#####"])
+	var player: Player = e["P"][0]
+	var seam: Seam = e["s"][0]
+	_give(player, "sword")
+	World.put_item(player, player, Items.LEFT_HAND, World.items.mint("shield", "built"))
+	var square: int = Items.pack_slots_of(player.slots)[0]
+	World.put_item(player, player, square, World.items.mint("pick", "built"))
+	for slot: int in Items.pack_slots_of(player.slots):
+		if player.slots[slot].is_empty():
+			World.put_item(player, player, slot, World.items.mint("sword", "built"))
+	var was := player.slots.duplicate()
+	var told := {"why": ""}
+	var on_refused := func(_by: GridEntity, why: String) -> void: told["why"] = why
+	World.slot_refused.connect(on_refused)
+	_order(player, seam)
+	World.slot_refused.disconnect(on_refused)
+	_check(player.slots == was and seam.hp == Seam.BLOWS and player.wind_up.is_empty(), "nothing moved, nothing struck (%s)" % [player.slots])
+	_check(told["why"] == "no room in your pack for the round shield", "told try_equip's own line (\"%s\")" % told["why"])
+	_check(player.action_order == GridEntity.Order.NONE and not World._pick_put.has(player), "the order dropped, nothing kept")
 
 
 func _test_kept_and_refilled() -> void:
@@ -289,6 +414,22 @@ func _give(entity: GridEntity, id: String) -> void:
 		if not entity.slots[slot].is_empty():
 			World.items.end(World.take_item(entity, entity, slot), "gone")
 	World.put_item(entity, entity, Player.RIGHT_HAND, World.items.mint(id, "built"))
+
+
+## [param player] ordered at [param target] in reach, its order pursued now
+## (Player._pursue_action, as on its tick).
+func _order(player: Player, target: GridEntity) -> void:
+	player.next_attack_tick = 0
+	player.next_move_tick = 0
+	player.stamina = player.max_stamina
+	World.order_attack(player, target)
+	player._pursue_action()
+
+
+## [param entity] set on [param cell] (a test's own placing).
+func _put(entity: GridEntity, cell: Vector2i) -> void:
+	if entity.tile != cell:
+		World._relocate(entity, cell)
 
 
 ## A blow struck now and resolved.

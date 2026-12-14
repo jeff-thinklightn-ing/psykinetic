@@ -222,7 +222,7 @@
 			"tags": ["key"], "about": "Brand the Ox's iron key to the chest at the robbers' camp (742 amended). It is used up in the lock."},
 		{"id": "pick", "name": "pick", "short": "Pick", "color": "7d7a74",
 			"art": "item.pick", "kind": "held", "size": [0.5, 0.9, 0.06], "weight": 3.5, "hands": 2,
-			"tags": ["weapon", "tool"], "verb": {"span": 1.7, "kind": "knockback", "says": "a miner's swing: slow and heavy, it drives back whoever it hits", "force": 1.5, "speed": 1.6, "damage": 1.4, "windup": 4},
+			"tags": ["weapon", "tool", "dig"], "verb": {"span": 1.7, "kind": "knockback", "says": "a miner's swing: slow and heavy, it drives back whoever it hits", "force": 1.5, "speed": 1.6, "damage": 1.4, "windup": 4},
 			"made": {"by": "smith", "from": {"ore": 2, "wood": 1}, "steps": 2400}},
 		{"id": "spear", "name": "spear", "short": "Spear", "color": "a08458",
 			"art": "item.spear", "kind": "held", "size": [0.12, 2.0, 0.05], "weight": 2.0, "hands": 1,

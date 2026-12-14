@@ -1,8 +1,8 @@
 class_name Seam
 extends GridEntity
 ## An ore seam in a mine's wall (decision 769; Jeff: "a mixture of
-## clearing mobs, and mining"): struck with a tool (an item tagged "tool",
-## the pick), each blow takes one of its hp; at none it gives a sack of ore
+## clearing mobs, and mining"): struck with a digging tool (an item tagged
+## "dig", the pick), each blow takes one of its hp; at none it gives a sack of ore
 ## at the miner's feet and is whole again, till its sacks are gone. Spent,
 ## it is rubble that still holds its cell, and it fills again refill_days
 ## game days later (World.refill_seams). Any other weapon rings off it
@@ -16,6 +16,8 @@ extends GridEntity
 
 ## What a sack is.
 const ORE := "ore_sack"
+## The tag of what bites a seam (bites): the pick's.
+const DIG := "dig"
 ## The blows a sack takes, the sacks a full seam gives, and the game days a
 ## spent one takes to fill again, unless the level says otherwise.
 const BLOWS := 7
@@ -79,6 +81,8 @@ func keep() -> void:
 	spawn_spec["props"] = props
 
 
-## Whether [param item] (an item id) bites a seam: a tool.
+## Whether [param item] (an item id) bites a seam: a digging tool, tagged
+## "dig" (the pick). A knife's "tool" tag does not (the coordinator's ruling,
+## TASK 65: a 1 gold knife dug faster than the 5 gold pick).
 static func bites(item: String) -> bool:
-	return not item.is_empty() and "tool" in Items.def(item).get("tags", [])
+	return not item.is_empty() and DIG in Items.def(item).get("tags", [])

@@ -1629,6 +1629,7 @@ func _step_zone() -> void:
 	_tend_wounds()
 	_tend_fishing()  # Casts and cooking (805 amended (3)).
 	_tend_rods()  # A rod taken up to cast, back after the first step (805 amended (11)).
+	_tend_picks()  # A pick taken up to dig, back after the first step off or a blow (769 amended (13)).
 	_tend_downed()
 	_tend_teeters()  # Found its feet on a rim (783).
 	_fade_buffs()
@@ -8955,6 +8956,130 @@ func _tend_rods() -> void:
 			_rod_put.erase(by)
 		elif not _fishing.has(by) and by.tile != _rod_put[by]["tile"]:
 			_rod_back(by)
+
+
+## The slot holding a pick (a thing that bites a seam, Seam.bites) on
+## [param entity] (769 amended (13)): a hand's first, else the pack's
+## first; -1 if none. As rod_slot.
+func pick_slot(entity: GridEntity) -> int:
+	if not is_instance_valid(entity):
+		return -1
+	for slot: int in [Items.RIGHT_HAND, Items.LEFT_HAND]:
+		if slot < entity.slots.size() and Seam.bites(entity.slots[slot]):
+			return slot
+	for slot: int in Items.pack_slots_of(entity.slots):
+		if slot < entity.slots.size() and Seam.bites(entity.slots[slot]):
+			return slot
+	return -1
+
+
+## Picks taken from the pack to dig (769 amended (13)): digger -> {pick
+## (its id), pick_slot (the square it came from), out (what the hands held,
+## right first: [id, hand, the square it went to]), tile (where it was taken
+## up), from (the tick)}.
+var _pick_put: Dictionary[GridEntity, Dictionary] = {}
+
+
+## [param by]'s pick into its hands from the pack, to dig a seam (769
+## amended (13), the coordinator after playtest's whole-loop run: a pick in
+## the pack only walked him there): by try_equip (722, the double click's
+## own), so what the right hand held goes to the pick's square and a thing
+## in the left (a shield, a torch) to the first free one; with no room for
+## it, try_equip's own line is told and nothing moves. Both go back on its
+## first step off the cell or at once when it is struck (_tend_picks).
+## True with a pick in a hand (one already there: nothing moved).
+func pick_to_hand(by: GridEntity) -> bool:
+	var from := pick_slot(by)
+	if from < 0:
+		return false
+	if from == Items.RIGHT_HAND or from == Items.LEFT_HAND:
+		return true
+	var before := by.slots.duplicate()
+	var id := before[from]
+	if not try_equip(by, by, from).is_empty():
+		return false
+	var out: Array = []
+	for hand: int in [Items.RIGHT_HAND, Items.LEFT_HAND]:
+		var held := before[hand]
+		if held.is_empty():
+			continue
+		var square := from if out.is_empty() else -1  # try_equip: the first out into the slot it left.
+		if square < 0:
+			for slot: int in Items.pack_slots_of(by.slots):
+				if slot != from and slot < before.size() and before[slot].is_empty() and by.slots[slot] == held:
+					square = slot
+					break
+		out.append([held, hand, square])
+	if not _pick_put.has(by):
+		_pick_put[by] = {"pick": id, "pick_slot": from, "out": out, "tile": by.tile, "from": tick}
+	return true
+
+
+## [param by]'s pick back to its square and what its hands held back in
+## them (769 amended (13)), if it was taken up to dig (pick_to_hand). Moved
+## by hand since (the pick not in its right hand, or a thing not on the
+## square it went to), that much is left as it is: nothing is undone that
+## its player moved, and nothing is dropped.
+func _pick_back(by: GridEntity) -> void:
+	var put: Dictionary = _pick_put.get(by, {})
+	_pick_put.erase(by)
+	if put.is_empty() or not is_instance_valid(by) or by.slots.size() <= Items.RIGHT_HAND:
+		return
+	if by.slots[Items.RIGHT_HAND] != str(put["pick"]):
+		return  # Put away or moved by hand since: nothing to undo.
+	var back := int(put["pick_slot"])
+	var out: Array = put["out"]
+	if out.is_empty():
+		if back < by.slots.size() and by.slots[back].is_empty():
+			try_transfer(by, by, Items.RIGHT_HAND, by, back)
+		else:
+			var free := free_pack_slot(by)
+			if free >= 0:
+				try_transfer(by, by, Items.RIGHT_HAND, by, free)
+		return
+	for i in out.size():
+		var entry: Array = out[i]
+		var held := str(entry[0])
+		var hand := int(entry[1])
+		var square := int(entry[2])
+		if square < 0 or square >= by.slots.size() or by.slots[square] != held:
+			continue
+		if i == 0:
+			# The swap: the pick back to its square, the first thing to the right hand, then to its own.
+			if back != square or not try_transfer(by, by, square, by, Items.RIGHT_HAND):
+				return
+			if hand != Items.RIGHT_HAND:
+				try_transfer(by, by, Items.RIGHT_HAND, by, hand)
+		elif by.slots[hand].is_empty():
+			try_transfer(by, by, square, by, hand)
+
+
+## Each tick (769 amended (13)): a pick taken up to dig goes back once its
+## digger has stepped off the cell it was taken up on, or at once when it
+## is struck (its weapon in hand again). Struck, its dig ends too, as a blow
+## reels a rod in: an order at a seam still waiting (a click made while the
+## pick wound up or cooled down) is dropped and a pick's blow winding up at
+## one given up, so it would not take the pick up again a tick later; he
+## stands weapon in hand till he clicks the seam again.
+func _tend_picks() -> void:
+	for by: GridEntity in _pick_put.keys():
+		if not is_instance_valid(by) or not _alive(by):
+			_pick_put.erase(by)
+		elif by.hurt_tick >= int(_pick_put[by]["from"]):
+			_end_dig(by)
+			_pick_back(by)
+		elif by.tile != _pick_put[by]["tile"]:
+			_pick_back(by)
+
+
+## [param by]'s dig at a seam ended (769 amended (13), struck): its waiting
+## order at a seam dropped, its blow winding up at one given up.
+func _end_dig(by: GridEntity) -> void:
+	if is_instance_valid(by.action_target) and by.action_target is Seam and by.has_method("_clear_action"):
+		by.call("_clear_action")
+	var aimed: Variant = by.wind_up.get("target")
+	if is_instance_valid(aimed) and aimed is Seam:
+		cancel_wind_up(by)
 
 
 ## The water cell [param entity] would cast into: [param wanted] if it is

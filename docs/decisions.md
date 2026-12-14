@@ -49238,6 +49238,50 @@ Tests: ui_test _test_seam_click (from a corner stand no blow lands, and the chas
 bullet (release: 769 amended (11)'s line already says it). Client only, protocol unchanged, no new
 class_name.
 
+769 amended (13) (items'; the coordinator's TASK 65, from playtest's whole-loop run of the iron
+loop, a newcomer joined to a local server, C:/dev/review/playtest/t64_iron1/; the script's label): a
+seam clicked with the pick in the pack was not dug. 769 amended (11)'s click read the pick in hand
+(Seam.bites(World.wielded(player))), so with the pick bought at Rolf's and carried in the pack a
+click on the ore only walked there; the tour dug only after wielding it by a double click (722), and
+nothing told him to. As the rod at the water (805 amended (11)): a click on a seam with a pick
+anywhere on him digs. Main.mines_on_click reads World.pick_slot (a hand's pick first, else the
+pack's, as rod_slot); once in reach of the seam on that attack order, before the blow's kind is
+read, Player._pursue_action calls World.pick_to_hand, which is try_equip (722, the double click's
+own): what the right hand held goes to the pick's square, a thing in the left (a shield, a torch: the
+pick takes both hands) to the first free one, and the blow is the pick's. With no square for the
+left hand's thing try_equip's own line is told ("no room in your pack for the round shield"),
+nothing moves, nothing is struck and the order is dropped. What moved is kept (World._pick_put) and
+put back by World._tend_picks on his first step off the cell he dug from, or at once when he is
+struck (his weapon in hand again): his weapon back from its square by the swap, the pick to its own
+square, the left hand's thing back to that hand. Struck, the dig ends too, as a blow reels a rod in
+(World._end_dig; the coordinator's condition): a player's order is dropped at each blow it gives
+(Player._pursue_action's _clear_action), but a click made while the pick winds up or cools down
+waits as an order, and it would have taken the pick up again a tick after the weapon came back; so
+a waiting order at a seam is dropped and a pick's blow winding up at one given up, and he stands
+weapon in hand till he clicks the seam again. Anything he moved by hand meanwhile is left as it
+is, and nothing is ever dropped. Unchanged: Shift's swing (with what is held; with a sword it rings
+off), E (nothing at a seam, as nothing at the water), a companion's digging (769 amended (10): she
+digs with a pick in her own hands, which stay her player's to set; she joins when he digs, now on
+his first click), and with no pick nothing new is said (her ore want's no-pick line and Rolf's stall
+carry it, 835). The coordinator's ruling in the same commit: the pick alone bites. Seam.bites read
+items' "tool" tag, and the knife is a "tool" with a verb, so a held knife dug a seam until now, one
+hp a blow at its quick 0.4 against the pick's windup 4: a 1 gold knife that dug faster than the 5
+gold pick emptied the loop's first step, and Companion.has_pick (Seam.bites) took a knife for a
+pick. Now Seam.bites reads its own tag, Seam.DIG "dig", carried by the pick alone in
+levels/items.json (rules, not drawing); a knife's blow rings off. Tests: mine_test
+_test_knife_rings (a held knife rings off, the pick bites, has_pick false over a knife),
+_test_pick_from_pack (the pick to hand in reach, the sword to its square and the shield to a free
+one, the blow bites; struck, and stepped off, all back; struck mid-dig with a click waiting, 20
+ticks on the sword still in hand, the pick in its square, no order at the seam, and a fresh click
+digs again; moved by hand, nothing undone; a pick in
+hand, nothing kept), _test_pick_refused (no square for the shield: the line told, nothing moved, the
+order dropped); ui_test _test_seam_click (the pick in the pack: the click digs, not a walk; a knife
+in hand does not). No bullet yet (voice: test rows are no watch; its words are kept for a joined
+playtest run or a laptop watch of the dig from the pack, the weapon and shield back on a step and a
+hit, and a knife ringing off). Client and server together (an older
+client only walks at the click; an older server rings a sword off the seam); protocol unchanged; no
+new class_name.
+
 ## 771. The night watch
 
 Jeff (2026-11-01, activities-and-growth.md): "town is dull at night, theres nothing to do for player";

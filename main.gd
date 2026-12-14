@@ -1905,13 +1905,15 @@ static func go_in_goal(from_level: Dictionary, tile: Vector2i) -> Vector2i:
 
 
 ## Whether a plain left click on [param target] mines it: an ore seam, with
-## a tool in hand that bites one (Seam.bites, items' "tool" tag: the pick
-## today, any tool row later), as World._strike_seam asks; the coordinator,
-## from playtest's Hollowfell tour (a click on the ore only walked; mining
-## was Shift's swing, unsaid). Without one a seam is the ground; Shift's
-## swing strikes it either way.
+## a pick on the player (Seam.bites, items' "dig" tag: the pick), in a hand
+## or, since 769 amended (13), in the pack (World.pick_slot: the server takes
+## it to hand once in reach, World.pick_to_hand, as a rod to cast); the
+## coordinator, from playtest's Hollowfell tour (a click on the ore only
+## walked; mining was Shift's swing, unsaid) and its whole-loop run (with
+## the pick in the pack it only walked). Without one a seam is the ground;
+## Shift's swing strikes it with what is held either way.
 func mines_on_click(player: GridEntity, target: GridEntity) -> bool:
-	return target is Seam and player != null and Seam.bites(World.wielded(player))
+	return target is Seam and player != null and World.pick_slot(player) >= 0
 
 
 ## A plain left click with a bow in hand: never an attack (Jeff: "mouse to
