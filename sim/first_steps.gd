@@ -159,6 +159,7 @@ static var _offer_pattern: RegEx = null
 ## taker, any words; an asked line's, one of the choice.* clauses, its first letter raised by joined, so
 ## the case is not read). The client arms Y by it beside
 ## Companion.LEAD_OFFER, so the deck's "Shall we ...?" offers take Y with no new field on her line.
+## A want's walk offer is one too (835 amended (8)): a template's "says_none" (the ore's, Rolf's pick).
 static func offer_said(text: String) -> bool:
 	if _offer_pattern == null:
 		var decks: Variant = table().get("decks", {})
@@ -198,6 +199,13 @@ static func offer_said(text: String) -> bool:
 			dig_all = [dig]
 		for each: Variant in dig_all:
 			shapes.append(_escaped(str(each)).replace("%s", ".+"))
+		# 835 amended (8), playtest's t64_w2 (Y did nothing on it): a want's "says_none", her ore want's line
+		# with no pick between them, offers Rolf's stall (Main._note_lead_offer keeps its yes on the server):
+		# the client arms Y by it as by the decks, from the same table, so nothing new goes over the wire.
+		for template: Variant in Companion.want_templates():
+			if template is Dictionary and not str(template.get("says_none", "")).is_empty():
+				var parts := Array(str(template["says_none"]).split("{player}")).map(func(part: String) -> String: return _escaped(part))
+				shapes.append(".+".join(parts))
 		_offer_pattern = RegEx.create_from_string("(?i)^(" + "|".join(shapes) + ")$" if not shapes.is_empty() else "(?!)")
 	return _offer_pattern.search(text.strip_edges()) != null
 

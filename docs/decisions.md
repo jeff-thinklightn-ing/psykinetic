@@ -56745,6 +56745,21 @@ learnt once, kept: the coordinator's); and after that her weights, or the list's
   protocol unchanged; no new class_name; levels/companion_traits.json changed (a server-read flag and its note); no
   bullet; still off with the workings.
 
+835 amended (8) (companions, the script's label; the coordinator's ask after playtest's t64_w2, holding the iron
+switch-on): Y takes her ore want's no-pick offer. In the run her line ("... Rolf sells them at his stall. Shall we?")
+came at 6.0 min and Y did nothing: the server kept the offer (_note_lead_offer, _ore_pick_offer, _guide_offers) and a
+typed "Yes." took it, but her player's client arms Y (_lead_offer_msec, lead_offer_stands, the HUD's "Y  say
+\"yes\" to follow ...") only for a line matching Companion.LEAD_OFFER or one of her first-steps offers
+(FirstSteps.offer_said), and her line is neither. The mend arms it as her first-steps offers are armed: offer_said
+reads a want template's "says_none" (the ore's, the line whose yes Main._note_lead_offer turns into the walk to
+Rolf's stall) from the same companion_traits.json table the server reads, {player} matched as any words, as the
+dig line was added (950). Chosen over a new field on her speech message, which would change what goes over the wire;
+over matching the sentence in code, which the table already names. The lines with a pick between them ("says_his",
+"says_hers") offer no walk and arm nothing. Tests (companion_test's 835 rows, failing on main): her no-pick line heard
+by her player's client arms Y with its prompt, and Y walks him to Rolf's stall; a typed "Yes." too; the two pick
+lines arm nothing. Client and server code alike; protocol unchanged; no new class_name; no levels/ file; no bullet
+(behind the workings switch).
+
 ## 838. Layout sense in every generated map: the hold and Hollowfell laid to every rule
 
 Release's number; the roadmap's step 4 (dungeon leads), the coordinator's plan and passes on the

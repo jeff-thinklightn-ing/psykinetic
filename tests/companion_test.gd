@@ -2794,6 +2794,45 @@ func _test_ore_want() -> void:
 	_main._first_arrived(pet, owner, to, "arrived")
 	_check(told and str(to.get("first", "")) == "pick" and walked and going and said.size() == 1 and said[0] in FirstSteps.lines("arrive.pick", str(pet.traits.get("temperament", ""))),
 		"no pick: her line offers Rolf's stall, a yes walks him there, its arrival line (%s, %s)" % [to.get("key", ""), said])
+	# 835 amended (8), playtest's t64_w2 (Y did nothing on it): her player's client arms Y on her no-pick line as on her
+	# first-steps offers, and Y walks him to Rolf's stall; a typed "Yes." as ever.
+	var y_rows := {}
+	for how: String in ["Y", "typed"]:
+		_main._guide_offers.erase(pet.keeper_id)
+		owner.led_by = ""  # The walk above set down: Y is armed only for a player not being led.
+		owner.led_to = ""
+		_put(pet, _main._nearest_free(owner.tile + Vector2i(1, 0)))
+		said.clear()
+		var y_told: bool = pet._tell_want_plainly("the test")
+		var y_line: String = said.back() if not said.is_empty() else ""
+		_main._chat_sent_at = -100000
+		_main._chat_tick.clear()
+		_main.standing_title = ""
+		_main._lead_offer_msec = -1
+		_main._on_message("speech", {"entity": str(pet.get_path()), "speaker": Companion._name_of(pet), "text": y_line})
+		var y_armed: bool = FirstSteps.offer_said(y_line) and _main.lead_offer_stands() and _main.offer_words().begins_with(Keys.name_of("yes"))
+		if how == "Y":
+			var y_key := InputEventKey.new()
+			y_key.keycode = int(Keys.bound.get("yes", Keys.DEFAULTS.get("yes", KEY_Y)))
+			y_key.pressed = true
+			_main._unhandled_input(y_key)
+		else:
+			_main._send_chat("Yes.")
+		for i in World.TICK_RATE:
+			World.step()
+		var y_walk: Guide = _main._guides.get(pet.keeper_id)
+		y_rows[how] = {"told": y_told, "line": y_line == none_line, "armed": y_armed,
+			"walk": y_walk != null and y_walk.going() and str(y_walk.goal.get("first", "")) == "pick"}
+		if y_walk != null:
+			_main._guide_done(pet, "moved")
+		_main._guides.erase(pet.keeper_id)
+		pet.guide = null
+		owner.led_by = ""
+		owner.led_to = ""
+		_main._lead_offer_msec = -1
+		_put(pet, _main._nearest_free(owner.tile + Vector2i(1, 0)))
+	_check(y_rows["Y"].values().all(func(v: bool) -> bool: return v) and y_rows["typed"]["walk"],
+		"her no-pick line: her player's client arms Y (its prompt shown), Y walks him to Rolf's stall; a typed \"Yes.\" too (%s)" % [y_rows])
 	DayNight.phase = phase_was
 	DayNight.anchor = anchor_was
 	# A pick his, then hers: voice's line for each, said anywhere.
@@ -2802,6 +2841,14 @@ func _test_ore_want() -> void:
 	World.put_item(pet, pet, World.free_slot_for(pet, "pick"), World.items.mint("pick", "built"))
 	var hers: bool = pet.pick_state() == "hers" and pet.want_line() == str(template["says_hers"]) and pet.want_answerable()
 	_check(his and hers, "a pick only his: \"take your pick\"; one of hers: \"I've a pick\"; either said wherever they are (%s, %s)" % [his, hers])
+	var armed_by: Array[String] = []
+	for field: String in ["says_his", "says_hers"]:
+		_main._lead_offer_msec = -1
+		_main._on_message("speech", {"entity": str(pet.get_path()), "speaker": Companion._name_of(pet), "text": Companion.want_said("ore", field, record.name)})
+		if _main.lead_offer_stands() or FirstSteps.offer_said(Companion.want_said("ore", field, record.name)):
+			armed_by.append(field)
+	_main._lead_offer_msec = -1
+	_check(armed_by.is_empty(), "a pick between them: her line offers no walk, and her player's client arms no Y on it (%s)" % [armed_by])
 	# The town short no more: the want closes unmet, never told, never a cost.
 	workings["places"]["hollowfell"]["towns"] = ["nowhere/store"]
 	econ.rules["comfort"]["ore"] = 0
