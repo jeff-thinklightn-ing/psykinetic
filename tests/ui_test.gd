@@ -47,6 +47,7 @@ func _ready() -> void:
 	_test_down_screen()
 	_test_card_page()
 	_test_counter_panel()
+	_test_merchant_counter()
 	await _test_world_map()
 	_test_town_sheet()  # After the map's test: the sheet's names build the map's graph (place_words).
 	_test_town_window()
@@ -2177,6 +2178,51 @@ func _test_counter_panel() -> void:
 	panel.show_counter({"kind": "shop", "jobs": [], "working": [], "waiting": [], "why": ""})
 	_check(panel.boxes_shown().is_empty() and panel.title_shown() == "The shop" and not panel._counter_work(),
 		"a shop counter told with no work (the store's own chest is told as one too; economy's fish_home tour, 852): no squares, and it is not titled \"The smith's counter\" (%s)" % panel.title_shown())
+	panel.close()
+
+
+func _test_merchant_counter() -> void:
+	print("== a merchant's window and the counter's work (TASK 66): asked for, taken and ordered through the window's own counter ==")
+	var panel: BarterPanel = _main.barter_panel
+	var player: GridEntity = _main._local_player()
+	var counter := Chest.new()
+	counter.shop = true
+	counter.name = "Counter_t66"
+	_main.add_child(counter)
+	var path := str(counter.get_path())
+	var kept_other: GridEntity = _main.pack_panel.other
+	_main.pack_panel.other = null
+	panel.open(counter, "Margery")
+	var seen: Array = []
+	var spy := func(_who: GridEntity, name: String, args: Dictionary) -> void:
+		if name == "counter":
+			seen.append(args)
+	World.command_received.connect(spy)
+	_check(_main.has_method("_window_counter") and _main.call("_window_counter") == counter,
+		"the merchant's window is on the shop counter, the pack holds no chest: the window's counter is it")
+	if _main.has_method("_ask_counter"):
+		_main.call("_ask_counter", counter)
+	_check(seen.size() == 1 and seen[0] == {"counter": path, "do": "look"}, "the counter's work asked for when the window opens (%s)" % [seen])
+	_main._on_counter_told({"counter": path, "kind": "shop", "why": "", "waiting": [], "working": [],
+		"jobs": [{"slot": 0, "uid": 1, "id": "hammer", "effect": "reforge", "to_id": "sword", "price": 12, "materials": {"ore": 2},
+			"ok": false, "why": "the town lacks 2 ore"}]})
+	_check(panel.with == counter and panel.merchant == "Margery" and panel.boxes_shown().size() == 1 and panel.boxes_shown()[0].begins_with("job 0"),
+		"told: the merchant's window gets the row, and is neither reopened nor renamed (%s, %s)" % [panel.merchant, panel.boxes_shown()])
+	_main._on_counter_told({"counter": "/root/Elsewhere", "kind": "shop", "why": "", "waiting": [], "working": [], "jobs": []})
+	_check(panel.boxes_shown().size() == 1, "another counter's work is not this window's")
+	seen.clear()
+	_main._order_at_counter(0, "reforge", "sword")
+	_main._collect_at_counter(7)
+	_check(seen.size() == 2 and seen[0] == {"counter": path, "do": "order", "slot": 0, "effect": "reforge", "to_id": "sword"}
+		and seen[1] == {"counter": path, "do": "collect", "uid": 7}, "an order and a collect ask the window's counter (%s)" % [seen])
+	panel.close()
+	_main.pack_panel.other = counter
+	seen.clear()
+	_main._order_at_counter(1, "bless", "")
+	_check(seen.size() == 1 and seen[0]["counter"] == path, "a counter chest opened from the pack still orders (765's way)")
+	World.command_received.disconnect(spy)
+	_main.pack_panel.other = kept_other
+	counter.free()
 	panel.close()
 
 

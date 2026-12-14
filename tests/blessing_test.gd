@@ -138,8 +138,28 @@ func _test_reforge() -> void:
 	var to_id: String = targets[0]
 	view = World.counter_view(player, counter)
 	var row: Array = view["jobs"].filter(func(job: Dictionary) -> bool: return job["to_id"] == to_id)
-	_check(view["kind"] == "shop" and row.size() == 1 and not row[0]["ok"] and row[0]["why"] == "only a named thing can be reforged",
-		"unnamed: offered, but refused with why (%s)" % [row])
+	_check(view["kind"] == "shop" and row.is_empty(), "unnamed: no remaking listed (%s)" % [row])
+	_check(World.counter_order(player, counter, 0, "reforge", to_id) == "only a named thing can be reforged", "unnamed: an order is still refused by the server's guard")
+	# TASK 66: a shop counter's work is judged by barter_reach (from its merchant's window; the chest is undrawn), the temple's by reaches.
+	_check(World.counter_reach(player, counter) == World.barter_reach(player, counter) and World.counter_reach(player, counter),
+		"beside the shop counter: its work is reached")
+	counter.shop = false
+	counter.temple = true
+	_check(World.counter_reach(player, counter) == World.reaches(player, counter), "a temple's counter: judged by reaches")
+	counter.temple = false
+	counter.shop = true
+	var stood := player.tile
+	var far := Vector2i(-1, -1)
+	for ring in [Vector2i(4, 0), Vector2i(-4, 0), Vector2i(0, 4), Vector2i(0, -4), Vector2i(5, 3), Vector2i(-5, 3)]:
+		if World.is_walkable(counter.tile + ring) and not World.reaches_cell(player, counter.tile + ring):
+			far = counter.tile + ring
+			break
+	if far != Vector2i(-1, -1):
+		World._relocate(player, far)
+		_check(not World.counter_reach(player, counter) and World.counter_order(player, counter, 0, "reforge", to_id) == "nothing to hand over"
+				and World.counter_collect(player, counter, uid) == "nothing to collect here",
+			"away from the counter with no merchant in person: no work reached, an order and a collect refused")
+		World._relocate(player, stood)
 	World.items.set_name(uid, {"form": "holder_possessive", "holder": "Bo", "who": "player:" + who, "made_step": World.steps, "text": "Bo's dagger"}, "")
 	var cost := Items.reforge_cost("dagger", to_id)
 	_ore_refusal(player, counter, town, to_id, cost)
