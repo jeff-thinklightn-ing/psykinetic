@@ -6289,6 +6289,7 @@ func _open_zone(zone_name: String, saved := {}, regenerate := true) -> Zone:
 	if Net.practice and World.zone.name == Net.PRACTICE_MAP:
 		place_dummies()  # 673: the practice hall's dummies, each time the room is laid.
 	_restore_ground(saved.get("ground", []))
+	World.lay_workings(opened)  # 835 amended (5): its seams as the period has them before any client is sent one.
 	# The fixed heat and light now, with the doors in, not in a tick with
 	# a player waiting (perf: 1.5-3 s on a 256 dungeon's first tick).
 	var started := Time.get_ticks_msec()
@@ -10383,12 +10384,12 @@ const TRADE_FREE := "Got %s, free"
 
 
 ## [param count] of item [param id] in words: "a sword", "2 swords",
-## "2 perch" (a name ending in "perch" or "s" stays as it is).
+## "2 perch", "2 sacks of ore" (counted_name's plural).
 static func thing_words(id: String, count: int) -> String:
 	var name := Items.name_of(id).to_lower() if not Items.def(id).is_empty() else id.replace("_", " ")
 	if count == 1:
 		return "%s %s" % ["an" if not name.is_empty() and name[0] in "aeiou" else "a", name]
-	return "%d %s" % [count, name if name.ends_with("perch") or name.ends_with("s") else name + "s"]
+	return "%d %s" % [count, counted_name(id, name)]
 
 
 ## Server: maker [param body] with none of his own makes on the shelf says
@@ -29340,10 +29341,14 @@ static func _listed(rows: Array, gold: int) -> String:
 
 
 ## The name of [param id] ([param word]: its name as the line has it) for more than one: the catalog's own
-## "plural" where it has one ("perch"), else the rule.
+## "plural" where it has one ("perch"), else the rule, on a name's measure where it has one ("2 sacks of ore",
+## voice's read of playtest's TASK 64 run, where the Store's foot said "2 sack of ores").
 static func counted_name(id: String, word: String) -> String:
 	var own := str(Items.def(id).get("plural", ""))
-	return own.left(1).to_lower() + own.substr(1) if not own.is_empty() else _plural(word)
+	if not own.is_empty():
+		return own.left(1).to_lower() + own.substr(1)
+	var measure := word.get_slice(" of ", 0)
+	return _plural(measure) + word.substr(measure.length()) if " of " in word else _plural(word)
 
 
 ## [param word] for more than one, in a line: "2 bandaging kits", "2 bone

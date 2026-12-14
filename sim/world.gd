@@ -10310,6 +10310,17 @@ func _strike_seam(seam: Seam, source: GridEntity, cause: StringName) -> void:
 	seam_mined.emit(seam, source, uid)
 
 
+## Zone [param here]'s workings laid for the period as it opens (Main._open_zone, 835 amended (5)), before
+## any peer is sent its seams: a level's seams are all full, and laid only at the next world tick a client
+## that came in first drew them so till then, and struck rubble drawn as ore (playtest's TASK 64 run). The
+## count newly filled; 0 off, or not a workings' zone.
+func lay_workings(here: Zone) -> int:
+	if not Net.is_authority() or here == null or economy == null or not economy.workings_on():
+		return 0
+	var place := economy.workings_of_zone(here.name)
+	return 0 if place.is_empty() else _wake_workings(here.entities, here, place)
+
+
 ## Every spent seam in every zone whose refill_days have passed full again
 ## (decision 769; Main, each world tick). The count filled.
 func refill_seams() -> int:

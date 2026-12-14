@@ -69,6 +69,7 @@ func _run() -> void:
 	if hf == null:
 		_end()
 		return
+	_laid_at_open(hf)
 	World.refill_seams()
 	_guards(hf, rules["workings"], main.generation_of(HF))
 	for again in GENERATIONS - 1:
@@ -79,6 +80,26 @@ func _run() -> void:
 	_carry(main)
 	_days(hf)
 	_end()
+
+
+## 835 amended (5), playtest's TASK 64 run: Hollowfell as it opens, before any world tick, is already laid
+## for the period (each seam's spec names it, the period's sacks full and the rest rubble), so the spawn a
+## client entering then is sent carries each seam's spent as the server has it (Seam replicates spent from its
+## spawn on); the world tick after lays nothing again. On main's code the zone opened with every seam full
+## till the next world tick: the newcomer drew 5 full where 2 were, and struck rubble.
+func _laid_at_open(hf: Zone) -> void:
+	var plan := World.economy.workings_plan(HF)
+	var seams := _seams(hf)
+	var laid := seams.filter(func(seam: Seam) -> bool: return int(seam.spawn_spec.get("props", {}).get("period", -1)) == int(plan["period"])).size()
+	var want := clampi(int(plan["quota"]) - int(plan["mined"]), 0, seams.size())
+	var spent := seams.filter(func(seam: Seam) -> bool: return seam.spent).size()
+	var sent := seams.filter(func(seam: Seam) -> bool:
+		var path := NodePath(".:spent")
+		return seam.sync.replication_config.has_property(path) and seam.sync.replication_config.property_get_spawn(path)).size()
+	_check(not seams.is_empty() and laid == seams.size() and _full(hf) == want and spent == seams.size() - want and sent == seams.size(),
+		"Hollowfell laid as it opens, before any tick: %d of %d seams laid for period %d, %d full (the period's %d), %d rubble; spent sent at each one's spawn %d of %d"
+		% [laid, seams.size(), int(plan["period"]), _full(hf), want, spent, sent, seams.size()])
+	_check(World.refill_seams() == 0 and _full(hf) == want, "the world tick after lays nothing again (%d full)" % _full(hf))
 
 
 func _end() -> void:

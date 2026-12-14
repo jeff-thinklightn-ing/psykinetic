@@ -1223,6 +1223,10 @@ func _test_barter_in_town(host: Player, counter: Chest) -> void:
 	_check(Main.thing_words("fish", 2) == "2 perch" and Main.thing_words("sword", 1) == "a sword" and Main.thing_words("sword", 2) == "2 swords"
 		and Main.trade_done({"sold": [{"id": "fish", "gold": 1}, {"id": "fish", "gold": 1}], "bought": []}) == {"sold": [{"id": "fish", "count": 2, "gold": 2}], "bought": []},
 		"the words: 2 perch, a sword, 2 swords; units counted by kind")
+	# Playtest's TASK 64 run: the Store's foot said "Sold 2 sack of ores for 40 gold."; a name with a measure is counted by it.
+	var ores := BarterPanel.sale_words("", "ore_sack", 2, 40)
+	_check(Main.thing_words("ore_sack", 2) == "2 sacks of ore" and ores == "Sold 2 sacks of ore for 40 gold." and Main.thing_words("wood_bundle", 3) == "3 bundles of wood"
+		and Main.thing_words("herbs", 2) == "2 bunches of herbs", "a measure counted: %s; %s; %s; %s" % [Main.thing_words("ore_sack", 2), ores, Main.thing_words("wood_bundle", 3), Main.thing_words("herbs", 2)])
 	World.command(host, "barter", {"shop": str(counter.get_path())})
 	_check(not _main.barter_data.has("sold") and not _main.barter_data.has("bought"), "a plain look carries neither")
 	while DayNight.daylight(World.steps) < DayNight.DARK_LIGHT:

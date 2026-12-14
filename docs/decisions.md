@@ -56543,6 +56543,25 @@ the want comes back without it. economy_test _test_upkeep: the first turn notes 
 and loaded; upkeep.ore 0 and the workings off do nothing; the ledger line names no one. Server only; protocol unchanged; no
 class_name; no bullet; the package stays off.
 
+835 amended (5) (economy, TASK 63, playtest's whole-loop run (TASK 64) and the coordinator's word; label from
+tools/decision_number.sh): Hollowfell laid as it opens, and a measure counted. The run (a newcomer joined, headless, the
+workings on locally) found a lone server opens Hollowfell at the player's first crossing with its level's seams all full, and
+lays it for the period only at the next world tick (World.refill_seams, Main each WORLD_TICK_STEPS): the client spawned the 15
+seams full, at the mouth drew 5 full, and the lay at tick 299 left 4 of 15 full; the view drew the change (the same seams read
+spent after the digging), but he had chosen them at the mouth, and of 8 minutes at the seams spent most on 3 that rang off,
+and his blows on the one that held ore before the lay were undone with its hp. Now Main._open_zone calls World.lay_workings
+(the zone's _wake_workings, nothing while off or for a zone that is no workings') after its entities and ground are in and
+before any peer is sent them, so the spawn carries each seam's spent as laid (Seam replicates spent from its spawn on); the
+world tick after finds the period laid and does nothing. A regenerated level is laid again only while nobody is in it, at a
+world tick whose refill_seams follows in the same call, as before. iron_yield_test _laid_at_open: Hollowfell as it opens,
+before any tick, every seam's spec names the period, the period's 4 full and 11 rubble, spent sent at each spawn; the tick
+after lays nothing; on main's code it fails (0 of 15 laid, 15 full). The same run's Store foot read "Sold 2 sack of ores for
+40 gold.": Main.counted_name (the barter's count line, 852 amended (2), and now the server's Main.thing_words, 856, whose
+own rule said the same) counts a name with a measure by its measure, as the shelf, the gains float and the pay button
+already did: "2 sacks of ore", "3 bundles of wood", "2 bunches of herbs" (voice's read); a catalog "plural" still comes
+first. economy_test: those words and "Sold 2 sacks of ore for 40 gold.". Server and client (the counted words); protocol
+unchanged; no class_name; no levels/ file; no bullet; the package stays off.
+
 835, companions' side (the label seeded by tools/decision_number.sh; TASK 63 (b), the coordinator's design approved
 with its terms T1 and T2; economy's hook as agreed with economy, 835 amended (1)): she wants to dig ore for a town short
 of it, and it is her deed when the ore goes in. Everything reads Economy.workings_on(): off (economy.json "workings" on
