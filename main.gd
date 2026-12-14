@@ -23344,6 +23344,25 @@ func _set_want_words(record: PlayerRecord) -> void:
 		for state: String in ["hers", "his", "none"]:
 			pet.want_says_by[state] = Companion.want_said(str(want["key"]), "says_" + state, record.name)
 	pet.want_told = want is Dictionary and bool(want.get("told", true))
+	_keep_want_glad(record, pet)
+
+
+## Her glad word on a want just met, kept on her record (803 amended (15)):
+## said, or asked of her voice (her glad words "" on the node that had it),
+## it is done with; on a node without it (a restart, a new node of hers),
+## given again.
+func _keep_want_glad(record: PlayerRecord, pet: Companion) -> void:
+	var key := str(record.companion.get("want_glad", ""))
+	if key.is_empty():
+		return
+	if pet.want_glad_key == key:
+		if pet.want_glad.is_empty() and pet.want_glad_says.is_empty():
+			record.companion.erase("want_glad")
+			pet.want_glad_key = ""
+		return
+	pet.want_glad_key = key
+	pet.want_glad = Companion.want_said(key, "done", record.name)
+	pet.want_glad_says = Companion.want_said(key, "glad_says", record.name)
 
 
 ## Her open want told at a quiet moment (803 amended (11)): "told" kept on
@@ -23392,6 +23411,9 @@ func _want_deed(record: PlayerRecord, event: String, why: String) -> void:
 		pet.needs = needs.duplicate()
 		pet.want_words = ""
 		pet.want_glad = Companion.want_said(str(want["key"]), "done", record.name)
+		pet.want_glad_says = Companion.want_said(str(want["key"]), "glad_says", record.name)
+		pet.want_glad_key = str(want["key"])
+	card["want_glad"] = str(want["key"])  # 803 amended (15): kept on her record till said.
 	_bond(record, "want_met", "a wish met, with you")
 
 

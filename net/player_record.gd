@@ -416,7 +416,7 @@ static func companion_from(pet: Variant) -> Dictionary:
 	var focus_day: Variant = pet.get("focus_day")
 	if focus_day is Dictionary:
 		out["focus_day"] = {"day": int(focus_day.get("day", -1)), "grown": float(focus_day.get("grown", 0.0))}
-	for key: String in ["mood", "warned_area", "from_worker", "ore_heard", "ore_dug"]:  # ore_*: 835, companions' side (the place's name).
+	for key: String in ["mood", "warned_area", "from_worker", "ore_heard", "ore_dug", "want_glad"]:  # ore_*: 835, companions' side (the place's name); want_glad: 803 amended (15).
 		if pet.get(key) is String and not str(pet[key]).is_empty():
 			out[key] = str(pet[key])
 	var left: Variant = pet.get("left")

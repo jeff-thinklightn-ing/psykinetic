@@ -294,6 +294,7 @@ SPOKEN_KEYS = {
     "errand_says",  # companion_traits.json: a companion's word as an errand starts (962)
     "question_says",  # companion_traits.json: a companion's short answer to a question, nothing of hers left (963)
     "says_hers", "says_his", "says_none",  # companion_traits.json: her ore want's plain line by the pick between them (835)
+    "glad_says",  # companion_traits.json: her fixed glad line on a want met, a mind with no voice of its own (803 amended (15))
     "set_off",  # companion_traits.json: a guide's word as she sets off
     "hesitate",  # companion_traits.json: a companion's word before she obeys
     "call", "to_post", "fall_back", "downed", "raised",  # residents.json: a guard's fight lines

@@ -860,6 +860,14 @@ var want_words := "":
 			want_told = false
 		want_words = value
 var want_glad := ""
+## 803 amended (15): her want just met, its fixed glad line (the template's
+## "glad_says", voice's), said plainly at her next quiet moment by a mind
+## with no voice of its own only; a voiced mind speaks of want_glad in its
+## own words, as before. want_glad_key: the want it is for, kept by Main on
+## her record ("want_glad") till she has said or been asked of it (both
+## words "" again), so a restart or a new node of hers keeps it.
+var want_glad_says := ""
+var want_glad_key := ""
 var want_told := false
 ## Her open want in her own plain words (the template's "says", voice's;
 ## 803 amended (12)), said when her voice gives no line where she would
@@ -4282,7 +4290,7 @@ func _quiet_moment() -> void:
 	var greeting := first_words and greets
 	if not greeting and first_steps != null and FirstSteps.on() and first_steps.chain_running():
 		return  # 945: a newcomer's chain says her next (Main._first_steps_tick); her idle lines wait for its end.
-	if not voiced and not greeting and (want_words.is_empty() or want_told or want_line().is_empty()):
+	if not voiced and not greeting and want_glad_says.is_empty() and (want_words.is_empty() or want_told or want_line().is_empty()):
 		return
 	if greeting and _first_words_at < 0:
 		_first_words_at = World.tick + FIRST_WORDS_WAIT_S * World.TICK_RATE  # 929: her player's view not yet told built (viewed).
@@ -4316,6 +4324,12 @@ func _quiet_moment() -> void:
 	if greeting:
 		_quiet_ticks.append(World.tick)
 		_say_first_words()
+		return
+	if not voiced and not want_glad_says.is_empty():
+		# 803 amended (15): a want just met, her fixed glad line, ahead of an untold want; once.
+		_quiet_ticks.append(World.tick)
+		_quiet_next_tick = World.tick + int(_quiet_gap("gap_s") * _quiet_backoff * talk_m())
+		_tell_glad_plainly()
 		return
 	if not voiced or (want_plain and not want_told and not want_words.is_empty()):
 		if not want_answerable():
@@ -4483,6 +4497,7 @@ func _quiet_pick_focus() -> Dictionary:
 	if not want_glad.is_empty():
 		var glad := {"key": "glad", "words": want_glad + "."}
 		want_glad = ""
+		want_glad_says = ""  # A voiced mind's own words on it (803 amended (15)): never its fixed line besides.
 		return glad  # A want just met (803 amended (4)): her own word on it, next.
 	# A wish whose yes could do nothing here is not hers to raise (929).
 	var answerable := want_words.is_empty() or want_answerable()
@@ -8841,6 +8856,19 @@ func _tell_want_plainly(why: String) -> bool:
 	want_told = true
 	_log({"kind": "quiet", "companion": _name_of(self), "trigger": QUIET_TRIGGER + ": want", "outcome": "plain line",
 		"say": line, "note": why})
+	return true
+
+
+## Her fixed glad line said plainly (803 amended (15)), a mind with no voice
+## of its own: logged "quiet moment: glad", then her glad words done with.
+func _tell_glad_plainly() -> bool:
+	var line := want_glad_says
+	if line.is_empty() or not _say(line, true, false, Weight.IDLE):
+		return false
+	want_glad = ""
+	want_glad_says = ""
+	_log({"kind": "quiet", "companion": _name_of(self), "trigger": QUIET_TRIGGER + ": glad", "outcome": "plain line",
+		"say": line, "note": "a mind with no voice of its own"})
 	return true
 
 

@@ -51877,6 +51877,34 @@ the plain line; they pass now. Voice, reading the joined still of the mend (C:/d
 way. Stay close.": FISH_NEAR_WATER is "There's water close by." and FISH_NAMED_LEAD "Let's try
 {place}." (the bullet quotes neither).
 
+803 amended (15) (companions, the script's label; the coordinator's approval of companions' reading of playtest's
+t64_iron2): her fixed glad line, for a mind with no voice of its own only. The run (joined, the game's mind off, her
+mind "scripted") met her ore want at the hand-in and heard no word of hers on it in the 27 minutes after. Nothing
+dropped it: a want met set want_glad (the template's "done"), and only _quiet_pick_focus read it, as the "glad"
+focus her voice is asked of; a mind with no voice never reaches that ask (_quiet_moment says only her first words
+and an untold want's plain line), so with the mind off every want (the pond, every newcomer's first, among them)
+ended in silence, the floats alone.
+- Each wants template has "glad_says", voice's words (11-13): fire "That was just what I needed, a while by the
+  fire with you."; town "That did me good, being among folk for a while."; pond "Now that's the fishing I had in
+  mind. Thank you."; wolves "That's the fight I wanted, and we won it together."; temple "I feel lighter for that
+  blessing. Thank you for stopping."; ore "We brought the town its ore, the two of us. I'm glad we went up." Each
+  looks back on the deed and claims nothing of where they stand when it is said.
+- A mind with no voice of its own says it plainly at her next quiet moment after the want is met, once, ahead of an
+  untold want (Companion._tell_glad_plainly, logged "quiet moment: glad", "plain line"). A voiced mind keeps the
+  glad focus and its own words exactly as before: no fixed line is added to its path (the coordinator, after Jeff's
+  steer: fewer fixed lines where she can speak for herself). Asked of her voice, the fixed line is dropped with it.
+- Kept on her record till said: "want_glad" (the want's key), set by _want_deed, loaded by PlayerRecord.from_dict
+  (record_keys_test's sample); Main._keep_want_glad gives it again to a node of hers without it (a restart, a new
+  node) and drops it once she has said it or been asked of it. Before, a restart lost it, a voiced mind's too.
+- 835 amended (4)'s pace sentence corrected in this commit: her glad words with a voiced mind; her fixed line with
+  none.
+- Tests: companion_test's _test_glad_plain (fails on main: a mind with no voice said nothing): the pond met, a
+  mind with no voice says the fixed line at her next quiet moment, once, logged, and her record drops it; a voiced
+  mind is asked "quiet moment: glad" and never says the fixed line; kept through a save, said by a new node.
+  Server only; protocol unchanged; no new class_name; levels/companion_traits.json changed (server-read lines); not
+  behind the workings switch and not holding the iron switch-on (the box's mind is voiced). No bullet (voice and
+  companions: a player with the mind on sees no difference).
+
 ## 804. Gains: what the player gains, shown as it happens
 
 ui's, the coordinator's design (approved 2026-11-04, Jeff: "the player needs to learn early
@@ -56706,8 +56734,9 @@ learnt once, kept: the coordinator's); and after that her weights, or the list's
 - The pace it gives a newcomer, on t64's clock: the pond met at 3.1 min; the ore want open at 4.9, the first world
   tick with the pick's price in his purse (no pick yet), on her rest day; her line, the one naming Rolf's pick, at her
   next quiet moment, with Rolf's stall open (a yes walks him there); with the pick bought, the line for his pick if
-  not yet said; the hand-in beside her meets it: her glad line and the want's float beside the needs'. The next run is
-  read against that, by the trace's lines.
+  not yet said; the hand-in beside her meets it: her glad words with a voiced mind; her fixed glad line with none
+  (803 amended (15), corrected there: t64_iron2, the mind off, heard none); and the want's float beside the needs'.
+  The next run is read against that, by the trace's lines.
 - No new words: every line she says is one voice read for 835, companions' side.
 - Tests (companion_test's 835 rows): t64's case (the pond met, needs and weights even: the ore ahead, on her rest day
   too; the town not short, the fire by the tie, none while resting); no pick and his gold under the price: nothing on

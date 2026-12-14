@@ -48,9 +48,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3209)
+## Lines in the code (3210)
 
-### companions (Pip, Wren, Nix) (731)
+### companions (Pip, Wren, Nix) (732)
 
 | | Line | Where |
 |---|---|---|
@@ -675,6 +675,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | her voice gave none (%s) | `sim/companion.gd` _want_answered() |
 |  | her player new to her | `sim/companion.gd` _say_first_words() |
 |  | after her first words | `sim/companion.gd` _say_first_words() |
+|  | a mind with no voice of its own | `sim/companion.gd` _tell_glad_plainly() |
 |  | ; talk: answered %d of %d (said %d, did %d), unanswered %d | `sim/companion.gd` talk_report() |
 |  | , gap x median %.2f, range %.2f-%.2f | `sim/companion.gd` talk_report() |
 |  | , set less %d more %d | `sim/companion.gd` talk_report() |
@@ -3349,7 +3350,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1230)
+## Lines in the data (1236)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3387,7 +3388,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | took the dark elves' gift with you | `dark_gift.bond_why` |
 |  | fight: the first magic | `dark_gift.gates[0]` |
 
-### levels/companion_traits.json (371)
+### levels/companion_traits.json (377)
 
 | | Line | Key |
 |---|---|---|
@@ -3669,21 +3670,27 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | pray\|psalm\|candle\|temple | `needs.weights[8].words` |
 |  | to sit by a fire with {player} and rest a while | `wants.templates[0].words` |
 |  | sat by a fire with {player} and rested | `wants.templates[0].done` |
+|  | That was just what I needed, a while by the fire with you. | `wants.templates[0].glad_says` |
 |  | I'd like to sit by a fire a while, you and me. | `wants.templates[0].says` |
 |  | to spend a while in a town among other folk | `wants.templates[1].words` |
 |  | spent a while in a town among other folk | `wants.templates[1].done` |
+|  | That did me good, being among folk for a while. | `wants.templates[1].glad_says` |
 |  | I'd like to be among people for a bit, in a town. | `wants.templates[1].says` |
 |  | to go fishing with {player} | `wants.templates[2].words` |
 |  | went fishing with {player} | `wants.templates[2].done` |
+|  | Now that's the fishing I had in mind. Thank you. | `wants.templates[2].glad_says` |
 |  | I've a mind to fish today. Shall I take us to some water? | `wants.templates[2].says` |
 |  | to win a fight with {player} beside you | `wants.templates[3].words` |
 |  | won a fight beside {player} | `wants.templates[3].done` |
+|  | That's the fight I wanted, and we won it together. | `wants.templates[3].glad_says` |
 |  | I want to win a fight beside you. Something with teeth. | `wants.templates[3].says` |
 |  | to go to the temple and be blessed | `wants.templates[4].words` |
 |  | were blessed at the temple | `wants.templates[4].done` |
+|  | I feel lighter for that blessing. Thank you for stopping. | `wants.templates[4].glad_says` |
 |  | I'd like to stop at the temple for a blessing. | `wants.templates[4].says` |
 |  | to dig ore for the town with {player} | `wants.templates[5].words` |
 |  | brought ore to the town with {player} | `wants.templates[5].done` |
+|  | We brought the town its ore, the two of us. I'm glad we went up. | `wants.templates[5].glad_says` |
 |  | The town's short of ore. Shall we take your pick up to Hollowfell? I'll be beside you while you dig. | `wants.templates[5].says` |
 |  | The town's short of ore, and I've a pick. Shall we go up to Hollowfell and dig some together? | `wants.templates[5].says_hers` |
 |  | The town's short of ore. Shall we take your pick up to Hollowfell? I'll be beside you while you dig. | `wants.templates[5].says_his` |
