@@ -47,18 +47,20 @@ does it give her something to want or react to, or reward the player visibly? Te
 
 **Packages in flight (2026-11-10; each ships whole or not at all, CLAUDE.md "Content ships as packages").**
 
-- **Iron from Hollowfell** (economy leads and switches it on; restated 2026-12-13, the coordinator's
-  TASK 63). On main and on: Rolf's pick at 5 gold (479 amended), the resident's tip (837),
+- **Iron from Hollowfell** (economy led and switched it on, 835 amended (7); ON and released in
+  v0.1.260, 2026-12-14). In it: Rolf's pick at 5 gold (479 amended), the resident's tip (837),
   Hollowfell (769, 838, 790 amended (3)), the "Mine" waystone and its track (790 amended (5)),
-  `item.ore`. On main and OFF behind `workings` "on" in `levels/economy.json`: the yield (835) and
-  its measure (835 amended (1), `tests/iron_yield_test`), near_share (amended (2): half a period's
-  sacks among the nearer seams), the town's own upkeep of ore (amended (3): 10 a period, workshops a
-  tenth quicker while met; Jeff's pick open in `C:/dev/review/decisions/iron-needs-a-smith.md`), and
-  companions' side (her ore want after fishing, the offer of Rolf's stall once the pick's price is
-  in his purse, the deed "dug" with one pick between them). Owed before the switch-on: playtest's
-  whole-loop newcomer run (TASK 64), voice's `lacks_ore` words and the bullet, then economy's
-  switch-on take on the coordinator's call. Listed for after: a banked raw paid unit by unit as the
-  store fills (economy's design); Polish, not gating: `mine.spoil`.
+  `item.ore`, the yield (835) and its measure (835 amended (1), `tests/iron_yield_test`), near_share
+  (amended (2): half a period's sacks among the nearer seams), the town's own upkeep of ore (amended
+  (3): 4 a period of three game days, workshops a tenth quicker while met; the coordinator's lean,
+  Jeff's pick open in `C:/dev/review/decisions/iron-needs-a-smith.md`), companions' side (her ore
+  want, the offer of Rolf's stall, the deed "dug" with one pick between them, her thanks), digging
+  from the pack (769 amended (13)), and the stall's keeper taking ore whoever else is home (835
+  amended (9)). Watched whole by playtest joined on local servers, the model off; no look on a
+  screen yet. Not in it: the remaking counter in Umbrage, unreachable since 11-11 (the mend, ui's
+  TASK 66, waits on a laptop look), so the smith's `lacks_ore` words cannot be met in v0.1.260.
+  Listed for after: a banked raw paid unit by unit as the store fills (economy's design); a raw
+  whose taker is a companion at a trade (TASK 67); Polish, not gating: `mine.spoil`.
 - **The smithy** (split from the iron loop 2026-12-13; later, its own trees switch it on). Umbrage's
   smithy inside (811 amended (2), shelved as `umbrage_smithy`), its sign (`prop.smithy_sign`), cold
   when no smith, its smoke, and npc's smith working in it. Nothing of the iron loop points inside it.
