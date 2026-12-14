@@ -142,6 +142,7 @@ func _test_reforge() -> void:
 		"unnamed: offered, but refused with why (%s)" % [row])
 	World.items.set_name(uid, {"form": "holder_possessive", "holder": "Bo", "who": "player:" + who, "made_step": World.steps, "text": "Bo's dagger"}, "")
 	var cost := Items.reforge_cost("dagger", to_id)
+	_ore_refusal(player, counter, town, to_id, cost)
 	for what: String in cost["from"]:
 		World.stockpile.deposit(town, what, int(cost["from"][what]) + 1)
 	World.economy.add_gold(who, -World.economy.gold(who), "test")
@@ -188,6 +189,59 @@ func _test_reforge() -> void:
 	_check(World.counter_collect(player, counter, kept) == "" and told == [player] and World.items.returned_from(kept).is_empty()
 		and Array(player.slot_items).has(kept), "taken: in their hands, no longer marked, the priest told to say where it came from")
 	World.collected_returned.disconnect(hear)
+
+
+## 835 amended (7): a remaking short of ore. Its greyed row (BarterPanel never orders it) reads voice's lacks_ore
+## while the workings are on, and the want is noted as the list goes to the player: his largest short, once a
+## sending, one entry; the order's path the same. Off, or the words unset: the plain line.
+func _ore_refusal(player: Player, counter: Chest, town: String, to_id: String, cost: Dictionary) -> void:
+	var economy := World.economy
+	var saved := economy.rules
+	var rules := saved.duplicate(true)
+	rules["workings"]["on"] = true
+	rules["workings"]["places"]["blessing_wk"] = {"towns": [town]}
+	economy.rules = rules
+	var words := str(rules["workings"].get("lacks_ore", ""))
+	var who: String = player.player_id
+	var had := World.stockpile.count(town, "ore")
+	if had > 0:
+		World.stockpile.take(town, "ore", had, "test")
+	var short := int(cost["from"]["ore"])
+	var noted := [0]
+	var hear := func(_town: String, _who: String, _short: int) -> void: noted[0] += 1
+	economy.ore_noted.connect(hear)
+	var before := economy.ore_wanted("blessing_wk")
+	var row_why := func() -> String:
+		var rows: Array = World.counter_view(player, counter)["jobs"].filter(func(job: Dictionary) -> bool: return job["to_id"] == to_id)
+		return str(rows[0]["why"]) if rows.size() == 1 else "(no row)"
+	# The first sending: the dagger's row, and his largest short (the most ore any of his remakings lacks).
+	var first := "(no row)"
+	var largest := 0
+	for job: Dictionary in World.counter_view(player, counter)["jobs"]:
+		var lacks := int(job.get("materials", {}).get("ore", 0))
+		if str(job["why"]) == words % lacks:
+			largest = maxi(largest, lacks)
+		if job["to_id"] == to_id:
+			first = str(job["why"])
+	var entry: Dictionary = economy._wanted.get(town, {}).get(who, {})
+	_check("%d" in words and first == words % short and first.begins_with("the town lacks %d ore" % short) and largest >= short and noted[0] == 1 and int(entry.get("ore", 0)) == largest
+			and economy.ore_wanted("blessing_wk") == before + largest,
+		"the workings on: the greyed row reads voice's words (%s), and the list sent notes his largest short once, %d ore (noted %d, want %d -> %d)"
+		% [first, largest, noted[0], before, economy.ore_wanted("blessing_wk")])
+	row_why.call()
+	_check(noted[0] == 2 and (economy._wanted.get(town, {}) as Dictionary).size() == 1 and economy.ore_wanted("blessing_wk") == before + largest,
+		"the window opened again: one entry, the town's want raised once (noted at each sending, %d; want %d)" % [noted[0], economy.ore_wanted("blessing_wk")])
+	var ordered := World.counter_order(player, counter, 0, "reforge", to_id)
+	_check(ordered == words % short and (economy._wanted.get(town, {}) as Dictionary).size() == 1 and economy.ore_wanted("blessing_wk") == before + short,
+		"the order's path, kept: refused in the same words, its short in the same one entry (%s)" % ordered)
+	rules["workings"]["on"] = false
+	var off: String = row_why.call()
+	rules["workings"]["on"] = true
+	rules["workings"]["lacks_ore"] = ""
+	var unset: String = row_why.call()
+	_check(off == "the town lacks %d ore" % short and unset == off, "off, or the words unset: the plain line (%s; %s)" % [off, unset])
+	economy.ore_noted.disconnect(hear)
+	economy.rules = saved
 
 
 func _beside(cell: Vector2i) -> Vector2i:

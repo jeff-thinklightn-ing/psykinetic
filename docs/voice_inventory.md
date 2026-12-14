@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3213)
+## Lines in the code (3212)
 
 ### companions (Pip, Wren, Nix) (735)
 
@@ -1439,7 +1439,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (671)
+### other (sim) (670)
 
 | | Line | Where |
 |---|---|---|
@@ -2016,11 +2016,10 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | there is no smith at the forge now | `sim/world.gd` _reforge_refusal() |
 |  | the town lacks %d %s | `sim/world.gd` _reforge_refusal() |
 |  | the fee is %d gold | `sim/world.gd` _reforge_refusal() |
+|  | the town lacks %d ore | `sim/world.gd` ore_refusal() |
 |  | nothing to hand over | `sim/world.gd` counter_order() |
 |  | that is not done here | `sim/world.gd` counter_order() |
 |  | a %s can't become that | `sim/world.gd` counter_order() |
-|  | the town lacks | `sim/world.gd` counter_order() |
-|  | the town lacks %d ore | `sim/world.gd` counter_order() |
 |  | there is no smith at the forge now | `sim/world.gd` counter_order() |
 |  | a reforge at %s | `sim/world.gd` counter_order() |
 |  | a fee for a reforge | `sim/world.gd` counter_order() |
@@ -3353,7 +3352,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1236)
+## Lines in the data (1237)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3773,7 +3772,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | {player} was lost in a forest and {she} knew the way out | `how_we_met[6]` |
 |  | they were hired for the same job and the employer never paid either of them | `how_we_met[7]` |
 
-### levels/economy.json (45)
+### levels/economy.json (46)
 
 | | Line | Key |
 |---|---|---|
@@ -3820,6 +3819,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | That goes to %s at the stall. | `receives.pointers.keeper` |
 |  | Nobody here takes that. | `receives.pointers.nobody` |
 |  | I'll take that from your pack, not your hand. | `receives.pointers.held` |
+|  | the town lacks %d ore: it's dug in Hollowfell's workings | `workings.lacks_ore` |
 |  | a bed at the inn | `folk.needs.bed.what` |
 |  | work on their tools | `folk.needs.tools.what` |
 

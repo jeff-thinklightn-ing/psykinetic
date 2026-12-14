@@ -11,6 +11,7 @@ notes (decision 324).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 - With a pick in your pack, a click on an ore seam takes you to it and digs: the pick comes to your hand, your weapon and shield are back the moment you step away or are struck, and only a pick digs ore (769 amended (13)).
 - A rod or pick you buy or are given goes into your pack and comes to your hand by itself at the water or a seam (857 amended (1)).
+- Towns: when Umbrage runs short of ore, its window shows the ore it holds against what it needs, its folk point you to Hollowfell and Rolf sells you a pick; the seams there that show ore are the ones to dig, Rolf buys the sacks you bring back, and your companion may ask to come and dig with you (835).
 
 ## v0.1.259
 

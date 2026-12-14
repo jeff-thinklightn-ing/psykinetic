@@ -56714,6 +56714,28 @@ the upkeep 0, kept. economy_test _test_upkeep at 4: 4 of 20 used, kept; 2 in sto
 (2 more), his 12 (none). Server only; levels/economy.json read by the server; protocol unchanged; no class_name; no bullet;
 the package stays off.
 
+835 amended (7) (economy, TASK 63, the switch-on, on the coordinator's call after playtest's second run (TASK 64); label
+from tools/decision_number.sh): Iron from Hollowfell switched on. economy.json workings "on": true and "lacks_ore": voice's
+"the town lacks %d ore: it's dug in Hollowfell's workings". Building it, economy found the words could never reach a player:
+the smith's counter lists each remaking as a row whose why is World._reforge_refusal's, and BarterPanel greys a row that is not
+ok and never sends its order, while lacks_ore and the want (Economy.note_wanted) were applied only in World.counter_order, the
+order's path. The coordinator's ruling, server only, ui untouched: (a) World.ore_refusal is the ore line of _reforge_refusal,
+lacks_ore while the workings are on and the words are set (with its %d), else the plain "the town lacks %d ore"; so the
+greyed row reads voice's words. (b) World.counter_view notes the want as the list goes to a player with a row short of ore
+(its why the ore line): his largest short, once a sending of the list (it is sent when he opens the window, orders, collects
+and when his work is done; never each tick of an open window), one entry a player a town as note_wanted keeps it, lapsing by
+wanted_days as before. Economy.ore_noted therefore fires when he opens the smith's window on a short row, so her line there
+comes at the window, not at an order (companions' _ore_noted is idempotent; nothing of theirs changes). (c) counter_order's
+path is kept: its refusal is ore_refusal's words and it notes the same one entry. blessing_test _ore_refusal: the greyed row
+reads voice's words, the list noted his short once (ore_wanted raised by it); the window opened twice leaves one entry and
+the want raised once; the order refused in the same words, one entry; off, or the words unset, the plain line. A local run
+that changed day_minutes mid-run re-laid a period (the period's index is the clock over its steps); never on the box. The
+bullet in voice's words, each clause seen joined in playtest's runs (the counter's refusal left out until a run sees it).
+The greyed row's words were not watched joined, and ship on blessing_test's rows alone: the counter refuses "only a named
+thing" before it reads the ore, and neither of playtest's newcomers had one: in TASK 64's second run his sword, bought at
+8 minutes, fell well short of naming's 20 deeds, and in its third run his sword took no name after 131 strikes in 25
+minutes (no "named:" line in the server's log), so the counter was not opened and no newcomer has met the line. Server only; levels/economy.json read by the server; protocol unchanged; no class_name; the package switched on.
+
 835, companions' side (the label seeded by tools/decision_number.sh; TASK 63 (b), the coordinator's design approved
 with its terms T1 and T2; economy's hook as agreed with economy, 835 amended (1)): she wants to dig ore for a town short
 of it, and it is her deed when the ore goes in. Everything reads Economy.workings_on(): off (economy.json "workings" on

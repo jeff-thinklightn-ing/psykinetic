@@ -5267,6 +5267,7 @@ func counter_view(by: GridEntity, counter: GridEntity, why := "") -> Dictionary:
 		return out
 	var workshop := _counter_workshop(counter, town)
 	var manned := production.manned(workshop)
+	var short_ore := 0
 	for slot in by.slots.size():
 		var id := str(by.slots[slot])
 		if id.is_empty():
@@ -5288,6 +5289,13 @@ func counter_view(by: GridEntity, counter: GridEntity, why := "") -> Dictionary:
 			var entry: Dictionary = out["jobs"].back()
 			entry["why"] = _reforge_refusal(by, uid, town, workshop, cost, price)
 			entry["ok"] = str(entry["why"]).is_empty()
+			var short := int(cost.get("from", {}).get("ore", 0)) - stockpile.count(town, "ore")
+			if short > 0 and entry["why"] == ore_refusal(short):
+				short_ore = maxi(short_ore, short)
+	# 835 amended (7): a greyed row is never ordered (BarterPanel), so the want is noted as the list goes to him:
+	# his largest ore short, once a sending, one entry a player a town (note_wanted's).
+	if short_ore > 0:
+		economy.note_wanted(town, who, short_ore)
 	var held: Array[int] = towns.held(town, owner) if towns != null else ([] as Array[int])
 	for id in production.jobs():
 		var job := production.job(id)
@@ -5320,10 +5328,17 @@ func _reforge_refusal(by: GridEntity, uid: int, town: String, workshop: String, 
 	for what: String in cost.get("from", {}):
 		var short := int(cost["from"][what]) - stockpile.count(town, what)
 		if short > 0:
-			return "the town lacks %d %s" % [short, what]
+			return ore_refusal(short) if what == "ore" else "the town lacks %d %s" % [short, what]
 	if economy.gold(owner_of(by).trim_prefix("player:")) < fee:
 		return "the fee is %d gold" % fee
 	return ""
+
+
+## The refusal for a remaking [param short] ore short (835 amended (7)): voice's lacks_ore, pointing at the
+## workings, while they are on and the words are set; else the plain line.
+func ore_refusal(short: int) -> String:
+	var pointed := str(economy.workings_rule().get("lacks_ore", "")) if economy != null and economy.workings_on() else ""
+	return pointed % short if "%d" in pointed else "the town lacks %d ore" % short
 
 
 ## Player [param by] orders [param effect] ("bless", "reforge" into
@@ -5351,11 +5366,8 @@ func counter_order(by: GridEntity, counter: GridEntity, slot: int, effect: Strin
 	var who := owner.trim_prefix("player:")
 	var short_ore := int(cost.get("from", {}).get("ore", 0)) - stockpile.count(town, "ore")
 	if not why.is_empty():
-		if short_ore > 0 and why.begins_with("the town lacks") and economy != null:
+		if short_ore > 0 and why == ore_refusal(short_ore) and economy != null:
 			economy.note_wanted(town, who, short_ore)  # 835: their ore wanted, for the workings' yield.
-			var pointed := str(economy.workings_rule().get("lacks_ore", "")) if economy.workings_on() else ""
-			if not pointed.is_empty() and why == "the town lacks %d ore" % short_ore:
-				why = pointed % short_ore  # Voice's words, pointing at Hollowfell.
 		return why
 	var taken := by.slots.duplicate()
 	var taken_uids := by.slot_items.duplicate()
