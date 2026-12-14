@@ -4375,8 +4375,11 @@ static func want_template(key: String) -> Dictionary:
 ## lacks most by her weight, weight x (1 - need); the first on a tie. Her
 ## first want ever (no want_rest on her card: no want of hers has yet been
 ## met or lapsed) is the open template marked "first", the pond, whatever her
-## weights (803 amended (11), the coordinator after Jeff's loop 1).
-static func pick_want(card: Dictionary, weights: Dictionary, gates: Dictionary = {}) -> Dictionary:
+## weights (803 amended (11), the coordinator after Jeff's loop 1). After it,
+## an open template marked "ahead" (835 amended (4), the ore) is taken before
+## her weights; [param ahead_only] gives that one or none (her rest day, which
+## holds only a want by her weights, and a want not yet told giving way).
+static func pick_want(card: Dictionary, weights: Dictionary, gates: Dictionary = {}, ahead_only := false) -> Dictionary:
 	var met: Dictionary = card.get("wants_met", {}) if card.get("wants_met") is Dictionary else {}
 	var needs := needs_of(card)
 	var best := {}
@@ -4388,6 +4391,11 @@ static func pick_want(card: Dictionary, weights: Dictionary, gates: Dictionary =
 		for template: Dictionary in open:
 			if template.get("first", false):
 				return {"key": str(template["key"]), "need": str(template.get("need", ""))}
+	for template: Dictionary in open:
+		if template.get("ahead", false):
+			return {"key": str(template["key"]), "need": str(template.get("need", ""))}
+	if ahead_only:
+		return {}
 	for template: Dictionary in open:
 		var need := str(template.get("need", ""))
 		var lack := float(weights.get(need, 1.0)) * (1.0 - float(needs.get(need, 0.5)))

@@ -56587,6 +56587,40 @@ no deed; beside her, the deed, the float's words, the want met; a second the sam
 protocol unchanged; no new class_name; levels/companion_traits.json changed (server-read tables); no bullet (the
 package's, with the switch-on).
 
+835 amended (4) (companions, TASK 64, the coordinator's approval of companions' proposal after playtest's whole-loop
+run t64_iron1; label from tools/decision_number.sh): her ore want ahead of her weights. The run (a newcomer, 48
+minutes) met the pond at 3.1 min, had a pick's 5 gold at 4.9, bought the pick at 9.0 and handed in two sacks dug with
+her beside him at 21.6, and heard no ore line of hers. Three rules held it, none a fault: the rest day after the pond
+(want_rest, the next game day: about 25 min in, the days 90 minutes long till the run shortened them at 23.1); the
+hand-in's "dug" meeting the ore for good before it had ever opened (every template a deed meets counts met, a lesson
+learnt once, kept: the coordinator's); and after that her weights, or the list's tie, which takes the fire first.
+- "ahead" (companion_traits.json's ore template): Companion.pick_want takes an open template marked so before her
+  weights, after the pond's "first" (and the ore's after 1); ahead_only gives that one or none. Her rest day holds only
+  a want by her weights: _tend_want asks ahead_only while it lasts. One want at a time stays.
+- The gate "ore_short" is Main._ore_gate: she knows the town is short (835, companions' side), and a pick is between
+  them or his gold covers what Rolf's stall asks him for one (Economy.vendor_cost). Whether the stall is open stays in
+  wish_answerable (_ore_wish_ready: held at night, its morning line once), never the gate, which would close the want
+  and rest her a day each dusk. Gold spent below the price closes it as a lapse, as before.
+- A want of hers not yet told gives way to one ahead, with no rest day and no cost; one told stands till met or lapsed.
+  _ore_noted (turned away at the smith beside her) takes it up the same way, under the same gate.
+- An ore want unmet after lapse_days lapses as every want, and while the gate holds opens again at once (ahead of the
+  rest day), to be told again: a reminder every lapse_days days till he digs with her.
+- A trace a run can read: Main._want_trace puts one mind-log line as a want opens, lapses or is met: kind "want", mind
+  "hands", trigger open, lapse or met, its key, and why (days, gate or gave_way for a lapse; turned_away for an open
+  at the smith; the deed for a met). No companion, player, name or id in it.
+- The pace it gives a newcomer, on t64's clock: the pond met at 3.1 min; the ore want open at 4.9, the first world
+  tick with the pick's price in his purse (no pick yet), on her rest day; her line, the one naming Rolf's pick, at her
+  next quiet moment, with Rolf's stall open (a yes walks him there); with the pick bought, the line for his pick if
+  not yet said; the hand-in beside her meets it: her glad line and the want's float beside the needs'. The next run is
+  read against that, by the trace's lines.
+- No new words: every line she says is one voice read for 835, companions' side.
+- Tests (companion_test's 835 rows): t64's case (the pond met, needs and weights even: the ore ahead, on her rest day
+  too; the town not short, the fire by the tie, none while resting); no pick and his gold under the price: nothing on
+  her rest day, then the fire; at the price, a told fire stands and an untold one gives way, no rest added; the ore
+  want opening on her rest day, its trace by key alone; the gate's lapse and the deed's met in the trace. Server only;
+  protocol unchanged; no new class_name; levels/companion_traits.json changed (a server-read flag and its note); no
+  bullet; still off with the workings.
+
 ## 838. Layout sense in every generated map: the hold and Hollowfell laid to every rule
 
 Release's number; the roadmap's step 4 (dungeon leads), the coordinator's plan and passes on the

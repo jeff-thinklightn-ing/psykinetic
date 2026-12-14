@@ -2548,7 +2548,7 @@ func _test_ore_want() -> void:
 	var stands_was: Callable = econ.building_stands
 	var forced_was := FirstSteps.forced
 	FirstSteps.forced = 1
-	var keys := ["want", "wants_met", "want_rest", "needs", "ore_heard", "ore_dug", "standing", "bond_day", "bond_today", "bond_carry", "bond_best"]
+	var keys := ["want", "wants_met", "want_rest", "needs", "need_weights", "ore_heard", "ore_dug", "standing", "bond_day", "bond_today", "bond_carry", "bond_best"]
 	var card_was := {}
 	for key: String in keys:
 		if record.companion.has(key):
@@ -2611,20 +2611,50 @@ func _test_ore_want() -> void:
 	var none_met: Variant = Companion.pick_want(card, even, {"ore_short": true}).get("key")
 	_check(fresh == "pond" and after_pond == "ore" and shut != "ore" and none_met != "ore",
 		"a newcomer's first want is the pond however short the town (%s); one met, the ore by adventure (%s); not while the town is not short or none is met (%s, %s)" % [fresh, after_pond, shut, none_met])
+	# 835 amended (4), playtest's t64 run: the pond met, her needs and weights even, her rest day.
+	# On 835 alone the fire came first (the list's tie); the ore is "ahead" of her weights, never held by her rest day.
+	var flat := {"wants_met": {"pond": 0}, "want_rest": 5}
+	var resting_ore: Variant = Companion.pick_want(flat, even, {"ore_short": true}, true).get("key")
+	var resting_shut: bool = Companion.pick_want(flat, even, {}, true).is_empty()
+	var flat_ore: Variant = Companion.pick_want(flat, even, {"ore_short": true}).get("key")
+	var flat_shut: Variant = Companion.pick_want(flat, even, {}).get("key")
+	_check(resting_ore == "ore" and resting_shut and flat_ore == "ore" and flat_shut == "fire",
+		"even needs and weights, the pond met: the ore ahead of her weights, on her rest day too (%s, %s); the town not short: the fire by the list's tie, none while resting (%s)" % [resting_ore, flat_ore, flat_shut])
+	var gold_was: int = World.gold_of(Net.player_id)
+	var cost: int = econ.vendor_cost(Net.player_id, Main.ORE_PICK)
 	_main._ore_hear(record, pet)
 	record.companion["wants_met"] = {"pond": day}
-	record.companion["want_rest"] = day
-	record.companion["needs"] = adventurous.duplicate()
+	record.companion["want_rest"] = day + 1
+	record.companion.erase("needs")
+	record.companion["need_weights"] = even.duplicate()
 	record.companion.erase("want")
+	World.add_gold(Net.player_id, cost - 1 - gold_was)
 	_main._tend_want(record, day)
+	var poor_resting: bool = not record.companion.has("want")
+	_main._tend_want(record, day + 1)
+	var poor_fire: bool = str(record.companion.get("want", {}).get("key", "")) == "fire"
+	World.add_gold(Net.player_id, 1)
+	record.companion["want"]["told"] = true
+	_main._tend_want(record, day + 1)
+	var told_stands: bool = str(record.companion.get("want", {}).get("key", "")) == "fire"
+	record.companion["want"]["told"] = false
+	_main._tend_want(record, day + 1)
+	var gave_way: bool = str(record.companion.get("want", {}).get("key", "")) == "ore" and int(record.companion.get("want_rest", -1)) == day + 1
+	_check(poor_resting and poor_fire and told_stands and gave_way,
+		"no pick, his gold under the pick's price: no ore want, nothing on her rest day, then the fire by her weights; his gold at it: a fire she has told stands, one not yet told gives way to the ore, no rest day added (%s)" % [record.companion.get("want")])
+	record.companion.erase("want")
+	record.companion["needs"] = adventurous.duplicate()
+	_main._tend_want(record, day)
+	var trace: Dictionary = MindLog.last.get("", {}).duplicate()
 	var opened: bool = str(record.companion.get("want", {}).get("key", "")) == "ore" and pet.want_plain and pet.want_says_by.size() == 3 \
 		and pet.want_words.begins_with("to dig ore for the town with")
+	_check(opened and trace.get("kind") == "want" and trace.get("trigger") == "open" and trace.get("key") == "ore" and not trace.has("companion")
+			and trace.keys().all(func(field: Variant) -> bool: return field in ["kind", "mind", "trigger", "key", "why", "time", "tick"]),
+		"on her rest day, his gold at the pick's price: her ore want opens; its mind-log line by its key alone, no name or id (%s)" % [trace])
 	var template := Companion.want_template("ore")
 	var none_line := pet.want_line()
 	# The coordinator's point 3: no pick, his gold under what Rolf's stall asks for one: silent on the pick, by day or night.
-	var gold_was: int = World.gold_of(Net.player_id)
-	var cost: int = econ.vendor_cost(Net.player_id, Main.ORE_PICK)
-	World.add_gold(Net.player_id, cost - 1 - gold_was)
+	World.add_gold(Net.player_id, -1)
 	DayNight.set_hour(12.0)
 	_stall_kept(pet.zone)
 	said.clear()
@@ -2671,7 +2701,8 @@ func _test_ore_want() -> void:
 	workings["places"]["hollowfell"]["towns"] = ["nowhere/store"]
 	econ.rules["comfort"]["ore"] = 0
 	_main._tend_want(record, day)
-	var closed: bool = not record.companion.has("want") and int(record.companion.get("want_rest", -1)) == day + 1
+	var closed: bool = not record.companion.has("want") and int(record.companion.get("want_rest", -1)) == day + 1 \
+		and MindLog.last.get("", {}).get("trigger") == "lapse" and MindLog.last.get("", {}).get("why") == "gate"
 	econ.rules["comfort"]["ore"] = 1000
 	workings["places"] = places_was.duplicate(true)
 	_check(closed, "the town short no more: her ore want closes unmet, resting a day (%s)" % [record.companion.get("want")])
@@ -2717,7 +2748,8 @@ func _test_ore_want() -> void:
 	var deed: bool = not record.companion.has("ore_dug") and "dug" in today.get("deeds", []) \
 		and str(_main.last_want_met.get("key", "")) == "ore" and int(_main.last_want_met.get("amount", 0)) > 0 \
 		and pet.want_glad.begins_with("brought ore to the town with") \
-		and _main.last_need_gains.any(func(gain: Dictionary) -> bool: return str(gain.get("words", "")) == Main.ORE_BROUGHT)
+		and _main.last_need_gains.any(func(gain: Dictionary) -> bool: return str(gain.get("words", "")) == Main.ORE_BROUGHT) \
+		and MindLog.last.get("", {}).get("trigger") == "met" and MindLog.last.get("", {}).get("key") == "ore"
 	_check(not_there and not_beside and noted and kept and still and deed,
 		"a sack dug elsewhere, or his with her far off: nothing; his with her beside him: noted; ore handed in with her far off, wood, or at another town: no deed; ore in beside her: her deed \"dug\" (bond %s), floats in its words (%s), her want met (%s)" % [today, _main.last_need_gains, _main.last_want_met])
 	World.seam_mined.emit(seam, pet, 0)

@@ -23283,21 +23283,43 @@ func _tend_want(record: PlayerRecord, day: int) -> void:
 	var pet_now: Companion = _companions.get(record.player_id)
 	if is_instance_valid(pet_now):
 		_ore_hear(record, pet_now)
-	var gates := {"ore_short": _ore_known(record)}
+	var gates := {"ore_short": _ore_gate(record, pet_now)}
 	# Unmet after lapse_days, or its gate shut (835: the town no longer short),
 	# it lapses: never told, never a cost.
-	if want is Dictionary and (day - int(want.get("since", day)) >= int(rules.get("lapse_days", 3))
-			or not Companion.want_open(Companion.want_template(str(want.get("key", ""))), gates)):
-		card.erase("want")
-		card["want_rest"] = day + int(rules.get("rest_days", 1))
-		want = null
-	if not want is Dictionary and day >= int(card.get("want_rest", -1)):
-		var picked := Companion.pick_want(card, _need_weights(card), gates)
+	if want is Dictionary:
+		var lapsed := day - int(want.get("since", day)) >= int(rules.get("lapse_days", 3))
+		if lapsed or not Companion.want_open(Companion.want_template(str(want.get("key", ""))), gates):
+			card.erase("want")
+			card["want_rest"] = day + int(rules.get("rest_days", 1))
+			_want_trace("lapse", str(want.get("key", "")), "days" if lapsed else "gate")
+			want = null
+	# A want "ahead" (835 amended (4), the ore) open to her: one of hers not
+	# yet told gives way to it, with no rest day and no cost; one told stands.
+	if want is Dictionary and not bool(want.get("told", true)):
+		var ahead := Companion.pick_want(card, {}, gates, true)
+		if not ahead.is_empty() and str(ahead["key"]) != str(want.get("key", "")):
+			card.erase("want")
+			_want_trace("lapse", str(want.get("key", "")), "gave_way")
+			want = null
+	if not want is Dictionary:
+		# Her rest day holds a want by her weights, never one "ahead".
+		var picked := Companion.pick_want(card, _need_weights(card), gates, day < int(card.get("want_rest", -1)))
 		if not picked.is_empty():
 			picked["since"] = day
 			picked["told"] = false  # Not yet told (803 amended (11)); a want saved before it has none and counts told.
 			card["want"] = picked
+			_want_trace("open", str(picked["key"]))
 	_set_want_words(record)
+
+
+## One mind-log line as a want of hers opens, lapses or is met (835 amended
+## (4)), by its key and why, so a run can be read: no companion, player, name
+## or id in it.
+func _want_trace(trigger: String, key: String, why := "") -> void:
+	var entry := {"kind": "want", "mind": "hands", "trigger": trigger, "key": key}
+	if not why.is_empty():
+		entry["why"] = why
+	MindLog.record(entry)
 
 
 ## Her voice's want words from her record (803 amended (4)), and whether
@@ -23350,6 +23372,7 @@ func _want_deed(record: PlayerRecord, event: String, why: String) -> void:
 	var rules := Companion.want_rules()
 	card.erase("want")
 	card["want_rest"] = day + int(rules.get("rest_days", 1))
+	_want_trace("met", str(want["key"]), event)
 	var need := str(want["need"])
 	var needs := Companion.needs_of(card)
 	var was := float(needs.get(need, 0.5))
@@ -23420,6 +23443,19 @@ func _ore_hear(record: PlayerRecord, pet: Companion) -> void:
 	var place := _ore_place_in(pet.zone)
 	if _ore_short(place):
 		record.companion["ore_heard"] = place
+
+
+## The ore want's gate "ore_short" (835 amended (4)): she knows her
+## player's town is short, and a pick is between them or his gold covers what
+## Rolf's stall asks him for one (Economy.vendor_cost). Whether the stall is
+## open is wish_answerable's (_ore_wish_ready), never the gate's: a gate shut
+## each dusk would close the want and rest her a day.
+func _ore_gate(record: PlayerRecord, pet: Companion) -> bool:
+	if not _ore_known(record):
+		return false
+	if is_instance_valid(pet) and pet.pick_state() != "none":
+		return true
+	return World.gold_of(record.player_id) >= World.economy.vendor_cost(record.player_id, ORE_PICK)
 
 
 ## Whether she knows her player's town is short of ore (835's gate
@@ -23494,12 +23530,18 @@ func _ore_noted(town: String, player_id: String, _short: int) -> void:
 		return
 	var card := record.companion
 	card["ore_heard"] = place
-	var template := Companion.want_template("ore")
-	var met: Dictionary = card.get("wants_met", {}) if card.get("wants_met") is Dictionary else {}
-	if card.get("want") is Dictionary or template.is_empty() or not template.get("ready", true) or met.has("ore") \
-			or int(template.get("after", 0)) > met.size():
+	# Her want as each tend takes it up (835 amended (4)): "ahead" while its
+	# gate holds, a want of hers not yet told giving way to it.
+	var want: Variant = card.get("want")
+	if want is Dictionary and (bool(want.get("told", true)) or str(want.get("key", "")) == "ore"):
 		return
-	card["want"] = {"key": "ore", "need": str(template.get("need", "")), "since": int(World.steps / maxi(DayNight.day_steps, 1)), "told": false}
+	var ahead := Companion.pick_want(card, {}, {"ore_short": _ore_gate(record, pet)}, true)
+	if str(ahead.get("key", "")) != "ore":
+		return
+	if want is Dictionary:
+		_want_trace("lapse", str(want.get("key", "")), "gave_way")
+	card["want"] = {"key": "ore", "need": str(ahead.get("need", "")), "since": int(World.steps / maxi(DayNight.day_steps, 1)), "told": false}
+	_want_trace("open", "ore", "turned_away")
 	_set_want_words(record)
 	if pet._tell_want_plainly("turned away for want of ore (835)"):
 		card["want"]["told"] = true
