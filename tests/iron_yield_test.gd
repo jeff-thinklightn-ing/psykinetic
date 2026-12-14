@@ -178,7 +178,7 @@ func _days(hf: Zone) -> void:
 			_check(quota * sack >= meet * wanted and quota * sack < wanted + sack and full == mini(quota - int(plan["mined"]), _seams(hf).size()),
 				"day %d: %d ore wanted wakes %d sacks (%d ore): at least %.0f%% of it, under a sack past it (never 45 of 10)" % [day, wanted, quota, quota * sack, meet * 100.0])
 		if stage == "on" and day % every == 0 and day > 0:
-			# The period's turn ran at its first tick: the trip's 20 less the upkeep's 10.
+			# The period's turn ran at its first tick: the trip's 20 less the upkeep's ore (835 amended (6): 4).
 			back_at += 1 if wanted == int(upkeep.get("ore", 0)) and int(turned.get("used", -1)) == int(upkeep.get("ore", 0)) else 0
 			kept_turns += 1 if bool(turned.get("kept", false)) and is_equal_approx(rate, float(upkeep.get("bonus", 1.0))) else 0
 		if stage == "on" and day == 1:

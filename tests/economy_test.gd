@@ -441,7 +441,7 @@ func _test_upkeep() -> void:
 	var economy := _fresh()
 	economy.rules = economy.rules.duplicate(true)
 	economy.rules["workings"] = {"on": true, "every_days": 3, "meet": 0.8, "deep_share": 0.5, "wanted_days": 3,
-		"upkeep": {"ore": 10, "bonus": 1.1}, "places": {"mine": {"zone": "mine", "from": [0, 0], "towns": [TOWN]}}}
+		"upkeep": {"ore": 4, "bonus": 1.1}, "places": {"mine": {"zone": "mine", "from": [0, 0], "towns": [TOWN]}}}
 	var work := economy.production
 	work.add_workshop("ec/store:forge", "smith", TOWN)
 	var job := {"workshop": "ec/store:forge", "worker": ""}
@@ -455,37 +455,37 @@ func _test_upkeep() -> void:
 	_check(store.call() == 20, "the same period: nothing again")
 	_now += period
 	economy._upkeep_turn()
-	_check(store.call() == 10 and bool(economy.upkeep_of(TOWN)["kept"]) and is_equal_approx(work._rate(job), 1.1),
-		"the next period's turn: 10 of its 20 ore used, the tools kept, its workshops at 1.1 (%d ore, rate %.2f)" % [store.call(), work._rate(job)])
-	economy.stockpile.take(TOWN, "ore", 6, "test")
+	_check(store.call() == 16 and bool(economy.upkeep_of(TOWN)["kept"]) and is_equal_approx(work._rate(job), 1.1),
+		"the next period's turn: 4 of its 20 ore used, the tools kept, its workshops at 1.1 (%d ore, rate %.2f)" % [store.call(), work._rate(job)])
+	economy.stockpile.take(TOWN, "ore", 14, "test")
 	_now += period
 	economy._upkeep_turn()
 	_check(store.call() == 0 and not bool(economy.upkeep_of(TOWN)["kept"]) and work._rate(job) == 1.0,
-		"4 in store: the 4 used, never under 0 nor owed; not kept, the rate as without it (%d ore, rate %.2f)" % [store.call(), work._rate(job)])
+		"2 in store: the 2 used, never under 0 nor owed; not kept, the rate as without it (%d ore, rate %.2f)" % [store.call(), work._rate(job)])
 	economy.stockpile.deposit(TOWN, "ore", 20, "test")
-	work._note_taken(TOWN, "smith", "ore", 6)
+	work._note_taken(TOWN, "smith", "ore", 2)
 	_now += period
 	economy._upkeep_turn()
-	_check(store.call() == 16 and bool(economy.upkeep_of(TOWN)["kept"]), "its smith took 6 this period: 4 more used, 10 in all, kept (%d ore)" % store.call())
+	_check(store.call() == 18 and bool(economy.upkeep_of(TOWN)["kept"]), "its smith took 2 this period: 2 more used, 4 in all, kept (%d ore)" % store.call())
 	work._note_taken(TOWN, "smith", "ore", 12)
 	work._note_taken(TOWN, "carpenter", "ore", 5)
 	_now += period
 	economy._upkeep_turn()
-	_check(store.call() == 16 and bool(economy.upkeep_of(TOWN)["kept"]), "its smith took 12: none more used (the larger, never the sum); a carpenter's build ore not counted (%d ore)" % store.call())
+	_check(store.call() == 18 and bool(economy.upkeep_of(TOWN)["kept"]), "its smith took 12: none more used (the larger, never the sum); a carpenter's build ore not counted (%d ore)" % store.call())
 	var back := Economy.new(JSON.parse_string(JSON.stringify(economy.to_dict())), economy.stockpile, work, economy.clock, economy.rules, economy.catalog)
 	var work_back := Production.new(JSON.parse_string(JSON.stringify(work.to_dict())), economy.stockpile, null, economy.clock, RULES, func() -> Dictionary: return CATALOG)
-	_check(back.upkeep_of(TOWN) == economy.upkeep_of(TOWN) and work_back.taken(TOWN, "smith", "ore") == 18 and is_equal_approx(float(work_back._towns[TOWN].get("bonus", 1.0)), 1.1),
+	_check(back.upkeep_of(TOWN) == economy.upkeep_of(TOWN) and work_back.taken(TOWN, "smith", "ore") == 14 and is_equal_approx(float(work_back._towns[TOWN].get("bonus", 1.0)), 1.1),
 		"saved and loaded: the turn, the smith's count and the bonus (%s)" % [back.upkeep_of(TOWN)])
 	economy.rules["workings"]["upkeep"]["ore"] = 0
 	_now += period
 	economy._upkeep_turn()
-	_check(store.call() == 16 and economy.upkeep_of(TOWN).is_empty() and work._rate(job) == 1.0, "upkeep.ore 0: nothing used, the bonus gone (%d ore)" % store.call())
-	economy.rules["workings"]["upkeep"]["ore"] = 10
+	_check(store.call() == 18 and economy.upkeep_of(TOWN).is_empty() and work._rate(job) == 1.0, "upkeep.ore 0: nothing used, the bonus gone (%d ore)" % store.call())
+	economy.rules["workings"]["upkeep"]["ore"] = 4
 	economy.rules["workings"]["on"] = false
 	for i in 3:
 		_now += period
 		economy._upkeep_turn()
-	_check(store.call() == 16 and economy.upkeep_of(TOWN).is_empty() and work._rate(job) == 1.0, "the workings off: nothing at all (%d ore)" % store.call())
+	_check(store.call() == 18 and economy.upkeep_of(TOWN).is_empty() and work._rate(job) == 1.0, "the workings off: nothing at all (%d ore)" % store.call())
 	var line: Dictionary = {}
 	for entry: Dictionary in economy.stockpile.ledger(TOWN):
 		if str(entry.get("by", "")).begins_with("upkeep"):

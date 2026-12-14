@@ -56562,6 +56562,22 @@ already did: "2 sacks of ore", "3 bundles of wood", "2 bunches of herbs" (voice'
 first. economy_test: those words and "Sold 2 sacks of ore for 40 gold.". Server and client (the counted words); protocol
 unchanged; no class_name; no levels/ file; no bullet; the package stays off.
 
+835 amended (6) (economy, TASK 63, the coordinator's approval of economy's proposal after playtest's TASK 64 run; label from
+tools/decision_number.sh): the upkeep is 4 ore a period, not 10 (economy.json workings upkeep.ore; nothing else changes).
+In the run a lone newcomer brought two near sacks, 10 ore, against Umbrage's comfort of 20 (the window read 10/20); the
+next period's turn used all 10 (tools kept), and every turn after read "upkeep 0 ore of 10, tools not kept": a period later
+his trip left nothing he could see. At 4 the same 10 reads 6/20 after the first turn and 2/20 after the second, each kept
+(the workshops at 1.1), and the third uses the 2 (not kept): two periods, six game days, seen in the store and in the bonus;
+a trip of 20 lasts five. The sacks follow the want: after his 10 and one turn the want is 14 and the period wakes 3 sacks,
+not 4. comfort.ore stays 20 (every town's rule, not Umbrage's own). On a town with a smith (the box's Umbrage) his jobs use
+a lone trip's ore within about a day whatever this figure is (7 ore his first day, 12 his next period, the upkeep then 0):
+there the trip shows as his work. iron_yield_test's ten days (saturn), the store refilled to its want each period: each
+turn used 4 and the want came back at 4 (3 of 3 turns), each met (1.10); a period with 4 wanted wakes 1 sack, and a trip of
+4 ore was paid 8 gold, the treasury 5 to 18, the trade's credit refilled to 80, its debt 0; with the smith his 7 and 12 left
+the upkeep 0, kept. economy_test _test_upkeep at 4: 4 of 20 used, kept; 2 in store used, not kept; the smith's 2 counted
+(2 more), his 12 (none). Server only; levels/economy.json read by the server; protocol unchanged; no class_name; no bullet;
+the package stays off.
+
 835, companions' side (the label seeded by tools/decision_number.sh; TASK 63 (b), the coordinator's design approved
 with its terms T1 and T2; economy's hook as agreed with economy, 835 amended (1)): she wants to dig ore for a town short
 of it, and it is her deed when the ore goes in. Everything reads Economy.workings_on(): off (economy.json "workings" on
