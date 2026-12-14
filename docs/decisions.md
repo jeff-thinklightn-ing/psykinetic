@@ -51953,6 +51953,17 @@ past the chain the glad line came minutes after her last line. A voiced mind's g
   file; no bullet in this commit: voice's line is held till a joined run has heard her thanks with the mind off and
   on.
 
+803 amended (17) (companions, the script's label; the coordinator's TASK 68 after v0.1.260): her voice's glad answer
+  that comes back after she let the moment go (GLAD_LET_GO_S, 60 s from the want met) is dropped, not said: under
+  amended (16) a late answer was still spoken, up to about 65 s after the deed (OllamaMind's 5 s voice timeout), when
+  the moment had passed. Nor is her fixed line said in its place. Her glad ask's serial is kept (_glad_serial, its
+  ask again on an echo too); at the let-go with its answer still out (asked, no fallback owed) it becomes the newest
+  stale one, and _take_result drops a GLAD_TRIGGER answer at or before it: a "voice" row, outcome "dropped", the
+  words in say_dropped, "late" true, so _log never counts it an answer to a newer glad ask of hers. The let-go row
+  says when an answer was still out. companion_test: a voiced mind's answer left pending past the let-go, then come
+  back: let go, dropped, nothing said, no fixed line after. Server only; protocol unchanged; no new class_name; no
+  levels/ file; no bullet.
+
 ## 804. Gains: what the player gains, shown as it happens
 
 ui's, the coordinator's design (approved 2026-11-04, Jeff: "the player needs to learn early

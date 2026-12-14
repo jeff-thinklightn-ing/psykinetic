@@ -48,9 +48,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3212)
+## Lines in the code (3214)
 
-### companions (Pip, Wren, Nix) (735)
+### companions (Pip, Wren, Nix) (737)
 
 | | Line | Where |
 |---|---|---|
@@ -632,6 +632,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | HOLD is only by %s's word; %s stands | `sim/companion.gd` _take_result() |
 |  | her player's order (%s) stands; %s stands | `sim/companion.gd` _take_result() |
 |  | a newer ask's %s stands | `sim/companion.gd` _take_result() |
+|  | came back after her glad word was let go (%d s): its moment passed | `sim/companion.gd` _take_result() |
 |  | a stance with no words, to a line that may not have been for her: not taken | `sim/companion.gd` _take_result() |
 |  | stance %s waits on the instruction check | `sim/companion.gd` _take_result() |
 |  | do by the words | `sim/companion.gd` _take_result() |
@@ -676,7 +677,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | her voice gave none (%s) | `sim/companion.gd` _want_answered() |
 |  | her player new to her | `sim/companion.gd` _say_first_words() |
 |  | after her first words | `sim/companion.gd` _say_first_words() |
-|  | not said within %d s of the want met | `sim/companion.gd` _tend_glad() |
+|  | not said within %d s of the want met%s | `sim/companion.gd` _tend_glad() |
+|  | ; her voice's answer, still out, dropped when it comes | `sim/companion.gd` _tend_glad() |
 |  | a mind with no voice of its own | `sim/companion.gd` _tend_glad() |
 |  | her voice gave none | `sim/companion.gd` _tend_glad() |
 |  | ; talk: answered %d of %d (said %d, did %d), unanswered %d | `sim/companion.gd` talk_report() |

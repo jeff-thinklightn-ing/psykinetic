@@ -2336,6 +2336,26 @@ func _test_glad_plain() -> void:
 	var silent_asks := silent.voice_asks.filter(func(ask: Dictionary) -> bool: return str(ask["trigger"]) == Companion.GLAD_TRIGGER)
 	_check(silent_asks.size() == 1 and said == [line],
 		"a voiced mind whose ask comes back silent: her fixed line in its place, asked once (%s)" % [said])
+	# Her voice's answer still out at the let-go: dropped when it comes, never said late, nor her fixed line
+	# in its place (TASK 68's mend: OllamaMind's 5 s timeout let one be said up to about 65 s after the want met).
+	var slow := _glad_mind(pet, "ollama", {})
+	_glad_met(record, pet)
+	said.clear()
+	pet._tend_glad()
+	var slow_asks := slow.voice_asks.filter(func(ask: Dictionary) -> bool: return str(ask["trigger"]) == Companion.GLAD_TRIGGER)
+	pet.want_glad_at = World.steps - Companion.GLAD_LET_GO_S * World.TICK_RATE - 1
+	pet._tend_glad()
+	var slow_gone: Dictionary = MindLog.last.get(Companion._name_of(pet), {}).duplicate()
+	if slow_asks.size() == 1:
+		pet._take_result({"kind": "voice", "serial": slow_asks[0]["serial"], "trigger": Companion.GLAD_TRIGGER, "prompt": "",
+			"raw": "", "answer": {"say": "A good bit of fishing, that.", "stance": ""}, "error": "", "latency_ms": 5000})
+	var late_log: Dictionary = MindLog.last.get(Companion._name_of(pet), {}).duplicate()
+	pet._last_speech_tick = -1000
+	pet._tend_glad()
+	_check(slow_asks.size() == 1 and slow_gone.get("outcome") == "let go" and late_log.get("outcome") == "dropped"
+			and late_log.get("late", false) and said.is_empty(),
+		"her voice's answer still out at the let-go: dropped when it comes, never said late, nor her fixed line (%s, %s, %s)"
+			% [slow_gone.get("outcome"), late_log.get("outcome"), said])
 	# A restart before it: her record keeps it; a new node of hers says it.
 	_glad_mind(pet, "counting", {"say": "", "stance": ""})
 	_glad_met(record, pet)

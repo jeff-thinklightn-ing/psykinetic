@@ -876,6 +876,11 @@ var want_glad_at := -1
 ## or silent, her fixed line is owed in its place.
 var _glad_asked := false
 var _glad_fallback := false
+## Her last glad ask's serial; at the let-go with its answer still out, the
+## newest stale one: an answer to it or before it comes back too late, its
+## moment passed, and is dropped, never said, nor her fixed line in its place.
+var _glad_serial := 0
+var _glad_stale_serial := 0
 ## Said within GLAD_SOON_S where she can speak at all (her first words, due
 ## with it, waited for so long); not said by GLAD_LET_GO_S, let go.
 const GLAD_SOON_S := 20
@@ -5143,6 +5148,8 @@ func _ask_voice(trigger: String, heard := "", always := false, phrase := false, 
 		return
 	_serial += 1
 	_phrase_serials[_serial] = phrase
+	if trigger == GLAD_TRIGGER:
+		_glad_serial = _serial  # Her glad ask, or its ask again (an echo).
 	if _reask_next:
 		_reask_serials[_serial] = true
 		_reask_next = false
@@ -7294,6 +7301,15 @@ func _take_result(result: Dictionary) -> void:
 		_log(entry)
 		_explain_lapse()
 		return
+	if str(result.get("trigger", "")) == GLAD_TRIGGER and serial <= _glad_stale_serial:
+		# Her thanks come back after she let the moment go (GLAD_LET_GO_S): dropped, not said late.
+		_phrase_serials.erase(serial)
+		entry["outcome"] = "dropped"
+		entry["say_dropped"] = str(answer.get("say", ""))
+		entry["note"] = "came back after her glad word was let go (%d s): its moment passed" % GLAD_LET_GO_S
+		entry["late"] = true  # Not an answer to a newer glad ask of hers (_log).
+		_log(entry)
+		return
 	# The voice: to her player's words its stance is theirs to keep.
 	var spoken_to: bool = result.get("spoken_to", false)
 	var hurt := str(answer.get("felt", ""))
@@ -8878,13 +8894,18 @@ func _tell_want_plainly(why: String) -> bool:
 ## asked of it once, in its own words, and says the fixed line only when that
 ## ask comes back silent or failed (the coordinator's, as her untold want's,
 ## 803 amended (12)). Never moves her next quiet moment beyond the floor.
+## Let go with her voice's answer still out, that answer is dropped when it
+## comes (_take_result), never said late, nor her fixed line in its place.
 func _tend_glad() -> void:
 	if want_glad_key.is_empty() or (want_glad.is_empty() and want_glad_says.is_empty()):
 		return
 	var age := World.steps - want_glad_at if want_glad_at >= 0 else 0
 	if age > GLAD_LET_GO_S * World.TICK_RATE:
+		var out := _glad_asked and not _glad_fallback
+		if out:
+			_glad_stale_serial = _glad_serial  # Her voice's answer, still out, dropped when it comes.
 		_log({"kind": "quiet", "companion": _name_of(self), "trigger": QUIET_TRIGGER + ": glad", "outcome": "let go",
-			"note": "not said within %d s of the want met" % GLAD_LET_GO_S})
+			"note": "not said within %d s of the want met%s" % [GLAD_LET_GO_S, "; her voice's answer, still out, dropped when it comes" if out else ""]})
 		_glad_done()
 		return
 	if mind == null or not _alive(keeper) or World.is_downed(keeper) or quiet():
@@ -8984,7 +9005,7 @@ func _log(entry: Dictionary) -> void:
 		_count_voice(entry)
 		if str(entry.get("trigger", "")) == QUIET_TRIGGER + ": want" and entry.has("outcome"):
 			answered = str(entry["outcome"])
-		if str(entry.get("trigger", "")) == GLAD_TRIGGER and entry.has("outcome") and _glad_asked:
+		if str(entry.get("trigger", "")) == GLAD_TRIGGER and entry.has("outcome") and _glad_asked and not entry.get("late", false):
 			_glad_answered(str(entry["outcome"]))
 		if str(entry.get("trigger", "")).begins_with(QUIET_TRIGGER) and entry.has("outcome") and entry["outcome"] != "not asked":
 			# Let pass ("..."), the next waits longer, up to max_gap_s; said, as before.
