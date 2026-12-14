@@ -47,15 +47,21 @@ does it give her something to want or react to, or reward the player visibly? Te
 
 **Packages in flight (2026-11-10; each ships whole or not at all, CLAUDE.md "Content ships as packages").**
 
-- **Iron from Hollowfell** (economy leads and switches it on). On main and on: Rolf's pick at 5 gold
-  (479 amended), the resident's tip (837), Hollowfell's seams and mine art. Off or owed: 835 the
-  yield (economy, off); companions' side of 835 (Wren's dig want and the "dug" deed); `item.ore`
-  for the town window (art-kit, with `item.wood` and `item.stone`); a new "Hollowfell"
-  waystone where the hills road comes nearest the mine (maps, voice's word; lands on when ready,
-  since the place is already in; W4's "Cave" points at the hill cave refuge and stays); the
-  town smithy 811 amended (2) and npc's smith; playtest's whole-loop run (ore dug against the town's
-  need); then the switch-on (workings on, the "lacks ore" line, the dig template, voice's bullet).
-  Polish, not gating: `mine.spoil`, `prop.smithy_sign` (the smithy's package).
+- **Iron from Hollowfell** (economy leads and switches it on; restated 2026-12-13, the coordinator's
+  TASK 63). On main and on: Rolf's pick at 5 gold (479 amended), the resident's tip (837),
+  Hollowfell (769, 838, 790 amended (3)), the "Mine" waystone and its track (790 amended (5)),
+  `item.ore`. On main and OFF behind `workings` "on" in `levels/economy.json`: the yield (835) and
+  its measure (835 amended (1), `tests/iron_yield_test`), near_share (amended (2): half a period's
+  sacks among the nearer seams), the town's own upkeep of ore (amended (3): 10 a period, workshops a
+  tenth quicker while met; Jeff's pick open in `C:/dev/review/decisions/iron-needs-a-smith.md`), and
+  companions' side (her ore want after fishing, the offer of Rolf's stall once the pick's price is
+  in his purse, the deed "dug" with one pick between them). Owed before the switch-on: playtest's
+  whole-loop newcomer run (TASK 64), voice's `lacks_ore` words and the bullet, then economy's
+  switch-on take on the coordinator's call. Listed for after: a banked raw paid unit by unit as the
+  store fills (economy's design); Polish, not gating: `mine.spoil`.
+- **The smithy** (split from the iron loop 2026-12-13; later, its own trees switch it on). Umbrage's
+  smithy inside (811 amended (2), shelved as `umbrage_smithy`), its sign (`prop.smithy_sign`), cold
+  when no smith, its smoke, and npc's smith working in it. Nothing of the iron loop points inside it.
 - **Satchel** (819 amended; items leads and switches it on in one take). A worn bag that adds a
   fourth row to the pack. Off or owed: the sim side (rev 56, after companions' 621 amended (3));
   pc-character's worn look (hip socket, skinned strap); art-kit's `worn.satchel` and
