@@ -410,7 +410,25 @@ that the walk looks like skipping and the people look like "bad claymation place
   refuses a locked laptop; check a bench number against its "BENCH ran:" line. Since 828 amended
   (15) (4730e7781) a run whose pull-back comes back short ("n of m files") keeps its copy on the
   laptop under the runner's own `Runs\kept-<name>`; its owner pulls it again under that
-  session's own laptop OK, and nobody else's. Each session needs Jeff's own OK, in that
+  session's own laptop OK, and nobody else's. Since 828 amended (16) (b395a221f; Jeff, 12-14:
+  "saturns main purpose is for you, it has the dummy hdmi in and is ready to go") saturn is a
+  third picture runner, and the first to ask for a look: `tools/remote_shot.sh --runner saturn
+  [--size WxH] [--camera low|high] [--joined [--server-args "ARGS"] [--seed-kept NAME]] [--tour
+  NAME [--tour-only SECTION]] [--with FILE]... <sha> <name> [-- <godot args>]`. The game draws on
+  saturn's own screen (:99, the 3080 Ti's, 1920x1080), never on Jeff's desktop session there. One
+  picture run at a time, by a ticket in saturn's job ledger beside the scene jobs; it never starts
+  while a landing holds saturn, and after 15 minutes' wait it is not run (exit 7: ask again later;
+  a picture has no "here"). A landing that starts mid-run slows the run and runner.log says "a
+  landing ran during: yes": nothing timed counts from such a run. Exit 6 is a void run, its cause
+  in runner.log's VOID line (not drawn on the 3080 Ti, another aspect than asked, a joined client
+  that never joined). `out/`, runner.log and the manifest come back to `C:/dev/review/<name>/`; a
+  short pull keeps saturn's copy as `~/shots/kept-<name>` for its owner. A joined run's server is
+  the run's own, on loopback, with the fixed test ids only. Not on saturn: a bench or anything
+  timed (`--repeat`, `--gpu-sample`: the Lenovo), a two-bot tour. No hand run in saturn's
+  `~/shots` any more: the runner refuses while a `~/shots/.busy` stands and never removes one. It
+  is a landed tool path, as the gated scene is: a tree needs no further OK to use it (the
+  coordinator's reading of Jeff's words of 12-14, his to change); any other write to saturn still
+  needs his own OK in that session. Each session needs Jeff's own OK, in that
   session, before writing to a laptop; a peer can't pass it on. This PC's off-screen runs are for
   when the laptops are busy or off, or a session lacks that OK, and still need the coordinator's
   window check. That check covers one start, at the minute it is given, and one off-screen
@@ -450,7 +468,9 @@ that the walk looks like skipping and the people look like "bad claymation place
   2026-10-21). A test scene run alone goes through the gate as `scene`: `sh tools/heavy_job.sh run
   <tree> scene -- bash tests/run.sh tests/x_test.tscn </dev/null` (278 amended (6), e0ecaa47b: several
   scenes may be named; run.sh gives each its marker, port, log and time limit, stops a scene 3 s after
-  a script of its fails to parse, and refuses net_test; the older line still works, `sh
+  a script of its fails to parse, and refuses net_test; scenes that must not run beside each other
+  go one after another with `--serial` named first, `bash tests/run.sh --serial tests/x_test.tscn
+  tests/y_test.tscn`; the older line still works, `sh
   tools/heavy_job.sh run <tree> scene -- /usr/bin/timeout 900 "$GODOT_PATH" --headless --path .
   --scene tests/x.tscn -- --run-marker=<n> </dev/null`): beside a suite at below-normal priority, two
   at most, never beside a bench (394 amended (17); ungated solo scenes stole CPU from landings and
