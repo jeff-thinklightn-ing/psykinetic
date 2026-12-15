@@ -383,6 +383,86 @@ out="$(cd "$pc" && timeout 60 bash tools/remote_jobs.sh import -- x 2>&1)"; code
 check $([ $code = 2 ]; echo $?) "import with an argument: a usage fault ($code)"
 (cd "$pc" && git checkout -q -- . && git clean -fdq)
 
+echo "== a picture run (TASK 70): its ticket, then its run.sh =="
+# A run laid as tools/remote_shot_saturn.sh lays it: ~/shots/<name>/in/run.sh, which says where and
+# with what it ran, and what the ledger held meanwhile, and ends as $HOME/shot_exit says.
+lay_shot() {
+	mkdir -p "$home/shots/$1/in"
+	cat >"$home/shots/$1/in/run.sh" <<'RUN'
+echo "ran in $(pwd) with:$(printf ' [%s]' "$@")"
+echo "ledger: $(ls "$HOME/jobs/.ledger" | sed 's/^[0-9]*-//; s/-[0-9]*$//' | tr '\n' ' ')$(cat "$HOME"/jobs/.ledger/*-shot-* 2>/dev/null | cut -d' ' -f1,2)"
+sleep "$(cat "$HOME/shot_sleep" 2>/dev/null || echo 0)"
+exit "$(cat "$HOME/shot_exit" 2>/dev/null || echo 0)"
+RUN
+}
+shot() {  # name said args...
+	n="$1"; said="$2"; shift 2
+	HOME="$home" bash "$tmp/saturn.sh" shot mytree "$n" 600 "$said" -- "$@"
+}
+rm -f "$L/"*
+lay_shot pic
+out="$(shot pic "floor=0;mem=64;wait=6" --size 1920x1080 "a b" 2>/dev/null)"; code=$?
+check $([ $code = 0 ] && printf '%s' "$out" | grep -qx "ran in $home/shots/pic with: \[--size\] \[1920x1080\] \[a b\]" \
+	&& printf '%s' "$out" | grep -qx "ledger: shot run 4" && printf '%s' "$out" | grep -q "mytree's picture run pic holds the ledger's slot 0" \
+	&& [ -z "$(ls "$L")" ] && [ ! -e "$home/jobs/.pids/shot" ]; echo $?) \
+	"run in its folder with its args, under a ticket of its own (shot, 4 GB), given back with its pid file ($code: $(printf '%s' "$out" | tr '\n' '|'))"
+echo 6 >"$home/shot_exit"
+out="$(shot pic "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 6 ] && [ -z "$(ls "$L")" ]; echo $?) "its run's own exit (6, void) comes back, its ticket given back ($code)"
+rm -f "$home/shot_exit"
+out="$(shot nowhere "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 2 ] && printf '%s' "$out" | grep -q "no picture run laid in ~/shots/nowhere" && [ -z "$(ls "$L")" ]; echo $?) "no run laid: refused, no ticket ($code)"
+out="$(shot ../pic "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 2 ] && printf '%s' "$out" | grep -q "a malformed shot line"; echo $?) "a name out of ~/shots: refused ($code)"
+mkdir -p "$home/land/.busy"; echo "physics 2b928b9f7" >"$home/land/.busy/holder"
+out="$(shot pic "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "it yields to a landing" && ! printf '%s' "$out" | grep -q "ran in"; echo $?) \
+	"a landing's slot: never started, refused after its wait ($code)"
+rm -rf "$home/land/.busy"
+now=$(date +%s)
+echo "run 4 $now" >"$L/0000000000000000001-shot-$alive"
+out="$(shot pic "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "shot's own other job runs" && ! printf '%s' "$out" | grep -q "ran in"; echo $?) \
+	"another picture run runs: waits, one at a time ($code)"
+echo "run 1.8 $now" >"$L/0000000000000000002-other-$alive"
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "2 jobs run, 2 at most"; echo $?) "a picture run counts in the two at once: a scene waits ($code)"
+rm -f "$L/0000000000000000002-other-$alive"
+out="$(saturn mine "$headtree" "floor=0;mem=13;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "13 GB free less 4 owed is under 1.8 + 8"; echo $?) "a picture run's start owes its 4 GB to a scene ($code: $(printf '%s' "$out" | grep waits))"
+rm -f "$L/"*
+echo "wait 1.8 0" >"$L/0000000000000000003-early-$alive"
+out="$(shot pic "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "behind early's job"; echo $?) "a scene waiting ahead: first come, a picture run too ($code)"
+rm -f "$L/"*
+head -c 200000 /dev/zero >"$home/shots/pic/in/bulk"
+out="$(shot pic "floor=0;mem=64;wait=6;shots=100" 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "~/shots holds .* over its cap"; echo $?) "~/shots over its cap: refused ($code)"
+rm -f "$home/shots/pic/in/bulk"
+echo 25 >"$home/shot_sleep"
+( HOME="$home" exec bash "$tmp/saturn.sh" shot mytree pic 600 "floor=0;mem=64" -- >/dev/null 2>&- ) &
+lost=$!; bg="$bg $lost"
+sleep 3
+during="$(ls "$L" | grep -c -- '-shot-')"
+sleep 12
+after="$(ls "$L" | grep -c -- '-shot-')"
+check $([ "$during" = 1 ] && [ "$after" = 0 ]; echo $?) "the connection lost: its ticket given back within ten seconds (held $during, then $after)"
+wait "$lost" 2>/dev/null
+rm -f "$home/shot_sleep" "$L/"*
+out="$(cd "$pc" && timeout 120 bash tools/remote_jobs.sh shot -- pic --tour verify 2>&1)"; code=$?
+check $([ $code = 0 ] && printf '%s' "$out" | grep -qx "ran in $home/shots/pic with: \[--tour\] \[verify\]" \
+	&& printf '%s' "$out" | grep -q "jobtest's picture run pic"; echo $?) "from the PC: remote_jobs.sh shot -- <name> <args> ($code)"
+out="$(cd "$pc" && timeout 60 bash tools/remote_jobs.sh shot -- 'Bad Name' 2>&1)"; code=$?
+check $([ $code = 2 ]; echo $?) "from the PC: a bad name is a usage fault ($code)"
+out="$(saturn shot "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 2 ] && printf '%s' "$out" | grep -q "the tree name shot is the picture runs' own" && [ ! -e "$home/jobs/j-shot" ] && [ -z "$(ls "$L")" ]; echo $?) \
+	"saturn's side: a scene of a tree named shot refused, no ticket ($code)"
+out="$(cd "$pc" && PSYKINETIC_TREE=shot timeout 60 bash tools/remote_jobs.sh scene -- tests/a_test.tscn 2>&1)"; code=$?
+check $([ $code = 2 ] && printf '%s' "$out" | grep -q "the tree name shot is the picture runs' own"; echo $?) "from the PC: --tree shot on a scene is a usage fault ($code)"
+out="$(cd "$pc" && timeout 60 bash tools/remote_jobs.sh load_check --tree shot -- res://scripts/alpha.gd 2>&1)"; code=$?
+check $([ $code = 2 ]; echo $?) "from the PC: --tree shot on a load check too ($code)"
+rm -rf "$home/shots"
+
 echo "== saturn does not answer =="
 out="$(cd "$pc" && PSYKINETIC_REMOTE_HERE="$tmp/nowhere" timeout 60 bash tools/remote_jobs.sh scene -- tests/a_test.tscn 2>&1)"; code=$?
 check $([ $code = 8 ] && printf '%s' "$out" | grep -q "saturn does not answer"; echo $?) "no saturn: exit 8 ($code)"

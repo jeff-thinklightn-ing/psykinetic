@@ -18,6 +18,10 @@
 #                                           the import there (the gate's import_remote, TASK 29);
 #                                           the *.import and *.uid files it adds or changes over the
 #                                           snapshot are listed, then written here (import_back)
+#   tools/remote_jobs.sh shot [--tree T] [--limit S] -- <name> [<run args>...]
+#                                           a picture run (TASK 70; tools/remote_shot_saturn.sh's, which
+#                                           lays it in saturn's ~/shots/<name>/ first): its ticket here
+#                                           (one at a time, SHOT_GB), then its in/run.sh with those args
 #   tools/remote_jobs.sh snapshot <dir>     the snapshot alone, into <dir> (tests/remote_jobs_test.sh's)
 #   tools/remote_jobs.sh script             print what runs on saturn (the same test's)
 # Exit 0: the scenes passed, on this snapshot; 1: a scene failed, or the run or its
@@ -31,6 +35,10 @@
 # fresh each run), and a ledger (~/jobs/.ledger): first come, one job a tree, two at
 # once, none while a landing holds ~/land/.busy, and only with the job's estimate and
 # 8 GB free. A job waits there at most 15 minutes, then runs here.
+# A picture run (TASK 70) holds a ticket of the same ledger under the name "shot" (so one at a
+# time, as one job a tree), SHOT_GB its estimate, counted in the two at once; it never starts
+# while a landing holds ~/land/.busy, and its 15 minutes waited out it is refused (exit 7: a
+# picture has no "here"). It runs in this job's own session, so a lost connection stops it whole.
 set -u
 
 HOST="${PSYKINETIC_REMOTE_HOST:-jequig@saturn}"
@@ -53,7 +61,7 @@ tree="${PSYKINETIC_TREE:-$(basename "$(pwd)")}"
 test_said() {
 	[ -n "${PSYKINETIC_REMOTE_HERE:-}" ] || { printf -- '-'; return; }
 	said=""
-	for each in mem:PSYKINETIC_JOBS_TEST_MEM_GB wait:PSYKINETIC_JOBS_TEST_WAIT cap:PSYKINETIC_JOBS_TEST_JOBS_CAP_KB floor:PSYKINETIC_JOBS_TEST_FLOOR_GB; do
+	for each in mem:PSYKINETIC_JOBS_TEST_MEM_GB wait:PSYKINETIC_JOBS_TEST_WAIT cap:PSYKINETIC_JOBS_TEST_JOBS_CAP_KB floor:PSYKINETIC_JOBS_TEST_FLOOR_GB shots:PSYKINETIC_JOBS_TEST_SHOTS_CAP_KB; do
 		name="${each#*:}"
 		[ -n "${!name:-}" ] && said="$said${said:+;}${each%%:*}=${!name}"
 	done
@@ -95,6 +103,10 @@ GODOT_GB=1.8
 MOST_AT_ONCE=2
 DISK_FLOOR_GB=40
 JOBS_CAP_GB=40
+## A picture run (TASK 70): a Godot drawing on :99, its server and an import beside it at most.
+SHOT_GB=4
+## ~/shots (the picture runs' folders, the seeds and the kept copies) at most.
+SHOTS_CAP_GB=20
 ASSETS='\.(glb|gltf|blend|png|jpg|jpeg|webp|svg|wav|ogg|mp3|ttf|otf|obj|fbx|exr|hdr|uid)$'
 
 case "$verb" in
@@ -113,16 +125,30 @@ back)
 	cat "$J/.out/$job" && rm -f "$J/.out/$job"
 	exit
 	;;
-scene|load_check|import) ;;
+scene|load_check|import|shot) ;;
 *) echo "remote: no verb '$verb'"; exit 2 ;;
 esac
 
-treesha="$4"; limit="$5"; said="$6"; job="$7"
-shift 7
 valid() { printf '%s' "$1" | grep -qE "$2"; }
-valid "$tree" '^[A-Za-z0-9][A-Za-z0-9_.-]*$' && valid "$sha" '^[0-9a-f]{40}$' && valid "$treesha" '^[0-9a-f]{40}$' \
-	&& valid "$limit" '^[0-9]+$' && valid "$job" '^[A-Za-z0-9_.-]+\.tar$' \
-	&& valid "$said" '^(-|[a-z]+=[0-9.]+(;[a-z]+=[0-9.]+)*)$' || { echo "remote: a malformed job line"; exit 2; }
+said_re='^(-|[a-z]+=[0-9.]+(;[a-z]+=[0-9.]+)*)$'
+if [ "$verb" = shot ]; then
+	# TASK 70: shot <tree> <name> <limit s> <said> -- <run.sh's own args>, the run laid in
+	# ~/shots/<name>/ by tools/remote_shot_saturn.sh beforehand.
+	name="$3"; limit="${4:-}"; said="${5:-}"; job=""
+	shift 5 2>/dev/null || { echo "remote: a malformed shot line"; exit 2; }
+	valid "$tree" '^[A-Za-z0-9][A-Za-z0-9_.-]*$' && valid "$name" '^[a-z0-9][a-z0-9_-]*$' && valid "$limit" '^[0-9]+$' \
+		&& valid "$said" "$said_re" || { echo "remote: a malformed shot line"; exit 2; }
+	[ "${1:-}" = -- ] && shift
+	[ -f "$HOME/shots/$name/in/run.sh" ] || { echo "remote: no picture run laid in ~/shots/$name"; exit 2; }
+else
+	treesha="$4"; limit="$5"; said="$6"; job="$7"
+	shift 7
+	valid "$tree" '^[A-Za-z0-9][A-Za-z0-9_.-]*$' && valid "$sha" '^[0-9a-f]{40}$' && valid "$treesha" '^[0-9a-f]{40}$' \
+		&& valid "$limit" '^[0-9]+$' && valid "$job" '^[A-Za-z0-9_.-]+\.tar$' \
+		&& valid "$said" "$said_re" || { echo "remote: a malformed job line"; exit 2; }
+	# "shot" is the picture runs' ledger name (its one-at-a-time and .pids/shot): never a tree's.
+	[ "$tree" != shot ] || { echo "remote: the tree name shot is the picture runs' own"; exit 2; }
+fi
 scenes=0; serial=""
 case "$verb" in
 scene)
@@ -149,15 +175,17 @@ import)
 	[ "$#" -eq 0 ] || { echo "remote: import takes no argument"; exit 2; }
 	scenes=1
 	;;
+shot) scenes=1 ;;
 esac
 # The test's figures (its saturn is a folder on the PC); a real job sends "-".
-test_mem=""; wait_most=900; jobs_cap_kb=$(( JOBS_CAP_GB * 1048576 ))
+test_mem=""; wait_most=900; jobs_cap_kb=$(( JOBS_CAP_GB * 1048576 )); shots_cap_kb=$(( SHOTS_CAP_GB * 1048576 ))
 for each in $(printf '%s' "$said" | tr ';' ' '); do
 	case "$each" in
 	mem=*) test_mem="${each#mem=}" ;;
 	wait=*) wait_most="${each#wait=}" ;;
 	cap=*) jobs_cap_kb="${each#cap=}" ;;
 	floor=*) DISK_FLOOR_GB="${each#floor=}" ;;
+	shots=*) shots_cap_kb="${each#shots=}" ;;
 	esac
 done
 at_once=$scenes
@@ -166,8 +194,13 @@ at_once=$scenes
 [ "$at_once" -gt 3 ] && at_once=3
 estimate="$(awk -v n="$at_once" -v g="$GODOT_GB" 'BEGIN { printf "%.1f", n * g }')"
 W="$J/j-$tree"
+# A picture run: its own estimate, its ledger name "shot" (the tree that asked kept for its lines),
+# and what a killed one left looked for in ~/shots.
+who="$tree"
+if [ "$verb" = shot ]; then estimate="$SHOT_GB"; tree=shot; W="$HOME/shots"; fi
 mkdir -p "$LEDGER" "$J/.in" "$J/.data"
-IN="$J/.in/$job"
+# (A picture run sends no tar: a name that is never there.)
+IN="$J/.in/${job:-shot-$$.none}"
 # A job's tar left by a run that never reached it (its connection lost before its turn).
 find "$J/.in" -maxdepth 1 -name '*.tar' -mmin +120 -delete 2>/dev/null
 find "$J/.out" -maxdepth 1 -name '*.tar' -mmin +120 -delete 2>/dev/null
@@ -240,6 +273,10 @@ free_kb="$(df -Pk "$HOME" | awk 'NR == 2 { print $4 }')"
 [ "${free_kb:-0}" -ge $(( DISK_FLOOR_GB * 1048576 )) ] || here "saturn's disk has $(( ${free_kb:-0} / 1048576 )) GB free, under $DISK_FLOOR_GB"
 used_kb="$(du -sk "$J" 2>/dev/null | cut -f1)"
 [ "${used_kb:-0}" -le "$jobs_cap_kb" ] || here "~/jobs holds $(( ${used_kb:-0} / 1024 )) MB, over its cap of $(( jobs_cap_kb / 1024 )) MB"
+if [ "$verb" = shot ]; then
+	shots_kb="$(du -sk "$HOME/shots" 2>/dev/null | cut -f1)"
+	[ "${shots_kb:-0}" -le "$shots_cap_kb" ] || here "~/shots holds $(( ${shots_kb:-0} / 1024 )) MB, over its cap of $(( shots_cap_kb / 1024 )) MB"
+fi
 
 # The ledger: a ticket a job, "<state> <GB> <since>", named by its arrival (first come)
 # and its shell's pid; a ticket whose shell is gone is dropped.
@@ -321,6 +358,28 @@ done
 [ "$waited" -gt 0 ] && echo "remote: $tree's job admitted after ${waited}s"
 read -r _ _ _ slot <"$ticket"
 t0=$(date +%s)
+own_pids() {
+	if [ -n "$job_sid" ] && [ -n "$job_start" ]; then
+		read -r _ lead_start <<<"$(sid_start "$job_sid")"
+		echo "$job_sid ${lead_start:-0} $job_start" >"$PIDS/$tree" && pids_mine=1
+	fi
+}
+if [ "$verb" = shot ]; then
+	# TASK 70: the picture run, in this job's own session (a lost connection's end stops it whole, its
+	# Godots with it; what a killed one left in ~/shots is stopped by the next, as a scene's), its
+	# ticket held to its end. Its exit is its own (6: void; 7: a landing waited out before a start).
+	pids_mine=""
+	trap 'stop_watcher; rm -f "$ticket"; [ -n "$pids_mine" ] && rm -f "$PIDS/$tree"' EXIT
+	mkdir -p "$PIDS"
+	stop_leftovers
+	own_pids
+	cd "$HOME/shots/$name" || exit 1
+	echo "remote: $who's picture run $name holds the ledger's slot $slot"
+	timeout --kill-after=30 "$limit" bash in/run.sh "$@" </dev/null 2>&1
+	code=$?
+	stop_watcher
+	exit "$code"
+fi
 
 # HEAD's commits (a ref a tree, as refs/land/<tree> is a landing's), then HEAD checked out.
 [ -f "$IN" ] || { echo "remote: the job's tar is gone"; exit 1; }
@@ -337,10 +396,7 @@ fi
 git -C "$REPO" cat-file -e "$sha^{commit}" 2>/dev/null || { echo "remote: saturn does not have $sha"; exit 1; }
 mkdir -p "$PIDS"
 stop_leftovers
-if [ -n "$job_sid" ] && [ -n "$job_start" ]; then
-	read -r _ lead_start <<<"$(sid_start "$job_sid")"
-	echo "$job_sid ${lead_start:-0} $job_start" >"$PIDS/$tree" && pids_mine=1
-fi
+own_pids
 if [ -e "$W/.git" ]; then
 	git -C "$W" checkout -q --force --detach "$sha" && git -C "$W" clean -fdq || { echo "remote: could not check out $sha in $W"; exit 1; }
 else
@@ -652,6 +708,8 @@ case "$tree" in
 	*[!A-Za-z0-9_.-]*|[!A-Za-z0-9]*|"") echo "remote_jobs: a tree name of letters, digits, _ . - only, its first a letter or digit (got '$tree')"; exit 2 ;;
 esac
 case "$limit" in ''|*[!0-9]*) echo "remote_jobs: --limit takes seconds"; exit 2 ;; esac
+# "shot" is the picture runs' ledger name (TASK 70): never a tree's for a scene, a load check or an import.
+case "$verb" in scene|load_check|import) [ "$tree" != shot ] || { echo "remote_jobs: the tree name shot is the picture runs' own"; exit 2; } ;; esac
 sha="$(git rev-parse HEAD)" || exit 1
 
 case "$verb" in
@@ -664,6 +722,15 @@ snapshot)
 	;;
 script)
 	remote_script
+	;;
+shot)
+	# TASK 70: tools/remote_shot_saturn.sh's picture run, laid in saturn's ~/shots/<name>/ already.
+	name="${1:-}"
+	printf '%s' "$name" | grep -qE '^[a-z0-9][a-z0-9_-]*$' || { echo "remote_jobs: shot -- <name> [<run args>...]"; exit 2; }
+	shift
+	# Saturn's stderr is only its ten-second line to this connection.
+	remote shot "$tree" "$name" "$limit" "$(test_said)" -- "$@" 2>/dev/null
+	exit $?
 	;;
 scene|load_check|import)
 	case "$verb" in
@@ -723,7 +790,7 @@ scene|load_check|import)
 	exit 1
 	;;
 *)
-	sed -n '2,33p' "$0"
+	sed -n '2,41p' "$0"
 	exit 2
 	;;
 esac

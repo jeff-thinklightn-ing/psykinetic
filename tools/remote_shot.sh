@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A shot or clip run on the laptop runner (lenovo-tethys; the coordinator's
 # design, 2026-11-08), so a windowed run never takes this machine's screen:
-#   tools/remote_shot.sh [--runner lenovo|atlas] [--with <local file>]... [--timeout MIN] [--repeat N] [--vsync off|default]
+#   tools/remote_shot.sh [--runner lenovo|atlas|saturn] [--with <local file>]... [--timeout MIN] [--repeat N] [--vsync off|default]
 #     [--keep-cache] [--warm-from RUN] [--gpu-sample] [--joined [--server-args "ARGS"]] <sha> <name> -- <godot args>
 # --keep-cache, --warm-from RUN (828 amended (12); the coordinator's approval, 2026-11-15): a run's
 # own APPDATA starts with an empty pipeline cache (Godot's user://vulkan), so every run is a
@@ -96,6 +96,12 @@
 # One phase: the restart tour (TOUR_PHASES=2) stays on tools/tour.sh. report.md, its stills
 # and both logs come back; report.md's first line is the server's SCRIPT ERROR count.
 set -u
+# --runner saturn (TASK 70): saturn's own screen, :99, by tools/remote_shot_saturn.sh (its header says what it takes).
+prev=""
+for a in "$@"; do
+	[ "$prev" = --runner ] && [ "$a" = saturn ] && exec bash "$(dirname "$0")/remote_shot_saturn.sh" "$@"
+	prev="$a"
+done
 RUNNER=lenovo
 REPEAT=1
 TIMEOUT=""

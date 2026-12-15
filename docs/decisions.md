@@ -56383,6 +56383,46 @@ check, the short exit before the joined verdict, the trap and the sweep. RESULT:
 proved on a deliberately partial local folder (the coordinator's allowance). Stacked on 828 amended (14). Tools and
 tests only; protocol unchanged; no class_name; no bullet.
 
+828 amended (16) (perf, TASK 70; the coordinator's design approval and rulings of 12-14, Jeff's "ok to use saturn" in
+perf's session; label from tools/decision_number.sh): saturn as a third picture runner. `tools/remote_shot.sh --runner
+saturn` execs tools/remote_shot_saturn.sh. The game draws on saturn's :99 (Jeff's saturn-gpu-x.service, an Xorg on the
+3080 Ti that drives no output and that no session's lock or blank can touch), never on his desktop session (wayland-0,
+which carries his own sessions: the coordinator's ruling (1); a run there only when Jeff asks to watch live, not built).
+The PC side lays ~/shots/<name>/in/ (the commits saturn lacks as a bundle of a ref of the run's own, refs/shots/<name>,
+removed here after; the --with files under --with-dir or the checkout through 828's name and contents filter; a seed;
+tools/remote_shot_saturn_run.sh, whose sha256 runner.log names, a run of another script void), refusing a name already
+there or kept and a hand run's ~/shots/.busy (exit 7, its holder named, the mark never touched). It then takes a ticket
+through tools/remote_jobs.sh's new shot verb, the gate code the coordinator read first: in saturn's job ledger under the
+name "shot" (one picture run at a time; refused as a tree name for a scene, load check or import), SHOT_GB 4 its
+estimate, counted in the two at once and owed for its first minute, never started while a landing holds ~/land/.busy
+and refused after 15 minutes' wait (exit 7: a picture has no "here"), ~/shots at most SHOTS_CAP_GB 20 (0.94 GB at the
+take). The run goes in that job's own session, so a lost connection's watcher gives the ticket back and stops it whole by
+session id; ~/jobs/.pids/shot lets the next run stop what a killed one left standing in ~/shots. The run lays the sha as
+a plain archive, imports it twice (a first import's crash said by name; the second failing voids the run), and starts
+the game with --display-driver x11 --rendering-driver vulkan --disable-vsync --audio-driver Dummy, its user data its
+own, the game's mind at the discard port, its window and camera from the run's own settings file (--size, default
+1920x1080, and --camera low|high: :99 gave --resolution and override.cfg 1920x1080 whatever was asked, 12-14); a run
+naming no mode and no scene hosts on 127.0.0.1. --joined, --server-args, --tour, --tour-only and --tour-minutes are the
+laptops' (828 amended (4), (6), (8), (9)), its server headless on a free loopback port with this run's token in its
+environment only and its sockets checked on loopback; --keep-seed NAME TEXT keeps the server's user data as
+~/shots/seeds/NAME once TEXT is in its log (a test world and the fixed test ids only; never a file holding the token)
+and --seed-kept NAME starts a server from it (TASK 66's way to its window). A landing that starts mid-run puts the run at
+nice 10 on saturn's last 4 threads; runner.log says "a landing ran during: yes/no". --watch on (the default; off for
+anything timed) brings back out/watch.mp4, :99 at 2 fps and 640 wide. Void (exit 6): not drawn on the 3080 Ti, another
+aspect than asked, a movie that did not finish, a joined client that never joined, a returned file holding the token. A
+picture drawn at another size of the same aspect is kept as drawn with a scaled copy beside it (<name>_<WxH>.png). A
+timeout's 124 is named in its line as the game passing its --timeout or the run passing its limit. out/, runner.log and
+the manifest come back to C:/dev/review/<name>/ and saturn's folder is removed, or kept as ~/shots/kept-<name> when
+fewer files came back than listed. Not on saturn (refused, the laptops' runners have them): --repeat, --vsync default,
+--keep-cache, --warm-from, --gpu-sample, --tour-bots (two bots: the next take), --dry-run; benches stay on the Lenovo.
+tests/remote_shot_saturn_test.sh (land.sh's tool part when the take changes the runner, its run script, remote_jobs.sh
+or the test) runs it on a scratch HOME with a stand-in Godot and stand-in ss, python3 and ffmpeg: the args, the settings
+file, the ticket, the sizes and scaled copy, the device and aspect voids, the joined server on loopback and one beyond
+it, a tour from a kept seed, a seed kept, a bundle into the run's own store, the filter, each refusal, a hand run's mark
+and a landing. RESULT: PASS. tests/remote_jobs_test.sh adds the shot verb's rows. Proved on saturn at a96b1837c:
+t70_land1 (art_preview's door, 1600x900 asked, drawn 1920x1080 with its scaled copy, watch.mp4, RUN OK) and t70_land2
+(joined, its server on loopback, the client joined, RUN OK). Tools only; protocol unchanged; no class_name; no bullet.
+
 ## 829. The day turn spread over ticks; production's gold in one line a tick
 
 The coordinator's order (the day-turn cost, "felt by everyone"), measured with perf's split of the
