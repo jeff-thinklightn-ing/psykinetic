@@ -1286,7 +1286,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %d of %d to give | `render/barter_panel.gd` stack_words() |
 |  | the fee is | `render/barter_panel.gd` remake_state() |
 |  | %s, being worked | `render/barter_panel.gd` remake_state() |
-|  | the town has enough of that | `render/barter_panel.gd` toggle_give() |
+|  | the town has enough of those for now | `render/barter_panel.gd` toggle_give() |
 |  | %s %s gold %s | `render/barter_panel.gd` boxes_shown() |
 |  | %s %s %s%s | `render/barter_panel.gd` boxes_shown() |
 |  | %s, in hand | `render/barter_panel.gd` _rebuild() |
