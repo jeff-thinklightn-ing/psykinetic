@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- A click on the roof, walls or door of Umbrage's chapel walks you up to it, and a click on the stair inside takes you down to the barrow (935 amended (15)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 - When your companion comes to wish for something, they tell you soon after (803 amended (18)).

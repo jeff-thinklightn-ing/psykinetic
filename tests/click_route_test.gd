@@ -338,7 +338,7 @@ func _test_solid_goal() -> void:
 			code = str(building.get("slot", ""))
 		var mine: Array[Vector2i] = []
 		for link: Dictionary in wilds.get("links", []):
-			if str(link.get("building", "")) == code and Main.link_usable(link):
+			if str(link.get("building", "")) == code and Main.link_way_in(link):
 				mine.append(link["tile"])
 		if mine.is_empty():
 			continue
@@ -363,7 +363,7 @@ func _test_solid_goal() -> void:
 					wrong.append("%s door %s -> %s" % [code, door, goal_door])
 				if Level.building_rect(building).has_point(Vector2i(174, 208)):
 					inn_checked = true
-	_check(counted >= 2 and tried >= 20 and wrong.is_empty() and inn_checked,
+	_check(counted >= 1 and tried >= 12 and wrong.is_empty() and inn_checked,  # 935 amended (15): the chapel (a way down) no longer counts, the inn is the one.
 			"every building with a usable way in (%d), from every side and place along its walls and by each door edge (%d presses): its own link%s" % [counted, tried, "" if wrong.is_empty() else "; WRONG: %s" % [wrong.slice(0, 6)]])
 	_check(Main.solid_goal_of(wilds, {}) == Main.NONE, "nothing solid under the press: no goal (the ground is read as ever)")
 	# A shut way in, and a building with none: no goal for its wall (the wall's foot), the door's own cell for its door.
@@ -382,6 +382,35 @@ func _test_solid_goal() -> void:
 	var hut_rect: Rect2i = Level.building_rect(hut)
 	_check(not hut.is_empty() and Main.solid_goal_of(wilds, {"index": 0, "rect": hut_rect, "at": Vector3(hut_rect.end.x - 0.25, 1.2, hut_rect.position.y + 0.5)}) == Main.NONE,
 			"the healer's walk-in hut's wall (no link): no goal, the wall's foot")
+	# TASK 75 (935 amended (5), (13) after the coordinator's call): the chapel's stair is a way DOWN (cue "down"), never the goal of a press on
+	# its building: the temple T1's walls, roof and footprint give the wall's foot (NONE here, a plain cell for a ground press), not (199, 199).
+	var stair := Vector2i(199, 199)
+	var chapel := _building_at(wilds, Vector2i(195, 201))
+	var chapel_rect: Rect2i = Level.building_rect(chapel)
+	_check(not chapel.is_empty() and chapel_rect.has_point(stair), "T1's footprint holds its stair cell (the premise: %s)" % chapel_rect)
+	var stair_goals: Array[String] = []
+	for face: Vector2 in [Vector2(chapel_rect.position.x - 0.75, 201.0), Vector2(chapel_rect.end.x - 0.25, 201.0), Vector2(195.0, chapel_rect.position.y - 0.75), Vector2(195.0, chapel_rect.end.y - 0.25), Vector2(193.0, 200.5), Vector2(196.0, 202.0)]:
+		var chapel_goal: Vector2i = Main.solid_goal_of(wilds, {"index": 6, "rect": chapel_rect, "at": Vector3(face.x, 6.0, face.y)})
+		if chapel_goal != Main.NONE:
+			stair_goals.append("%s -> %s" % [face, chapel_goal])
+	_check(stair_goals.is_empty(), "a press on the chapel's roof or walls (%d places): no goal, the wall's foot%s" % [6, "" if stair_goals.is_empty() else "; GOALS: %s" % [stair_goals]])
+	var ground_goals: Array[String] = []
+	for cell: Vector2i in [Vector2i(195, 201), Vector2i(198, 199), Vector2i(199, 200), Vector2i(190, 199), Vector2i(194, 203)]:
+		if Main.go_in_goal(wilds, cell) != cell:
+			ground_goals.append("%s -> %s" % [cell, Main.go_in_goal(wilds, cell)])
+	_check(ground_goals.is_empty(), "a plain click on the chapel's footprint cells: as clicked, never its stair%s" % ["" if ground_goals.is_empty() else "; WRONG: %s" % [ground_goals]])
+	_check(Main.go_in_goal(wilds, stair) == stair, "a press on the stair's own ground cell: the cell itself (the route goes to it, as before)")
+	var chapel_door: Vector3i = Level.entrances(chapel)[0] if not Level.entrances(chapel).is_empty() and Level.entrances(chapel)[0] is Vector3i else Vector3i.ZERO
+	if chapel_door != Vector3i.ZERO:
+		var chapel_middle := Client3D._edge_midpoint(chapel_door)
+		var door_goal: Vector2i = Main.solid_goal_of(wilds, {"index": 6, "door": chapel_door, "at": Vector3(chapel_middle.x, 1.2, chapel_middle.z)})
+		_check(door_goal in Terrain.edge_cells(chapel_door) and door_goal != stair, "a press on the chapel's door as drawn: the door's own cell (%s: the door edge's step outside, never the stair)" % door_goal)
+	var surface := wilds.duplicate(true)  # The same link not a way down (cue "none"): the building's own inside, gone in by as the inn is.
+	for link: Dictionary in surface["links"]:
+		if Vector2i(link["tile"]) == stair:
+			link["cue"] = "none"
+	_check(Main.solid_goal_of(surface, {"index": 6, "rect": chapel_rect, "at": Vector3(chapel_rect.end.x - 0.25, 6.0, 201.0)}) == stair,
+			"the same link with cue none (a building's own inside): a press on its wall goes in by it (the cue is what tells)")
 	# The foot: the walkable cell outside the wall on the camera's side, never inside it.
 	var tried_foot := false
 	for row in range(hut_rect.position.y, hut_rect.end.y):

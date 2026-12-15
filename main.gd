@@ -1810,6 +1810,14 @@ static func link_usable(link: Dictionary) -> bool:
 	return not bool(link.get("closed", false)) and not bool(link.get("hidden", false)) and str(link.get("sealed", "")).is_empty() 		and not bool(link.get("one_way", false))
 
 
+## Whether a press on [param link]'s building goes in by it (the TASK 75 amendment to 935 amended (5), (13)): a usable link whose cue is not "down". A link that
+## leaves for another place below (the chapel's stair to the barrow) is never the goal of a press on its building: the press walks to the wall's foot
+## (_wall_foot) as for a building with no usable way in; the way down is taken by walking onto its cell, or by a press on that cell's own ground (the
+## goal is then the cell itself, as for any ground).
+static func link_way_in(link: Dictionary) -> bool:
+	return link_usable(link) and str(link.get("cue", "")) != "down"
+
+
 ## Where a press on a person who talks goes instead of a talk (935 amended (12); the coordinator after guidea6: Hale's Resident, 4 cells before
 ## the Mughouse's door and drawn over it, took the click as a talk and the door was never pressed). [param door] is the door edge the
 ## pointer's ray passes (Client3D.door_on_ray, bodies looked through; null for none), [param ground] the cell the pointer meets on the
@@ -1894,7 +1902,7 @@ static func go_in_goal(from_level: Dictionary, tile: Vector2i) -> Vector2i:
 		if code.is_empty():
 			code = str(building.get("slot", ""))
 		var mine: Array = links.filter(func(link: Dictionary) -> bool:
-			return str(link.get("building", "")) == code and link_usable(link))
+			return str(link.get("building", "")) == code and link_way_in(link))
 		if mine.is_empty():
 			continue
 		var at_door := false
