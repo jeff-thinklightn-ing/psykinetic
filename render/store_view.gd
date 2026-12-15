@@ -14,7 +14,7 @@ extends UiGlass
 ## State, from BarterPanel._store_state: {title, trusted, asleep (a line or ""),
 ## tabs: [{id, text, open}], goods_head, goods, mine_head, mine, gold, foot,
 ## refused}; a square is {kind, key, item, words, price (-1 none), short,
-## count, lit}. A press on a square is square_pressed(kind, key); on a tab,
+## count, lit, dim (a held thing they won't buy: the part's dim state)}. A press on a square is square_pressed(kind, key); on a tab,
 ## tab_pressed(id).
 
 ## A press on a square: its kind ("ware", "good", "mine") and key.
@@ -77,6 +77,8 @@ class Square:
 	var kind := ""
 	var key: Variant
 	var words := ""
+	## A held thing this keeper won't buy (TASK 77): the part's dim state while at rest.
+	var dim := false
 	var view: StoreView
 
 
@@ -292,6 +294,7 @@ func _square(spec: Dictionary) -> Square:
 	square.kind = str(spec.get("kind", ""))
 	square.key = spec.get("key")
 	square.words = str(spec.get("words", ""))
+	square.dim = bool(spec.get("dim", false))
 	square.pressed.connect(func(_slot: UiSlot) -> void: square_pressed.emit(square.kind, square.key))  # UiSlot accepts the press first (854 amended (1)).
 	square.mouse_entered.connect(func() -> void: square_hovered.emit(square.kind, square.key, square.words, square.get_global_rect()))
 	square.mouse_exited.connect(func() -> void: square_hovered.emit(square.kind, square.key, "", Rect2()))
@@ -321,12 +324,14 @@ func _square(spec: Dictionary) -> Square:
 	return square
 
 
-## [param square]'s look: refused (a rust rim), just changed, or at rest.
+## [param square]'s look: refused (a rust rim), just changed, dim (a thing they won't buy), or at rest.
 func _restyle(square: Square, id: String, now: int) -> void:
 	if int(_refused.get(id, 0)) > now:
 		square.set_state("refused")
 	elif int(_new.get(id, 0)) > now:
 		square.set_state("new")
+	elif square.dim:
+		square.set_state("dim")
 	else:
 		square.set_state("rest")
 

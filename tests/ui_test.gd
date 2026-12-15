@@ -87,6 +87,7 @@ func _ready() -> void:
 	await _test_person_dock()
 	await _test_open_window_rects()
 	await _test_person_give()
+	await _test_refused_rows()  # After the un-awaited inventory rows have run out: their test locker opened in the pack shuts a window in the middle of ours.
 	_test_taker_hint()
 	await _test_talk_follows_last_line()
 	await _test_talk_follows_growth()
@@ -386,7 +387,7 @@ func _test_stacks_ui() -> void:
 			"pack": [{"slot": 0, "uid": 401, "id": "herbs", "uids": [401, 402, 403], "count": 3}], "why": ""})
 		for uid: int in [401, 402, 403]:
 			panel.give.erase(uid)
-		_check(panel._select_mine(true, 0, false) and panel.give.size() == 2 and panel.hover_shown() == "the town has enough of that",
+		_check(panel._select_mine(true, 0, false) and panel.give.size() == 2 and panel.hover_shown() == "the town has enough of those for now",
 			"the town takes two: a plain click gives two and the hover says why not the third")
 		panel.close()
 		# A real stack in the host's pack: the badge reads its count, a shift-drag carries count 1.
@@ -3227,6 +3228,177 @@ static func _key_event(keycode: Key, pressed: bool, physical: Key = KEY_NONE) ->
 	event.pressed = pressed
 	return event
 
+
+
+## TASK 77 (economy's 986, ui's side): a "barter" pack row carrying "refused" is a thing this counter won't take whatever its kind sells for.
+## Dimmed (the part's dim state) with no price on its square and never picked, in the store layout and in the docked one; its why is the
+## square's hover words and, pressed, the foot's, in rust. And the docked window's foot says a buy, a sale and a refusal (ui-design's TASK 77).
+func _test_refused_rows() -> void:
+	print("\n== a pack row the counter refuses is dimmed with no price, its why on hover and press; the docked foot tells (TASK 77) ==")
+	var panel: BarterPanel = _main.barter_panel
+	var pack: PackPanel = _main.pack_panel
+	var me: Player = _main._local_player()
+	if panel == null or pack == null or me == null:
+		print("  (no barter panel or player in this scene: its checks skipped)")
+		return
+	var had_slots: Array = me.slots.duplicate()
+	var stocked: Array = []
+	stocked.resize(Items.CARRIED)
+	stocked.fill("")
+	stocked[0] = "hide"
+	stocked[1] = "sword"
+	stocked[2] = "dagger"
+	stocked[3] = "bandaging_kit"  # No row of his mentions it.
+	stocked[Items.RIGHT_HAND] = "sword"  # A hand's own sword, offered in the docked window too.
+	World.set_slots(me, stocked)
+	pack.player = me
+	var kept_other: GridEntity = pack.other
+	pack.other = null  # Main's _update_pack shuts every window when the pack's other is out of reach, as a leftover of an earlier test is.
+	var kept_wanted: Variant = _main._pack_wanted
+	_main._pack_wanted = null  # And one walked to opens on arrival: a leftover want would open its chest over the window.
+	var kept_counter: Variant = _main._counter_wanted
+	_main._counter_wanted = null  # A press waiting on a counter's answer opens that counter's window over ours (765 amended (5)).
+	var kept_talk: Variant = _main._talk_wanted
+	_main._talk_wanted = null
+	var starter_why := "starter gear: no one will buy it"
+	var rows := {"shop": "", "town": "Umbrage", "gold": 12, "goods": [{"uid": 101, "id": "bandaging_kit", "price": 1}],
+		"buys": {"hide": {"gold": 20, "up_to": 5}, "sword": {"gold": 8, "up_to": 5}}, "fenced": {},
+		"pack": [{"slot": 0, "uid": 201, "id": "hide"}, {"slot": 1, "uid": 202, "id": "sword", "refused": starter_why},
+			{"slot": 2, "uid": 203, "id": "dagger"}, {"slot": Items.RIGHT_HAND, "uid": 206, "id": "sword", "refused": starter_why}], "why": ""}
+	var sold: Array = []
+	var trade := func(_shop: GridEntity, give: Array, _take: Array, _gold: int) -> void: sold.append(give)
+	panel.trade_asked.connect(trade)
+	# The store layout.
+	panel.close()
+	panel.open(null, "Snagfin")
+	panel.show_barter(rows)
+	var view: StoreView = panel._store_view
+	view._refused.clear()  # An earlier row's rust rim and lit squares still stamped on these ids (a second long) are not this one's.
+	view._new.clear()
+	view._apply_looks()
+	_check(panel._layout_store() and view.visible and panel.pays_for(202) == 0 and panel.pays_for(201) == 20 and panel.refused_why(202) == starter_why and panel.refused_why(201) == "",
+		"a refused row pays nothing whatever its kind's price (the sword's 8), its why read; the hide pays (%d, %d)" % [panel.pays_for(202), panel.pays_for(201)])
+	var plain: StoreView.Square = view.square_for("mine", 0)
+	var refused_sq: StoreView.Square = view.square_for("mine", 1)
+	var unbought: StoreView.Square = view.square_for("mine", 2)
+	var empty_sq: StoreView.Square = view.square_for("mine", 7)
+	_check(plain != null and refused_sq != null and unbought != null and plain.state == "rest" and refused_sq.state == "dim" and unbought.state == "dim",
+		"store layout: the hide at rest; the refused sword and the dagger (a kind he doesn't buy) dim (%s, %s, %s)" % [plain.state if plain else "", refused_sq.state if refused_sq else "", unbought.state if unbought else ""])
+	_check(empty_sq == null or empty_sq.state == "rest", "an empty square never dims")
+	var mine := view.squares_shown("mine")
+	_check(mine.slice(0, 3) == ["mine 0 20", "mine 1 -1", "mine 2 -1"], "no price chip on the refused sword nor the dagger (%s)" % [mine.slice(0, 3)])
+	var screen := Vector2(1280, 720)
+	var over_last := BarterPanel.tip_position(Rect2(Vector2(1200, 600), Vector2(40, 40)), Vector2(260, 30), screen)
+	var over_first := BarterPanel.tip_position(Rect2(Vector2(100, 600), Vector2(40, 40)), Vector2(260, 30), screen)
+	_check(is_equal_approx(over_last.x + 260.0, screen.x) and is_equal_approx(over_last.y, 564.0) and over_first == Vector2(100, 564),
+		"a long tip over the last column is shifted left to stay on the screen, above the square as before; over a first column it stays at the square's left (%s, %s)" % [over_last, over_first])
+	_check(BarterPanel.tip_position(Rect2(Vector2(10, 100), Vector2(40, 40)), Vector2(2000, 30), screen).x == 0.0, "a tip wider than the screen starts at its left edge")
+	_check(refused_sq.words == starter_why and unbought.words == Items.name_of("dagger") and plain.words == Items.name_of("hide"),
+		"hovered, the refused sword says the server's own why; the others keep the thing's name (%s | %s)" % [refused_sq.words, unbought.words])
+	# A press: the rust rim flashes, the foot says the why in rust, nothing is asked, and the square goes back to dim.
+	panel._on_store_square("mine", 1)
+	_check(refused_sq.state == "refused" and panel.foot_shown() == starter_why and view.foot_is_refused() and sold.is_empty(),
+		"pressed: the rust rim, the foot says the why in rust, nothing sold (%s, '%s')" % [refused_sq.state, panel.foot_shown()])
+	view._refused.clear()
+	view._apply_looks()
+	refused_sq = view.square_for("mine", 1)  # The press redrew the window: the square is a new one.
+	_check(refused_sq.state == "dim", "the rim over, the square is back to dim (%s)" % refused_sq.state)
+	panel._on_store_square("mine", 2)
+	_check(panel.foot_shown() == "Snagfin won't take that." and view.foot_is_refused() and sold.is_empty(), "a kind he doesn't buy: his won't-take line, as before (%s)" % panel.foot_shown())
+	var under_pointer: StoreView.Square = view.square_for("mine", 2)  # The press redrew the window: the new square is under a pointer that has not moved.
+	under_pointer.mouse_entered.emit()
+	for i in 3:
+		await get_tree().process_frame
+	under_pointer = view.square_for("mine", 2)
+	_check(under_pointer.state == "refused", "a press on a kind he won't take: the rust rim stands over a pointer that stays on the square (%s)" % under_pointer.state)
+	panel.close()
+	# The docked layout: a person who talks, her goods; the pack's own dim takes the refused row; a press says why in the foot.
+	var keeper: Resident = load(Main.RESIDENT).new()
+	keeper.name = "UiRefusedEdda"
+	keeper.person = "Edda"
+	keeper.trade = "merchant"
+	var cell: Vector2i = _main._beside(me.tile, Vector2i(-1000, -1000))
+	if cell == Main.NONE or not World.spawn(keeper, cell):
+		_check(false, "a merchant stands beside the player")
+		World.set_slots(me, had_slots)
+		pack.other = kept_other
+		_main._pack_wanted = kept_wanted
+		_main._counter_wanted = kept_counter
+		_main._talk_wanted = kept_talk
+		panel.trade_asked.disconnect(trade)
+		return
+	if not keeper.is_inside_tree():
+		_main.add_child(keeper)
+	panel.open(keeper, "Edda")
+	panel.set_person(keeper, true, true)
+	panel.show_barter(rows)
+	for i in 3:
+		await get_tree().process_frame
+	_check(panel.is_open() and panel.docked() and not panel._layout_store() and pack.prices_shown().get(0, -1) == 20 and not pack.prices_shown().has(1) and not pack.prices_shown().has(2),
+		"docked: the hide priced, the refused sword and the dagger with no chip (%s; open %s docked %s store %s talks %s trades %s pack.visible %s other %s wanted %s counter %s talk %s)" % [pack.prices_shown(),
+			panel.is_open(), panel.docked(), panel._layout_store(), panel.talks, panel.trades, pack.visible, pack.other, _main._pack_wanted, _main._counter_wanted, _main._talk_wanted])
+	var box_hide: PackPanel.SlotBox = pack.box_in(true, 0)
+	var box_sword: PackPanel.SlotBox = pack.box_in(true, 1)
+	var box_dagger: PackPanel.SlotBox = pack.box_in(true, 2)
+	var box_rope: PackPanel.SlotBox = pack.box_in(true, 3)
+	var box_hand: PackPanel.SlotBox = pack.box_in(true, Items.RIGHT_HAND)
+	_check(box_hide.state == "rest" and box_sword.state == "dim" and box_dagger.state == "dim" and box_rope.state == "dim" and box_hand.state == "hand_dim",
+		"docked: the hide at rest; the refused sword, the dagger, a thing no row mentions and the hand's sword in the part's dim (%s, %s, %s, %s, %s)" % [box_hide.state, box_sword.state, box_dagger.state, box_rope.state, box_hand.state])
+	_check(is_equal_approx(box_sword.icon.modulate.a, UiSlot.FADED) and is_equal_approx(box_hand.icon.modulate.a, UiSlot.FADED) and is_equal_approx(box_hide.icon.modulate.a, 1.0),
+		"docked: their pictures faded by the part, the hide's whole (%s, %s, %s)" % [box_sword.icon.modulate.a, box_hand.icon.modulate.a, box_hide.icon.modulate.a])
+	panel._rebuild()  # A redraw with the prices unchanged (the barter answer, a press) must not undo the fade (the joined look: alpha 1.00).
+	panel._rebuild()
+	_check(box_sword.state == "dim" and is_equal_approx(box_sword.icon.modulate.a, UiSlot.FADED) and box_hand.state == "hand_dim" and is_equal_approx(box_hand.icon.modulate.a, UiSlot.FADED),
+		"docked: still dim after redraws with nothing changed (%s, %s)" % [box_sword.icon.modulate.a, box_hand.icon.modulate.a])
+	box_hand.mouse_entered.emit()
+	var lit := box_hand.state == "hover" and is_equal_approx(box_hand.icon.modulate.a, 1.0)
+	box_hand.mouse_exited.emit()
+	_check(lit and box_hand.state == "hand_dim" and is_equal_approx(box_hand.icon.modulate.a, UiSlot.FADED), "docked: a hover lights the hand's sword and goes back to dim (%s)" % box_hand.state)
+	panel.toggle_give(202)
+	_check(panel.give.is_empty() and panel.foot_shown() == starter_why and panel._foot.refused,
+		"docked: a press on the refused sword picks nothing and the foot says its why, in rust (%s)" % panel.foot_shown())
+	_check(panel._why.text != starter_why or not panel._why.visible, "said once: not also in the old why line")
+	panel.toggle_give(203)
+	_check(panel.give.is_empty() and panel.foot_shown() == "Edda won't take that." and panel._foot.refused, "docked: a kind she doesn't buy says her won't-take line in the foot (%s)" % panel.foot_shown())
+	panel.toggle_give(201)
+	_check(panel.give.keys() == [201] and panel.foot_shown().is_empty(), "docked: the next pick lets the told line go (%s)" % panel.foot_shown())
+	panel.toggle_give(201)
+	# The told line of a sale and a buy in the docked foot: the Buy button's trade is told as a click in the store window is.
+	panel.toggle_give(201)
+	_check(panel.button_shown().begins_with("Sell") and panel._button.visible and not panel._button.disabled, "docked: the hide picked, the order stands (%s)" % panel.button_shown())
+	panel._confirm()
+	_check(panel._pending.get("cue", "") == "sold" and not panel._pending.is_empty(), "docked: the Sell waits on its answer (%s)" % [panel._pending])
+	panel._pending["at"] = 0
+	var slots_after: Array = me.slots.duplicate()
+	slots_after[0] = ""
+	World.set_slots(me, slots_after)
+	var after_pack: Array = [rows["pack"][1], rows["pack"][2], rows["pack"][3]]
+	panel.show_barter({"shop": "", "town": "Umbrage", "gold": 32, "goods": rows["goods"], "buys": rows["buys"], "fenced": {}, "pack": after_pack, "why": ""})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(panel.foot_shown() == "Sold a raw hide for 20 gold." and not panel._foot.refused, "docked: a sale's told line in the foot, said not rusted (%s)" % panel.foot_shown())
+	panel.toggle_take(101)
+	panel._confirm()
+	_check(panel._pending.get("cue", "") == "bought", "docked: the Buy waits on its answer (%s)" % [panel._pending])
+	panel._pending["at"] = 0
+	panel.show_barter({"shop": "", "town": "Umbrage", "gold": 31, "goods": [], "buys": rows["buys"], "fenced": {}, "pack": after_pack, "why": ""})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(panel.foot_shown() == "Bought a bandaging kit for 1 gold." and not panel._foot.refused, "docked: a buy's told line in the foot, said not rusted (%s)" % panel.foot_shown())
+	panel.close()
+	panel.open(keeper, "Edda")
+	panel.set_person(keeper, true, true)
+	panel.show_barter(rows)
+	_check(panel.foot_shown().is_empty(), "a fresh opening starts with an empty foot (%s)" % panel.foot_shown())
+	panel.close()
+	World.despawn(keeper)
+	keeper.queue_free()
+	World.set_slots(me, had_slots)
+	pack.other = kept_other
+	_main._pack_wanted = kept_wanted
+	_main._counter_wanted = kept_counter
+	_main._talk_wanted = kept_talk
+	panel.trade_asked.disconnect(trade)
 
 ## 560, ui's side: the click that interacts, the bubble's bar, the barter window.
 func _test_barter() -> void:

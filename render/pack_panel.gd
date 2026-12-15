@@ -220,6 +220,8 @@ class SlotBox:
 	var count: Label
 	## What an open store's seller pays for it (765): gold, -1 for no chip (UiSlot's UiPrice at the corner).
 	var price_gold := -1
+	## A thing of the player's the open store won't buy, so no price (TASK 77): its resting state is the part's dim one.
+	var dimmed := false
 	## A hand's square keeps a brass rim (the mock: the two hands).
 	var hand := false
 	## Weapon memory (766, ui's side): the art's practice along its bottom.
@@ -819,10 +821,8 @@ func _frame(box: SlotBox) -> void:
 		box.remove_theme_stylebox_override("panel")
 		box.set_state("picked")  # UiSlot's brass rim: picked to give.
 		return
-	if box.state == "picked":
-		box.set_state("hand" if box.hand else "rest")
-	elif box.state in UiSlot.RESTING:
-		box.set_state("hand" if box.hand else "rest")  # A held hand's square: the theme's WellHand (854 amended (6)).
+	if box.state == "picked" or box.state in UiSlot.RESTING:
+		box.set_state(_resting_state(box))  # A held hand's square: the theme's WellHand (854 amended (6)); a thing the store won't buy, the part's dim.
 	if box.gild.a > 0.0:
 		var style := selected_style()
 		style.border_color = box.gild
@@ -848,12 +848,23 @@ func set_prices(by_slot: Dictionary) -> void:
 		_refresh()
 
 
+## The state [param box] rests in: a hand's, the part's dim when the open store won't buy what it holds (the picture faded by the part
+## itself, so a redraw of the frame never undoes it), else rest.
+func _resting_state(box: SlotBox) -> String:
+	if box.hand:
+		return "hand_dim" if box.dimmed else "hand"
+	return "dim" if box.dimmed else "rest"
+
+
 ## [param box]'s price chip while a store is open and it holds a thing
 ## ([param held]): the seller's price over its top-right corner, the thing
-## dimmed when they won't buy it; none otherwise.
+## dimmed (the part's dim state) when they won't buy it; none otherwise.
 func _show_price(box: SlotBox, held: bool) -> void:
 	var gold := int(prices.get(box.index, -1)) if held and not prices.is_empty() else -1
-	box.icon.modulate.a = 0.4 if gold == 0 else 1.0
+	var dim := held and not prices.is_empty() and prices.has(box.index) and gold <= 0
+	if dim != box.dimmed:
+		box.dimmed = dim
+		_frame(box)
 	if gold != box.price_gold:
 		box.price_gold = gold if gold > 0 else -1
 		if box.price_gold > 0:

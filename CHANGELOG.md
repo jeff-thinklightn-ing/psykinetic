@@ -7,6 +7,9 @@ notes (decision 324).
 
 ## Unreleased
 
+- Towns: in a town with no cook, the taverner cooks travel rations from the store's spare food, and you can buy them at the store's counter (986).
+- Towns: in the store's window, a thing the counter won't take shows dimmed with no price, and says why when you point at it (986, 765 amended (6)).
+- Towns: a buy or a sale in the merchant's talk window says what was bought or sold and for how much, as the store's window does (765 amended (6)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 

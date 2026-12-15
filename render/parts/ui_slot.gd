@@ -8,7 +8,9 @@ extends PanelContainer
 ## left (what a work spends besides gold). Its state is its rim (the theme's
 ## Well types): rest, hover, picked (brass), new (flame: just arrived),
 ## refused (rust, for REFUSED_SECONDS, then back), ready (flame with its lit
-## corner: one click collects), in_hand (the picture faded) and hand (a held
+## corner: one click collects), in_hand (the picture faded), dim (the resting rim with the
+## picture faded: a thing this keeper won't buy, TASK 77), hand_dim (a held hand's square so
+## faded) and hand (a held
 ## hand's square on the character sheet: a thinner, softer brass rim than
 ## picked's, 854 amended (6); a hover goes back to it, as to rest). Never greyed:
 ## a square that can't be used shows nothing to use. The window's script says
@@ -20,9 +22,9 @@ extends PanelContainer
 signal pressed(slot: UiSlot)
 
 const STATES := {"rest": &"Well", "hover": &"WellHover", "picked": &"WellPicked", "new": &"WellNew",
-	"refused": &"WellRefused", "ready": &"WellNew", "in_hand": &"Well", "hand": &"WellHand"}
+	"refused": &"WellRefused", "ready": &"WellNew", "in_hand": &"Well", "dim": &"Well", "hand": &"WellHand", "hand_dim": &"WellHand"}
 ## The states a hover lights and goes back to (854 amended (6)).
-const RESTING: Array[String] = ["rest", "hand"]
+const RESTING: Array[String] = ["rest", "dim", "hand", "hand_dim"]
 const REFUSED_SECONDS := 1.0
 ## How far the chips and the mark sit in from the square's edge, inside its margin.
 const INSET := -8.0
@@ -51,6 +53,10 @@ var _mark: TextureRect
 var level_have := 0
 var level_enough := -1
 var _back_to := "rest"
+## Whether the refusal showing is flash_refused's own, timed here; one given by set_state (a window that stamps its own rims, StoreView) is
+## left to its giver: the engine's first _process would end it at once (a rim given to a square made by a press was back at rest a frame
+## later, TASK 77's joined look).
+var _flashing := false
 ## The resting state a hover goes back to.
 var _resting := "rest"
 var _refused_left := 0.0
@@ -226,6 +232,7 @@ func set_state(name: String) -> void:
 		push_warning("[ui] UiSlot: no state %s" % name)
 		return
 	_refused_left = 0.0
+	_flashing = false
 	set_process(false)
 	_show_state(name)
 
@@ -236,6 +243,7 @@ func flash_refused() -> void:
 		_back_to = _resting if state == "hover" else state
 	_show_state("refused")
 	_refused_left = REFUSED_SECONDS
+	_flashing = true
 	set_process(true)
 
 
@@ -243,19 +251,20 @@ func _process(delta: float) -> void:
 	# The engine switches processing on at ready for any script with a _process, past _init's set_process(false):
 	# with no refusal showing there is nothing to time, so a state given before the square entered the tree
 	# stays (ui's find, TASK 66: a picked target was back at rest a frame later).
-	if state != "refused":
+	if state != "refused" or not _flashing:
 		set_process(false)
 		return
 	_refused_left -= delta
 	if _refused_left <= 0.0:
 		set_process(false)
+		_flashing = false
 		_show_state(_back_to)
 
 
 func _show_state(name: String) -> void:
 	state = name
 	theme_type_variation = STATES[name]
-	_picture.modulate.a = FADED if name == "in_hand" else 1.0
+	_picture.modulate.a = FADED if name in ["in_hand", "dim", "hand_dim"] else 1.0
 	queue_redraw()
 
 

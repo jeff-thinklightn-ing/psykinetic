@@ -309,7 +309,7 @@ var _dock_remake: RemakeSection
 var _remake_said := ""
 var _hover: Label
 var _button: Button
-var _foot: Label
+var _foot: UiLine
 var _why: Label
 var _total: PanelContainer
 var _total_chip: HBoxContainer
@@ -487,9 +487,8 @@ func _ready() -> void:
 	_button.mouse_entered.connect(_show_total)
 	_button.mouse_exited.connect(func() -> void: _total.visible = false)
 	foot.add_child(_button)
-	_foot = Label.new()
-	_foot.theme_type_variation = &"Caption"
-	_foot.add_theme_color_override("font_color", OUT)
+	_foot = UiLine.new()  # The told line of the docked window too, as the store's foot: said in bone, a refusal in rust (ui-design, TASK 77).
+	_foot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_foot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(_foot)
 	_why = Label.new()
@@ -1295,6 +1294,8 @@ func pack_entry_at(slot: int) -> Dictionary:
 ## it is grave goods, else the town's price for its kind; 0 when they won't
 ## buy it.
 func pays_for(uid: int) -> int:
+	if not refused_why(uid).is_empty():
+		return 0  # The server won't take this unit, whatever its kind sells for (economy's "refused", TASK 77).
 	var fenced: Variant = data.get("fenced", {})
 	if fenced is Dictionary and fenced.has(uid):
 		return int(fenced[uid])
@@ -1312,6 +1313,12 @@ func pays_for(uid: int) -> int:
 func is_fenced(uid: int) -> bool:
 	var fenced: Variant = data.get("fenced", {})
 	return fenced is Dictionary and (fenced.has(uid) or fenced.has(str(uid)))
+
+
+## Why this counter won't take the player's [param uid] whatever its kind sells for, the server's own words ("starter gear: no
+## one will buy it", "won't buy that", "not by day"): a pack row's "refused" key (economy's 986, TASK 77); "" when it takes it.
+func refused_why(uid: int) -> String:
+	return str(pack_entry(uid).get("refused", ""))
 
 
 ## How many of [param id] the town takes before it has enough (buys'
@@ -1608,6 +1615,9 @@ func click_box(kind: String, key: Variant) -> void:
 ## A pick of [param group] ("goods", "care", or a work's effect) lets the
 ## picks of any other go: one kind of thing is done at a time.
 func _keep_only(group: String) -> void:
+	if docked():
+		_foot_text = ""  # The next pick lets the told line go (ui-design, TASK 77): it was about the click before.
+		_foot_refused = false
 	if group != "goods":
 		give.clear()
 		take.clear()
@@ -1687,15 +1697,15 @@ func toggle_give(uid: int) -> void:
 	if entry.is_empty():
 		return
 	if pays_for(uid) <= 0:
-		_hover_words = "won't buy"
-		_rebuild()
+		# The docked window's foot says why, in rust (ui-design, TASK 77): the server's own for a refused unit, else the keeper's won't take.
+		say_foot(refused_why(uid) if not refused_why(uid).is_empty() else _wont_take_words(str(entry.get("id", ""))), true)
 		return
 	var same := 0
 	for other: Variant in give:
 		if str(pack_entry(int(other)).get("id", "")) == str(entry.get("id", "")):
 			same += 1
 	if same >= up_to(str(entry.get("id", ""))):
-		_hover_words = "the town has enough of that"
+		_hover_words = "the town has enough of those for now"  # Voice's words for a kind held enough of (economy's refusals say them, 986).
 		_rebuild()
 		return
 	_keep_only("goods")
@@ -1790,15 +1800,52 @@ func _confirm() -> void:
 			order_asked.emit(int(slot), str(job.get("effect", "")), str(job.get("to_id", "")))
 		jobs_pick.clear()
 	elif not wares_pick.is_empty():
+		if wares_pick.size() == 1:
+			_expect_ware(str(wares_pick.keys()[0]))
 		for id: Variant in wares_pick:
 			offer_asked.emit(str(id), int(wares_pick[id]))
 		wares_pick.clear()
 	else:
 		var gives: Array = give.keys()
 		var takes: Array = take.keys()
+		_expect_picks(gives, takes)
 		trade_asked.emit(with, gives, takes, balance_of(gives, takes))
 	_total.visible = false
 	_rebuild()
+
+
+## The docked window's Buy on one ware: its told line waits for the answer, as a click in the store window (ui-design, TASK 77: a buy
+## and a sale made there told nothing). Several at once say nothing, as before.
+func _expect_ware(id: String) -> void:
+	var entry := ware_entry(id)
+	if entry.is_empty():
+		return
+	var cost := int(entry.get("cost", 0))
+	_expect({"kind": "ware", "key": id, "cue": "bought", "free": cost <= 0,
+		"text": BOUGHT_LINE % [thing_words(ware_item(entry), false), cost] if cost > 0 else ""})
+
+
+## The docked window's Buy or Sell on [param gives] and [param takes] (uids): one good bought, or one slot's units sold (a stack, a whole
+## or part of it), is told as in the store window (BOUGHT_LINE, SOLD_LINE, a stack's count); a mix of things says nothing, as before.
+func _expect_picks(gives: Array, takes: Array) -> void:
+	if takes.size() == 1 and gives.is_empty():
+		var entry := goods_entry(int(takes[0]))
+		if entry.is_empty():
+			return
+		var price := int(entry.get("price", 0))
+		_expect({"kind": "good", "key": int(takes[0]), "uid": int(takes[0]), "cue": "bought", "free": price <= 0,
+			"text": BOUGHT_LINE % [thing_words(str(entry.get("id", "")), false), price] if price > 0 else ""})
+	elif takes.is_empty() and not gives.is_empty():
+		var first := pack_entry(int(gives[0]))
+		if first.is_empty():
+			return
+		for uid: Variant in gives:
+			if int(pack_entry(int(uid)).get("slot", -2)) != int(first.get("slot", -1)):
+				return  # More than one slot: no one line says it.
+		var id := str(first.get("id", ""))
+		var pay := pays_for(int(gives[0]))
+		_expect({"kind": "mine", "key": int(first.get("slot", -1)), "uid": int(gives[0]), "cue": "sold" if pay > 0 else "left", "gold": pay,
+			"text": SOLD_LINE % [thing_words(id, false), pay] if pay > 0 else ""})
 
 
 ## PackPanel's select hook: a left click on one of the player's boxes while
@@ -2000,8 +2047,19 @@ func _rebuild() -> void:
 			job_why = str(job_at(int(slot)).get("why", ""))
 	_button.text = str(act.get("words", "Buy"))
 	_button.disabled = act.is_empty() or not bool(act["ok"]) or not short.is_empty() or not near
-	_foot.text = short if near else STEP_CLOSER
-	_foot.visible = not _foot.text.is_empty()
+	# The docked foot (ui-design's TASK 77 answer): a buy, a sale, a refusal and a shortfall in one place, as the store's. Too far and a
+	# shortfall come first (rust); else the line the last answer told (said, or in rust when it was a refusal); the next pick lets it go.
+	if not near:
+		_foot.refuse(STEP_CLOSER)
+	elif not short.is_empty():
+		_foot.refuse(short)
+	elif _foot_refused:
+		_foot.refuse(_foot_text)
+	elif not _foot_text.is_empty():
+		_foot.say(_foot_text)
+	else:
+		_foot.clear()
+	_foot.visible = true  # UiLine keeps its line's height, so a buy never moves the window.
 	# The docked window's order is there once something is picked (store66's docked sheets, the coordinator's C, 12-15): no dimmed Buy under a
 	# merchant with nothing for sale, or before a pick. A pick brings it (and the row it stands in), as it was.
 	_button.visible = not docked() or not act.is_empty()
@@ -2021,6 +2079,8 @@ func _rebuild() -> void:
 		_remake_said = ""
 	_dock_remake.icon_of = _icon
 	_dock_remake.show_state(section, DOCK_REMAKE_COLUMNS, StoreView.side(), float(StoreView._gap(&"square_gap", &"slot_gap")), false)
+	if ask_why.is_empty() and not why.is_empty() and why == _foot_text:
+		why = ""  # Said once: the foot has it (the answer's refusal, said by say_foot, would show in both places otherwise).
 	_why.text = why
 	_why.visible = not why.is_empty() and (trades or not ask_why.is_empty())
 	if pack != null and giving:
@@ -2046,6 +2106,12 @@ func _rebuild() -> void:
 		for each: Variant in data.get("pack", []):
 			if each is Dictionary:
 				prices[int(each.get("slot", -1))] = pays_for(int(each.get("uid", 0)))
+		if not data.is_empty() and is_instance_valid(pack.player):
+			# A thing of the player's the keeper's rows don't mention has no price: dim, as the store window's (ui-design, TASK 77), hands and
+			# worn squares too; one that arrived under the open window waits for his next answer.
+			for slot: int in pack.player.slots.size():
+				if not str(pack.player.slots[slot]).is_empty() and not prices.has(slot) and not is_stale(slot):
+					prices[slot] = 0
 		pack.set_prices(prices)
 		pack.held_open = _holds_pack()
 	_box.visible = _sheet_since < 0
@@ -2419,8 +2485,13 @@ func _store_state() -> Dictionary:
 						spec["price"] = pays_for(int(entry.get("uid", 0)))
 					elif entry.is_empty() and not row.is_empty() and int(row.get("gold", 0)) > 0:
 						spec["price"] = int(row["gold"])  # A keeper with no stock of his own who pays for a trophy (Rolf, economy): a price on the square.
+					var why := refused_why(int(entry.get("uid", 0))) if not entry.is_empty() else ""
 					if is_stale(slot):
 						spec["price"] = -1  # His rows are about the pack as it was: no price until he has told them again.
+					elif not data.is_empty() and int(spec["price"]) < 0:
+						spec["dim"] = true  # A thing he won't buy, of its kind or this unit: the part's dim state, no chip (ui-design, TASK 77).
+						if not why.is_empty():
+							spec["words"] = why  # Hovered, the server's own why for that unit.
 			mine.append(spec)
 	var foot := _foot_text
 	var refused := _foot_refused
@@ -2773,7 +2844,7 @@ func _sell(slot: int) -> void:
 	var id := str(entry.get("id", ""))
 	var pay := pays_for(uid)
 	if pay <= 0:
-		_refuse("mine", slot, _wont_take_words(id))
+		_refuse("mine", slot, refused_why(uid) if not refused_why(uid).is_empty() else _wont_take_words(id))
 		return
 	if up_to(id) < 1:
 		_refuse("mine", slot, ENOUGH_LINE)
@@ -2831,10 +2902,17 @@ func _on_store_hover(kind: String, key: Variant, words: String, rect: Rect2) -> 
 		_store_over = "%s:%s" % [kind, key]
 		_tip_words.text = words
 		_tip.reset_size()
-		_tip.global_position = Vector2(rect.position.x, rect.position.y - _tip.size.y - 6)
+		_tip.global_position = tip_position(rect, _tip.size, get_viewport_rect().size)
 		_tip.visible = true
 	if giving and _store_view != null:
 		_store_view.set_lines(_donate_lines())
+
+
+## Where the store window's tip sits over the square [param rect]: above it, its left on the square's, shifted left so its right edge
+## stays inside the screen ([param screen]; a server's why is longer than a name, and the pack's last column is at the edge, TASK 77).
+static func tip_position(rect: Rect2, tip_size: Vector2, screen: Vector2) -> Vector2:
+	var left := minf(rect.position.x, screen.x - tip_size.x)
+	return Vector2(maxf(left, 0.0), rect.position.y - tip_size.y - 6.0)
 
 
 func _process(_delta: float) -> void:
