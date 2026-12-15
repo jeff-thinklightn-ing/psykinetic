@@ -199,6 +199,18 @@ var _spot: Dictionary = {}
 var _rise_until := -1  # Getting up (get_up, animation's ticks): no step before this tick.
 ## When it chooses again after finding no way to its goal; -1 for none (762 amended (3)).
 var _retry_at := -1
+## The tick it began to wait beside the spot it is going to, its cell held by no resident (853 amended (23)); -1 for
+## none. After BESIDE_WAIT_TICKS it gives the spot up for its place's rect and tries it again at a later stroll.
+var _beside_since := -1
+## How long it waits beside a spot whose cell one that is no resident holds (853 amended (23): Umbrage's merchant stood
+## beside his counter's cell an hour in a seeded world): 10 game minutes (37.5 ticks a minute).
+const BESIDE_WAIT_TICKS := 375
+## The tick it looks again whether a work spot of its places is free, after a work pick found every one held; -1 for
+## none (853 amended (23): Umbrage's merchant, a visitor spawned on his counter's cell in his sync, kept to his 3x3
+## till his next stroll, 16 game minutes). A free-cell read each SPOT_RETRY_TICKS, no path, till he has the spot or
+## his work spell ends.
+var _spot_retry_at := -1
+const SPOT_RETRY_TICKS := 38
 ## Addressing a player who clicked them (decision 560, npc's side): the
 ## addressed body's node path, replicated for the look and the talking
 ## clip (pc-character's), "" when none; they stand facing them until
@@ -545,6 +557,15 @@ func _sim_tick() -> void:
 		_pick_goal()  # Before 853: the square's stroll alone.
 	elif _retry_at >= 0 and World.tick >= _retry_at:
 		_pick_goal()  # Its way was shut (a body in the door, its cell taken): it tries again (762 amended (3)).
+	elif _spot_retry_at >= 0 and World.tick >= _spot_retry_at:
+		# Every work spot was held at its pick (853 amended (23)): one free now, it picks again and goes; else it looks
+		# again later, while it is at work with no task.
+		if doing != Doing.WORK or not task.is_empty():
+			_spot_retry_at = -1
+		elif _work_spot_free():
+			_pick_goal()
+		else:
+			_spot_retry_at = World.tick + SPOT_RETRY_TICKS
 	_show_work()
 	if far:
 		while not via.is_empty() and World.distance(tile, via[0]) <= 1:
@@ -648,6 +669,8 @@ func _pick_goal() -> void:
 		via.clear()  # Not its walk in or out (711 amended (5)): to its shelter as one with no road would go.
 	_retry_at = -1
 	_stuck = 0
+	_beside_since = -1
+	_spot_retry_at = -1
 	var area: Rect2i = places.get(PLACE_OF[doing], places.get("square", Rect2i())) if doing != Doing.ROUNDS else _round_area()
 	if doing == Doing.HIDE:
 		area = places.get("shelter", places.get("home", places.get("square", Rect2i())))  # Its shelter (762), else home.
@@ -667,6 +690,8 @@ func _pick_goal() -> void:
 		return  # 853 amended (14): it keeps the work spot it shows its trade at (the hunter hopped between two).
 	_spot = {}
 	var spot := _free_spot(_spot_use())
+	if spot.is_empty() and _spot_use() == "work" and not _work_spots().is_empty():
+		_spot_retry_at = World.tick + SPOT_RETRY_TICKS  # Every one held (853 amended (23)): it looks again soon.
 	if not spot.is_empty():
 		_spot = spot
 		_set_goal(spot["cell"])
@@ -887,6 +912,20 @@ func _free_spot(use: String) -> Dictionary:
 				taken[(other as Resident)._spot["cell"]] = true
 		return inn_pick(pool, taken)
 	return _pick_in(pool, use, true)
+
+
+## Its places' work spots (853 amended (23)): its trade's, as Main lists them; [] for none.
+func _work_spots() -> Array:
+	var spots: Variant = places.get("spots")
+	return (spots as Dictionary).get("work", []) if spots is Dictionary else []
+
+
+## Whether a work spot of its places is free to go to (853 amended (23)): a free-cell read, no path.
+func _work_spot_free() -> bool:
+	for spot: Dictionary in _work_spots():
+		if World.is_free(spot["cell"]) and not World.is_link_cell(spot["cell"]):
+			return true
+	return false
 
 
 ## A free spot of [param pool] for [param use] by _free_spot's changing hash: not the one it stands on, nor the one it
@@ -2089,7 +2128,17 @@ func _step() -> void:
 			if World.distance(tile, _goal) <= 1 and not World.is_free(_goal):
 				var holder := World.get_entity_at(_goal)
 				if not (holder is Resident and holder.tile == _goal and (holder as Resident)._goal == _goal):
-					return  # Beside it, the cell taken by one passing through: it waits there for it.
+					if _spot.is_empty() or _goal != _spot.get("cell") or not task.is_empty():
+						return  # Beside it, the cell taken by one passing through: it waits there for it.
+					# A spot's cell (853 amended (23)): it waits BESIDE_WAIT_TICKS, then gives the spot up and keeps to its
+					# place's rect (_free_spot passes over a cell not free), trying the spot again at a later stroll.
+					if _beside_since < 0:
+						_beside_since = World.tick
+					if World.tick - _beside_since < BESIDE_WAIT_TICKS:
+						return
+					_spot = {}
+					_pick_goal()
+					return
 				# Taken by one who chose it too and stays there (853 amended (16): two picked one free spot on their
 				# ways, and Pell stood beside Nix's at the well for good): it chooses again, as below.
 			_goal = tile  # No way there now: it waits, and chooses again later (762 amended (3): whatever it is doing).
@@ -2098,6 +2147,7 @@ func _step() -> void:
 	if World.try_move(self, _route[0] - tile):
 		_route.pop_front()
 		_stuck = 0
+		_beside_since = -1  # On its way again: a later wait beside a spot is counted afresh.
 		return
 	_stuck += 1
 	if _stuck >= STUCK_TRIES:

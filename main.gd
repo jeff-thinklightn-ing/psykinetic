@@ -19294,16 +19294,24 @@ func _resident_places(area: Dictionary, place: Dictionary, trade: String, homes:
 
 
 ## The work spot behind [param place_id]'s shop counter (853 amended (22)): the cell behind the first spawned shop
-## Chest of that town (its cell less its facing, walkable), facing the counter, a stand of the merchant's trade with
-## [param key] its town as Level.spots_from gives; {} for none.
+## Chest of that town (its cell less its laid facing, walkable), facing the counter, a stand of the merchant's trade
+## with [param key] its town as Level.spots_from gives; {} for none.
 func _behind_shop_counter(place_id: String, key: String) -> Dictionary:
 	for entity: GridEntity in World.get_entities():
-		if not entity is Chest or not (entity as Chest).shop or not entity.spawned or entity.facing == Vector2i.ZERO:
+		if not entity is Chest or not (entity as Chest).shop or not entity.spawned:
 			continue
-		var cell: Vector2i = entity.tile - entity.facing
+		var cell: Vector2i = entity.tile - laid_facing(entity)
 		if World.shop_place(entity) == place_id and World.is_walkable(cell):
 			return {"use": "work", "cell": cell, "face": entity.tile, "pose": "stand", "town": key, "trade": "merchant", "pair": ""}
 	return {}
+
+
+## The way a thing's front is laid to face (853 amended (23)): its level entry's "facing", which Level gives a thing
+## that is no monster as spawn_spec's "art_facing" (the view turns it so); a thing's own facing is never set from it
+## and stays (0, 1) whichever way it is laid. (0, 1) when none is laid.
+static func laid_facing(entity: GridEntity) -> Vector2i:
+	var laid: Variant = entity.spawn_spec.get("art_facing")
+	return laid if laid is Vector2i and laid != Vector2i.ZERO else Vector2i(0, 1)
 
 
 ## A trade's own patch of [param square] while it has no building standing (the frozen-townsfolk

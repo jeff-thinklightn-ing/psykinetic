@@ -57704,6 +57704,35 @@ its counter with nothing refused and no walk (on the old code he stood 3 off and
 he is off the counter, never at work. Server only; protocol unchanged; no new class_name. The bullet (voice's words)
 waits for the coordinator's joined still of him behind the counter on the landed build.
 
+853 amended (23) (TASK 73's follow-up, the coordinator's call, 2026-12-15; the label from tools/decision_number.sh):
+the merchant's counter cell by the counter's laid facing; a spot's cell held by no resident given up after a wait;
+and a work pick that found every work spot held looks again each game minute.
+(1) A thing that is no monster never takes its level entry's "facing" as its own: Level gives it as
+spawn_spec's "art_facing", which only the view reads (Client3D turns its art so), and its own facing stays (0, 1)
+whichever way it is laid. So (22)'s cell, the counter's cell less its own facing, was the cell north of it for a
+counter laid any way: right for Umbrage's, laid (0, 1), wrong for any other. Main._behind_shop_counter now takes
+Main.laid_facing (spawn_spec's "art_facing", else (0, 1)); Umbrage's cell is unchanged. (2) A ui joined run on a
+seeded world (perf's tour's save, restored with its overlay) had him on (193, 194) an hour, beside his cell: the
+walk's wait beside a goal whose cell is held by one that is no resident choosing it (Resident._step, 853) is for
+one passing through, and a thing that stays held him there for good, his stroll waiting on his reaching his goal.
+Now, going to a spot of his places (no task), he waits BESIDE_WAIT_TICKS (10 game minutes) beside it, then gives the
+spot up and keeps to his place's rect (_free_spot passes over a cell not free), trying the spot again at each later
+stroll; any other goal's wait beside is as it was. (3) What the seeded world's joined runs saw (the probe on it, a
+solo scene on main's 2a507e538): nothing stayed on his cell. A visitor spawned on (193, 195) in the very sync his
+body did; his first pick (_pick_in passes over a cell not free) took a cell of his 3x3, the visitor walked off a tick
+later, and he tried the spot again only at his next stroll (12 to 32 game minutes; 16 there). Now a work pick that
+finds every work spot of its places held sets Resident._spot_retry_at: each SPOT_RETRY_TICKS (a game minute) it reads
+whether one is free (World.is_free, not a link cell; no path search until one is), and picks again and goes when one
+is; the looks end when it has the spot, or its doing is no longer WORK or it has a task. It moves sooner every resident
+whose places list work spots: the merchant's from his counter, and the levels' laid ones (the wilds' tanner (2) and
+vendor (1), Umbrage's tavern's taverner (2)); a level's overlay laying others, those too. tests/merchant_post_test:
+the counter laid (0, -1), (1, 0) and (-1, 0), _behind_shop_counter gives the cell behind it as laid, facing it, and
+he stands there facing it within 10 game minutes (on the old code the north cell given and those rows fail); the
+cell taken by the player after he picked it, from minute 15 he strolls his 3x3, never waiting beside it (on the old
+code 45 of 45 samples waiting), and freed he is back on it within 40 game minutes; the cell held at his pick and
+freed a game minute on, he is on it within 5 game minutes (on the old code not in 5). Server only; protocol
+unchanged; no new class_name; no bullet.
+
 ## 851. Builder's tools run headless on a level, and level.json is written in its own words
 
 The coordinator's approval, for Umbrage (Jeff, 11-10: one area at a time, Umbrage first). Maps lays
