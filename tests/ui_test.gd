@@ -2724,9 +2724,10 @@ func _test_unattended_counter() -> void:
 	_main._release_e()
 	_check(_main._e_target == counter and sent.has("barter "),
 		"E pressed facing a shop counter, the pointer on nothing, targets it and asks for its window (target %s, sent %s)" % [_main._e_target, sent])
-	# On this base the world answers a counter with no merchant at it: the window opens. Economy's fronted-counter rule turns this row (nobody
-	# fronting: \"unattended\", no window): with a fronting merchant it opens, without one it does not.
-	_check(window.is_open() and window.with == counter, "(the row economy's rule turns: with no merchant at the counter this base's world answers, and the window opens (open %s))" % window.is_open())
+	# Economy's fronted-counter rule (560 amended (2)) turns this row: nobody fronts this counter (it has no town, no merchant at it), so the
+	# world answers \"unattended\": no window opens and the want is cleared. A fronted press opening it is watched joined, not here.
+	_check(not window.is_open() and _main._counter_wanted == null,
+		"(the row economy's rule turns: with no merchant fronting the counter the world answers unattended: no window, the want cleared (open %s, want %s))" % [window.is_open(), _main._counter_wanted])
 	_main.close_other()
 	me.facing = Vector2i(0, -1)
 	_main._press_e()

@@ -1077,6 +1077,7 @@ func _test_in_town() -> void:
 	_check(counter != null and counter.shop and World.shop_place(counter) == STORE, "the counter is a shop in the town's market")
 	var me := host.player_id
 	World.stockpile.deposit(STORE, "gold", 100, "test")
+	var front := _front_counter(counter)  # 560 amended (2): the counter trades only while its merchant fronts it.
 	var kit := World.items.mint("bandaging_kit", "made", "test")
 	World.production.add_worker("wren", "Wren", ["cook"], STORE)
 	World.stockpile.stock_shop(STORE, kit, "Wren", "wren")
@@ -1123,6 +1124,7 @@ func _test_in_town() -> void:
 	_main._save_state()
 	_check(Snapshot.load(Net.state_path)["economy"]["purses"].get(me) == sold_gold, "the snapshot keeps the host's gold (%d)" % sold_gold)
 	await _test_barter_in_town(host, counter)
+	_test_counter_fronted(host, counter, front)
 	_test_robber_falls(host)
 	await _test_give_in_town(host)
 	await _test_town_sheet(host)
@@ -1159,6 +1161,201 @@ func _test_towns_turn_timed() -> void:
 		"piece names only, no town's (%s)" % [World.town_parts.keys()])
 	World.tick_parts.clear()
 	World.town_parts.clear()
+
+
+## 560 amended (2): the town's merchant (Snagfin's worker, as _test_barter_in_town has him) fronting [param counter],
+## his body on a free cell beside it, for the rows that trade there.
+func _front_counter(counter: Chest) -> Resident:
+	if World.production.worker("snagfin").is_empty():
+		World.production.add_worker("snagfin", "Snagfin", ["merchant"], STORE, "settled", "merchant")
+	var body := _main._spawn({"script": Main.RESIDENT, "shape": "capsule", "name": "Resident_ec_front", "label": "Snagfin, merchant",
+		"tile": _main._nearest_free(counter.tile + Vector2i(1, -1))}) as Resident
+	body.worker_id = "snagfin"
+	body.town = STORE
+	body.person = "Snagfin"
+	body.trade = "merchant"
+	_check(World.counter_fronted(counter) == body, "(Snagfin fronts the test town's counter, at %s)" % [body.tile])
+	return body
+
+
+## 560 amended (2) (TASK 74, the coordinator's ruling; Jeff's rule of 11-05, things go to a person, never a chest): a
+## shop's counter trades only while its merchant fronts it (World.counter_fronted: awake, not away, within PERSON_REACH
+## of it and in sight), or with him in person, awake. Nobody fronting: the key UNATTENDED, no goods and no rows, and
+## nothing moves; asleep, his asleep line. Rows a-h, the counter's remaking work with them (a forge and a smith here).
+func _test_counter_fronted(player: Player, counter: Chest, merchant: Resident) -> void:
+	print("\n== a shop's counter trades only while its merchant fronts it (560 amended (2)) ==")
+	var who: String = player.player_id
+	var owner := World.owner_of(player)
+	var path := str(counter.get_path())
+	var others: Array = World.shop_merchants(counter).filter(func(body: Resident) -> bool: return body != merchant)
+	for body: Resident in others:
+		World.despawn(body)  # Snagfin's own body, settled here by _test_barter_in_town: one merchant for these rows.
+	World._relocate(player, Vector2i(5, 3))
+	World._relocate(merchant, _main._nearest_free(counter.tile + Vector2i(1, -1)))
+	_check(World.shop_merchants(counter) == [merchant], "(one merchant for the rows; %d other bodies of his put away)" % others.size())
+	var post := merchant.tile
+	var stand := player.tile
+	World.towns._town(STORE)["buildings"]["forge"] = {"kind": "forge", "level": 1, "state": Towns.STANDING, "since": 0, "job": 0}
+	World.production.add_worker("smith:fronted", "Odo", ["smith"], STORE, "test")
+	World.production.add_workshop(STORE + ":forge", "smith", STORE)
+	World.production.assign(STORE + ":forge", "smith:fronted")
+	var to_id: String = Items.reforge_targets("dagger")[0]
+	var cost := Items.reforge_cost("dagger", to_id)
+	for what: String in cost["from"]:
+		World.stockpile.deposit(STORE, what, (int(cost["from"][what]) + 1) * 3)
+	World.add_gold(who, 500, "test")
+	var shelf := func() -> int:
+		var kit := World.items.mint("bandaging_kit", "made", "test")
+		World.stockpile.stock_shop(STORE, kit, "Snagfin", "snagfin")
+		return kit
+	var clear := func() -> void:
+		for slot in player.slots.size():
+			if World.slot_uid(player, slot) != 0:
+				World.items.end(World.take_item(player, player, slot), "gone")
+	var named := func(_slot: int) -> int:  # A named dagger in the first free pack slot.
+		var uid := World.items.mint("dagger", "made", "test")
+		for slot: int in World.pack_slots(player):
+			if str(player.slots[slot]).is_empty():
+				World.put_item(player, player, slot, uid)
+				break
+		World.items.set_name(uid, {"form": "holder_possessive", "holder": "Bo", "who": owner, "made_step": World.steps, "text": "Bo's dagger"}, "")
+		return uid
+	var party: Array[String] = []
+	var heard := func(kind: String, data: Dictionary) -> void:
+		if kind == "party":
+			party.append(str(data.get("text", "")))
+	Net.message_received.connect(heard)
+	clear.call()
+	# a. He fronts it: the look, a trade, a buy, a sale on the counter and its remaking work all go.
+	var kit: int = shelf.call()
+	World.command(player, "barter", {"shop": path})
+	var asks := 0
+	for each: Dictionary in _main.barter_data.get("goods", []):
+		if int(each["uid"]) == kit:
+			asks = int(each["price"])
+	var gold := World.gold_of(who)
+	World.command(player, "trade", {"shop": path, "give": [], "take": [kit], "gold": -asks})
+	var traded: bool = _main.barter_data.get("why") == "" and World.slot_of_unit(player, kit) >= 0 and World.gold_of(who) == gold - asks
+	var kit2: int = shelf.call()
+	var bought := World.try_buy(player, counter, kit2)
+	clear.call()
+	var sack := World.items.mint("sword", "made", "test")  # Gear on the counter, sold onto the shelf (the store is full of ore).
+	World.put_item(player, player, 2, sack)
+	var sold := World.try_transfer(player, player, 2, counter, 0) and World.slot_of_unit(player, sack) < 0
+	var first: int = named.call(0)
+	World.command(player, "counter", {"counter": path, "do": "look"})
+	var listed: bool = _main.counter_data.get("why") == "" and not (_main.counter_data.get("jobs", []) as Array).is_empty()
+	var ordered := World.counter_order(player, counter, World.slot_of_unit(player, first), "reforge", to_id)
+	_check(World.counter_fronted(counter) == merchant and asks > 0 and traded and bought and sold and listed and ordered == "",
+		"a. he fronts it: the look prices the kit (%d), a trade, a buy and a sale on the counter move, the remaking listed and ordered (%s; %s)" % [asks, ordered,
+			[traded, bought, sold, listed]])
+	# e, first half: a thing done at the forge waits for them (as a finished job leaves it, held for its owner).
+	clear.call()
+	var waits: int = named.call(0)
+	World.take_item(player, player, 0)
+	var record := World.towns._town(STORE)
+	if not record.get("held_for") is Dictionary:
+		record["held_for"] = {}
+	record["held_for"][owner] = [waits]
+	_check(waits in World.towns.held(STORE, owner), "e. a thing done at the forge waits for them at the counter")
+	# b. He walks 6 cells off, awake: the counter is unattended, every press refused, nothing moved, nothing said.
+	var far := Vector2i(-1, -1)  # The free cell farthest from the counter with a free one beside it: out of its reach.
+	for y in 10:
+		for x in 14:
+			var cell := Vector2i(x, y)
+			var beside := World.DIRECTIONS.any(func(direction: Vector2i) -> bool: return World.is_free(cell + direction))
+			if World.is_free(cell) and beside and (far.x < 0 or World.distance(cell, counter.tile) > World.distance(far, counter.tile)):
+				far = cell
+	World._relocate(merchant, far)
+	var kit3: int = shelf.call()
+	gold = World.gold_of(who)
+	party.clear()
+	World.command(player, "barter", {"shop": path})
+	var look_why := str(_main.barter_data.get("why"))
+	var goods: Array = _main.barter_data.get("goods", [])
+	World.command(player, "trade", {"shop": path, "give": [], "take": [kit3], "gold": -asks})
+	var trade_why := str(_main.barter_data.get("why"))
+	World.command(player, "counter", {"counter": path, "do": "look"})
+	var counter_why := str(_main.counter_data.get("why"))
+	var rows := (_main.counter_data.get("jobs", []) as Array).size() + (_main.counter_data.get("waiting", []) as Array).size()
+	var dagger: int = named.call(1)
+	var order_why := World.counter_order(player, counter, World.slot_of_unit(player, dagger), "reforge", to_id)
+	var collect_why := World.counter_collect(player, counter, waits)
+	var sack2 := World.items.mint("sword", "made", "test")
+	World.put_item(player, player, 2, sack2)
+	var sold2 := World.try_transfer(player, player, 2, counter, 0)
+	_check(far.x >= 0 and merchant.tile == far and World.distance(far, counter.tile) > World.PERSON_REACH and World.counter_fronted(counter) == null and look_why == World.UNATTENDED and goods.is_empty()
+		and trade_why == World.UNATTENDED and kit3 in World.stockpile.shop(STORE) and World.gold_of(who) == gold and not World.try_buy(player, counter, kit3)
+		and counter_why == World.UNATTENDED and rows == 0 and order_why != "" and World.slot_of_unit(player, dagger) >= 0
+		and collect_why != "" and World.slot_of_unit(player, waits) < 0 and not sold2 and World.slot_of_unit(player, sack2) >= 0 and party.is_empty(),
+		"b. he walks off, awake: look, trade, buy, the counter's look, order and collect, a sale on the counter: all refused, nothing moved, nothing said (%s, %s, %s, %s, %s, %s)"
+			% [look_why, trade_why, counter_why, order_why, collect_why, party])
+	# e, second half: the next morning he fronts it again, and the thing is collected from him.
+	World._relocate(merchant, post)
+	clear.call()
+	_check(World.counter_collect(player, counter, waits) == "" and World.slot_of_unit(player, waits) >= 0,
+		"e. he is back at his counter: the thing left at the forge is collected")
+	# h. Within reach but a wall between: not fronting.
+	var wall := Vector2i(-1, -1)
+	for direction: Vector2i in World.DIRECTIONS:
+		var beyond: Vector2i = counter.tile + direction * 2
+		if World.is_free(counter.tile + direction) and World.is_free(beyond):
+			wall = counter.tile + direction
+			World._relocate(merchant, beyond)
+			break
+	World._solid[wall] = true
+	var walled := World.counter_fronted(counter)
+	World._solid.erase(wall)
+	_check(wall != Vector2i(-1, -1) and walled == null and World.counter_fronted(counter) == merchant,
+		"h. within reach with a wall between: not fronting; the wall gone, fronting (%s)" % [wall])
+	# c. Asleep at his post: unattended and his asleep line said; in person with him asleep, refused too.
+	var hour := DayNight.hour(DayNight.now())
+	DayNight.set_hour(2.0)
+	merchant.places["bed"] = Rect2i(merchant.tile, Vector2i.ONE)
+	merchant.activity = "sleep"
+	party.clear()
+	World.command(player, "barter", {"shop": path})
+	var asleep_why := str(_main.barter_data.get("why"))
+	var lines: Array = Townsfolk.rules().get("asleep", [])
+	var said := party.size() == 1 and lines.any(func(line: Variant) -> bool: return party[0] == str(line) % "Snagfin")
+	World._relocate(merchant, far)
+	for direction: Vector2i in World.DIRECTIONS:  # Beside him, far from the counter.
+		if World.is_free(far + direction):
+			World._relocate(player, far + direction)
+			break
+	var in_person := World.in_person(player, merchant) and not World.reaches(player, counter)
+	_check(merchant.sleeping() and asleep_why == World.UNATTENDED and said and in_person and not World.barter_reach(player, counter),
+		"c. asleep: the counter unattended, his asleep line said (%s); met in person asleep, refused (in person %s)" % [party, in_person])
+	merchant.activity = ""
+	merchant.places.erase("bed")
+	DayNight.set_hour(hour)
+	# d. Awake away from his counter, a player in person with him: the barter goes.
+	World.command(player, "barter", {"shop": path})
+	_check(not World.reaches(player, counter) and World.in_person(player, merchant) and _main.barter_data.get("why") == "",
+		"d. awake, met in person away from his counter: the barter goes (%s)" % _main.barter_data.get("why"))
+	# f. A look while he fronts it, then he walks off, then the trade: refused, nothing moved.
+	World._relocate(merchant, post)
+	World._relocate(player, stand)
+	var kit4: int = shelf.call()
+	World.command(player, "barter", {"shop": path})
+	var open_why := str(_main.barter_data.get("why"))
+	World._relocate(merchant, far)
+	gold = World.gold_of(who)
+	World.command(player, "trade", {"shop": path, "give": [], "take": [kit4], "gold": -asks})
+	_check(open_why == "" and _main.barter_data.get("why") == World.UNATTENDED and kit4 in World.stockpile.shop(STORE) and World.gold_of(who) == gold,
+		"f. the window open, he walks off, then the trade: refused, nothing moved (%s)" % _main.barter_data.get("why"))
+	# g. A temple's counter, nobody at it: its work as before.
+	counter.temple = true
+	counter.shop = false
+	_check(World.counter_reach(player, counter) and World.counter_view(player, counter)["kind"] == "temple",
+		"g. a temple's counter with no keeper near: its work as before")
+	counter.temple = false
+	counter.shop = true
+	World._relocate(merchant, post)
+	World._relocate(player, stand)
+	clear.call()
+	World.production.remove_worker("smith:fronted")
+	Net.message_received.disconnect(heard)
 
 
 ## Barter at the counter (decision 560): the "barter" message, a trade all

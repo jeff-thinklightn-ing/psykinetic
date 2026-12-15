@@ -24428,6 +24428,41 @@ their own make and buying their trade's materials from their own purse,
 follows without asking again. economy_test _test_barter and
 _test_barter_in_town. No new class_name.
 
+560 amended (2) (economy, TASK 74, the coordinator's approval and rulings; label from tools/decision_number.sh): a
+shop's counter trades only while its merchant fronts it. Before, World.barter_reach let anyone within reach of a shop
+counter trade at any hour with nobody there (reaches() first, the merchant in person only if that failed), and the
+"shop" command, try_buy, a thing put on the counter (World._sell) and the counter's work ("counter" look, order,
+collect; 765) asked reach of the counter alone: Umbrage's counter at (193, 196) (art "none"), and every counter laid
+from prefabs/town_store or old_tower, traded keeper or none, by day or night, against Jeff's rule of 11-05 (things go
+to a person, never a chest), which maps' drawn counter would have put in every player's way. World.counter_fronted(shop)
+is the merchant of the counter's town (World.shop_merchants: a resident of the merchant trade or type, spawned, alive,
+not production-away) who is awake, within PERSON_REACH of the counter and in sight of it (has_clear_line: a wall stops
+it, a body passing does not); not the cell behind it (853 amended (22) keeps him there, but a step aside or the taken
+cell's fallback would blink it shut) and not "at work". barter_reach is now within reach of the counter while one
+fronts it, or in person with one awake (the in-person path asks awake too). World.barter_refusal gives "", UNATTENDED
+("unattended": in reach of a counter nobody fronts) or "too far from the counter"; the "barter"/"trade" command answers
+it, with no goods or prices for UNATTENDED, and with the town's merchant asleep Main._unattended_told says the asleep
+line (751 amended (2)'s words) once on the "barter" press; an awake merchant off his counter, nothing said. try_buy
+answers UNATTENDED through traded; World._sell refuses a thing put on a counter nobody fronts (it stays in hand); the
+"shop" read is sent only while he fronts it. World.counter_reach (ui's TASK 66 name: barter_reach for a shop, reaches
+for a temple) gates counter_order, counter_collect and Main's "counter" command, which answers UNATTENDED with no rows
+in reach of a shop's counter, nothing out of it (765 amended (4)) (counter_view returns none for it); the work-done resend asks it too. Nothing left at the forge expires
+(counter_collect's refusals are its own), so a thing left at dusk is collected from him the next morning. A temple's
+counter is unchanged. A town with a drawn counter and no merchant has a dead counter (the coordinator's ruling). No push
+to an open window: the next trade, buy or order is refused, nothing moves, and ui shuts the window on the key.
+economy_test _test_counter_fronted (rows a to h, the test town's forge and smith with them): a. fronting, the look,
+a trade, a buy, a sale on the counter and the remaking listed and ordered; b. off 4+ cells, awake: all refused,
+nothing moved, nothing said; c. asleep: unattended, his asleep line, and in person asleep refused; d. awake, met in
+person away from the counter: the barter goes; e. a thing waiting at the forge, refused while he is off, collected
+when he is back; f. a look while fronting, he walks off, the trade refused, nothing moved; g. a temple's counter with
+nobody near, as before; h. within reach with a wall between, not fronting. On main's rule b, c, e and f fail. The
+test town's counter is fronted by Snagfin's worker for the shop rows before them (_front_counter), and blessing_test's
+shop-counter remaking rows by a merchant of their town (_merchant, put back after the world steps); the folk tour's
+"counter still sells while he sleeps (intended)" now expects UNATTENDED and no goods; ui_test's E row on a counter nobody fronts (765 amended (5)'s row marked
+for this rule, the coordinator's ruling) now expects no window and the want cleared. Server only; protocol unchanged
+(a new value of an existing message's "why"); no new class_name; no levels/ file; no bullet (it ships inside "Umbrage's
+shop counter", which maps switches on last).
+
 ## 560, npc's side. The resident stops and addresses you
 
 Jeff's rework of the resident click (ui leads the design, approved by

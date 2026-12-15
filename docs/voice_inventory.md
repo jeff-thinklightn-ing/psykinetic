@@ -1455,7 +1455,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (670)
+### other (sim) (671)
 
 | | Line | Where |
 |---|---|---|
@@ -2055,6 +2055,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | no shop the town holds here | `sim/world.gd` try_buy() |
 |  | no room to carry it | `sim/world.gd` try_buy() |
 |  | that is no longer for sale | `sim/world.gd` try_buy() |
+|  | too far from the counter | `sim/world.gd` barter_refusal() |
 |  | no shop the town holds here | `sim/world.gd` try_barter() |
 |  | nobody to trade with here | `sim/world.gd` try_barter() |
 |  | nothing to trade | `sim/world.gd` try_barter() |
@@ -2288,7 +2289,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (865)
+### server and windows (864)
 
 | | Line | Where |
 |---|---|---|
@@ -2653,7 +2654,6 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | The door is shut. | `main.gd` _on_command() |
 |  | too far away | `main.gd` _on_command() |
 |  | too far away | `main.gd` _on_command() |
-|  | too far from the counter | `main.gd` _on_command() |
 |  | %s reset the room. | `main.gd` _on_command() |
 |  | builder mode is off on this server | `main.gd` _on_command() |
 |  | say it aloud (Tab: party; Enter sends, Esc cancels) | `main.gd` _build_talk() |

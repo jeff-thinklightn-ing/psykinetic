@@ -5263,8 +5263,8 @@ func counter_view(by: GridEntity, counter: GridEntity, why := "") -> Dictionary:
 	var who := owner.trim_prefix("player:")
 	var out := {"counter": str(counter.get_path()), "kind": counter_kind(counter), "town": town,
 		"gold": economy.gold(who) if economy != null else 0, "jobs": [], "working": [], "waiting": [], "why": why}
-	if town.is_empty() or production == null or economy == null:
-		return out
+	if town.is_empty() or production == null or economy == null or why == UNATTENDED:
+		return out  # 560 amended (2): nobody fronts a shop's counter, so no rows.
 	var workshop := _counter_workshop(counter, town)
 	var manned := production.manned(workshop)
 	var short_ore := 0
@@ -5545,6 +5545,9 @@ func _sell(by: GridEntity, from: GridEntity, from_slot: int, shop: GridEntity) -
 	if not by is Player or (by as Player).player_id.is_empty() or place.is_empty() or economy == null:
 		traded.emit(by, shop, "no shop the town holds here")
 		return false
+	if counter_fronted(shop) == null:
+		traded.emit(by, shop, UNATTENDED)  # 560 amended (2): put on a counter nobody fronts, it stays in hand.
+		return false
 	var who := (by as Player).player_id
 	var item := from.slots[from_slot]
 	var uid := slot_uid(from, from_slot)
@@ -5589,9 +5592,10 @@ func try_buy(by: GridEntity, shop: GridEntity, uid: int) -> bool:
 	if not Net.is_authority():
 		return false
 	var place := shop_place(shop)
+	var why := barter_refusal(by, shop) if not place.is_empty() else ""  # 560 amended (2): a person fronts it.
 	if not by is Player or (by as Player).player_id.is_empty() or place.is_empty() or economy == null \
-			or not reaches(by, shop):
-		traded.emit(by, shop, "no shop the town holds here")
+			or not why.is_empty():
+		traded.emit(by, shop, why if why == UNATTENDED else "no shop the town holds here")
 		return false
 	var id := items.id_of(uid)
 	var slot := -1
@@ -5632,28 +5636,71 @@ func in_person(by: GridEntity, body: GridEntity) -> bool:
 
 
 ## Whether [param by] can barter at shop counter [param shop] (decision
-## 560): within reach of the counter, or in person (in_person) with a
-## merchant of its town (a resident of the merchant trade or type) who
-## fronts it.
+## 560): within reach of the counter while its merchant fronts it
+## (counter_fronted), or in person (in_person) with an awake merchant of its
+## town (560 amended (2), TASK 74; Jeff's rule of 11-05: things go to a
+## person, never a chest). A counter with nobody fronting it trades nothing,
+## by day or night; a town with no merchant, never.
 func barter_reach(by: GridEntity, shop: GridEntity) -> bool:
-	if reaches(by, shop):
+	if reaches(by, shop) and counter_fronted(shop) != null:
 		return true
-	var place := shop_place(shop)
-	if place.is_empty() or production == null:
-		return false
-	for entity: GridEntity in townsfolk():
-		if not entity is Resident or (entity as Resident).town != place or not in_person(by, entity):
-			continue
-		var who := production.worker((entity as Resident).worker_id)
-		if "merchant" in who.get("trades", []) or str(who.get("type", "")) == "merchant":
+	for body: Resident in shop_merchants(shop):
+		if not body.sleeping() and in_person(by, body):
 			return true
 	return false
+
+
+## Why [param by] may not barter at shop counter [param shop] (barter_reach): ""
+## when they may; UNATTENDED within reach of a counter nobody fronts (a key,
+## no words: ui shuts the window on it); else "too far from the counter".
+func barter_refusal(by: GridEntity, shop: GridEntity) -> String:
+	if barter_reach(by, shop):
+		return ""
+	return UNATTENDED if reaches(by, shop) else "too far from the counter"
+
+
+## barter_refusal's key for a shop counter in reach with no merchant fronting it (560 amended (2)).
+const UNATTENDED := "unattended"
 
 
 ## Whether [param by] can work counter [param counter]'s work: a shop's by barter_reach (TASK 66: from its merchant's window; the chest is undrawn,
 ## reached through its keeper), the temple's by reaches.
 func counter_reach(by: GridEntity, counter: GridEntity) -> bool:
 	return barter_reach(by, counter) if counter_kind(counter) == "shop" else reaches(by, counter)
+
+
+## The merchant fronting shop counter [param shop] (560 amended (2), TASK 74):
+## one of shop_merchants awake, in the counter's zone, within PERSON_REACH of
+## it and in sight of it (a wall between stops it; a body passing does not:
+## has_clear_line). Not the cell behind it (853 amended (22) keeps him there,
+## but a step aside or the taken cell's fallback would shut it) and not "at
+## work": in reach and awake, as a player sees. Null for none.
+func counter_fronted(shop: GridEntity) -> Resident:
+	for body: Resident in shop_merchants(shop):
+		if not body.sleeping() and body.zone == shop.zone and distance(body.tile, shop.tile) <= PERSON_REACH \
+				and has_clear_line(body.tile, shop.tile):
+			return body
+	return null
+
+
+## The merchants of shop counter [param shop]'s town (residents of the
+## merchant trade or type, as decision 560 reads them): spawned, alive and
+## not away, asleep or awake.
+func shop_merchants(shop: GridEntity) -> Array[Resident]:
+	var out: Array[Resident] = []
+	var place := shop_place(shop)
+	if place.is_empty() or production == null:
+		return out
+	for entity: GridEntity in townsfolk():
+		var body := entity as Resident
+		if body == null or body.town != place or not body.spawned or body.hp <= 0:
+			continue
+		var who := production.worker(body.worker_id)
+		if bool(who.get("away", false)):
+			continue
+		if "merchant" in who.get("trades", []) or str(who.get("type", "")) == "merchant":
+			out.append(body)
+	return out
 
 
 ## What the last try_barter moved (856 amended (1), M3: nothing a keeper does is

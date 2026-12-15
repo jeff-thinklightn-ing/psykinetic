@@ -151,12 +151,11 @@ func _talk_to(bot: Node, person: GridEntity, hour: int) -> void:
 				await bot.until(func() -> bool: return not (bot.main.barter_data as Dictionary).is_empty(), 4.0)
 				var data: Dictionary = bot.main.barter_data
 				var goods: Array = data.get("goods", []) if not data.is_empty() else []
-				# As open as by day: not refused, the goods the noon answer had (a
-				# fresh world's store may hold none yet).
-				var by_day: int = _counter_by_day.get(name, -1)
-				bot.expect(not data.is_empty() and str(data.get("why", "")).is_empty() and (by_day < 0 or goods.size() == by_day),
-					"%s's counter still sells while %s sleeps, as by day (intended)" % [name, name],
-					"the answer: why \"%s\", %d goods (by day %d)" % [data.get("why", ""), goods.size(), by_day] if not data.is_empty() else "no answer")
+				# 560 amended (2) (TASK 74): a shop's counter trades only while its merchant
+				# fronts it, so with him asleep it is unattended: no goods, nothing sold.
+				bot.expect(not data.is_empty() and str(data.get("why", "")) == World.UNATTENDED and goods.is_empty(),
+					"%s's counter is unattended while %s sleeps (560 amended (2))" % [name, name],
+					"the answer: why \"%s\", %d goods" % [data.get("why", ""), goods.size()] if not data.is_empty() else "no answer")
 			if bot.main.barter_panel != null and bot.main.barter_panel.is_open():
 				bot.main.barter_panel.close()
 	else:

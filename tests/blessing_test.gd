@@ -132,6 +132,7 @@ func _test_reforge() -> void:
 	World.production.add_worker("smith:" + town, "Odo", ["smith"], town)
 	World.production.add_workshop(town + ":forge", "smith", town)
 	World.production.assign(town + ":forge", "smith:" + town)
+	var merchant := _merchant(counter, town)  # 560 amended (2): a shop's counter works only while he fronts it.
 	var uid := World.slot_uid(player, 0)
 	var targets := Items.reforge_targets("dagger")
 	_check(not targets.is_empty(), "(a dagger can become %s)" % [targets])
@@ -151,7 +152,8 @@ func _test_reforge() -> void:
 	var stood := player.tile
 	var far := Vector2i(-1, -1)
 	for ring in [Vector2i(4, 0), Vector2i(-4, 0), Vector2i(0, 4), Vector2i(0, -4), Vector2i(5, 3), Vector2i(-5, 3)]:
-		if World.is_walkable(counter.tile + ring) and not World.reaches_cell(player, counter.tile + ring):
+		if World.is_walkable(counter.tile + ring) and not World.reaches_cell(player, counter.tile + ring) \
+				and World.distance(merchant.tile, counter.tile + ring) > World.PERSON_REACH:  # 560 amended (2): out of Mara's person reach too.
 			far = counter.tile + ring
 			break
 	if far != Vector2i(-1, -1):
@@ -160,6 +162,7 @@ func _test_reforge() -> void:
 				and World.counter_collect(player, counter, uid) == "nothing to collect here",
 			"away from the counter with no merchant in person: no work reached, an order and a collect refused")
 		World._relocate(player, stood)
+	_check(far != Vector2i(-1, -1), "(a cell away from the counter and its merchant was found)")
 	World.items.set_name(uid, {"form": "holder_possessive", "holder": "Bo", "who": "player:" + who, "made_step": World.steps, "text": "Bo's dagger"}, "")
 	var cost := Items.reforge_cost("dagger", to_id)
 	_ore_refusal(player, counter, town, to_id, cost)
@@ -177,6 +180,9 @@ func _test_reforge() -> void:
 	var until := World.steps + int(cost["steps"]) + World.WORLD_TICK_STEPS * 2
 	while World.steps < until:
 		World.step()
+	if is_instance_valid(merchant) and merchant.spawned:
+		World.despawn(merchant)  # The town's own sync moves or frees a test's body as the world steps: put her back.
+	merchant = _merchant(counter, town)
 	_check(World.items.id_of(uid) == to_id and not World.items.name_of(uid).is_empty(), "reforged on the same uid, its name kept (%s)" % World.items.id_of(uid))
 	view = World.counter_view(player, counter)
 	_check(view["waiting"].size() == 1 and view["waiting"][0]["uid"] == uid, "waiting for them")
@@ -209,6 +215,24 @@ func _test_reforge() -> void:
 	_check(World.counter_collect(player, counter, kept) == "" and told == [player] and World.items.returned_from(kept).is_empty()
 		and Array(player.slot_items).has(kept), "taken: in their hands, no longer marked, the priest told to say where it came from")
 	World.collected_returned.disconnect(hear)
+
+
+## The town's merchant for the shop counter's rows (560 amended (2): its work only while a merchant fronts it): a
+## worker of the merchant trade, her body on the free cell nearest the counter, hardy against the room's imps. The
+## rows of the rule itself are economy_test's (_test_counter_fronted): this room's imps shut the shop (762).
+func _merchant(counter: Chest, town: String) -> Resident:
+	if World.production.worker("merchant:" + town).is_empty():
+		World.production.add_worker("merchant:" + town, "Mara", ["merchant"], town)
+	var body := _main._spawn({"script": Main.RESIDENT, "shape": "capsule", "name": "Resident_bt_merchant_%d" % World.steps, "label": "Mara, merchant",
+		"tile": _main._nearest_free(counter.tile)}) as Resident
+	body.worker_id = "merchant:" + town
+	body.town = town
+	body.max_hp = 1000000
+	body.hp = body.max_hp
+	_check(World.counter_fronted(counter) == body, "(Mara fronts the shop counter, at %s; the counter at %s)" % [body.tile, counter.tile])
+	return body
+
+
 
 
 ## 835 amended (7): a remaking short of ore. Its greyed row (BarterPanel never orders it) reads voice's lacks_ore

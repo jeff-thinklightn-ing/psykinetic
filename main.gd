@@ -10358,7 +10358,7 @@ func _send_barter(player: Player, shop: GridEntity, why := "", maker := "", done
 			data["care"] = {"gold": 0 if free else rule["retainer"], "herbs": rule["herbs"], "antlers": rule["antlers"],
 				"in_care": in_care(player.player_id, hut), "by": care_via(player.player_id, hut),
 				"given": {"herbs": int(given.get("herbs", 0)), "antlers": int(given.get("antlers", 0))}}  # 584 amended (2).
-	elif not place.is_empty() and World.economy != null:
+	elif not place.is_empty() and World.economy != null and why != World.UNATTENDED:  # 560 amended (2): nobody fronts it, nothing shown.
 		data["goods"] = World.economy.goods(place, data["fence"], player.player_id)
 		var dear := World.economy.marks_up(str(data["fence"]))  # 586 amended (1): his day markup only where it applies.
 		data["buys"] = World.economy.buys(place, Array(player.slots), "" if dear else player.player_id)
@@ -20151,9 +20151,9 @@ func _on_command(entity: GridEntity, command_name: String, args: Dictionary) -> 
 		if shop == null or not World.reaches(entity, shop):
 			return
 		if str(args.get("do", "")) == "buy":
-			World.try_buy(entity, shop, int(args.get("uid", 0)))  # Answered by traded.
-		else:
-			_send_shop(entity as Player, shop)
+			World.try_buy(entity, shop, int(args.get("uid", 0)))  # Answered by traded (560 amended (2): unattended, refused).
+		elif World.barter_reach(entity, shop):
+			_send_shop(entity as Player, shop)  # 560 amended (2): its read only while a merchant fronts it.
 	elif command_name in ["barter", "trade"] and entity is Player:
 		# Barter at a shop's counter (decision 560), or with a maker (562: a
 		# "resident" in place of "shop"): look, or trade all or nothing.
@@ -20190,7 +20190,9 @@ func _on_command(entity: GridEntity, command_name: String, args: Dictionary) -> 
 			if not shut.is_empty():
 				_threat_told(entity as Player, "The shopkeeper", shut)  # Shut (762).
 				return
-			why = "" if World.barter_reach(entity, shop) else "too far from the counter"
+			why = World.barter_refusal(entity, shop)  # 560 amended (2): a merchant fronts it, or one awake in person.
+			if why == World.UNATTENDED:
+				_unattended_told(entity as Player, shop)
 		var done := {}
 		if command_name == "trade" and why.is_empty():
 			var give: Variant = args.get("give", [])
@@ -20205,7 +20207,13 @@ func _on_command(entity: GridEntity, command_name: String, args: Dictionary) -> 
 	elif command_name == "counter" and entity is Player:
 		# A temple's or a shop's counter's work (decision 438): look, order, collect.
 		var counter := get_node_or_null(NodePath(str(args.get("counter", "")))) as GridEntity
-		if counter == null or World.counter_kind(counter).is_empty() or not World.counter_reach(entity, counter):
+		if counter == null or World.counter_kind(counter).is_empty():
+			return
+		if not World.counter_reach(entity, counter):
+			# 560 amended (2): a shop's counter in reach that nobody fronts: no look, order or collect; the key, no rows
+			# (the asleep line is the "barter" press's: the same click sends both). Out of reach, nothing (765 amended (4)).
+			if World.counter_kind(counter) == "shop" and World.reaches(entity, counter):
+				_send_counter(entity as Player, counter, World.UNATTENDED)
 			return
 		# A shop's counter shut by a threat (762); the temple's never: its work, revival and return go on.
 		var shut := World.towns.threatened(World.counter_place(counter)) if World.towns != null and World.counter_kind(counter) == "shop" else ""
@@ -26561,6 +26569,16 @@ func _resident_says(body: Resident, line: String, aside: String, player: Player,
 ## keeper (a merchant) asleep points to the stall's keeper by the store, who
 ## keeps all hours ("asleep_store", 807 amended (2); never the temple's: its
 ## work is never his, lore).
+## A press on shop counter [param shop] that nobody fronts (560 amended (2),
+## World.UNATTENDED): its town's merchant asleep, the asleep line (as in
+## person, 751 amended (2)); one awake off his counter, nothing said.
+func _unattended_told(player: Player, shop: GridEntity) -> void:
+	var merchants := World.shop_merchants(shop)
+	if merchants.is_empty() or merchants.any(func(body: Resident) -> bool: return not body.sleeping()):
+		return
+	_asleep_told(player, merchants[0])
+
+
 func _asleep_told(player: Player, body: Resident) -> void:
 	var lines: Array = Townsfolk.rules().get("asleep", ["%s is asleep."])
 	var who := body.person if not body.person.is_empty() else "The %s" % (body.trade if not body.trade.is_empty() else "sleeper")
