@@ -894,6 +894,11 @@ var _takers_built: Dictionary = {}
 var takers_here: Dictionary = {}
 ## A chest or companion right-clicked from afar: opened once in reach.
 var _pack_wanted: GridEntity
+## The shop counter a press or E asked for and whose window waits on the server's first "barter" answer (765 amended, TASK 74: no window
+## flashes open on a counter nobody fronts), and when the wait is given up.
+var _counter_wanted: GridEntity
+var _counter_wanted_until := 0
+const COUNTER_ANSWER_MSEC := 3000
 ## A friend left-clicked from afar (decision 454): talk opens once within
 ## TALK_REACH, if before _talk_until (msec).
 var _talk_wanted: GridEntity
@@ -1450,6 +1455,7 @@ func _process(delta: float) -> void:
 	_update_niche()
 	_update_rack()
 	_update_talk()
+	_update_counter_keeper()
 	_update_deal()
 	_update_find()
 	_update_store()
@@ -2058,7 +2064,7 @@ func _talk_to(player: Player, friend: GridEntity) -> void:
 	if _is_own_companion(friend) and World.can_melee(player.tile, friend.tile):
 		World.command(player, "make_way", {"target": str(friend.get_path())})
 		return
-	if World.distance(player.tile, talk_cell(friend)) <= TALK_REACH:
+	if World.distance(player.tile, talk_cell(friend)) <= TALK_REACH and not _front_wanted(player, friend):
 		_open_talk(friend)
 		return
 	var beside := _stand_to_talk(friend, player.tile)
@@ -2451,6 +2457,15 @@ func _on_barter_told(data: Dictionary) -> void:
 		gold = int(data["gold"])
 		if shop_panel != null:
 			shop_panel.gold = gold
+	if _counter_wanted != null:
+		# 765 amended: the counter pressed opens its window on this answer, unless it says nobody fronts the counter.
+		var wanted := _counter_wanted
+		if not is_instance_valid(wanted) or Time.get_ticks_msec() > _counter_wanted_until:
+			_counter_wanted = null
+		elif str(data.get("shop", "")) == str(wanted.get_path()):
+			_counter_wanted = null
+			if str(data.get("why", "")).is_empty():
+				_open_counter_window(wanted)  # Only a clean answer opens it: any why (unattended, too far) opens none, says nothing, clears the want.
 	if barter_panel != null:
 		barter_panel.show_barter(data)
 
@@ -2465,7 +2480,10 @@ func _update_talk() -> void:
 			or Time.get_ticks_msec() > _talk_until:
 		_talk_wanted = null
 		return
-	if World.distance(player.tile, talk_cell(_talk_wanted)) <= TALK_REACH:
+	if World.distance(player.tile, talk_cell(_talk_wanted)) <= TALK_REACH and (not _front_wanted(player, _talk_wanted) \
+			or (_free["path"] as Array).is_empty() and _free_waiting.is_empty()):
+		# 765 amended (TASK 74): a merchant at his counter is talked to from its front row: the talk waits for the walk to get there (the walk
+		# over, short of it, it opens where he stands).
 		# 935 amended (3): a talk that is walked to opens no further than a shut door: while one stands in the way (the person unseen
 		# across it) the talk waits. The walk itself opens a door pressed into (World._free_off_edge: a creature that may open it), so
 		# the wait is usually a frame or two; a door still shut after TALK_DOOR_WAIT_MSEC at its step is not being pressed open (the
@@ -2645,6 +2663,13 @@ func _press_e() -> void:
 	if _e_target == null:
 		_e_target = remains_at(_mouse_tile())
 	_e_door = _door_under_mouse()
+	# 765 amended (TASK 74, ui-design's c5_key_e): E reads what is under the pointer, so facing a shop counter with the pointer elsewhere it
+	# opened nothing; with nothing under the pointer (and no door), the drawn shop counter the player faces is the target.
+	var me := _local_player()
+	if _e_target == null and _e_door == null and me != null:
+		var faced := World.get_entity_at(me.tile + me.facing) if me.facing != Vector2i.ZERO else null
+		if faced is Chest and (faced as Chest).shop and faced.spawned and not Level.undrawn(faced):
+			_e_target = faced
 
 
 ## E released before the hold bandaged: a tap.
@@ -10692,6 +10717,11 @@ func _on_counter_told(data: Dictionary) -> void:
 		return
 	if str(data.get("counter", "")) != str(counter.get_path()):
 		return
+	if str(data.get("why", "")) == BarterPanel.UNATTENDED:
+		barter_panel.show_counter(data)  # 765 amended: nobody fronts it: an open window shuts, silent; none is opened.
+		return
+	if _counter_wanted == counter:
+		return  # Pressed and not answered yet: the window opens on the "barter" answer.
 	if not barter_panel.is_open() or barter_panel.with != counter:
 		barter_panel.open(counter, "")
 	barter_panel.show_counter(data)
@@ -29197,6 +29227,10 @@ func _open_pack(player: Player, target: GridEntity) -> void:
 		open_other(target)
 		return
 	var beside := _beside(target.tile, player.tile)
+	if target is Chest and (target as Chest).shop:
+		var front := _counter_stand(target, player.tile)  # 765 amended (TASK 74): a shop counter is walked to from its front.
+		if front != NONE:
+			beside = front
 	if beside == NONE:
 		return
 	_move_click(player, beside)
@@ -29217,6 +29251,13 @@ static func opens_on_click(target: GridEntity) -> bool:
 ## such cell free or no counter.
 func _stand_to_talk(friend: GridEntity, from: Vector2i) -> Vector2i:
 	var at := talk_cell(friend)
+	if friend is Resident and str(friend.trade) == "merchant":
+		# 765 amended (TASK 74): a merchant at his shop counter is talked to from its front, never round behind it beside him.
+		var counter := _shop_counter_near(friend)
+		if counter != null and World.distance(friend.tile, counter.tile) <= 1:
+			var front := _counter_stand(counter, from, friend)
+			if front != NONE and World.distance(front, at) <= TALK_REACH:
+				return front
 	if friend is Resident and answers_clicks_only(friend) and not _counters_of(friend.zone).is_empty():
 		var best := NONE
 		for dx in range(-TALK_REACH, TALK_REACH + 1):
@@ -29664,6 +29705,13 @@ func open_other(target: GridEntity) -> void:
 		if _local_player() != null:
 			World.command(_local_player(), "search", {"target": str(target.get_path())})
 		return
+	if target is Chest and (target as Chest).shop and barter_panel != null and barter_panel.with != target and _local_player() != null:
+		# 765 amended (TASK 74): a press on a shop counter sends the look and opens the window on the server's first "barter" answer
+		# (_on_barter_told), never on the press: with nobody fronting the counter the answer is "unattended" and none opens.
+		_counter_wanted = target
+		_counter_wanted_until = Time.get_ticks_msec() + COUNTER_ANSWER_MSEC
+		World.command(_local_player(), "barter", {"shop": str(target.get_path())})
+		return
 	if pack_panel != null:
 		if pack_panel.other != target:
 			_sound(SoundKit.opening(target), target)
@@ -29687,6 +29735,118 @@ func open_other(target: GridEntity) -> void:
 		var player := _local_player()
 		if player != null:
 			World.command(player, "counter", {"counter": str(target.get_path()), "do": "look"})
+
+
+## The shop counter [param target]'s window, opened on the server's answer (open_other): the pack beside it, the legacy "shop" read, the
+## store window titled by the merchant who fronts the counter (his own name, else "The smith's counter") and the counter's work asked for.
+func _open_counter_window(target: Chest) -> void:
+	if pack_panel != null and pack_panel.other != target:
+		_sound(SoundKit.opening(target), target)
+		pack_panel.open(target)
+	var player := _local_player()
+	if shop_panel != null and shop_panel.shop != target:
+		shop_panel.open(target)
+		if player != null:
+			World.command(player, "shop", {"shop": str(target.get_path())})
+	if barter_panel != null and barter_panel.with != target:
+		var keeper := _counter_keeper(target)
+		barter_panel.open(target, keeper.person if keeper != null else "")
+	_counter_keeper_seen = _counter_keeper(target)
+	_counter_look_cell = NONE
+	_ask_counter(target)
+
+
+## Whether [param tile] is on the customers' side of shop counter [param counter] kept by [param keeper]: one of the front row,
+## within 1 cell of the counter with a positive dot of its offset from it and (counter - keeper) (_counter_stand's cells).
+func _on_counter_front(tile: Vector2i, counter: GridEntity, keeper: GridEntity) -> bool:
+	var offset := tile - counter.tile
+	var away := counter.tile - keeper.tile
+	return offset != Vector2i.ZERO and maxi(absi(offset.x), absi(offset.y)) <= 1 and offset.x * away.x + offset.y * away.y > 0
+
+
+## Whether a talk with [param friend] still wants the counter's front row (765 amended, TASK 74): he is a merchant with a shop counter within
+## 1 cell of him, [param player] is not on its front row, and a front cell is free to walk to. The talk then waits for the walk; with the
+## player on the row, or no front cell free, it opens where he stands.
+func _front_wanted(player: Player, friend: GridEntity) -> bool:
+	if not (friend is Resident and str(friend.trade) == "merchant"):
+		return false
+	var counter := _shop_counter_near(friend)
+	if counter == null or World.distance(friend.tile, counter.tile) > 1 or _on_counter_front(player.tile, counter, friend):
+		return false
+	return _counter_stand(counter, player.tile, friend) != NONE
+
+
+## The merchant found at the open store window's shop counter (_update_counter_keeper), null while none is.
+var _counter_keeper_seen: Resident
+## The cell the keeper stood on when the last "barter" look was sent for his being off the counter (NONE: none since he was last at it).
+var _counter_look_cell := NONE
+
+
+## While the store window is open on a shop counter and a keeper was found at it (765 amended, TASK 74, no timer poll and nothing on the wire):
+## while he is off the counter (over 1 cell: the server counts him as fronting up to PERSON_REACH with a clear line, so one look is not
+## enough) the "barter" look is sent each time his cell changes (the cell of the last look is remembered), a step of his walk away and no
+## more; the server's answer rules ("unattended" shuts the window by its own path, a clean one leaves it open). Back within 1 cell it is
+## quiet again; gone (despawned, or out of the player's zone) one look, then nothing until a keeper is again at the counter.
+func _update_counter_keeper() -> void:
+	var counter: GridEntity = barter_panel.with if barter_panel != null and barter_panel.is_open() else null
+	if not (counter is Chest and (counter as Chest).shop) or not is_instance_valid(counter):
+		_counter_keeper_seen = null
+		_counter_look_cell = NONE
+		return
+	if _counter_keeper_seen == null:
+		_counter_keeper_seen = _counter_keeper(counter)
+		_counter_look_cell = NONE
+		return
+	var keeper := _counter_keeper_seen
+	var player := _local_player()
+	var gone := not is_instance_valid(keeper) or not keeper.spawned or (player != null and keeper.zone != player.zone)
+	if not gone:
+		if World.distance(keeper.tile, counter.tile) <= 1:
+			_counter_look_cell = NONE
+			return
+		if keeper.tile == _counter_look_cell:
+			return
+		_counter_look_cell = keeper.tile
+	else:
+		_counter_keeper_seen = null
+		_counter_look_cell = NONE
+	if player != null:
+		World.command(player, "barter", {"shop": str(counter.get_path())})
+
+
+## The merchant who keeps shop counter [param counter]: a Resident of trade "merchant" within 1 cell of it, the nearest; null for none.
+func _counter_keeper(counter: GridEntity) -> Resident:
+	var best: Resident = null
+	for entity in World.get_entities():
+		if entity is Resident and entity.spawned and str(entity.trade) == "merchant" and World.distance(entity.tile, counter.tile) <= 1 \
+				and (best == null or World.distance(entity.tile, counter.tile) < World.distance(best.tile, counter.tile)):
+			best = entity
+	return best
+
+
+## Where a walk to shop counter [param counter] (or to the merchant [param keeper] who fronts it) ends (765 amended, TASK 74): on the
+## customers' side, never round behind it: the nearest free, unburnt cell to [param from] within 1 cell of the counter whose offset from it
+## lies the way the counter lies from the keeper (a positive dot with counter - keeper: the front row, three cells) and from which the
+## keeper sees. NONE with no keeper or no such cell free: the caller's _beside.
+func _counter_stand(counter: GridEntity, from: Vector2i, keeper: GridEntity = null) -> Vector2i:
+	if keeper == null:
+		keeper = _counter_keeper(counter)
+	if keeper == null or not is_instance_valid(counter):
+		return NONE
+	var away := counter.tile - keeper.tile
+	var best := NONE
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var offset := Vector2i(dx, dy)
+			if offset == Vector2i.ZERO or offset.x * away.x + offset.y * away.y <= 0:
+				continue
+			var cell := counter.tile + offset
+			if not World.is_free(cell) or World.is_burning(cell) or not keeper_sees(cell, keeper.tile, String(keeper.zone)):
+				continue
+			if best == NONE or World.distance(from, cell) < World.distance(from, best) \
+					or World.distance(from, cell) == World.distance(from, best) and Vector2(from).distance_to(Vector2(cell)) < Vector2(from).distance_to(Vector2(best)):
+				best = cell
+	return best
 
 
 ## 722, ui's side: a double-click on slot [param index] of the player's

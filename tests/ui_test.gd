@@ -51,6 +51,7 @@ func _ready() -> void:
 	_test_remake_section()
 	_test_remake_tab_caption()
 	await _test_docked_remake()
+	await _test_unattended_counter()
 	await _test_world_map()
 	_test_town_sheet()  # After the map's test: the sheet's names build the map's graph (place_words).
 	_test_town_window()
@@ -2587,6 +2588,154 @@ func _test_docked_remake() -> void:
 	counter.free()
 	World.despawn(keeper)
 	keeper.queue_free()
+
+
+## 765 amended (TASK 74): a shop counter nobody fronts. The answer "unattended" shuts an open store window silently (no foot, no chat line, no
+## error sound), a press on a counter opens its window on the first "barter" answer and never on an "unattended" one, and the window is titled by
+## the merchant who fronts the counter.
+func _test_unattended_counter() -> void:
+	print("== a shop counter nobody fronts: the window shuts on the answer, silent; a press opens on the answer (765 amended, TASK 74) ==")
+	var me: Player = _main._local_player()
+	var window: BarterPanel = _main.barter_panel
+	if me == null or window == null:
+		print("  (no player in this scene: skipped)")
+		return
+	window.close()
+	var counter := Chest.new()
+	counter.shop = true
+	counter.name = "Counter_unattended"
+	_main.add_child(counter)
+	var path := str(counter.get_path())
+	var errors: Array[String] = []
+	var shut: Array[int] = [0]
+	window.refused.connect(func(why: String) -> void: errors.append(why))
+	window.closed.connect(func() -> void: shut[0] += 1)
+	# An open store window on the counter, then the answer.
+	window.open(counter, "")
+	window.show_barter({"shop": path, "town": "Umbrage", "gold": 24, "goods": [], "buys": {}, "pack": [], "why": ""})
+	var chat_was := window.chat_shown().duplicate()
+	window.show_barter({"shop": path, "town": "Umbrage", "gold": 24, "goods": [], "buys": {}, "pack": [], "why": "unattended"})
+	_check(not window.is_open() and shut[0] == 1 and errors.is_empty() and window.foot_shown() == "" and window.chat_shown() == chat_was,
+		"the \"barter\" answer 'unattended' shuts the open store window: once, no error sound, no foot, no chat line (open %s, closed %d, refused %s, foot '%s')" % [window.is_open(), shut[0], errors, window.foot_shown()])
+	window.open(counter, "")
+	window.show_counter({"kind": "shop", "gold": 24, "jobs": [], "working": [], "waiting": [], "why": "unattended"})
+	_check(not window.is_open() and shut[0] == 2 and errors.is_empty() and window.foot_shown() == "", "the \"counter\" answer 'unattended' shuts it the same (closed %d, refused %s)" % [shut[0], errors])
+	window.open(counter, "")
+	window.show_barter({"shop": path, "town": "Umbrage", "gold": 24, "goods": [], "buys": {}, "pack": [], "why": "too far from the counter"})
+	_check(window.is_open() and errors == ["too far from the counter"] and shut[0] == 2 and window.foot_shown() != "",
+		"any other why is as it was: the window stays, the foot says it, the error sounds (%s, foot '%s')" % [errors, window.foot_shown()])
+	window.close()
+	# The old shop panel: a drop at the counter answered 'unattended' is no refusal.
+	var shop_panel: ShopPanel = _main.shop_panel
+	var shop_errors: Array[String] = []
+	shop_panel.refused.connect(func(why: String) -> void: shop_errors.append(why))
+	shop_panel.open(counter)
+	shop_panel.show_shop({"shop": path, "town": "Umbrage", "gold": 5, "goods": [], "offers": {}, "why": "unattended"})
+	_check(shop_errors.is_empty() and shop_panel.why_shown() == "", "a thing put on the counter answered 'unattended': no error sound, no why text (%s, '%s')" % [shop_errors, shop_panel.why_shown()])
+	shop_panel.show_shop({"shop": path, "town": "Umbrage", "gold": 5, "goods": [], "offers": {}, "why": "not enough gold (5)"})
+	_check(shop_errors == ["not enough gold (5)"], "and any other why still refuses (%s)" % [shop_errors])
+	shop_panel.open(null)
+	# A press: the window opens on the first answer, titled by the merchant at the counter, and never on 'unattended'.
+	var keeper: Resident = load(Main.RESIDENT).new()
+	keeper.name = "UiUnattendedEdda"
+	keeper.person = "Edda"
+	keeper.trade = "merchant"
+	var cell: Vector2i = _main._beside(me.tile, Vector2i(-1000, -1000))
+	if cell == Main.NONE or not World.spawn(keeper, cell):
+		_check(false, "a merchant stands beside the player")
+		counter.free()
+		return
+	if not keeper.is_inside_tree():
+		_main.add_child(keeper)
+	counter.tile = cell + Vector2i(0, 1)
+	var sent: Array[String] = []
+	var spy := func(_who: GridEntity, name: String, args: Dictionary) -> void:
+		sent.append("%s %s" % [name, args.get("do", "")])
+	World.command_received.connect(spy)
+	var barter_answer := {"shop": path, "town": "Umbrage", "gold": 24, "goods": [], "buys": {}, "pack": [], "why": ""}
+	_main.close_other()
+	_main.open_other(counter)  # This scene's world may answer on the spot (a listen server); what it answers is the server's rule, not this row's.
+	_check(sent.has("barter "), "a press on the counter sends the barter look (%s)" % [sent])
+	_main.close_other()
+	_main._counter_wanted = counter  # The press waiting on its answer (a joined client's round trip).
+	_main._counter_wanted_until = Time.get_ticks_msec() + Main.COUNTER_ANSWER_MSEC
+	errors.clear()
+	_check(not window.is_open(), "before the answer: no window")
+	_main._on_counter_told({"counter": path, "kind": "shop", "gold": 24, "jobs": [], "working": [], "waiting": [], "why": "unattended"})
+	_main._on_barter_told({"shop": path, "town": "Umbrage", "gold": 24, "goods": [], "buys": {}, "pack": [], "why": "unattended"})
+	_check(not window.is_open() and _main._counter_wanted == null and errors.is_empty(), "its first answer 'unattended': no window opened, the want gone, nothing said")
+	# Any other why opens none either (the window opens only on an answer whose why is empty: it never opens to show a refusal).
+	_main._counter_wanted = counter
+	_main._counter_wanted_until = Time.get_ticks_msec() + Main.COUNTER_ANSWER_MSEC
+	_main._on_barter_told({"shop": path, "town": "Umbrage", "gold": 24, "goods": [], "buys": {}, "pack": [], "why": "too far from the counter"})
+	_check(not window.is_open() and _main._counter_wanted == null and errors.is_empty() and window.foot_shown() == "", "its first answer 'too far from the counter': no window opened, the want gone, nothing said")
+	_main._counter_wanted = counter
+	_main._counter_wanted_until = Time.get_ticks_msec() + Main.COUNTER_ANSWER_MSEC
+	_main._on_barter_told(barter_answer)
+	_check(window.is_open() and window.with == counter and window.title_shown() == "Edda" and _main._counter_wanted == null,
+		"its first answer without a why: the store window opens on the counter, titled by the merchant at it (open %s, title '%s')" % [window.is_open(), window.title_shown()])
+	# He leaves his post with the window merely open (ui-design's look, 12:21): nothing asks the server, so the client asks once.
+	var home := keeper.tile
+	sent.clear()
+	_main._update_counter_keeper()
+	_check(sent.is_empty() and _main._counter_keeper_seen == keeper, "the keeper at his counter, the window open: nothing is sent (%s)" % [sent])
+	# He steps off, still within the server's reach (3 cells): its answer is clean and the window stays, so the look goes again with each step.
+	World._relocate(keeper, home + Vector2i(2, 0))
+	_main._update_counter_keeper()
+	_check(sent == ["barter "] and _main._counter_keeper_seen == keeper and window.is_open(), "he steps off to 2 cells: one barter look (%s), a clean answer leaves the window open" % [sent])
+	_main._update_counter_keeper()
+	_main._update_counter_keeper()
+	_check(sent.size() == 1, "standing still off the counter sends none more (%d sent)" % sent.size())
+	World._relocate(keeper, home + Vector2i(4, 0))
+	_main._update_counter_keeper()
+	_check(sent.size() == 2, "he steps to 4 cells: another look (%d sent)" % sent.size())
+	World._relocate(keeper, home)
+	_main._update_counter_keeper()
+	_check(sent.size() == 2 and _main._counter_keeper_seen == keeper, "back at the counter: quiet again (%d sent)" % sent.size())
+	World._relocate(keeper, home + Vector2i(3, 0))
+	_main._update_counter_keeper()
+	_check(sent.size() == 3, "and off it again: a look again (%d sent)" % sent.size())
+	World._relocate(keeper, home)
+	_main._update_counter_keeper()
+	keeper.queue_free()
+	World.despawn(keeper)
+	_main._update_counter_keeper()
+	_check(sent.size() == 4 and _main._counter_keeper_seen == null, "he is gone: one look (%d sent), the check disarmed" % sent.size())
+	_main._update_counter_keeper()
+	_check(sent.size() == 4, "and nothing after (%d sent)" % sent.size())
+	_main._on_barter_told({"shop": path, "town": "Umbrage", "gold": 24, "goods": [], "buys": {}, "pack": [], "why": "unattended"})
+	_check(not window.is_open(), "he walks off and the next answer is 'unattended': the open window shuts")
+	_main._counter_wanted = counter
+	_main._counter_wanted_until = Time.get_ticks_msec() + Main.COUNTER_ANSWER_MSEC
+	_main._on_barter_told(barter_answer)
+	_check(window.is_open() and window.title_shown() == BarterPanel.title_words(""), "no merchant at the counter: the window is titled as before ('%s')" % window.title_shown())
+	# E facing the counter with the pointer on nothing (ui-design's c5_key_e): the faced drawn shop counter is what E opens.
+	var faced_from := me.tile
+	var faced_at := faced_from + Vector2i(0, 1)
+	me.facing = Vector2i(0, 1)
+	if counter.spawned:
+		World._relocate(counter, faced_at)
+	else:
+		World.spawn(counter, faced_at)  # The world's own entity at the cell faced (get_entity_at finds only spawned ones).
+	_main.close_other()
+	_main._counter_wanted = null
+	sent.clear()
+	_main._press_e()
+	_main._release_e()
+	_check(_main._e_target == counter and sent.has("barter "),
+		"E pressed facing a shop counter, the pointer on nothing, targets it and asks for its window (target %s, sent %s)" % [_main._e_target, sent])
+	# On this base the world answers a counter with no merchant at it: the window opens. Economy's fronted-counter rule turns this row (nobody
+	# fronting: \"unattended\", no window): with a fronting merchant it opens, without one it does not.
+	_check(window.is_open() and window.with == counter, "(the row economy's rule turns: with no merchant at the counter this base's world answers, and the window opens (open %s))" % window.is_open())
+	_main.close_other()
+	me.facing = Vector2i(0, -1)
+	_main._press_e()
+	_check(_main._e_target != counter, "and facing away from it, E does not")
+	_main._release_e()
+	_main.close_other()
+	World.command_received.disconnect(spy)
+	World.despawn(counter)
+	counter.free()
 
 
 func _test_world_map() -> void:

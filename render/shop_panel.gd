@@ -113,6 +113,8 @@ func show_shop(data: Dictionary) -> void:
 	_goods = data.get("goods", []) if data.get("goods") is Array else []
 	_offers = data.get("offers", {}) if data.get("offers") is Dictionary else {}
 	_why = str(data.get("why", ""))
+	if _why == BarterPanel.UNATTENDED:
+		_why = ""  # 765 amended (TASK 74): nobody fronts the counter, a thing put on it stays in hand: silent, no error sound.
 	if not _why.is_empty():
 		refused.emit(_why)
 	_rebuild()

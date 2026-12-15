@@ -57,6 +57,7 @@ func _ready() -> void:
 		_test_solid_goal()
 		_test_solid_hold()
 		_test_door_talk()
+		_test_counter_front()
 		_test_stand_cell_routes()
 		_test_no_route()
 		_test_first_click_reads_no_level()
@@ -502,6 +503,84 @@ func _building_at(from_level: Dictionary, cell: Vector2i) -> Dictionary:
 ## 935 amended (3): a click on one at work in the one cell inside his shut door (the healer by day, the wilds' (152, 233)): the cells
 ## beside him are walled in by his own body, so the stand cell has no route and the click did nothing; now the walk is at his own cell
 ## (a route to an occupied goal exists, a free body opens a door by walking at it). With a stand cell that has a route: unchanged.
+## 765 amended (TASK 74): a press on a merchant at his shop counter, or on the counter, walks to the counter's front (the customers' side), never
+## beside him behind it (perf's look5: a far press ended on (195, 195), his own row).
+func _test_counter_front() -> void:
+	print("\n== a press on the merchant at his counter walks to its front (765 amended, TASK 74) ==")
+	var player := _player()
+	if player == null:
+		_check(false, "a player")
+		return
+	var counter: Chest = null
+	var keeper: Resident = null
+	for entity: GridEntity in World.get_entities():
+		if entity is Chest and (entity as Chest).shop and entity.spawned and counter == null:
+			counter = entity
+		if entity is Resident and str(entity.trade) == "merchant" and entity.spawned and keeper == null:
+			keeper = entity
+	var square := Vector2i(193, 196)
+	if counter == null:
+		counter = _main._spawn({"script": "res://sim/chest.gd", "name": "CounterFront", "tile": square}) as Chest
+		counter.shop = true
+	if keeper == null:
+		keeper = _main._spawn({"script": Main.RESIDENT, "name": "KeeperFront", "tile": square + Vector2i(0, -1)}) as Resident
+		keeper.trade = "merchant"
+	World._relocate(counter, square)
+	World._relocate(keeper, square + Vector2i(0, -1))
+	var front: Array[Vector2i] = [square + Vector2i(-1, 1), square + Vector2i(0, 1), square + Vector2i(1, 1)]
+	var wrong: Array[String] = []
+	for from: Vector2i in [Vector2i(187, 197), Vector2i(200, 199), Vector2i(193, 206), Vector2i(193, 190), Vector2i(195, 195), Vector2i(205, 198)]:
+		var stand: Vector2i = _main._stand_to_talk(keeper, from)
+		if not front.has(stand):
+			wrong.append("%s -> %s" % [from, stand])
+	_check(wrong.is_empty(), "a press on the merchant at (193, 195) from six places: the stand is the counter's front row %s, never his row or behind the counter%s" % [front, "" if wrong.is_empty() else "; WRONG: %s" % [wrong]])
+	_check(not front.has(_main._beside(keeper.tile, Vector2i(205, 198))), "the premise: the plain cell beside him, which main gave, is %s from (205, 198), not the front row" % _main._beside(keeper.tile, Vector2i(205, 198)))
+	var wrong_counter: Array[String] = []
+	for from: Vector2i in [Vector2i(187, 197), Vector2i(193, 190), Vector2i(205, 198)]:
+		var stand_at: Vector2i = _main._counter_stand(counter, from)
+		if not front.has(stand_at):
+			wrong_counter.append("%s -> %s" % [from, stand_at])
+	_check(wrong_counter.is_empty(), "a press or E on the counter itself from three places: the same front row%s" % ["" if wrong_counter.is_empty() else "; WRONG: %s" % [wrong_counter]])
+	# The front row held by bodies: the fallback is the plain cell beside him, as before.
+	var holders: Array[GridEntity] = []
+	for cell: Vector2i in front:
+		var holder := _main._spawn({"script": Main.RESIDENT, "name": "Holder%d_%d" % [cell.x, cell.y], "tile": cell}) as GridEntity
+		holders.append(holder)
+	var held_stand: Vector2i = _main._stand_to_talk(keeper, Vector2i(193, 206))
+	_check(held_stand != Main.NONE and not front.has(held_stand), "all three front cells held: the plain cell beside him, %s, as before" % held_stand)
+	for holder: GridEntity in holders:
+		World.despawn(holder)
+	_main._free_taken_over(player)
+	# The walk itself (ui-design's look: a press from the east ended at (195, 196), (195, 197), (195, 195), the window opening as the walk came
+	# within earshot of him): from three places east the talk waits cell by cell for the walk and opens only once it is over, on the front row.
+	for from: Vector2i in [Vector2i(196, 195), Vector2i(196, 194), Vector2i(197, 197)]:
+		World._relocate(player, from)
+		_main._free_taken_over(player)
+		_main._talk_wanted = null
+		_main._talk_to(player, keeper)
+		var route: Array = (_main._free.get("path", []) as Array).duplicate()
+		_check(_main._talk_wanted == keeper and not route.is_empty(), "from %s the press walks (%d cells) and the talk is wanted, not opened" % [from, route.size()])
+		var early := -1
+		for i in route.size():
+			World._relocate(player, route[i])
+			_main._free["path"] = route.slice(i + 1)
+			_main._update_talk()
+			if _main._talk_wanted == null and i < route.size() - 1 and early < 0:
+				early = i
+		_check(early < 0, "from %s: the talk never opened before the walk's last cell (opened at step %d of %d)" % [from, early, route.size()])
+		_check(_main._talk_wanted == null and front.has(player.tile), "from %s: it opened at the walk's end, on the front row (stood at %s)" % [from, player.tile])
+		_main.barter_panel.close()  # His window, opened by the talk, shut again: later rows read the hold with no window open.
+		_main._free_taken_over(player)
+	# Already on the front row: it opens at once, no walk.
+	World._relocate(player, square + Vector2i(1, 1))
+	_main._free_taken_over(player)
+	_main._talk_wanted = null
+	_main._talk_to(player, keeper)
+	_check(_main._talk_wanted == null, "standing on the front row already: the talk opens at once")
+	_main.barter_panel.close()
+	_main._free_taken_over(player)
+
+
 func _test_door_talk() -> void:
 	print("
 == a click on one behind a shut door walks at him; with a way to the stand cell, as before (935 amended (3)) ==")

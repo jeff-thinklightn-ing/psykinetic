@@ -75,6 +75,9 @@ const SERVICE_NAMES := {"care": "Healing", "bless": "Blessing", "reforge": "Rema
 const WORK_VERBS := {"bless": "Bless", "reforge": "Remake", "mend": "Mend"}
 ## The counter's title by its kind (CounterPanel's before 765).
 const COUNTER_TITLES := {"temple": "The temple's counter", "shop": "The smith's counter"}
+## The "why" a barter, trade, counter or shop answer carries when nobody fronts the shop counter (economy's fronted-counter rule, 560 amended,
+## unlanded: a key, no words): the window shuts on it, silent (765 amended, TASK 74), and a press on a counter opens none.
+const UNATTENDED := "unattended"
 ## The ways into the healer's care (584 amended; Jeff: 10 gold, 5 herbs or 5
 ## antlers handed to him): a square each while its price is above 0.
 const CARE_PAYS: Array[String] = ["gold", "herbs", "antlers"]
@@ -921,6 +924,9 @@ func show_barter(given: Dictionary) -> void:
 		return
 	if is_instance_valid(with) and with.is_inside_tree() and not for_path(given, str(with.get_path())):
 		return
+	if str(given.get("why", "")) == UNATTENDED:
+		_shut_unattended()
+		return
 	data = given
 	purse = int(given.get("gold", purse))
 	_sheet_since = -1  # The sheet is in: the window is drawn now, in the right form.
@@ -1104,10 +1110,21 @@ func gift_rows() -> Array:
 	return out
 
 
+## Nobody fronts the counter any more (he walked off, he sleeps): the window shuts as its close mark does (Main's close_other), with no words in
+## the foot, no line in the chat and no error sound.
+func _shut_unattended() -> void:
+	_pending = {}
+	closed.emit()
+	close()
+
+
 ## The counter message (economy's, 438) for the counter open; a pick no
 ## longer offered is dropped; a refusal's why shown and said.
 func show_counter(given: Dictionary) -> void:
 	if not _open:
+		return
+	if str(given.get("why", "")) == UNATTENDED:
+		_shut_unattended()
 		return
 	counter = given
 	if given.has("gold"):
