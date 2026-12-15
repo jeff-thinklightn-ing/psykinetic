@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3217)
+## Lines in the code (3223)
 
 ### companions (Pip, Wren, Nix) (740)
 
@@ -1159,7 +1159,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | [spawn] %s is not a GridEntity script; using the base class | `entities/entity_factory.gd` script_for() |
 |  | [spawn] unknown shape %s; drawing a capsule | `entities/entity_factory.gd` shape_for() |
 
-### other (net) (61)
+### other (net) (66)
 
 | | Line | Where |
 |---|---|---|
@@ -1177,6 +1177,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | client out of date | `net/net.gd` authenticate() |
 |  | server out of date | `net/net.gd` authenticate() |
 |  | build mismatch: this client and the server are different builds of v%s | `net/net.gd` authenticate() |
+|  | client out of date | `net/net.gd` authenticate() |
 |  | bad player id | `net/net.gd` authenticate() |
 |  | reserved player id | `net/net.gd` authenticate() |
 |  | too many wrong tokens: try again later | `net/net.gd` _on_peer_connected() |
@@ -1205,10 +1206,14 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | client out of date | `net/self_update.gd` refusal() |
 |  | the server is the one behind | `net/self_update.gd` refusal() |
 |  | server out of date | `net/self_update.gd` refusal() |
+|  | it already said it stays | `net/self_update.gd` refusal() |
 |  | the server's v%s is not newer than this v%s | `net/self_update.gd` refusal() |
-|  | not an exported game | `net/self_update.gd` refusal() |
-|  | no %s beside the game | `net/self_update.gd` refusal() |
-|  | it updated %d s ago, and does at most once in %d s | `net/self_update.gd` refusal() |
+|  | not an exported game | `net/self_update.gd` cannot() |
+|  | no %s beside the game | `net/self_update.gd` cannot() |
+|  | it joins this machine's own server | `net/self_update.gd` cannot() |
+|  | started by a test, tour or bench (%s) | `net/self_update.gd` cannot() |
+|  | it updated %d s ago, and does at most once in %d s | `net/self_update.gd` cannot() |
+|  | This game is v%s and the server runs v%s%s. Joining with this one. | `net/self_update.gd` stay_line() |
 |  | v%s updated itself at %s | `net/self_update.gd` start() |
 |  | finding v%s | `net/self_update.gd` begin() |
 |  | User-Agent: psykinetic-updater | `net/self_update.gd` begin() |
@@ -2277,7 +2282,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (864)
+### server and windows (865)
 
 | | Line | Where |
 |---|---|---|
@@ -2295,6 +2300,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | paused: "." steps one tick | `main.gd` tuning_key() |
 |  | zone reset %s | `main.gd` _reset_hall() |
 |  | connecting to %s:%d | `main.gd` _play() |
+|  | %s \u00b7 you have v%s | `main.gd` own_build_words() |
 |  | %d player%s | `main.gd` server_status_words() |
 |  | not taking players now | `main.gd` server_status_words() |
 |  | out of date: updates when you join | `main.gd` server_status_words() |
