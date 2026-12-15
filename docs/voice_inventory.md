@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3223)
+## Lines in the code (3229)
 
 ### companions (Pip, Wren, Nix) (740)
 
@@ -1230,7 +1230,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | [smooth] by body: %s; swaps %d | `net/smooth_meter.gd` bodies_report() |
 |  | [state] restored: %d keys; %s | `net/snapshot.gd` restored_line() |
 
-### other (render) (214)
+### other (render) (220)
 
 | | Line | Where |
 |---|---|---|
@@ -1264,6 +1264,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s won't take that. | `render/barter_panel.gd` WONT_TAKE_LINE |
 |  | The town has enough of that. | `render/barter_panel.gd` ENOUGH_LINE |
 |  | %s is asleep. Come back by day. | `render/barter_panel.gd` ASLEEP_LINE |
+|  | From the town | `render/barter_panel.gd` REMAKE_FROM |
+|  | At the forge | `render/barter_panel.gd` REMAKE_FORGE |
+|  | %s, from your %s | `render/barter_panel.gd` REMAKE_FROM_YOURS |
 |  | too far away | `render/barter_panel.gd` FAR_WORDS |
 |  | For %s: %d of %d %s | `render/barter_panel.gd` give_lines() |
 |  | Pays %d gold | `render/barter_panel.gd` give_lines() |
@@ -1275,6 +1278,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | Pay (%d %s) | `render/barter_panel.gd` pay_words() |
 |  | You need %d more gold. | `render/barter_panel.gd` shortfall_words() |
 |  | %d of %d to give | `render/barter_panel.gd` stack_words() |
+|  | the fee is | `render/barter_panel.gd` remake_state() |
+|  | %s, being worked | `render/barter_panel.gd` remake_state() |
 |  | the town has enough of that | `render/barter_panel.gd` toggle_give() |
 |  | %s %s gold %s | `render/barter_panel.gd` boxes_shown() |
 |  | %s %s %s%s | `render/barter_panel.gd` boxes_shown() |
@@ -1357,6 +1362,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s %s kg: %s (+%d%%) | `render/pack_panel.gd` part_words() |
 |  | charges %d of %d | `render/pack_panel.gd` charges_words() |
 |  | Return to %s. | `render/quest_panel.gd` RETURN_WORDS |
+|  | %s %s %s | `render/remake_section.gd` shown() |
 |  | Shop: nothing for sale | `render/shop_panel.gd` _rebuild() |
 |  | %s %d gold | `render/shop_panel.gd` _rebuild() |
 |  | The town pays: %s (put it in the counter) | `render/shop_panel.gd` _rebuild() |
