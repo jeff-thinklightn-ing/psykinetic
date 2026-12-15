@@ -386,7 +386,9 @@ func walk_to(at: Vector2i, near := 0, seconds := 60.0) -> bool:
 		log_line("  no way there (%s walkable: %s); nearest reachable %s, %d cells off" % [
 			at, World.is_walkable(at), nearest.back() if not nearest.is_empty() else cell(),
 			World.distance(nearest.back() if not nearest.is_empty() else cell(), at)])
-	var leg := _leg_toward(at)
+	var leg := await _leg_in_sight(at)
+	if leg == NO_LEG:
+		return false
 	await click(leg)
 	while Time.get_ticks_msec() < until:
 		await frames(1)
@@ -396,7 +398,9 @@ func walk_to(at: Vector2i, near := 0, seconds := 60.0) -> bool:
 		if me() != null and World.distance(cell(), at) <= near:
 			return true
 		if leg != at and World.distance(cell(), leg) <= 1:
-			leg = _leg_toward(at)  # The leg walked: the next.
+			leg = await _leg_in_sight(at)  # The leg walked: the next.
+			if leg == NO_LEG:
+				return false
 			await click(leg)
 		if cell() != last:
 			last = cell()
@@ -421,7 +425,9 @@ func walk_to(at: Vector2i, near := 0, seconds := 60.0) -> bool:
 					await tap_e_door(door)
 					await seconds(1.0)
 					break
-			leg = _leg_toward(at)
+			leg = await _leg_in_sight(at)
+			if leg == NO_LEG:
+				return false
 			await click(leg)
 	return me() != null and World.distance(cell(), at) <= near
 
@@ -432,7 +438,85 @@ func walk_to(at: Vector2i, near := 0, seconds := 60.0) -> bool:
 ## (or there is none, so the click is as a player's).
 func _leg_toward(at: Vector2i) -> Vector2i:
 	var route := World.walk_path(cell(), at, me())
-	return route[CLICK_LEG - 1] if route.size() > CLICK_LEG else at
+	if DisplayServer.get_name() == "headless" or main._client3d == null:
+		return route[CLICK_LEG - 1] if route.size() > CLICK_LEG else at
+	# In a window a click refuses a cell off the screen (935 amended (9)), and a leg of CLICK_LEG reaches past what the low camera
+	# shows at 1920x1080 (about 16 to 20 cells; 935 amended (14)): the farthest route cell, up to CLICK_LEG, that reads on the
+	# screen, as a player clicks within sight. None on the screen: NO_LEG (_leg_in_sight turns the camera).
+	if route.is_empty():
+		return at if not is_nan(screen_point(at).x) else NO_LEG
+	var reach := mini(route.size(), CLICK_LEG)
+	for i in range(reach - 1, -1, -1):
+		if not is_nan(screen_point(route[i]).x):
+			_leg_seen(i + 1, reach)
+			return route[i]
+	return NO_LEG
+
+
+## What _leg_toward gives when no route cell reads on the screen.
+const NO_LEG := Vector2i(-100000, -100000)
+## A windowed run's legs (935 amended (14)): the least and most cells a leg took, how many, and how many fell short of the route's
+## reach; logged every 25 legs, so a walk that crawls is seen in the tour's log.
+var legs := {"least": 1 << 30, "most": 0, "count": 0, "short": 0}
+## Whether the bot holds the turn key now (released on every way out, _exit_tree too).
+var _turn_held := false
+
+
+func _leg_seen(n: int, reach: int) -> void:
+	legs["least"] = mini(int(legs["least"]), n)
+	legs["most"] = maxi(int(legs["most"]), n)
+	legs["count"] = int(legs["count"]) + 1
+	if n < reach:
+		legs["short"] = int(legs["short"]) + 1
+	if int(legs["count"]) % 25 == 0:
+		log_line("legs so far: least %d, most %d, %d legs, %d short of the route's reach" % [legs["least"], legs["most"], legs["count"], legs["short"]])
+
+
+## The next leg toward [param at] on the screen; with none (the low camera facing away, 935 amended (14)), the camera turned as a
+## player turns it: the turn key held (D, parsed as a key event: Main._drive_camera_keys reads it) until a route cell reads on the
+## screen or one full turn's time has passed, let go, Main's settle waited out, then the leg again. NO_LEG when the turn found none
+## (one line; the walk gives up rather than click each frame) or the controls are not the click scheme (the keys turn nothing).
+func _leg_in_sight(at: Vector2i) -> Vector2i:
+	var leg := _leg_toward(at)
+	if leg != NO_LEG:
+		return leg
+	var view: Node = main._client3d
+	if Net.controls != "click":
+		log_line("turn: no route cell on the screen from %s toward %s, and the controls are \"%s\", not click: no turn; the walk gives up" % [cell(), at, Net.controls])
+		return NO_LEG
+	var yaw0 := float(view.get("yaw"))
+	var t0 := Time.get_ticks_msec()
+	_hold_turn(true)
+	await until(func() -> bool: return _leg_toward(at) != NO_LEG, 360.0 / float(view.get("TURN_RATE")) + 0.25)
+	_hold_turn(false)
+	var held := (Time.get_ticks_msec() - t0) / 1000.0
+	# Main's settle (Client3D.end_turn): the yaw unchanged a frame, 3 s at most.
+	var last := NAN
+	var settle_end := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < settle_end and not is_equal_approx(float(view.get("yaw")), last):
+		last = float(view.get("yaw"))
+		await frames(1)
+	await frames(2)
+	leg = _leg_toward(at)
+	log_line("turn at %s toward %s: D held %.2f s, yaw %.1f -> %.1f; %s" % [cell(), at, held, yaw0, float(view.get("yaw")),
+		"the leg %s on the screen" % leg if leg != NO_LEG else "still no route cell on the screen: the walk gives up"])
+	return leg
+
+
+## The turn key (the "right" action's, D by default) pressed or let go as a parsed key event, as a player's.
+func _hold_turn(on: bool) -> void:
+	if on == _turn_held:
+		return
+	_turn_held = on
+	var event := InputEventKey.new()
+	event.keycode = Keys.code("right") as Key
+	event.physical_keycode = Keys.code("right") as Key
+	event.pressed = on
+	Input.parse_input_event(event)
+
+
+func _exit_tree() -> void:
+	_hold_turn(false)
 
 
 ## Fights [param foe] as a player does: a left click on it (Main's click:
@@ -475,7 +559,16 @@ func fight(foe: GridEntity, most := 60.0, flee_at := 0.0, reclick := 1.5) -> Str
 		if flee_at > 0.0 and most_hp > 0 and float(player.get("hp")) / most_hp < flee_at:
 			log_line("  fled at hp %d" % int(player.get("hp")))
 			return "fled"
-		await click(foe.tile)
+		if DisplayServer.get_name() != "headless" and main._client3d != null and is_nan(screen_point(foe.tile).x):
+			# In a window a click on a foe's cell off the screen is refused (935 amended (9)): walked toward a leg at a time, as a
+			# player walks till the foe can be clicked (935 amended (14)); no leg on the screen even after a turn: lost sight.
+			var leg := await _leg_in_sight(foe.tile)
+			if leg == NO_LEG:
+				log_line("  lost sight of it: its cell %s off the screen and no leg toward it on the screen" % foe.tile)
+				return "lost"
+			await click(leg)
+		else:
+			await click(foe.tile)
 		await seconds(reclick)
 	log_line("  timeout (its hp %s)" % [foe.get("hp") if is_instance_valid(foe) and "hp" in foe else "?"])
 	return "timeout"
@@ -659,8 +752,9 @@ func still(name: String, yaw := NAN, low := true) -> String:
 	DirAccess.make_dir_recursive_absolute(own_dir())
 	var error := image.save_png(path) if image != null and not image.is_empty() else ERR_UNAVAILABLE
 	var player := me()
-	log_line("still %s: %s (at %s in %s, hour %.1f, yaw %s, %s)" % [name, path if error == OK else "FAILED %d" % error,
-		cell(), zone(), DayNight.hour(DayNight.now()), yaw, "low" if low else "high"])
+	log_line("still %s: %s (at %s in %s, hour %.1f, yaw %s, %s; the camera's yaw %s, zoom %s)" % [name, path if error == OK else "FAILED %d" % error,
+		cell(), zone(), DayNight.hour(DayNight.now()), yaw, "low" if low else "high", "%.1f" % float(view.get("yaw")) if view != null else "-",
+		"%.2f" % float(view.get("zoom")) if view != null else "-"])
 	return path if error == OK else ""
 
 
