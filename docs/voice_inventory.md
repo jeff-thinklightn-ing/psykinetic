@@ -48,9 +48,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3229)
+## Lines in the code (3235)
 
-### companions (Pip, Wren, Nix) (740)
+### companions (Pip, Wren, Nix) (746)
 
 | | Line | Where |
 |---|---|---|
@@ -147,10 +147,16 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | You're in a bad way. There's warmth at %s; I'll take you there, if you like. | `sim/companion.gd`  |
 |  | That wants rest. Come on, %s isn't far. Follow me? | `sim/companion.gd`  |
 |  | %s sells bandaging kits at the stall by the store. You'd do well to have one. | `sim/companion.gd` KIT_SELLER |
+|  | the store's counter | `sim/companion.gd` COUNTER_WORD |
+|  | nobody's at its counter just now, but its keeper will be back soon | `sim/companion.gd` COUNTER_BACK_SOON |
+|  | nobody's at its counter just now; its keeper is back after midday | `sim/companion.gd` COUNTER_BACK_MIDDAY |
+|  | nobody's at its counter now; its keeper is back in the morning | `sim/companion.gd` COUNTER_BACK_MORNING |
+|  | nobody keeps its counter | `sim/companion.gd` COUNTER_NOBODY |
+|  | Say too that nobody's at its counter now, and when its keeper will be back, as your Now says. | `sim/companion.gd` COUNTER_LEAD |
 |  | (?i)\\b(i'?ll\|i will\|let me\|i'?m going to\|i can\|on it)\\b | `sim/companion.gd` PROMISE |
 |  | (?i)\\b(i'?ll\|i will\|let me\|i can\|i could\|i'?d (love\|like\|be glad\|be happy) to\|shall i\|should i\|want me to\|i'?m going to\|happy to\|glad to)\\b[^.!?]*\\b((lead\|guide\|take\|bring\|walk)\\s+(you\|us)\\b\|show\\s+(you\|us)\\s+the\\s+way\|lead\\s+the\\s+way)\|\\b(follow me\|come with me)\\b | `sim/companion.gd` LEAD_OFFER |
 |  | \\b(north-east\|north-west\|south-east\|south-west\|north\|south\|east\|west)\\b | `sim/companion.gd` COMPASS_WORD |
-|  | \\b(where\|see\|look\|around\|near\|next\|here\|this\|that\|fire\|flames?\|burn\\w*\|glow\\w*\|warm\|water\|door\|crates?\|box\\w*\|boulders?\|rocks?\|carts?\|chests?\|ledges?\|edge\|drop\|stairs?\|torch\\w*\|light)\\b | `sim/companion.gd` SURROUNDINGS_WORDS |
+|  | \\b(where\|see\|look\|around\|near\|next\|here\|this\|that\|fire\|flames?\|burn\\w*\|glow\\w*\|warm\|water\|door\|crates?\|box\\w*\|boulders?\|rocks?\|carts?\|chests?\|counters?\|ledges?\|edge\|drop\|stairs?\|torch\\w*\|light)\\b | `sim/companion.gd` SURROUNDINGS_WORDS |
 |  | fire\|flame\|burn | `sim/companion.gd`  |
 |  | ledge\|edge\|drop | `sim/companion.gd`  |
 |  | the crypt guards | `sim/companion.gd`  |
@@ -495,8 +501,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | it's shut while the town's under threat | `sim/companion.gd` SHELF_SHUT |
 |  | Answer in your own words: name the store, give its way just as your Now gives it, and tell what's on its shelf as your Now tells it. | `sim/companion.gd` BUY_LEAD |
 |  | You know of no such place here. Say in your own words that you don't know of one, and stop there: guess at no place, give no way, and say nothing of what is or isn't anywhere, here included. | `sim/companion.gd` WAY_NONE |
-|  | %s lies close by. | `sim/companion.gd` ways_in() |
-|  | %s lies %s to the %s. | `sim/companion.gd` ways_in() |
+|  | %s lies close by%s. | `sim/companion.gd` ways_in() |
+|  | %s lies %s to the %s%s. | `sim/companion.gd` ways_in() |
 |  | \\b%s\\b | `sim/companion.gd` way_kind() |
 |  | %s lies close by; %s. | `sim/companion.gd` store_words() |
 |  | %s lies %s to the %s; %s. | `sim/companion.gd` store_words() |

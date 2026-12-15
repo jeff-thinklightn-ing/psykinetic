@@ -35,6 +35,7 @@ func _ready() -> void:
 	_test_guide_lore()
 	_test_here()
 	_test_ways()
+	_test_counter_words()
 	_test_in_use()
 	_test_lead_unasked()
 	_test_bank_boar()
@@ -1259,6 +1260,91 @@ func _test_here() -> void:
 	_lull(pet, player)
 
 
+## TASK 74: Umbrage's store counter trades only while its merchant fronts it (560 amended (2)), so the store's way in
+## her Now says, outside its keeper's work hours by his day, when he is back (counter_words; read at a step of each
+## kind, the world's clock unmoved), nothing in them, and that nobody keeps it while every merchant of the town is
+## away. Its fronted side ("" while one is at it) is World.counter_fronted's, economy_test's rows.
+func _test_counter_words() -> void:
+	print("\n== the store's way and its keeper: nobody sent to a counter he is not at (TASK 74) ==")
+	var shop: Chest = null
+	for entity in World.entities():
+		if entity is Chest and (entity as Chest).shop and not World.shop_place(entity).is_empty():
+			shop = entity
+	if shop == null or World.production == null:
+		_check(false, "(Umbrage's shop counter: %s)" % [shop])
+		return
+	var town := World.shop_place(shop)
+	var square: Vector2i = _main._nearest_free(Vector2i(196, 214))
+	var none := func(_id: String) -> bool: return false
+	var keepers: Array[Dictionary] = []
+	for id: String in World.production.worker_ids(town):
+		var who := World.production.worker(id)
+		if ("merchant" in who.get("trades", []) or str(who.get("type", "")) == "merchant") and not bool(who.get("away", false)):
+			keepers.append(who)
+	const ID := "test_counter_keeper"
+	var added := false
+	if keepers.is_empty():
+		added = World.production.add_worker(ID, "Keeper", ["merchant"], town, "test", "merchant")
+		keepers.append(World.production.worker(ID))
+	# A step of each kind in the day ahead: at work; off, back within the hour; off, back later.
+	var quarter := DayNight.day_steps / 96.0
+	var work := -1.0
+	var soon := -1.0
+	var later := -1.0
+	var later_back := -1.0
+	for k in range(96):
+		var at := float(World.steps) + k * quarter
+		var next := -1.0
+		for j in range(97):
+			if keepers.any(func(who: Dictionary) -> bool: return Companion.keeper_at_work(who, at + j * quarter)):
+				next = at + j * quarter
+				break
+		if next == at and work < 0.0:
+			work = at
+		elif next > at and next - at <= 4.0 * quarter and soon < 0.0:
+			soon = at
+		elif next > at + 4.0 * quarter and later < 0.0:
+			later = at
+			later_back = next
+	# Drawn as nothing (main's level till maps' line): no clause at any hour, the store's way as today (the piece lands off).
+	var art_was: Variant = shop.spawn_spec.get("art")
+	shop.spawn_spec["art"] = Level.UNDRAWN_ART
+	var off_soon := Companion.counter_words(town, soon)
+	var off_later := Companion.counter_words(town, later)
+	var off_way := Companion.ways_in("wilds", square, none, "Where can I buy a sword?")
+	shop.spawn_spec["art"] = "prop.shop_counter"
+	var at_work := Companion.counter_words(town, work)
+	var back_soon := Companion.counter_words(town, soon)
+	var back_later := Companion.counter_words(town, later)
+	var later_words := Companion.COUNTER_BACK_MORNING if DayNight.hour(later_back) < 12.0 else Companion.COUNTER_BACK_MIDDAY
+	var plain_way := Companion.ways_in("wilds", square, none, "Where can I buy a sword?")
+	var was: Dictionary[String, bool] = {}
+	for who: Dictionary in keepers:
+		was[str(who["id"])] = true
+		World.production.set_away(str(who["id"]), true)
+	var away := Companion.counter_words(town)
+	var away_way := Companion.ways_in("wilds", square, none, "Where can I buy a sword?")
+	var away_store := Companion.store_words("wilds", square)
+	for id: String in was:
+		World.production.set_away(id, false)
+	if added:
+		World.production.remove_worker(ID)
+	if art_was == null:
+		shop.spawn_spec.erase("art")
+	else:
+		shop.spawn_spec["art"] = art_was
+	_check(work >= 0.0 and soon >= 0.0 and later >= 0.0, "(a step of each kind in the day ahead: %s, %s, %s)" % [work, soon, later])
+	_check(off_soon == "" and off_later == "" and off_way.size() == 1 and not "counter" in off_way[0],
+		"the counter drawn as nothing: nothing of it at any hour, the store's way as today (%s; %s; %s)" % [off_soon, off_later, off_way])
+	_check(at_work == "" and back_soon == Companion.COUNTER_BACK_SOON and back_later == later_words,
+		"drawn, by its keeper's day: nothing in his work hours; off them, when he is back, soon or %s (%s; %s; %s)"
+			% ["in the morning" if later_words == Companion.COUNTER_BACK_MORNING else "after midday", at_work, back_soon, back_later])
+	_check(away == Companion.COUNTER_NOBODY and plain_way.size() == 1 and away_way.size() == 1 and away_way[0].ends_with("; " + away + ".")
+		and away_way[0].count("counter") == 1
+		and away_store.ends_with("; " + away + "."),
+		"every merchant of the town away: the store's way and its shelf say nobody keeps its counter (%s; %s)" % [away_way, away_store])
+	_check(Companion.counter_words("") == "" and Companion.counter_words("wilds/nowhere") == "", "no town, or no counter of it here: nothing said")
+
 func _test_ways() -> void:
 	print("\n== where to go: true ways, the hut's once found (945 amended (2), the coordinator's design on transcript 3) ==")
 	var pet := _companion()
@@ -1281,7 +1367,14 @@ func _test_ways() -> void:
 		var far := maxi(absi(at.x - from.x), absi(at.y - from.y))
 		return "%s lies %s to the %s." % [name, Companion.here_far(far), World.compass(Vector2(at - from))]
 	var temple_way: String = way.call("The temple", Vector2i(189, 201), square)
-	var store_way: String = way.call("The town's store", Vector2i(192, 195), square)
+	# TASK 74: her counter clause at this world's hour, after the store's way and its shelf (counter_words' own rows: _test_counter_words).
+	var counter := ""
+	for entity in World.entities():
+		if entity is Chest and (entity as Chest).shop and not World.shop_place(entity).is_empty():
+			counter = Companion.counter_words(World.shop_place(entity))
+	var tail := "" if counter.is_empty() else "; " + counter
+	var store_plain: String = way.call("The town's store", Vector2i(192, 195), square)
+	var store_way: String = store_plain.trim_suffix(".") + tail + "."
 	var mug_way: String = way.call("The Last Light Mughouse", mughouse, square)
 	var ways := Companion.ways_in("wilds", square, none, "Where should we go?")
 	_check(ways.size() == 3 and temple_way in ways and store_way in ways and mug_way in ways,
@@ -1320,7 +1413,7 @@ func _test_ways() -> void:
 		stock.take_from_shop(town, uid, "test")
 	var reads_before := Level.loads.duplicate()
 	var bare := Companion.store_words("wilds", square)
-	_check(not town.is_empty() and bare == store_way.trim_suffix(".") + "; its shelf is bare just now.",
+	_check(not town.is_empty() and bare == store_plain.trim_suffix(".") + "; its shelf is bare just now" + tail + ".",
 		"to buy, the shelf bare: the town's store, its way, and its shelf bare (%s; %s)" % [town, bare])
 	var bare_bread := Companion.shelf_words(town, true)
 	_check(bare_bread == "its shelf is bare just now; it has no bread, and you know of nowhere that sells any",
@@ -1330,7 +1423,7 @@ func _test_ways() -> void:
 		minted.append(stock.book.mint(id, "made", "test"))
 		stock.stock_shop(town, minted.back(), "test", "")
 	var gear := Companion.store_words("wilds", square)
-	_check(gear == store_way.trim_suffix(".") + "; on its shelf now: 2 bandaging kits and a sword, and nothing else; no food today.",
+	_check(gear == store_plain.trim_suffix(".") + "; on its shelf now: 2 bandaging kits and a sword, and nothing else; no food today" + tail + ".",
 		"gear and no food: what is on it, the most first, closed, and no food today (%s)" % gear)
 	var gear_bread := Companion.shelf_words(town, true)
 	_check(gear_bread == "on its shelf now: 2 bandaging kits and a sword, and nothing else; it has no bread, and you know of nowhere that sells any",
@@ -1339,9 +1432,9 @@ func _test_ways() -> void:
 		minted.append(stock.book.mint(id, "made", "test"))
 		stock.stock_shop(town, minted.back(), "test", "")
 	var store_line := Companion.store_words("wilds", square)
-	_check(store_line == store_way.trim_suffix(".") + "; on its shelf now: 2 roast perch, some roast meat, 2 bandaging kits and a sword, and nothing else.",
+	_check(store_line == store_plain.trim_suffix(".") + "; on its shelf now: 2 roast perch, some roast meat, 2 bandaging kits and a sword, and nothing else" + tail + ".",
 		"with food: the food first, then the rest, some roast meat, closed (%s)" % store_line)
-	_check(Companion.store_words("wilds", square, "Player: Where can I buy bread?") == store_line.trim_suffix(".") + "; it has no bread, and you know of nowhere that sells any."
+	_check(Companion.store_words("wilds", square, "Player: Where can I buy bread?") == store_line.trim_suffix(tail + ".") + "; it has no bread, and you know of nowhere that sells any" + tail + "."
 		and Companion.store_words("wilds", square, "Player: Where can I buy a sword?") == store_line,
 		"asked for bread: the shelf ends \"it has no bread, and you know of nowhere that sells any\" (voice); asked for a sword, no bread said (%s)" % Companion.store_words("wilds", square, "Where can I buy bread?"))
 	for id: String in ["dagger", "shield", "ration", "herbs"]:
@@ -1390,7 +1483,7 @@ func _test_ways() -> void:
 		"no bread in levels/items.json, so her Now's \"it has no bread\" (Companion.SHELF_NO_BREAD, sim/companion.gd) is true: a bread item now (%s) makes it false; ask voice and economy for its new words" % [breads])
 	_check(Level.loads == reads_before, "the shelf read from memory: no level read (%s -> %s)" % [reads_before, Level.loads])
 	var from_wilds := Companion.store_words("wilds", Vector2i(152, 226))
-	_check(from_wilds == str(way.call("The town's store", Vector2i(192, 195), Vector2i(152, 226))).trim_suffix(".") + "; " + many + ".",
+	_check(from_wilds == str(way.call("The town's store", Vector2i(192, 195), Vector2i(152, 226))).trim_suffix(".") + "; " + many + tail + ".",
 		"from the wilds too, its true way, its shelf the same (%s)" % from_wilds)
 	for uid: int in minted:
 		stock.take_from_shop(town, uid, "test")
@@ -1431,7 +1524,8 @@ func _test_ways() -> void:
 	var bread_now := str(bread[0]["content"]).get_slice("Now: ", 1).get_slice("
 
 ", 0)
-	_check(str(bread.back()["content"]).ends_with("[%s %s]" % [here, Companion.BUY_LEAD]) and bread_now.begins_with(here + " " + store_line)
+	var lead := Companion.BUY_LEAD + ("" if tail.is_empty() else " " + Companion.COUNTER_LEAD)  # TASK 74: the counter's lead while her Now has its clause.
+	_check(str(bread.back()["content"]).ends_with("[%s %s]" % [here, lead]) and bread_now.begins_with(here + " " + store_line)
 		and Companion.VOICE_COMPASS in str(bread[0]["content"]),
 		"to buy bread: the store and its way after where she stands in her Now, the buying lead, never what it has (%s)" % bread_now.left(240))
 	pet._exchange.append({"role": "user", "text": "Where is the blacksmith?", "speaker": who})

@@ -131,6 +131,7 @@ func _first_half() -> void:
 	_test_quiet_after_minor()
 	_test_senses()
 	_test_errands()
+	_test_store_counter()
 	_test_nobody_hears()
 	_test_card()
 	_test_growing_card()
@@ -1829,6 +1830,65 @@ func _test_growing_card() -> void:
 	pet.grown = CompanionFacts.new()
 	pet.facts_changed.emit()
 	_settle(pet)
+
+
+## TASK 74: a town's shop counter (a shop Chest) drawn (art-kit's prop.shop_counter) is the store's counter in all
+## she names (her sightings, a look, her list, her map, a look round), never a chest, and nothing she offers to
+## open or fetch from; drawn as nothing (734 amended (7)) it is not there to her at all.
+func _test_store_counter() -> void:
+	print("\n== a shop's counter drawn: the store's counter to her, never a chest; drawn as nothing, not there (TASK 74) ==")
+	_kill_monsters()
+	var owner := _player()
+	var pet := _companion()
+	var chest: Chest = null
+	for entity in World.get_entities():
+		if entity is Chest and entity.spawned:
+			chest = entity
+			break
+	if owner == null or pet == null or chest == null:
+		_check(false, "(a player, their companion and the room's chest)")
+		return
+	_settle(pet)
+	var owner_was := owner.tile
+	var pet_was := pet.tile
+	var art_was: Variant = chest.spawn_spec.get("art")
+	var shop_was := chest.shop
+	_put(owner, chest.tile + Vector2i(1, 2))
+	_put(pet, chest.tile + Vector2i(0, 2))
+	World.step()
+	var read := func() -> Dictionary:
+		var grid := pet.perception_grid()
+		return {"kind": Companion.chest_kind(chest), "sight": pet.sightings().keys(), "look": pet.look_findings(chest.tile),
+			"list": pet.perception_list(), "rows": grid.get_slice("\nKey: ", 0), "key": grid.get_slice("\nKey: ", 1),
+			"found": pet._found_in([chest.tile]),
+			"offered": pet.can_do().any(func(action: Dictionary) -> bool: return action.get("chest") == chest)}
+	var plain: Dictionary = read.call()
+	chest.shop = true
+	chest.spawn_spec["art"] = "prop.shop_counter"
+	var drawn: Dictionary = read.call()
+	chest.spawn_spec["art"] = Level.UNDRAWN_ART
+	var none: Dictionary = read.call()
+	chest.shop = shop_was
+	if art_was == null:
+		chest.spawn_spec.erase("art")
+	else:
+		chest.spawn_spec["art"] = art_was
+	_put(owner, owner_was)
+	_put(pet, pet_was)
+	World.step()
+	var counter := Companion.COUNTER_WORD
+	_check(plain["kind"] == "chest" and "chest" in plain["sight"] and "a chest" in plain["look"] and "chest" in plain["list"]
+		and "=" in plain["rows"] and plain["found"].size() == 1 and "chest" in plain["found"][0] and plain["offered"],
+		"a chest is a chest to her, and hers to open (%s)" % [plain])
+	_check(drawn["kind"] == "counter" and "counter" in drawn["sight"] and not "chest" in drawn["sight"] and counter in drawn["look"]
+		and not "a chest" in drawn["look"] and counter in drawn["list"] and not "chest" in drawn["list"] and "+" in drawn["rows"]
+		and not "=" in drawn["rows"] and ("+ " + counter) in drawn["key"] and drawn["found"] == [counter] and not drawn["offered"],
+		"a shop's counter drawn: the store's counter in her sightings, a look, her list, her map and a look round; never a chest, nothing to open (%s)" % [drawn])
+	_check(none["kind"] == "" and not "counter" in none["sight"] and not "chest" in none["sight"] and none["look"].all(
+		func(phrase: String) -> bool: return not "chest" in phrase and not "counter" in phrase) and not "chest" in none["list"]
+		and not "counter" in none["list"] and not "=" in none["rows"] and not "+" in none["rows"] and not ("+ " + counter) in none["key"]
+		and none["found"].is_empty() and not none["offered"],
+		"drawn as nothing: not there to her, in her sightings and her map too (734 amended (7)) (%s)" % [none])
 
 
 func _offer(offered: Array[Dictionary], verb: String) -> int:

@@ -472,6 +472,19 @@ const WARM_TELL: Array[String] = [
 ## name, by a town whose stall sells kits (Main's kit_seller: the stall
 ## keeper's name): voice's words.
 const KIT_SELLER := "%s sells bandaging kits at the stall by the store. You'd do well to have one."
+## A town's shop counter (Chest.shop), drawn since TASK 74 (art-kit's prop.shop_counter): her word for it
+## wherever she names what she sees, never "chest" (chest_kind; voice's words).
+const COUNTER_WORD := "the store's counter"
+## Said after the store's way in her Now when nobody fronts its counter (World.counter_fronted, 560 amended
+## (2): it trades nothing then), so she sends nobody to it at an hour its keeper is not there (counter_words,
+## TASK 74; voice's words): back soon (within the hour), after midday or in the morning by his day; a town with no
+## merchant, nobody.
+const COUNTER_BACK_SOON := "nobody's at its counter just now, but its keeper will be back soon"
+const COUNTER_BACK_MIDDAY := "nobody's at its counter just now; its keeper is back after midday"
+const COUNTER_BACK_MORNING := "nobody's at its counter now; its keeper is back in the morning"
+const COUNTER_NOBODY := "nobody keeps its counter"
+## Her lead on a buying question while her Now says nobody is at the store's counter (BUY_LEAD's, after it; voice's words).
+const COUNTER_LEAD := "Say too that nobody's at its counter now, and when its keeper will be back, as your Now says."
 const TEND_BACKOFF := 100
 ## Under this share of her hp she drinks a remedy she carries (681, the
 ## remedy: items' 682 "heal" buff).
@@ -504,7 +517,7 @@ const HEARING_RANGE := Senses.NOISE_SPEECH
 const HEAT_FELT := 1.0
 const DARK := 0.35
 ## Words in her player's that ask about what is around them.
-const SURROUNDINGS_WORDS := "\\b(where|see|look|around|near|next|here|this|that|fire|flames?|burn\\w*|glow\\w*|warm|water|door|crates?|box\\w*|boulders?|rocks?|carts?|chests?|ledges?|edge|drop|stairs?|torch\\w*|light)\\b"
+const SURROUNDINGS_WORDS := "\\b(where|see|look|around|near|next|here|this|that|fire|flames?|burn\\w*|glow\\w*|warm|water|door|crates?|box\\w*|boulders?|rocks?|carts?|chests?|counters?|ledges?|edge|drop|stairs?|torch\\w*|light)\\b"
 ## "You have already mentioned: ...": the topics of her last so many lines,
 ## each found by the start of a word.
 const MENTIONED_LINES := 5
@@ -516,6 +529,7 @@ const MENTIONED_TOPICS := {
 	"the boulder": "boulder|rock",
 	"the cart": "cart",
 	"the chest": "chest",
+	"the counter": "counter",
 	"the ledge": "ledge|edge|drop",
 	"the torches": "torch",
 	"the imps": "imp",
@@ -1737,8 +1751,8 @@ func sightings() -> Dictionary[String, Dictionary]:
 		var entity := World.get_entity_at(cell)
 		if entity != null and entity.pushable and entity.spawned:
 			kinds.append(object_word(entity))
-		elif entity is Chest and entity.spawned:
-			kinds.append("chest")
+		elif entity is Chest and entity.spawned and not chest_kind(entity).is_empty():
+			kinds.append(chest_kind(entity))  # Drawn as nothing, not there (734 amended (7)); a shop's, its counter (TASK 74).
 		if kinds.is_empty() or not _sees(cell):
 			continue
 		for kind in kinds:
@@ -1769,7 +1783,7 @@ func _remember_sights() -> void:
 ## there is none.
 func knowledge_of(kinds: Array[String]) -> String:
 	const NAMES := {"fire": "fire", "water": "water", "stair": "a stair", "ledge": "a ledge", "torch": "a torch",
-		"crate": "a crate", "boulder": "a boulder", "cart": "a cart", "chest": "a chest", "door": "a door"}
+		"crate": "a crate", "boulder": "a boulder", "cart": "a cart", "chest": "a chest", "counter": COUNTER_WORD, "door": "a door"}
 	var seen := sightings()
 	var sentences: Array[String] = []
 	var unseen := 0
@@ -3018,8 +3032,9 @@ func look_findings(cell: Vector2i) -> Array[String]:
 		elif entity is Player or entity is Companion or entity is Resident:
 			seen.append(refer(entity))
 		elif entity is Chest:
-			if not Level.undrawn(entity):  # A town's counter drawn as nothing (734 amended (7)) is not there to her.
-				seen.append("a chest")
+			var kind := chest_kind(entity)  # A town's counter drawn as nothing (734 amended (7)) is not there to her.
+			if not kind.is_empty():
+				seen.append(COUNTER_WORD if kind == "counter" else "a chest")
 		elif entity.pushable:
 			seen.append("a " + object_word(entity))
 	for kind: String in kinds:
@@ -5721,10 +5736,12 @@ static func ways_in(zone_name: String, cell: Vector2i, found := Callable(), hear
 	for spot: Dictionary in spots.slice(0, WAY_MOST):
 		var name: String = spot["name"]
 		name = name.substr(0, 1).to_upper() + name.substr(1)
+		var kept := counter_words(str(spot.get("town", ""))) if spot["kind"] == "stockpile" else ""
+		kept = "" if kept.is_empty() else "; " + kept  # TASK 74: nobody sent to a counter its keeper is not at.
 		if int(spot["far"]) <= HERE_BY:
-			said.append("%s lies close by." % name)
+			said.append("%s lies close by%s." % [name, kept])
 		else:
-			said.append("%s lies %s to the %s." % [name, here_far(int(spot["far"])), World.compass(Vector2(spot["at"] - cell))])
+			said.append("%s lies %s to the %s%s." % [name, here_far(int(spot["far"])), World.compass(Vector2(spot["at"] - cell)), kept])
 	return said
 
 
@@ -5777,6 +5794,9 @@ static func store_words(zone_name: String, cell: Vector2i, heard := "") -> Strin
 	var name := str(best["name"])
 	name = name.substr(0, 1).to_upper() + name.substr(1)
 	var shelf := shelf_words(str(best["town"]), RegEx.create_from_string(SHELF_BREAD_ASKED).search(heard) != null)
+	var kept := counter_words(str(best["town"])) if shelf != SHELF_SHUT else ""
+	if not kept.is_empty():
+		shelf += "; " + kept  # TASK 74: nobody sent to a counter its keeper is not at.
 	if int(best["far"]) <= HERE_BY:
 		return "%s lies close by; %s." % [name, shelf]
 	return "%s lies %s to the %s; %s." % [name, here_far(int(best["far"])), World.compass(Vector2(best["at"] - cell)), shelf]
@@ -5871,6 +5891,8 @@ static func _way_spots(zone_name: String, level: Dictionary, cell: Vector2i, in_
 		var may := kind in WAY_TOWN_KINDS and of_town and in_town or found.is_valid() and bool(found.call("%s/%s" % [zone_name, key]))
 		if every or may:
 			spots.append(_way_spot(shown, kind, place["cell"], cell))
+			if kind == "stockpile":
+				spots[-1]["town"] = "%s/%s" % [zone_name, key]  # Its counter's keeper (counter_words).
 	for door: Dictionary in level.get("doors", []):
 		if (in_town or every) and Level.where_name(level, door["at"]) in towns:
 			spots.append(_way_spot(place_name(str(door["inside"])), str(door["use"]), door["at"], cell))
@@ -5879,6 +5901,74 @@ static func _way_spots(zone_name: String, level: Dictionary, cell: Vector2i, in_
 
 static func _way_spot(name: String, kind: String, at: Vector2i, cell: Vector2i) -> Dictionary:
 	return {"name": name, "kind": kind, "at": at, "far": maxi(absi(at.x - cell.x), absi(at.y - cell.y))}
+
+
+## Whether the keeper of town store [param town] ("area/key", its stockpile place) is at its counter, for the store's
+## way in her Now (TASK 74: she sends nobody to a counter he is not at; 560 amended (2): one nobody fronts trades
+## nothing), by his day (keeper_at_work, from his worker's record: a body not spawned while her player is far still
+## has its day): "" in his work hours (he is at it or on his way to it), while anyone fronts it (World.counter_fronted),
+## where there is no counter in this zone to ask of or it is drawn as nothing (Level.undrawn: the package off till maps'
+## line draws it), and where the town has no merchant on its books (nothing known of
+## one). Else when he is back, a quarter hour a step, a day at most: COUNTER_BACK_SOON within the hour,
+## COUNTER_BACK_MORNING before noon, else COUNTER_BACK_MIDDAY; COUNTER_NOBODY when every merchant of it is away.
+## [param at]: the world step to read his day at (the tests'), now when under 0.
+static func counter_words(town: String, at := -1.0) -> String:
+	if town.is_empty() or World.production == null:
+		return ""
+	var shop: Chest = null
+	for entity: GridEntity in World.entities():
+		if entity is Chest and (entity as Chest).shop and World.shop_place(entity) == town:
+			shop = entity
+			break
+	# Drawn as nothing (734 amended (7); main's level until maps' switch-on line): no counter there to speak of (TASK 74,
+	# the coordinator's change: the piece lands off).
+	if shop == null or chest_kind(shop).is_empty() or World.counter_fronted(shop) != null:
+		return ""
+	var keepers: Array[Dictionary] = []
+	for id: String in World.production.worker_ids(town):
+		var who := World.production.worker(id)
+		if "merchant" in who.get("trades", []) or str(who.get("type", "")) == "merchant":
+			keepers.append(who)
+	if keepers.is_empty():
+		return ""
+	var now := at if at >= 0.0 else float(World.steps)
+	var quarter := DayNight.day_steps / 96.0
+	var back := -1.0
+	for who: Dictionary in keepers:
+		if bool(who.get("away", false)):
+			continue
+		for step in range(97):
+			var when := now + step * quarter
+			if back >= 0.0 and when >= back:
+				break
+			if keeper_at_work(who, when):
+				back = when
+				break
+	if back < 0.0:
+		return COUNTER_NOBODY
+	if back <= now:
+		return ""
+	if back - now <= 4.0 * quarter:
+		return COUNTER_BACK_SOON
+	return COUNTER_BACK_MORNING if DayNight.hour(back) < 12.0 else COUNTER_BACK_MIDDAY
+
+
+## Whether merchant [param who] (a worker's record) is at his work at world step [param at] by his day
+## (Resident.doing_at: his trade's day, his hidden type, his own clock, the temple day, his mood).
+static func keeper_at_work(who: Dictionary, at: float) -> bool:
+	var id := str(who.get("id", ""))
+	var trades: Array = who.get("trades", [])
+	var trade := "merchant" if "merchant" in trades or trades.is_empty() else str(trades[0])
+	return Resident.doing_at(trade, DayNight.hour(at), Season.name_at(at), str(who.get("type", "")), id, Townsfolk.day_of(at),
+		Townsfolk.mood_of(World.production, id)) == Resident.Doing.WORK
+
+
+## What chest [param entity] is to her (734 amended (7), TASK 74): "" drawn as nothing (not there to her),
+## "counter" a town's shop counter (COUNTER_WORD, never a chest), else "chest".
+static func chest_kind(entity: GridEntity) -> String:
+	if not entity is Chest or Level.undrawn(entity):
+		return ""
+	return "counter" if (entity as Chest).shop else "chest"
 
 
 ## The names of the places [param spots] that [param heard] names, by WAY_KINDS or by the place's own
@@ -6083,6 +6173,8 @@ func voice_messages(asked := false, heard := "") -> Array[Dictionary]:
 				else:
 					now.insert(1, store)  # After where she stands.
 					place_note = "%s %s" % [here, BUY_LEAD]
+					if [COUNTER_BACK_SOON, COUNTER_BACK_MIDDAY, COUNTER_BACK_MORNING, COUNTER_NOBODY].any(func(kept: String) -> bool: return kept in store):
+						place_note += " " + COUNTER_LEAD  # TASK 74: nobody sent to a counter its keeper is not at.
 			"none":
 				place_note = "%s %s" % [here, WAY_NONE]
 			_:
@@ -6799,8 +6891,8 @@ func seen_things() -> Array[Dictionary]:
 			found.append(monster)
 		elif entity.pushable:
 			found.append(_thing(object_word(entity), cell, Vector2(cell)))
-		elif entity is Chest and not Level.undrawn(entity):  # (734 amended (7): one drawn as nothing is not there to her.)
-			found.append(_thing("chest", cell, Vector2(cell)))
+		elif entity is Chest and not chest_kind(entity).is_empty():  # (734 amended (7): one drawn as nothing is not there to her.)
+			found.append(_thing(chest_kind(entity), cell, Vector2(cell)))  # A shop's, its counter (TASK 74).
 	for door: Door in World.get_doors():
 		var sides := Terrain.edge_cells(door.key)
 		var near: Vector2i = sides[0] if _nearer(sides[0], sides[1]) else sides[1]
@@ -6835,7 +6927,7 @@ func _asked_in(said: String) -> Array[String]:
 	const WORDS := {
 		"fire": "fire|flame|burn", "water": "water|pool|lake|river", "stair": "stair|steps",
 		"ledge": "ledge|drop|edge|cliff", "door": "door", "crate": "crate|box", "boulder": "boulder|rock",
-		"cart": "cart", "chest": "chest", "torch": "torch",
+		"cart": "cart", "chest": "chest", "counter": "counter", "torch": "torch",
 	}
 	if _asked_words.is_empty():
 		for kind: String in WORDS:
@@ -6850,7 +6942,7 @@ func _asked_in(said: String) -> Array[String]:
 ## One thing seen: its words ("an imp", "fire", "a closed door"), how many
 ## paces off, and where it is (relations_of).
 func _thing(kind: String, at: Vector2i, point: Vector2) -> Dictionary:
-	const WORDS := {"fire": "fire", "water": "water", "stair": "a stair"}
+	const WORDS := {"fire": "fire", "water": "water", "stair": "a stair", "counter": COUNTER_WORD}
 	var word: String = WORDS.get(kind, ("an " if kind[0] in "aeiou" else "a ") + kind)
 	if kind == "ledge":
 		word = "a ledge, the ground dropping away" if _ledge_at(at) > 0 else "a ledge, the ground rising"
@@ -6995,6 +7087,7 @@ func perception_grid() -> String:
 		if kind not in kinds:
 			kinds.append(kind)
 	var letters := kind_letters(kinds, [me, them])
+	var countered := false
 	for cell: Vector2i in glyphs:
 		var entity := World.get_entity_at(cell)
 		if entity == null or not _sees(cell):
@@ -7007,8 +7100,9 @@ func perception_grid() -> String:
 			glyphs[cell] = letters[kind_of(entity)]
 		elif entity.pushable:
 			glyphs[cell] = "o" if object_word(entity) == "boulder" else "c"
-		elif entity is Chest:
-			glyphs[cell] = "="
+		elif entity is Chest and not chest_kind(entity).is_empty():  # Drawn as nothing, not there (734 amended (7)).
+			glyphs[cell] = "+" if chest_kind(entity) == "counter" else "="
+			countered = countered or chest_kind(entity) == "counter"
 	# The level's north at the top, its east on the right.
 	var up := World.north
 	var east := Vector2i(-up.y, up.x)
@@ -7025,6 +7119,8 @@ func perception_grid() -> String:
 		key.append("%s %s" % [letters[kind], World.kind_word(kind)])
 	key.append_array(["f fire", "~ water", "% shallow water, wadeable", "# wall" if not World.outdoor else "# wall or forest", "D closed door", "d open door", "c crate or cart", "o boulder", "= chest",
 		"^ stair", "v drop to lower ground", ". floor", "? out of sight"])
+	if countered:
+		key.insert(key.find("= chest") + 1, "+ " + COUNTER_WORD)  # TASK 74: a shop's counter, never a chest.
 	return "A map of what you can see, you at the centre, north at the top, one character a pace:\n%s\nKey: %s." % [
 		"\n".join(rows), ", ".join(key)]
 
@@ -7036,7 +7132,7 @@ func perception_grid() -> String:
 ## never one of the map's own marks or [param taken] (her initial, her
 ## player's) or a letter already given.
 static func kind_letters(kinds: Array[String], taken: Array) -> Dictionary:
-	var used: Array = ["f", "~", "%", "#", "D", "d", "c", "o", "=", "^", "v", ".", "?", "&", "@"] + taken
+	var used: Array = ["f", "~", "%", "#", "D", "d", "c", "o", "=", "+", "^", "v", ".", "?", "&", "@"] + taken
 	var out := {}
 	for kind in kinds:
 		var word := World.kind_word(kind).trim_prefix("the ")
@@ -9339,7 +9435,8 @@ func can_do() -> Array[Dictionary]:
 	# Things go to her own player only (World.reaches), whom she must see.
 	var to_them := _alive(keeper) and World.distance(tile, keeper.tile) <= PERCEPTION_RANGE and senses.sees(keeper)
 	for entity in World.get_entities():
-		if entity is Chest and entity.spawned and not Level.undrawn(entity) and World.distance(tile, entity.tile) <= PERCEPTION_RANGE and _sees(entity.tile):
+		# A chest drawn (734 amended (7)), never a shop's counter (TASK 74: it keeps nothing; a press on it is its keeper's).
+		if entity is Chest and entity.spawned and chest_kind(entity) == "chest" and World.distance(tile, entity.tile) <= PERCEPTION_RANGE and _sees(entity.tile):
 			var where := _paces_toward(Vector2(entity.tile))
 			actions.append({"verb": "open_chest", "chest": entity, "at": entity.tile,
 				"words": "open the chest %s and see what is in it" % where})
@@ -9822,7 +9919,9 @@ func _found_in(cells: Array[Vector2i]) -> Array[String]:
 			continue
 		if entity is Chest and Level.undrawn(entity):
 			continue  # Drawn as nothing (734 amended (7)).
-		if entity is Chest:
+		if chest_kind(entity) == "counter":
+			seen.append(COUNTER_WORD)  # TASK 74: never a chest; it keeps nothing.
+		elif entity is Chest:
 			var held: Array[String] = []
 			for id: String in (entity as Chest).slots:
 				if not id.is_empty():

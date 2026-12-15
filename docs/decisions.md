@@ -52101,6 +52101,36 @@ past the chain the glad line came minutes after her last line. A voiced mind's g
   (_first_quiet_moment) open a want with no "at", as an older want, so they stay about her quiet moments.
   record_keys_test's want sample has "at". Server only; protocol unchanged; no new class_name; no levels/ file; no new line; no bullet.
 
+803 amended (19) (companions, the script's label; the coordinator's TASK 74, package "Umbrage's shop counter", which
+  maps switches on last): Umbrage's shop counter, the town store's shop Chest at wilds (193, 196), undrawn since 734
+  amended (7), is drawn as art-kit's prop.shop_counter and trades only while its merchant fronts it (economy's 560
+  amended (2)). Drawn, it would have reached every place of hers that skipped it only for being drawn as nothing, as
+  "a chest". Her word for it is now COUNTER_WORD, "the store's counter" (voice's words), never chest: chest_kind gives
+  "" for a chest drawn as nothing, "counter" for a shop's, else "chest", read by her sightings and what she knows of a
+  kind asked, her look, her surroundings list, her map ("+", its key "+ the store's counter") and a look round a
+  building. She no longer offers to open a shop's counter or fetch from it: it keeps nothing, and a press on it is its
+  keeper's. Her sightings and her map now leave out a chest drawn as nothing, as her other sights did (Umbrage's locker
+  and depot had shown there as a chest before). She sends nobody to the counter at an hour its keeper is not there:
+  the store's way in her Now, on a buying question (store_words, after its shelf) and on a where-question (ways_in),
+  gains counter_words' clause after a semicolon. That clause reads the merchant's day from his worker's record, so a
+  body not spawned while her player is far still has its day (keeper_at_work: Resident.doing_at). It is nothing in his
+  work hours, when he is at the counter or on his way to it, and nothing while anyone fronts it (World.counter_fronted).
+  Outside his hours it says when he is back, read a quarter hour a step over a day: COUNTER_BACK_SOON "nobody's at its
+  counter just now, but its keeper will be back soon" within the hour, COUNTER_BACK_MORNING before noon, else
+  COUNTER_BACK_MIDDAY. COUNTER_NOBODY "nobody keeps its counter" is said while every merchant of the town is away. It is
+  nothing where the zone has no shop counter, or the town has no merchant on its books, since nothing is known of one.
+  It is nothing too while the town's shop Chest is drawn as nothing (chest_kind empty; the coordinator's change): the
+  piece lands off on main, before maps' line draws the counter, and a cut between them says nothing of a counter that
+  is not there; its "a chest" words cannot be reached while it is undrawn either.
+  A buying question whose store line carries the clause adds COUNTER_LEAD after BUY_LEAD ("Say too that nobody's at
+  its counter now, and when its keeper will be back, as your Now says."). KIT_SELLER is kept: Rolf's stall is its own
+  place beside the store (voice). companion_test: the room's chest as a chest, as a shop's drawn counter and drawn as
+  nothing, in each of those words and in her offers. first_steps_test: by the keeper's day at a step of each kind
+  (drawn as nothing: nothing at any hour; drawn: nothing, soon, in the morning), every merchant away, no town or
+  counter; the store rows take her clause at the
+  test world's hour. Server only: her Now and words; protocol unchanged; no levels/ file; no class_name; no bullet
+  (the switch-on's, with a joined watch of the counter itself).
+
 ## 804. Gains: what the player gains, shown as it happens
 
 ui's, the coordinator's design (approved 2026-11-04, Jeff: "the player needs to learn early
