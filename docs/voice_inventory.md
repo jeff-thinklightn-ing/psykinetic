@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3235)
+## Lines in the code (3233)
 
 ### companions (Pip, Wren, Nix) (746)
 
@@ -1461,7 +1461,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (671)
+### other (sim) (669)
 
 | | Line | Where |
 |---|---|---|
@@ -1521,10 +1521,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | no reason said | `sim/economy.gd` add_gold() |
 |  | gave to %s | `sim/economy.gd` give_gold() |
 |  | given by %s | `sim/economy.gd` give_gold() |
-|  | the town has no use for that | `sim/economy.gd` refuses() |
+|  | the town has enough of those for now | `sim/economy.gd` ENOUGH |
+|  | the town has no use for that | `sim/economy.gd` NO_USE |
 |  | gold is given, not sold: put it in the depot | `sim/economy.gd` refuses() |
-|  | the town has no use for that | `sim/economy.gd` refuses() |
-|  | the town has enough of that | `sim/economy.gd` refuses() |
 |  | not by day | `sim/economy.gd` fence_refuses() |
 |  | won't buy that | `sim/economy.gd` fence_refuses() |
 |  | %s has no use for that | `sim/economy.gd` maker_quote() |
@@ -1537,7 +1536,6 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | bought %s from a player | `sim/economy.gd` maker_swap() |
 |  | a trade with %s | `sim/economy.gd` maker_swap() |
 |  | the town won't buy that | `sim/economy.gd` barter_quote() |
-|  | the town has enough of that | `sim/economy.gd` barter_quote() |
 |  | that is no longer for sale | `sim/economy.gd` barter_quote() |
 |  | not enough gold (%d) | `sim/economy.gd` barter_quote() |
 |  | that is no longer for sale | `sim/economy.gd` buy() |

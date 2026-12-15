@@ -66,6 +66,7 @@ func _ready() -> void:
 	_test_made_needs()
 	_test_mail_never_made()
 	_test_workshop_makes()
+	_test_stand_in_make()
 
 	Level.unregister(TOWN)
 	print("")
@@ -681,3 +682,39 @@ func _test_workshop_makes() -> void:
 	_at(0)
 	_check(_job_at("kitchen").get("recipe") == "meal" and not _work.makes("kitchen", "bandage_roll") and _work.makes("forge", "sword"),
 		"the kitchen makes the meal alone (%s)" % [_job_at("kitchen")])
+
+
+## 986 (TASK 77, Umbrage's shelf): rules' make_stand_in lets the taverner's own bench cook the listed recipe (here the
+## meal) while the town has no cook, only while the food it takes leaves the store at its comfort (4) or over; the
+## made thing goes to the shop as any make. Not with a cook in town, not a recipe the rule does not list (the bandage
+## roll, which the town wants first), and with no rule never.
+func _test_stand_in_make() -> void:
+	print("\n== 986: the taverner cooks the listed recipe while the town has no cook ==")
+	var rules := RULES.duplicate(true)
+	rules["make_stand_in"] = {"taverner": {"for": "cook", "makes": ["meal"]}}
+	var taverner := func() -> void:
+		_work.add_worker("mo", "Mo", ["taverner"], STORE)
+		_work.add_workshop("tap", "taverner", STORE)
+		_work.assign("tap", "mo")
+	_fresh({"gold": 100, "food": 20, "cloth": 10}, rules)
+	_work.remove_worker("cora")
+	taverner.call()
+	_at(0)
+	_check(_job_at("tap").get("recipe") == "meal", "no cook, food 20 over comfort 4: the taverner's bench cooks the meal, not the bandage roll first (%s)" % [_job_at("tap")])
+	_at(600)
+	_at(1200)
+	_check("meal" in _shop_ids(), "the meal done goes to the shop (%s)" % [_shop_ids()])
+	_fresh({"gold": 100, "food": 5}, rules)
+	_work.remove_worker("cora")
+	taverner.call()
+	_at(0)
+	_check(_job_at("tap").is_empty(), "food 5: a meal's 2 would leave 3, under comfort 4: nothing cooked (%s)" % [_job_at("tap")])
+	_fresh({"gold": 100, "food": 20}, rules)
+	taverner.call()
+	_at(0)
+	_check(_job_at("tap").is_empty() and _job_at("kitchen").get("recipe") == "meal", "a cook in town: the kitchen cooks, the taverner does not (%s, %s)" % [_job_at("tap"), _job_at("kitchen")])
+	_fresh({"gold": 100, "food": 20})
+	_work.remove_worker("cora")
+	taverner.call()
+	_at(0)
+	_check(_job_at("tap").is_empty(), "no make_stand_in rule: the taverner never cooks (%s)" % [_job_at("tap")])

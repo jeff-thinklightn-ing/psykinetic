@@ -5,13 +5,13 @@
 	"comfort": {"gold": 50, "ore": 20, "wood": 20, "cloth": 10, "food": 20, "meat": 20, "hide": 10, "leather": 4},
 	"comfort_not_full": ["meat", "hide", "leather"],
 	"comfort_per_head": {"_": "Decision 652 (the coordinator's ruling on economy's gold and food note: a founding town never sells its stores): a raw good's comfort is the most of comfort's and this times the town's residents.", "food": 2},
-	"wants": {"weapon": 3, "shield": 2, "bandage": 4, "food": 4},
+	"wants": {"weapon": 3, "shield": 2, "food": 4},
 	"want_tags_not": {"_": "Decision 954 (the coordinator's approval, 2026-11-16, from the digger's pick): tags an item keeps everywhere but in the town's wants (Production.want_tags: the counter's buying and price, the smith's choice of work, the town window's rows). A looted pick filled the weapon want with gear nobody buys off the shelf at 18 while Rolf sells one for 5, so the counter refused every sword and the smith forged none; a pick is a miner's tool to the town.", "pick": ["weapon"]},
 	"uneasy_extra": {"weapon": 2, "shield": 1},
 	"shop_cap": 6,
 	"tiers": {
-		"defend": ["repair", "weapon", "shield", "bandage", "food"],
-		"stock": ["bandage", "food", "weapon", "shield"],
+		"defend": ["repair", "weapon", "shield", "food"],
+		"stock": ["food", "weapon", "shield"],
 		"surplus": ["goods", "rework"]
 	},
 	"always_want": ["resource", "repair", "luxury", "medical", "charm"], "first_when_sick": ["remedy"], "maker_only": {"herbs": "the medicine man buys herbs"},
@@ -50,6 +50,7 @@
 		"strain_days": 10, "rise_after_days": 7, "captive_strain": 3, "hungry_share": 0.5, "unkept_days": 14, "upkeep": {"every": 14, "cost": {"wood": 1}}},
 	"roof": {"by": "carpenter", "wood_base": 1, "wood_cells": 8, "steps": 1200},
 	"stand_in": {"fletcher": "carpenter"},
+	"make_stand_in": {"_": "TASK 77 (the coordinator's ruling (A), Umbrage's shelf): a trade's own bench also makes the listed recipes of another trade (for) while its town has no resident of that trade, each only while every raw it takes stays at or over the town's comfort after it (Production._stands_in). The taverner cooks travel rations from the store's food, shelved at the shelf's price, so a fresh Umbrage, which has no cook, has something on Snagfin's shelf.", "taverner": {"for": "cook", "makes": ["ration"]}},
 	"merchant": {"buy": 0.85, "sell": 1.15},
 	"scoundrel": {"buy": 1.0, "sell": 1.1, "repay": 0.0},
 	"commissions": {"rescue": 10, "camp": 20, "fetch": 1, "dispute": 5, "escort": 8, "healing": 6, "watch_night": 10, "watch_wave": 5},
@@ -59,7 +60,7 @@
 	"rescue": {"per_camp": 1, "restock_days": 5, "lacking": 3,
 		"trades": {"hunter": 3, "tanner": 3, "fletcher": 3, "farmer": 3, "woodcutter": 3, "smith": 1, "cook": 1, "carpenter": 1},
 		"names": ["Hew", "Bram", "Tilda", "Ada", "Wat", "Joan", "Piers", "Agnes", "Col", "Maud", "Ren", "Sib"]},
-	"work_up": {"ore": ["weapon", "shield"], "wood": ["shield", "weapon"], "cloth": ["bandage"], "food": ["food"]},
+	"work_up": {"ore": ["weapon", "shield"], "wood": ["shield", "weapon"], "food": ["food"]},
 	"defend_trades": ["smith", "carpenter", "cook"],
 	"sought": {"_": "Decision 613 amended (Jeff: newcomers are found, each with their own place and story of how they got there; they wander off when low): a trade's newcomer is sought at its trades row's place (maps' or dungeon's place key; camp: a hostile camp whose freed go home there), held by holder (a faction, \"\" lost; band enemy-ai's), lore's story; a second time out the alt variant, then in turn. A trade with no row walks in (an interim; the medicine man waits on Jeff). A resident of a trade with a row who is hungry, owed wages or idle for want of stock past leave_days wanders back to their place; one lost on the way is tried again restock_days later. Off until maps sets Towns.place_sought.",
 		"trades": {

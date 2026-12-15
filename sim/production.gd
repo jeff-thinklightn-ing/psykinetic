@@ -1860,7 +1860,7 @@ func _bid(shop: Dictionary, wants: Array[String], signals: Dictionary, cat: Dict
 	if first_build != 0:
 		return _order_bid(shop, first_build, starved)
 	var recipes: Array = cat.values().filter(func(entry: Dictionary) -> bool:
-		return _recipe_ok(entry) and entry["made"]["by"] == shop["trade"] \
+		return _recipe_ok(entry) and (entry["made"]["by"] == shop["trade"] or _stands_in(shop, entry)) \
 				and (not entry["made"].has("needs") or town_has.is_valid() and bool(town_has.call(shop["town"], entry["made"]["needs"]))) 				and makes(str(shop["id"]), str(entry["id"])))
 	# The remedy first while anyone is sick (562: rules' first_when_sick).
 	var when_sick: Array = rules.get("first_when_sick", [])
@@ -1911,6 +1911,24 @@ func _mend_bid(shop: Dictionary, cat: Dictionary) -> Dictionary:
 		if _affords(shop["town"], mend, false):
 			return {"workshop": shop["id"], "recipe": id, "kind": "work", "effect": "mend", "job": 0, "rework": uid}
 	return {}
+
+
+## Whether [param shop] makes [param entry], a recipe of another trade's, standing in for it (TASK 77, rules'
+## make_stand_in: the taverner's travel rations, the cook's): listed for its trade, its town with no resident of
+## that trade, and every raw it takes left at or over the town's comfort after it (the town's surplus only).
+func _stands_in(shop: Dictionary, entry: Dictionary) -> bool:
+	var rule: Variant = rules.get("make_stand_in", {}).get(str(shop["trade"]), {})
+	var by := str(entry["made"]["by"])
+	if not rule is Dictionary or str(rule.get("for", "")) != by or str(entry["id"]) not in rule.get("makes", []):
+		return false
+	var town := str(shop["town"])
+	if worker_ids(town).any(func(id: String) -> bool: return by in _workers[id]["trades"]):
+		return false
+	var from: Dictionary = entry["made"].get("from", {})
+	for what: String in from:
+		if what in Stockpile.RESOURCES and stockpile.count(town, what) - int(from[what]) < comfort(town, what):
+			return false
+	return true
 
 
 ## Whether [param shop] does work that is [param by]'s: its trade, or the

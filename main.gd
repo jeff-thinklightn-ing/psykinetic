@@ -10343,6 +10343,7 @@ func _send_barter(player: Player, shop: GridEntity, why := "", maker := "", done
 		"town": place, "gold": World.gold_of(player.player_id), "goods": [], "buys": {}, "fenced": {}, "pack": [], "why": why,
 		"fence": World.fence_state(shop) if maker.is_empty() else ""}
 	data["pack"] = _pack_rows(player)  # A stack's every unit (decision 619): the barter gives that many of its uids.
+	_mark_refused(data["pack"], str(data["fence"]), maker.is_empty())  # TASK 77: a unit priced by its kind that is not taken.
 	_serve(player, shop, maker)  # Its keeper turns to them (853 amended (8)).
 	if not maker.is_empty() and World.economy != null:
 		data["takes"] = person_takes(player, maker)  # 802 amended (2): what the maker would take, for the Give tab.
@@ -22926,6 +22927,19 @@ func _at_town_store(player: Player, town: String) -> bool:
 ## [param player]'s pack as the barter and the town window list it
 ## (decision 560, 619; 768): [{slot, uid, id, uids (a stack's every unit),
 ## count}].
+## Marks each of a "barter" message's [param rows] (_pack_rows) that this counter will not take whatever its kind's
+## price in "buys" (TASK 77, the coordinator's shape): "refused" its why, World.try_barter's own. Rolf's starter gear
+## (736), to a shop or a maker alike; at a shop ([param shop]), grave goods unless the fence takes them by night
+## ([param fence], 586). A starter or a grave unit never stacks with a plain one (World.stacks_onto): a row is one answer.
+func _mark_refused(rows: Array, fence: String, shop: bool) -> void:
+	for row: Dictionary in rows:
+		var uid := int(row.get("uid", 0))
+		if World.is_starter(uid):
+			row["refused"] = World.STARTER_REFUSED
+		elif shop and World.items.is_grave(uid) and not Economy.fence_refuses(fence).is_empty():
+			row["refused"] = Economy.fence_refuses(fence)
+
+
 func _pack_rows(player: Player) -> Array:
 	var rows: Array = []
 	var uids := World.slot_uids(player)

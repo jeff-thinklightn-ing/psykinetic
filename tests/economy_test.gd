@@ -171,7 +171,7 @@ func _test_pick_not_weapon() -> void:
 			_check(economy.price(TOWN, "pick") == maxi(roundi(economy.value_of("pick", cat) * 0.5), 1),
 				"a pick on the shelf asks what a thing the town has plenty of does: half its value (%d)" % economy.price(TOWN, "pick"))
 		else:
-			_check(int(counted.get("weapon", 0)) == 2 and not short.has("weapon") and economy.refuses(TOWN, "sword") == "the town has enough of that",
+			_check(int(counted.get("weapon", 0)) == 2 and not short.has("weapon") and economy.refuses(TOWN, "sword") == Economy.ENOUGH,
 				"without the rule two picks fill the weapon want and the sword is refused, as before (%s, %s)" % [counted, economy.refuses(TOWN, "sword")])
 
 
@@ -191,7 +191,7 @@ func _test_counter_raws() -> void:
 	_check(raws.has("meat") and int(raws["meat"]["up_to"]) == 20 and raws.has("hide") and int(raws["hide"]["up_to"]) == 10,
 		"none in store: the counter buys meat up to 20, hides up to 10 (%s)" % [raws])
 	stock.deposit(TOWN, "meat", 20, "test")
-	_check(economy.refuses(TOWN, "meat") == "the town has enough of that" and economy.refuses(TOWN, "hide").is_empty(),
+	_check(economy.refuses(TOWN, "meat") == Economy.ENOUGH and economy.refuses(TOWN, "hide").is_empty(),
 		"20 meat in store: no more meat; a hide still")
 	for what: String in rules["comfort"]:
 		if what not in ["meat", "hide"]:
@@ -206,7 +206,7 @@ func _test_selling() -> void:
 	var deal := economy.sell("p1", TOWN, "ore_sack")
 	_check(deal["ok"] and deal["paid"] == 9 and economy.gold("p1") == 9 and economy.stockpile.count(TOWN, "gold") == 91,
 		"no ore: a sack bought for 10, 1 kept as the buy tax, 9 paid (%s)" % [deal])
-	_check(economy.refuses(TOWN, "crown") == "the town has enough of that", "a crown it doesn't want: refused")
+	_check(economy.refuses(TOWN, "crown") == Economy.NO_USE, "a crown, no want of the town's its kind: refused, no use for it (986)")
 	_check(economy.refuses(TOWN, "coin_purse").begins_with("gold is given"), "a coin purse: given, not sold")
 	_check(economy.offers(TOWN, ["ore_sack", "crown", "", "ore_sack", "sword"]) == {"ore_sack": 9, "sword": 11},
 		"what it would pay for what a player carries: ore 9, a sword 11 (%s)" % [economy.offers(TOWN, ["ore_sack", "crown", "sword"])])
@@ -831,8 +831,8 @@ func _test_barter() -> void:
 	var five: Array = []
 	for i in 5:
 		five.append({"id": "ore_sack"})
-	_check(economy.barter_quote(TOWN, "p1", five, [])["why"] == "the town has enough of that", "a fifth sack: past up_to, refused")
-	_check(economy.barter_quote(TOWN, "p1", [{"id": "crown"}], [])["why"] == "the town has enough of that", "a crown: refused, the town's own why")
+	_check(economy.barter_quote(TOWN, "p1", five, [])["why"] == Economy.ENOUGH, "a fifth sack: past up_to, refused, enough of those for now (986)")
+	_check(economy.barter_quote(TOWN, "p1", [{"id": "crown"}], [])["why"] == Economy.NO_USE, "a crown: refused, the town's own why (no use for it, 986)")
 	var sword := _shop_sword(economy)
 	quote = economy.barter_quote(TOWN, "p1", [{"id": "ore_sack"}], [sword])
 	_check(not quote["ok"] and quote["why"] == "not enough gold (9)", "a sack (9) for a sword (18) with no gold: 9 short (%s)" % [quote])
@@ -1370,6 +1370,12 @@ func _test_barter_in_town(host: Player, counter: Chest) -> void:
 	World.put_item(host, host, 1, starter)
 	World.command(host, "trade", {"shop": str(counter.get_path()), "give": [starter], "take": [], "gold": 0})
 	_check(_main.barter_data.get("why") == World.STARTER_REFUSED and host.slots[1] == "sword", "starter gear: refused (%s)" % _main.barter_data.get("why"))
+	# 986 (TASK 77): the window is told so: the starter row carries "refused", though "buys" prices swords.
+	World.command(host, "barter", {"shop": str(counter.get_path())})
+	var starter_rows: Array = _main.barter_data.get("pack", []).filter(func(row: Dictionary) -> bool: return int(row["uid"]) == starter)
+	_check(starter_rows.size() == 1 and starter_rows[0].get("refused") == World.STARTER_REFUSED
+			and not _main.barter_data.get("pack", []).any(func(row: Dictionary) -> bool: return int(row["uid"]) != starter and row.has("refused")),
+		"the barter's pack row of starter gear: refused, its why; no other row marked (986; %s)" % [starter_rows])
 	World.take_item(host, host, 1)
 	var kit := World.items.mint("bandaging_kit", "made", "test")
 	World.stockpile.stock_shop(STORE, kit, "Wren", "wren")
@@ -1379,6 +1385,9 @@ func _test_barter_in_town(host: Player, counter: Chest) -> void:
 	World.command(host, "barter", {"shop": str(counter.get_path())})
 	var told: Dictionary = _main.barter_data
 	_check(told.get("fence") == "" and told.get("fenced", {}).is_empty(), "a counter not the fence's: no fence, nothing fenced (586)")
+	var grave_rows: Array = told.get("pack", []).filter(func(row: Dictionary) -> bool: return int(row["uid"]) == ore)
+	_check(grave_rows.size() == 1 and grave_rows[0].get("refused") == Economy.fence_refuses(""),
+		"grave goods at a counter not the fence's: the row says refused, \"%s\" (986; %s)" % [Economy.fence_refuses(""), grave_rows])
 	World.command(host, "trade", {"shop": str(counter.get_path()), "give": [ore], "take": [], "gold": 0})
 	_check(_main.barter_data.get("why") == "won't buy that" and host.slots[1] == "ore_sack", "grave goods: won't buy (%s)" % _main.barter_data.get("why"))
 	# Snagfin keeps this counter for the test (his settled entry moved here), by night.

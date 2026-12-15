@@ -65107,3 +65107,47 @@ own. They put back her facing too, which a search begun turns. The model batch (
 lines; more than 1 false start in 12 tightens the table; her stance read after, HOLD on a step aside must not leave
 her behind) waits for a model slot. Server only; protocol unchanged; no new class_name; no bullet yet (voice words one
 for (a), (b) and (c) from the joined read).
+
+## 986. Umbrage's shelf: the taverner cooks rations while the town has no cook, a pack row the counter won't take says so, the refusal says which, and no want nothing can meet (economy; the coordinator's TASK 77, 2026-12-15)
+
+ui-design's joined watch of the new shop counter met a fresh world's bare shelf. A 7-day soak of a fresh wilds world
+(no player acting) read Snagfin's shelf empty at the join and at days 1, 3 and 7: Umbrage's people are Snagfin, a
+priest, a taverner and three gatherers (a farmer by day 1), with no smith, cook, tanner or hauler, so nothing is made
+for the shelf (Production shelves a make the store doesn't bank), no caravan goes (it needs a hauler) and no luxury is
+ordered (no purse over 60). The coordinator ruled (A) of economy's two options: the town's own surplus, not gear from
+nothing.
+
+(1) economy.json's make_stand_in: a trade's own bench also makes the listed recipes of another trade while its town
+has no resident of that trade, each only while every raw it takes stays at or over the town's comfort after it
+(Production._stands_in, in _bid's recipe filter beside made.by). {"taverner": {"for": "cook", "makes": ["ration"]}}:
+the taverner, seated at the taverner's own bench (Towns._appoint, npc's 772 amended (2)), cooks travel rations from the store's
+food, which a fresh Umbrage holds far over its comfort. The ration is made and shelved as any make (the bench, the
+want "food", shop_cap, the larder's founding keep, the maker paid on a sale); the taverner's worker record, trades and day are
+untouched, so a world already standing (the box's) gains it at its first boot after the deploy: the rule is read
+from the rules, the bench is the one the taverner holds. A cook in town (one is rescued, a kitchen seated) and the stand-in
+stops. Main.makes_goods reads made.by alone, so the taverner has no shelf of their own: the rations are the store's, on
+Snagfin's shelf.
+
+(2) The "barter" message's pack rows: World.try_barter refuses Rolf's starter gear (736) and grave goods at a counter
+not the fence's by night (586) whatever "buys" prices their kind, and "buys" is keyed by kind, so the window showed a
+starter sword's 11 and then refused the trade. Main._mark_refused gives such a row "refused": its why, the refusal's
+own words (World.STARTER_REFUSED; Economy.fence_refuses); absent on a row that sells at the "buys" price. A starter or
+grave unit never stacks with a plain one (World.stacks_onto), so a row is one answer. ui's side reads it (dimmed, no
+price). An optional key: no new protocol number (release); net/net.gd's note above PROTOCOL_REVISION.
+
+(3) Economy.refuses: a thing of no kind the town wants (no wanted tag of it among the wants: the bandaging kit's tool
+and medical, a crown) is "the town has no use for that" (Economy.NO_USE, as for a looted pick, 954, now one check,
+_wants_none); a kind it wants and holds enough of now is "the town has enough of those for now" (Economy.ENOUGH,
+voice's words: "those" the kind, "for now" since it buys again once its stock falls), in refuses and in
+barter_quote's past-up_to. A raw is judged by its comfort as before ("enough").
+
+(4) The "bandage" want goes (wants, both tiers' lists, work_up's cloth): no item carries the tag (the bandaging kit
+is tool and medical, and nothing makes kits; Rolf's are starter gear no shop takes), so the want of 4 was never met
+and every town read "short of bandage" for ever, never full. tests/production_test keeps its own catalog's bandage
+roll and rules.
+
+Rows: production_test _test_stand_in_make (the taverner's bench cooks the listed meal with no cook and food over
+comfort, its make on the shop; not under comfort, not beside a cook, not with no rule); economy_test's refusal rows
+on the two words, the starter row's and the grave row's "refused" in a barter's pack. Package "Umbrage's shelf", on
+with this landing (economy's own switch: the rule's presence); no sign or line points at it. Server only; no new
+class_name; protocol unchanged (60); no bullet (the coordinator's word).

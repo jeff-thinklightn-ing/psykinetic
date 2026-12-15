@@ -416,31 +416,35 @@ func materials(id: String, cat := {}) -> int:
 	return roundi(total)
 
 
+## A player's sale refused for a kind the town wants but holds enough of now, and for a kind no want of the town's
+## covers (TASK 77, voice's words: "those" the kind, "for now" since it buys again once its stock falls).
+const ENOUGH := "the town has enough of those for now"
+const NO_USE := "the town has no use for that"
+
+
 ## Whether [param town] would buy [param id] from a player now, and why
 ## not: "" for yes.
 func refuses(town: String, id: String, cat := {}) -> String:
 	if cat.is_empty():
 		cat = catalog.call()
 	if not cat.has(id):
-		return "the town has no use for that"
+		return NO_USE
 	var yields: Variant = cat[id].get("yield", {})
 	if yields is Dictionary and yields.has("gold"):
 		return "gold is given, not sold: put it in the depot"
 	if rules.get("maker_only", {}).has(id):
 		return str(rules["maker_only"][id])  # Only its maker buys it (562: the herbs).
 	if _wants_none(id, cat):
-		return "the town has no use for that"  # A looted pick (954): no weapon to the town, so never "enough".
+		return NO_USE  # A looted pick (954), a bandaging kit (TASK 77): no want of the town's is of its kind, so never "enough".
 	if short_of(town, id, cat) <= 0.0:
-		return "the town has enough of that"
+		return ENOUGH
 	return ""  # Never "can't pay" (826): a player's sale is paid in full (pay_for_player).
 
 
-## Whether [param id] is a thing whose only wanted tags economy.json's want_tags_not strips (954: the
-## pick), so the town never wants it; any other unwanted thing stays "has enough" as before.
+## Whether [param id] is a thing (no raw's yield) none of whose wanted tags is one of the town's wants, so the town
+## never wants it: one whose only wanted tags economy.json's want_tags_not strips (954: the pick), or one of no wanted
+## kind at all (TASK 77: the bandaging kit, tool and medical; a crown). A raw is judged by its comfort ("enough").
 func _wants_none(id: String, cat: Dictionary) -> bool:
-	var stripped: Variant = rules.get("want_tags_not", {}).get(id, [])
-	if not stripped is Array or (stripped as Array).is_empty():
-		return false
 	var wants: Dictionary = rules.get("wants", {})
 	var def: Dictionary = cat.get(id, {})
 	if def.get("yield", {}) is Dictionary and not (def.get("yield", {}) as Dictionary).is_empty():
@@ -957,7 +961,7 @@ func barter_quote(town: String, player_id: String, gives: Array, takes: Array, f
 			return out
 		counts[id] = int(counts.get(id, 0)) + 1
 		if int(counts[id]) > int(offered[id]["up_to"]):
-			out["why"] = "the town has enough of that"
+			out["why"] = ENOUGH
 			return out
 		var gold_each := int(offered[id]["gold"])
 		if bool(give.get("fenced", false)):
