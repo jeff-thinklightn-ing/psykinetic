@@ -139,6 +139,46 @@ func _test_self_update() -> void:
 	_check(why.begins_with("it updated"), "but not again within 10 minutes of the last (%s)" % why)
 	why = SelfUpdate.refusal("client out of date", newer, dir, now + SelfUpdate.MIN_GAP_SEC + 5)
 	_check(why == "", "and again once they are past (%s)" % why)
+	# 430 amended (1): what makes a game say `stay`.
+	var past := now + SelfUpdate.MIN_GAP_SEC + 5
+	_check(SelfUpdate.cannot(dir, past) == "" and SelfUpdate.cannot(dir, past, "203.0.113.5", PackedStringArray(["--renderer=x", "--controls=y"])) == "",
+		"an exported game with update.ps1, joining a far server, started as a player starts it: it may update")
+	_check(SelfUpdate.cannot("", past) == "not an exported game" and SelfUpdate.cannot(dir, now).begins_with("it updated"),
+		"not an exported game, or one that updated just now: it stays")
+	var near := true
+	for address in ["127.0.0.1", "localhost", "::1"]:
+		near = near and SelfUpdate.cannot(dir, past, address) != ""
+	_check(near, "a game joining this machine's own server never fetches a release over a run's own folder")
+	var harness := true
+	for arg in ["--scene=res://tests/tour/tour.tscn", "--test-move=1,0", "--tour-out=x", "--tour-bot=2", "--bench=map", "--run-marker=3",
+			"--movie-path=a.avi", "--script", "--shot=a.png", "--clip=a"]:
+		harness = harness and SelfUpdate.cannot(dir, past, "", PackedStringArray([arg])) != ""
+		if SelfUpdate.cannot(dir, past, "", PackedStringArray([arg])) == "":
+			print("    not read as a harness's: %s" % arg)
+	_check(harness, "started by a tour, a still, a clip, a bench or a test scene (each flag the runners pass): it stays")
+	_check(SelfUpdate.refusal("client out of date", newer, dir, past, "127.0.0.1") != "", "and its refusal says so with the address")
+	_check(SelfUpdate.refusal("client out of date", newer, dir, past, "", PackedStringArray(), true) == "it already said it stays"
+		and SelfUpdate.refusal("client out of date", newer, "", past) == "not an exported game"
+		and SelfUpdate.refusal("client out of date", newer, "", past, "", PackedStringArray(), true) == "it already said it stays",
+		"turned away again after a cancel that made it say stay: no second fetch, whatever else holds")
+	_check(SelfUpdate.stay_helps({}, "abc") and SelfUpdate.stay_helps({"ok": true, "protocol": "abc"}, "abc")
+		and SelfUpdate.stay_helps({"ok": false, "why": "no answer"}, "abc") and not SelfUpdate.stay_helps({"ok": true, "protocol": "xyz"}, "abc"),
+		"a joining with stay is skipped when the server's status says its protocol is not this game's")
+	_check(SelfUpdate.stay_line("0.1.246", "0.1.260") == "This game is v0.1.246 and the server runs v0.1.260. Joining with this one."
+		and SelfUpdate.stay_line("0.1.246", "0.1.260", "no connection") == "This game is v0.1.246 and the server runs v0.1.260 (no connection). Joining with this one.",
+		"the line after a cancel or a failed fetch names both builds")
+	var kept := [Net.stay, Net.test_update]
+	Net.stay = false
+	Net.test_update = false
+	var editor_says := Net.says_stay()
+	Net.test_update = true
+	var test_says := Net.says_stay()
+	Net.stay = true
+	var asked_says := Net.says_stay()
+	Net.stay = kept[0]
+	Net.test_update = kept[1]
+	_check(editor_says and not test_says and asked_says,
+		"a hello says stay when this run may not update (here, an editor run), only when asked under --test-update, and when Main asked")
 
 
 func _test_fingerprint() -> void:

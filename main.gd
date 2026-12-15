@@ -533,6 +533,8 @@ var _reloading := false
 var _level_stamps: Dictionary[String, String] = {}
 ## Client: told once that the server runs a newer build of the same protocol.
 var _told_newer := false
+## The server's last status answer (Net.status_received), {} before one.
+var _server_status := {}
 ## Server: when the console's restart is due (msec), -1 when none is, and
 ## what the server exits with then (RESTART_EXIT_CODE, or 0 for stop).
 var _restart_at := -1
@@ -1147,11 +1149,18 @@ func _ask_server_status() -> void:
 func _on_server_status(address: String, port: int, result: Dictionary) -> void:
 	if address != Net.address or port != Net.port:
 		return
+	_server_status = result
 	var words := server_status_words(result)
 	if main_menu != null:
-		main_menu.set_status(words)
+		main_menu.set_status(words)  # The menu has its own "v..." beside it.
 	if connect_screen != null:
-		connect_screen.set_status(words)
+		connect_screen.set_status(own_build_words(words))
+
+
+## [param words] with the build this game is, so a player reads it without
+## F3 (430 amended (1)): "online · v0.1.260 · 3 players · you have v0.1.246".
+static func own_build_words(words: String) -> String:
+	return "%s \u00b7 you have v%s" % [words, Net.version]
 
 
 ## [param result] (maps' shape: ok, version, players, accepting, compatible;
@@ -1194,8 +1203,8 @@ func _connect_status(text: String, is_failed := false) -> void:
 
 
 ## Retry after a failed connection: the same server again.
-func _retry_connect() -> void:
-	_connect_status("connecting to %s:%d" % [Net.address, Net.port])
+func _retry_connect(line := "") -> void:
+	_connect_status(line if not line.is_empty() else "connecting to %s:%d" % [Net.address, Net.port])
 	_rejected = false
 	if not Net.reconnect():
 		_connect_status("could not start a connection to %s:%d" % [Net.address, Net.port], true)
@@ -30738,14 +30747,15 @@ func _on_join_rejected(reason: String, server_version: String) -> void:
 	if reason == "client out of date":
 		# An exported game updates itself and starts again (decision 241).
 		var dir := SelfUpdate.game_dir()
-		var why_not := SelfUpdate.refusal(reason, server_version, dir, int(Time.get_unix_time_from_system()))
+		var why_not := SelfUpdate.refusal(reason, server_version, dir, int(Time.get_unix_time_from_system()),
+			Net.address, OS.get_cmdline_args(), Net.stay)
 		if why_not.is_empty():
 			# Fetched here, shown as it goes (decision 430), then installed by
 			# update.ps1 -Stage once the game has quit.
 			_download_update(server_version, dir)
 			return
 		print("[update] not updating itself: %s" % why_not)
-		_update_failed(server_version)
+		_update_declined(server_version)
 	elif reason == "server out of date":
 		_connect_status("the server is out of date: it runs v%s, this is v%s. It will be updated soon; try again later." % [
 			server_version, Net.version], true)
@@ -30785,7 +30795,20 @@ func _download_update(version: String, dir: String) -> void:
 		get_tree().quit()
 		return
 	print("[update] not updating itself: %s" % (result[1] if not result[1].is_empty() else "update.ps1 could not be started"))
-	_update_failed(version, result[1])
+	_update_declined(version, result[1])
+
+
+## The game did not update (a cancel, a failed fetch, or nothing it may
+## fetch): when its hello did not say `stay` it joins once more with it, as
+## it is, the connect screen naming both builds (430 amended (1)); one that
+## already said it (or already tried it) is told as before.
+func _update_declined(server_version: String, why := "") -> void:
+	if Net.stay_sent or Net.stay or not SelfUpdate.stay_helps(_server_status, Net.protocol()):
+		_update_failed(server_version, why)
+		return
+	Net.stay = true
+	# A cancel is no reason to name: the player knows.
+	_retry_connect(SelfUpdate.stay_line(Net.version, server_version, "" if "cancelled" in why else why))
 
 
 func _update_failed(server_version: String, why := "") -> void:

@@ -688,6 +688,7 @@ signal status_received(address: String, port: int, result: Dictionary)
 ## count at its connection's last taken + World.FREE_FLOOR_GAP (512). The message shapes are the same, but an old client
 ## counts from 1 after every travel, near-death return or room rebuild, and a new server drops those commands as taken
 ## till they pass the floor: about 17 s or more standing still after each.
+## 430 amended (1) (a client older than the server updates at join): a hello may carry "stay": true; an old server ignores it, and a new server turns an older client away on the same protocol as "client out of date" unless it says stay or is on loopback. No new number (release).
 const PROTOCOL_REVISION := 60
 ## The scripts whose RPCs are part of the wire.
 const RPC_SCRIPTS: Array[String] = ["res://net/net.gd", "res://sim/world.gd", "res://sim/grid_entity.gd", "res://sim/monster.gd"]
@@ -1063,6 +1064,17 @@ var _window_save: SceneTreeTimer
 var _mode_given := false
 var _settings_override := ""
 var _test_version := ""
+## Client: set by Main after a cancelled or failed update, so the next hello
+## says `stay` and an older build plays on as it is (430 amended (1)).
+var stay := false
+## Client: whether the last hello said `stay` (the first says it when
+## SelfUpdate.cannot gives a reason): a turning away after one that did is
+## final, one after one that did not may be answered with a stay.
+var stay_sent := false
+## --test-update: a client says no `stay` of its own accord (so a test can be
+## turned away), and a server turns older clients away on this machine's
+## own loopback too.
+var test_update := false
 ## --print-protocol: print this build's version and protocol and quit (the
 ## release flow compares them with the box's: decision 239).
 var print_protocol := false
@@ -1967,6 +1979,13 @@ func token_locked(address: String, now: int) -> bool:
 	return false
 
 
+## Whether an older client of [param peer] is turned away to update (430
+## amended (1)): not one on this machine's own loopback, a run's own build
+## and its own server (a laptop's tour or still), unless --test-update.
+func _turns_away_older(peer: int) -> bool:
+	return test_update or not ServerStatus.is_loopback(_peer_address(peer))
+
+
 ## Server side: has [param peer] sent the right token? The authority itself
 ## always has.
 func is_peer_authenticated(peer: int) -> bool:
@@ -1979,7 +1998,10 @@ func is_peer_authenticated(peer: int) -> bool:
 ## nobody else is using let the peer in; anything else gets it told why and
 ## disconnected. A different protocol is "client out of date" when the
 ## server's build is newer, "server out of date" when the client's is, and
-## "build mismatch" when they claim the same build.
+## "build mismatch" when they claim the same build. Since 430 amended (1) a
+## client of an older build is "client out of date" on the same protocol too,
+## unless its hello says `stay` (a game that cannot or will not update) or it
+## is on this machine.
 @rpc("any_peer", "call_remote", "reliable")
 func authenticate(hello: Dictionary) -> void:
 	if not is_authority():
@@ -2001,6 +2023,11 @@ func authenticate(hello: Dictionary) -> void:
 	elif client_protocol != protocol():
 		# Same version number, different build: what goes over the wire differs.
 		_reject(peer, "build mismatch: this client and the server are different builds of v%s" % version, why)
+	elif newer_version(version, client_version) and not bool(hello.get("stay", false)) and _turns_away_older(peer):
+		# 430 amended (1): the same protocol, but an older build whose game
+		# can update itself is sent to fetch this one (a client that will not
+		# or cannot says `stay` and plays as it is).
+		_reject(peer, "client out of date", why)
 	elif token != "" and offered != token:
 		_reject(peer, "authentication failed", "empty token" if offered == "" else "wrong token")
 		token_missed(_peer_address(peer), Time.get_ticks_msec())
@@ -2441,12 +2468,24 @@ func reconnect_settled(limit := ATTEMPT_SECONDS) -> bool:
 	return false
 
 
+## Whether this client's hello says `stay` (430 amended (1)): asked to by
+## Main after a cancel or a failed fetch, or a game that may not update on
+## this run (SelfUpdate.cannot); --test-update leaves the second to Main.
+func says_stay() -> bool:
+	return stay or not test_update and SelfUpdate.cannot(SelfUpdate.game_dir(),
+		int(Time.get_unix_time_from_system()), address, OS.get_cmdline_args()) != ""
+
+
 func _on_connected_to_server() -> void:
 	print("[net] connected as peer %d" % multiplayer.get_unique_id())
 	steady_throttle(_enet_link(1))  # 847: here on every connect, a reconnect's too.
+	# 430 amended (1): a game that will not update says so, and a server of a
+	# newer build then lets it in as it is.
+	stay_sent = says_stay()
 	authenticate.rpc_id(1, {
 		"token": token, "version": claimed_version(), "player_id": player_id, "name": player_name,
-		"body": String(player_body), "look": player_look, "protocol": _test_protocol if _test_protocol != "" else protocol()})
+		"body": String(player_body), "look": player_look, "protocol": _test_protocol if _test_protocol != "" else protocol(),
+		"stay": stay_sent})
 
 
 func _on_server_disconnected() -> void:
@@ -2513,6 +2552,8 @@ func _parse_args(given: Array = []) -> void:
 				console = true
 			"--no-companions":
 				companions = false
+			"--test-update":
+				test_update = true
 			"--test-tells":
 				test_tells = true
 			"--test-face":

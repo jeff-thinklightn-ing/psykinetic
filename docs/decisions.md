@@ -13344,6 +13344,68 @@ first update into it goes the old way). Protocol unchanged.
 
 tests/self_update_test (no network: a local zip; update.ps1 -Stage's dry
 run on Windows).
+
+430 amended (1) (ui, 2026-12-14; the coordinator's TASK 69, approved as designed): a
+client OLDER than the server, on the same protocol, is turned away as "client
+out of date" too, so the 430 path reaches a copy that has no way to know it is
+behind (a v0.1.246 would join a v0.1.260 box with nothing said: only a
+different protocol sent it to update, and the protocol has stood since
+v0.1.244). Never "different", only older by Net.newer_version, so a rollback
+or a server-only deploy (the old tag's version) sends nobody anywhere.
+- The server (Net.authenticate): after the protocol cases, `newer_version(
+  version, client_version)` and no `stay` in the hello and the peer not on this
+  machine's loopback (`_turns_away_older`: a run's own build and server, a
+  laptop's tour or still, never fetch over themselves; --test-update lifts it
+  for a test) is `_reject(peer, "client out of date", why)`, the same reason,
+  the same why (versions and protocols only), as before. A client that stays
+  prints the same "[net] peer N is vX, the server vY: the same protocol Z, so
+  it plays" as before: that line now counts the clients that chose to stay.
+- The client says `stay` (one optional key of the hello; an older server
+  ignores it) in its FIRST hello when SelfUpdate.cannot gives a reason: not
+  an exported game (an editor run, so every test), no update.ps1 beside it,
+  the marker fresh (MIN_GAP_SEC, so an update that did not match cannot
+  loop), joining loopback or "localhost", or started by a harness (a
+  command-line argument beginning with a HARNESS_FLAGS entry: --scene,
+  --script, --movie-path, --run-marker, --test-, --tour, --bench, --shot,
+  --clip: the flags the runners pass a tour, a still, a clip, a bench or a
+  test scene). refusal() is the reason and version checks, then cannot().
+- A game that may update sends no `stay`, is turned away and fetches, as 430.
+  On Cancel, a failed fetch or a refusal it joins once more with `stay`
+  (Main._update_declined; Net.stay, one reconnect, never two: a turning away
+  after a hello that said `stay` is final, as before, "Run launch.bat": refusal()
+  takes whether Main asked for the stay and answers "it already said it
+  stays", so a cut that changes the protocol sends one fetch, never a second;
+  and when the server's status answer is in hand and its protocol is not this
+  game's, which `stay` does not get past, the reconnect is skipped and the final
+  line said at once: SelfUpdate.stay_helps; without an answer the short-lived
+  "Joining with this one." before the final line is accepted), the
+  connect screen's status saying SelfUpdate.stay_line: "This game is v... and
+  the server runs v... (why). Joining with this one." (voice's words; a cancel
+  names no reason).
+- The connect screen's status line under the fields always ends with
+  "you have v<this game>" (Main.own_build_words), answered or not, so a player
+  reads his build there without F3; it is the existing label, no new one. The
+  main menu's status stays the plain words: it shows its own "v..." already.
+  The server list's "out of date: updates when you join" still speaks only of
+  a build that would not fit (a status "compatible" false); that it could follow
+  the version compare is a later take.
+- Old builds: v0.1.246's code (net/self_update.gd:34-37, main.gd:29560-29567
+  and net/net.gd:2185-2187 at the tag) takes "client out of date" with the
+  server's version and downloads v<server version> on that reason alone; it
+  has no `stay`, so one whose update fails stays out as before. Read from
+  the tag's code; the first run of it is a v0.1.246 copy after the deploy,
+  watched at the cut.
+- Wire: the hello gains one optional key; no message kind, RPC or replicated
+  property, so protocol() is unchanged (PROTOCOL_REVISION is release's to
+  rule). The server must go out with the cut: a client-only landing turns
+  nobody away. A host's build has no tag, so an older joiner's fetch fails
+  and (an old build) stays out; a new build stays in.
+
+tests/protocol_test (cannot, refusal's address, harness flags, stay_line,
+Net.says_stay), tests/net_test (an older client of the server's protocol and
+no stay is turned away, joins again once with stay; one on loopback with no
+stay joins a server that does not enforce), tests/ui_test (the status line).
+
 ## 432. The reforge: a named thing made another of the smith's
 
 Jeff's heirlooms, the last of them (the curse design's step 4; approved by the

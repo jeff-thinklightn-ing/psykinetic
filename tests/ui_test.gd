@@ -675,6 +675,9 @@ func _test_talk_no_panel() -> void:
 		"without the key nothing stands, and nothing is promised")
 	_check(Keys.DEFAULTS["yes"] == KEY_Y and Keys.WORDS.has("yes"), "Y says yes by default, in the Options' key rows")
 	_check(Main.server_status_words({"ok": false, "why": "no answer"}) == "status unknown", "no answer is status unknown")
+	_check(Main.own_build_words("status unknown") == "status unknown \u00b7 you have v%s" % Net.version
+			and Main.own_build_words("online \u00b7 v0.1.260 \u00b7 3 players").ends_with("\u00b7 you have v%s" % Net.version),
+		"the connect screen's status line says which build this game is, answered or not (430 amended (1))")
 	var fonts := UiTheme.credits()
 	_check(fonts["entries"].size() == 2 and UiTheme.credits in OptionsPanel.credit_providers(),
 		"the fonts' credit (Alegreya, Alegreya Sans, OFL) is one of the Credits' providers")

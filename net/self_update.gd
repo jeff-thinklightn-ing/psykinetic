@@ -14,6 +14,10 @@ const MIN_GAP_SEC := 600
 const MARKER := "update_marker.txt"
 const SCRIPT := "update.ps1"
 const REPO := "jeff-thinklightn-ing/psykinetic"
+## Command-line arguments of a run that is not a player's start: the test
+## and tour scenes, a movie, a bench; each is read as a prefix.
+const HARNESS_FLAGS: Array[String] = ["--scene", "--script", "--movie-path", "--run-marker", "--test-",
+	"--tour", "--bench", "--shot", "--clip"]
 ## Beside the game: the downloaded zip, and the folder it is unpacked into
 ## for update.ps1 -Stage.
 const ZIP := "update_download.zip"
@@ -30,22 +34,62 @@ static func game_dir() -> String:
 
 ## Why the game in [param dir] should not update itself now that a server of
 ## [param server_version] turned it away for [param reason], or "" if it
-## should. [param now] is the unix time.
-static func refusal(reason: String, server_version: String, dir: String, now: int) -> String:
+## should. [param now] is the unix time; [param address] and [param args]
+## are where it joins and how it was started (cannot).
+static func refusal(reason: String, server_version: String, dir: String, now: int, address := "",
+		args := PackedStringArray(), stayed := false) -> String:
 	if reason != "client out of date":
 		return "the server is the one behind" if reason == "server out of date" else reason
+	if stayed:
+		# Turned away again after the cancel or failure that made it say `stay`
+		# (the protocol differs): one fetch, never a second.
+		return "it already said it stays"
 	if not Net.newer_version(server_version, Net.claimed_version()):
 		return "the server's v%s is not newer than this v%s" % [server_version, Net.claimed_version()]
+	return cannot(dir, now, address, args)
+
+
+## Why the game in [param dir] never updates itself on this run, or "" when
+## it may (430 amended (1)): it says `stay` in its hello when this is not
+## "", so a server of a newer build lets it in as it is. Not an exported
+## game (an editor or checkout run, and so every test); no update.ps1 beside
+## it; within MIN_GAP_SEC of the last update (the marker); joining this
+## machine's own server ([param address] loopback or localhost: a run's own
+## build, never fetched over); or started by a harness ([param args] hold a
+## HARNESS_FLAGS argument: a tour, a still, a clip, a bench, a test scene).
+static func cannot(dir: String, now: int, address := "", args := PackedStringArray()) -> String:
 	if dir.is_empty():
 		return "not an exported game"
 	if not FileAccess.file_exists(dir.path_join(SCRIPT)):
 		return "no %s beside the game" % SCRIPT
+	if ServerStatus.is_loopback(address) or address == "localhost":
+		return "it joins this machine's own server"
+	for arg in args:
+		for flag in HARNESS_FLAGS:
+			if arg.begins_with(flag):
+				return "started by a test, tour or bench (%s)" % arg.get_slice("=", 0)
 	var marker := dir.path_join(MARKER)
 	if FileAccess.file_exists(marker):
 		var since := now - FileAccess.get_modified_time(marker)
 		if since < MIN_GAP_SEC:
 			return "it updated %d s ago, and does at most once in %d s" % [since, MIN_GAP_SEC]
 	return ""
+
+
+## Whether joining once more with `stay` can help after a cancel or a failed
+## fetch: not when the server's status answer ([param status], Net's shape,
+## {} when none came) says its protocol is not [param own_protocol], which
+## `stay` does not get past.
+static func stay_helps(status: Dictionary, own_protocol: String) -> bool:
+	return not (bool(status.get("ok", false)) and str(status.get("protocol", own_protocol)) != own_protocol)
+
+
+## What the connect screen says when the game joins as it is, after a
+## cancel ([param why] "") or a failed fetch: both builds, as facts, the
+## reason in brackets after the server's (430 amended (1), voice's words).
+static func stay_line(own: String, server_version: String, why := "") -> String:
+	return "This game is v%s and the server runs v%s%s. Joining with this one." % [
+		own, server_version, " (%s)" % why if not why.is_empty() else ""]
 
 
 ## Writes the marker and starts update.ps1 from [param dir]; the caller then

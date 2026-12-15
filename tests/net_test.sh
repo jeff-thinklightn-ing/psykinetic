@@ -159,7 +159,7 @@ phase_1_2() {
 	# are in, so they set off on one tick. Both walk free (703): the server
 	# lets only one of them have the tile, and the other stops beside it.
 	server server --server --still-monsters --no-companions "--token=$TOKEN" "--state=$STATE" \
-		--test-wait-players=2 --test-hold=70,2
+		--test-wait-players=2 --test-hold=70,2 --test-update
 	wait_for server 'listening on port'
 	client client1 $GOOD --test-move=-3,0 --test-contest=9,1,70
 	wait_for server 'joined as Player1 '
@@ -184,6 +184,18 @@ phase_1_2() {
 	wait_for client5 'client out of date'
 	wait_for client6 'build mismatch'
 	wait_for client7 'server out of date'
+	# An eighth is an older build with the server's protocol and no `stay` of its
+	# own (--test-update; this server turns older clients away even on loopback,
+	# as the box does): turned away as out of date (430 amended (1)), and not an
+	# exported game, so it joins again once with `stay`, as it is, and plays.
+	client client8 $GOOD --test-version=0.0.1 --test-update
+	wait_for client8 'client out of date'
+	# A ninth is older with ANOTHER protocol too, and no `stay` of its own: turned
+	# away, it joins again once with `stay` (the cancel's way), is turned away
+	# again, and that is final: not a second fetch, never a player.
+	client client9 $GOOD --test-version=0.0.3 --test-protocol=old-build --test-update
+	wait_for client9 'client out of date' 2
+	wait_for server 'peer [0-9]+ is v0\.0\.1, the server v[0-9.]+: the same protocol'
 	finish
 
 	# Phase 2: the server restarts from its snapshot. Casey (client 4's id) must
@@ -217,8 +229,11 @@ phase_3() {
 	server server3 --server --still-monsters --no-companions "--token=$TOKEN" \
 		--test-wait-players=2 --test-hold=120,2
 	wait_for server3 'listening on port'
-	# Fay is another build with the same protocol: she plays (decision 239).
-	client clientF $GOOD --name=Fay --test-version=0.0.2 --test-move=-6,10 --test-contest=12,12,120
+	# Fay is another build with the same protocol: she plays (decision 239), and
+	# with no `stay` of her own (--test-update), as this server's own machine's
+	# (a run's own build and server, a laptop's tour): this server does not
+	# turn older clients away on loopback (430 amended (1)).
+	client clientF $GOOD --name=Fay --test-version=0.0.2 --test-update --test-move=-6,10 --test-contest=12,12,120
 	wait_for server3 'Fay \(#[0-9]+\) joined as Player1 '
 	client clientG $GOOD --name=Gus --test-move=0,11 --test-contest=5,12,120
 	wait_for clientF 'reached the contested tile'
@@ -408,8 +423,13 @@ final=$(count '\[test\] final .*occupancy_consistent=true' "$LOGS/server.log")
 arrived1=$(count '\[test\] Player[0-9]+ arrived' "$LOGS/client1.log")
 arrived2=$(count '\[test\] Player[0-9]+ arrived' "$LOGS/client2.log")
 
-check "$joined" 3 "server spawned a player for each client with the right token and version"
-check "$(count '\[net\] peer [0-9]+ authenticated' "$LOGS/server.log")" 3 "server authenticated the three good clients"
+check "$joined" 4 "server spawned a player for each client with the right token and version, and the older one that stayed"
+check "$(count '\[net\] peer [0-9]+ authenticated' "$LOGS/server.log")" 4 "server authenticated the three good clients and the older one that stayed"
+check "$(count '\[net\] rejected peer [0-9]+ from [^ ]+ \(client v0\.0\.1 protocol [0-9a-f]+, server v[0-9.]+ protocol [0-9a-f]+\)' "$LOGS/server.log")" 1 "an older client of the server's protocol and no stay was turned away, naming both builds (430 amended (1))"
+check "$(count '\[net\] client out of date' "$LOGS/client8.log")$(count '\[update\] not updating itself: not an exported game' "$LOGS/client8.log")" 11 "it was told it is out of date and, not an exported game, did not fetch"
+check "$(count '\[net\] client out of date' "$LOGS/client9.log")$(count '\[update\] not updating itself: not an exported game' "$LOGS/client9.log")$(count '\[update\] not updating itself: it already said it stays' "$LOGS/client9.log")$(count '\[test\] Player' "$LOGS/client9.log")" 2110 "an older client of another protocol that joined again with stay was turned away twice, declined the second time for having said it (never a second fetch), and never got a player"
+check "$(count '\[net\] rejected peer [0-9]+ from [^ ]+ \(client v0\.0\.3 protocol old-build, server v[0-9.]+ protocol [0-9a-f]+\)' "$LOGS/server.log")" 2 "the server turned it away twice, and no third try"
+check "$(count '\[net\] peer [0-9]+ is v0\.0\.1, the server v[0-9.]+: the same protocol [0-9a-f]+, so it plays' "$LOGS/server.log")" 1 "and joined again once, with stay, as it is (the line that counts the clients that chose to stay)"
 check "$(count '\[net\] using .*settings\.cfg' "$LOGS/client4.log")$(count '\[test\] Player[0-9]+ arrived' "$LOGS/client4.log")" 11 "a client with no arguments joins from settings.cfg and plays"
 check "$(count '\[net\] rejected peer [0-9]+ from [^ ]+ \(client v0\.0\.1 protocol old-build, server v[0-9.]+ protocol [0-9a-f]+\)' "$LOGS/server.log")" 1 "server rejected the out-of-date client, naming both builds and protocols"
 check "$(count '\[net\] client out of date' "$LOGS/client5.log")" 1 "the out-of-date client was told so"
@@ -445,12 +465,12 @@ loser=$(cat $clients | grep -cE 'display: .*server_tile=\((8|9|10), (0|1|2)\) ' 
 check "$loser" 2 "the loser stands beside it (703: a free body stops where the other is)"
 check "$(count '\[net\] Casey \(#[0-9]+\) joined as Player3 at ' "$LOGS/server.log")" 1 "phase 1: Casey joined as Player3"
 check "$(count '\[net\] Casey \(#[0-9]+\) left' "$LOGS/server.log")" 1 "phase 1: her leaving was logged with her name and her tag, never her id"
-check "$(count '\[state\] loaded 10 entities and 3 player records' "$LOGS/server2.log")" 1 "phase 2: the restarted server loads three player records"
+check "$(count '\[state\] loaded 10 entities and 4 player records' "$LOGS/server2.log")" 1 "phase 2: the restarted server loads four player records (430 amended (1): the older client that stayed is one)"
 color_before=$(grep -oE 'display: Player3 .*color=[0-9a-f]+' "$LOGS/client4.log" | grep -oE 'color=[0-9a-f]+' | head -1)
 color_after=$(grep -oE 'display: Player3 server_tile=\(11, 3\).*color=[0-9a-f]+' "$LOGS/clientE.log" | grep -oE 'color=[0-9a-f]+' | head -1)
 check "$([ -n "$color_before" ] && echo "$color_after")" "$color_before" "phase 2: Casey is back on (11, 3) as Player3 in her colour"
 check "$(count '\[net\] Casey \(#[0-9]+\) joined as Player3 at \(11, 3\) \(back\)' "$LOGS/server2.log")" 1 "phase 2: the server says she joined back"
-check "$(count '\[net\] Dana \(#[0-9]+\) joined as Player4 at \([0-9]+, [0-9]+\)$' "$LOGS/server2.log")" 1 "phase 2: a new id gets a fresh spawn as Player4"
+check "$(count '\[net\] Dana \(#[0-9]+\) joined as Player5 at \([0-9]+, [0-9]+\)$' "$LOGS/server2.log")" 1 "phase 2: a new id gets a fresh spawn as Player5"
 check "$(count '\[net\] replaced a stale peer' "$LOGS/server2.log")" 1 "phase 2: a second connection with an online id replaces the first (721)"
 check "$(count '\[net\] Impostor \(#[0-9]+\) joined as Player3 at \(11, 3\) \(back\)' "$LOGS/server2.log")" 1 "phase 2: and comes in as her, where she stood"
 # 284 amended (3): a player's id is logged as its per-boot tag, one id one tag: the impostor comes in under Casey's.
