@@ -19233,6 +19233,14 @@ func _resident_places(area: Dictionary, place: Dictionary, trade: String, homes:
 		if str(spot.get("town", "")) != key or (spot["use"] == "work" and str(spot.get("trade", "")) != trade):
 			continue
 		(spots.get_or_add(spot["use"], []) as Array).append(spot)
+	# The store's merchant behind his shop counter (853 amended (22), TASK 73: Snagfin strolled the 3x3 _open_work
+	# gave him, the counter its corner, 2 off it all day): with no work spot of the level's for his trade, one on
+	# the cell behind his town's shop counter, facing it, where he tends (residents.json "show"); the 3x3 is his
+	# work still, for when that cell is taken or the town has no shop counter.
+	if trade == "merchant" and not spots.has("work"):
+		var behind := _behind_shop_counter(str(place.get("id", "")), key)
+		if not behind.is_empty():
+			spots["work"] = [behind]
 	# Its town's fire's seats (853 amended (18), the coordinator's: nobody stood at the square's fire at noon) where
 	# the level lays no "fire" spots of its own: the square's hours sit there while it burns (Resident._free_spot).
 	# A seat with no seat decor under it is left out, so a fire with none is no fire spot at all.
@@ -19283,6 +19291,19 @@ func _resident_places(area: Dictionary, place: Dictionary, trade: String, homes:
 	if trade == "priest" and out.has("temple"):
 		out["work"] = out["temple"]
 	return out
+
+
+## The work spot behind [param place_id]'s shop counter (853 amended (22)): the cell behind the first spawned shop
+## Chest of that town (its cell less its facing, walkable), facing the counter, a stand of the merchant's trade with
+## [param key] its town as Level.spots_from gives; {} for none.
+func _behind_shop_counter(place_id: String, key: String) -> Dictionary:
+	for entity: GridEntity in World.get_entities():
+		if not entity is Chest or not (entity as Chest).shop or not entity.spawned or entity.facing == Vector2i.ZERO:
+			continue
+		var cell: Vector2i = entity.tile - entity.facing
+		if World.shop_place(entity) == place_id and World.is_walkable(cell):
+			return {"use": "work", "cell": cell, "face": entity.tile, "pose": "stand", "town": key, "trade": "merchant", "pair": ""}
+	return {}
 
 
 ## A trade's own patch of [param square] while it has no building standing (the frozen-townsfolk

@@ -57680,6 +57680,29 @@ stale seats and carts replaced by the reloaded level's, one read, the reload's o
 rows fail ("wilds": 1 read). A probe boot with the mend prints no slow tick 30 (residents under 50 ms).
 hut_town_test, interest_test, resident_test, fire_night_test, town_day_test, zone_test PASS. Server only; protocol
 unchanged; no new class_name; no bullet.
+853 amended (22) (TASK 73, the coordinator's approval and call, 2026-12-15; the label from tools/decision_number.sh):
+the store's merchant works from the cell behind his shop counter. Perf's joined runs on a restored world read
+Snagfin 2 cells off his counter all morning, his stall empty in the still. Measured, it was no restore's: bodies
+are never saved, and on a fresh world and the same world restored alike he strolled the 3x3 that Main._open_work
+gives a trade with no building (Umbrage's (191..193, 194..196), the counter its corner), 0 of 121 samples behind
+the counter from 09:00 to 11:00 either way (playtest's W8 on a fresh world had read him the same, "2 off the
+counter"); Umbrage's level gives the merchant no work spot. Main._resident_places now gives a merchant whose town's
+level lists no work spot of his trade one from Main._behind_shop_counter: the first spawned shop Chest of his town
+(World.shop_place), the cell its facing leaves behind it (its cell less its facing, walkable; Umbrage's (193, 195)
+behind (193, 196)), facing the counter, a stand of the merchant's trade. residents.json's "show" already gives the
+merchant "tend", which Client3D draws, so he tends there in bouts and _shows_on_spot keeps him on it through his
+work spells. The cell taken, or a town with no shop counter, he keeps to the 3x3 as before; his barter
+(_shop_counter_near) is unchanged. Derived, so no level edit: any town with a shop counter has it. The other bench
+holders measured alike (smith, priest, hunter, carpenter: each at work in its own rect, fresh and restored the
+same, none on a work spot; no taverner in that world) are left as they are, the hunter's 3x3 beside the counter
+too. tests/merchant_post_test (a scene of its own): Umbrage fresh, then saved and booted again from its save, each
+at 09:00 with a player at the counter's front: within 10 game minutes the merchant stands behind the counter, and
+there, facing it, in at least 90% of the samples to 11:00 (119 of 119 each; on the old code 0 of 119 and those
+rows fail); in the 14:00 spell the cell taken by the player he keeps to his 3x3 (20 of 20, never on it), and given
+back he is on it again within 40 game minutes; a click on him from the counter's front opens the shop's window on
+its counter with nothing refused and no walk (on the old code he stood 3 off and the click set a walk to him in place of the window); 19:30 to 20:30
+he is off the counter, never at work. Server only; protocol unchanged; no new class_name. The bullet (voice's words)
+waits for the coordinator's joined still of him behind the counter on the landed build.
 
 ## 851. Builder's tools run headless on a level, and level.json is written in its own words
 
