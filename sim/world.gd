@@ -14730,6 +14730,10 @@ func _find_path_core(from: Vector2i, to: Vector2i, ignore_goal_occupant: bool,
 	# cell's, cuts that corner into the link's cell and is taken through (playtest's linkpass on
 	# v0.1.213: 7 of 9 walks clicked past a way out went through it). Others step cell to cell.
 	var link_corners := links_any and link_corner_rule and ignore is Player
+	# 935 amended (17): the same player's route takes no diagonal between two bodies either (the squeeze: his free body, a
+	# radius wide, cannot pass a gap whose two corner cells are both held; the route planned it, the walk pressed on its first
+	# step and was ended by the headway rule, 0.4 s on). Others step cell to cell, as before.
+	var body_corners := body_corner_rule and ignore is Player and not _occupancy.is_empty()
 	heap_keys.append(best_left << PATH_ORDER_BITS)
 	heap_cells.append(from_at)
 	var offsets := PackedInt32Array()
@@ -14817,6 +14821,8 @@ func _find_path_core(from: Vector2i, to: Vector2i, ignore_goal_occupant: bool,
 			if links_any and next_at != to_at and links.has(next):
 				continue
 			if link_corners and way >= 4 and _link_corner(current, direction, to):
+				continue
+			if body_corners and way >= 4 and _body_corner(current, direction, ignore):
 				continue
 			if next_at != to_at and _occupancy.has(next) and _occupancy[next] != ignore 					and not (ignore != null and _own_companion_of(_occupancy[next], ignore)) 					and (bodies_within <= 0 or maxi(absi(next.x - from.x), absi(next.y - from.y)) <= bodies_within):
 				continue
@@ -15049,6 +15055,8 @@ func _line_clear(a: Vector2i, b: Vector2i, goal: Vector2i, ignore: GridEntity) -
 		var cut := next - at
 		if cut.x != 0 and cut.y != 0 and link_corner_rule and ignore is Player and _link_corner(at, cut, goal):
 			return false  # 689 amended (12): a player's line takes no diagonal past a link's corner (find_path).
+		if cut.x != 0 and cut.y != 0 and body_corner_rule and ignore is Player and _body_corner(at, cut, ignore):
+			return false  # 935 amended (17): nor between two bodies (find_path).
 		if next != goal and _occupancy.has(next) and _occupancy[next] != ignore 				and not (ignore != null and _own_companion_of(_occupancy[next], ignore)):
 			return false
 		if is_burning(next):
@@ -15063,6 +15071,21 @@ func _line_clear(a: Vector2i, b: Vector2i, goal: Vector2i, ignore: GridEntity) -
 ## 689 amended (12)'s corner rule on (find_path, _line_clear); off only for path_bound_test's
 ## measure of what it costs a walk.
 var link_corner_rule := true
+
+
+## 935 amended (17)'s squeeze rule on (find_path, _line_clear); off only for tests' measure of what it costs a walk.
+var body_corner_rule := true
+
+
+## Whether the diagonal step from [param at] the way [param direction] goes between two bodies: both of the cells it passes
+## (the two it goes between) hold one that [param ignore] is not, and not his own companion (his free body passes through her,
+## 688). One body at a corner is not a squeeze: the free body slides along it. 935 amended (17).
+func _body_corner(at: Vector2i, direction: Vector2i, ignore: GridEntity) -> bool:
+	var x_side: Variant = _occupancy.get(at + Vector2i(direction.x, 0))
+	if x_side == null or x_side == ignore or ignore != null and _own_companion_of(x_side, ignore):
+		return false
+	var y_side: Variant = _occupancy.get(at + Vector2i(0, direction.y))
+	return y_side != null and y_side != ignore and not (ignore != null and _own_companion_of(y_side, ignore))
 
 
 ## Whether the diagonal step from [param at] the way [param direction]

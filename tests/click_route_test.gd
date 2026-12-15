@@ -58,6 +58,7 @@ func _ready() -> void:
 		_test_solid_hold()
 		_test_door_talk()
 		_test_counter_front()
+		_test_body_squeeze()
 		_test_stand_cell_routes()
 		_test_no_route()
 		_test_first_click_reads_no_level()
@@ -578,6 +579,106 @@ func _test_counter_front() -> void:
 	_main._talk_to(player, keeper)
 	_check(_main._talk_wanted == null, "standing on the front row already: the talk opens at once")
 	_main.barter_panel.close()
+	_main._free_taken_over(player)
+
+
+## 935 amended (17): a player's route takes no diagonal between two bodies. ui-design's joined look of the counter (a press on the
+## merchant from behind him): the keeper on (193, 195) and a resident on (194, 194), the route's first step the diagonal between
+## them, pressed on, ended by the headway rule after one cell.
+func _test_body_squeeze() -> void:
+	print("\n== a player's route takes no diagonal between two bodies (935 amended (17)) ==")
+	var player := _player()
+	if player == null:
+		_check(false, "a player")
+		return
+	var keeper := Vector2i(193, 195)
+	var corner := Vector2i(194, 194)
+	var from := Vector2i(193, 193)
+	var stand := Vector2i(194, 197)
+	var held: Array[GridEntity] = []
+	var moved: Array = []  # [entity, its cell] of whoever stood where a body is laid, put back at the end.
+	var player_was := player.tile
+	for cell: Vector2i in [keeper, corner]:
+		var occupant := World.get_entity_at(cell)
+		if occupant != null and occupant != player:
+			moved.append([occupant, cell])
+			World._relocate(occupant, cell + Vector2i(30, 0))
+		held.append(_main._spawn({"script": Main.RESIDENT, "name": "Squeeze_%d_%d" % [cell.x, cell.y], "tile": cell}) as GridEntity)
+	World._relocate(player, from)
+	var squeezed := func(route: Array[Vector2i]) -> bool:
+		var at := from
+		for cell: Vector2i in route:
+			var step := cell - at
+			if step.x != 0 and step.y != 0 and World._occupancy.has(at + Vector2i(step.x, 0)) and World._occupancy.has(at + Vector2i(0, step.y)):
+				return true
+			at = cell
+		return false
+	World.body_corner_rule = false
+	var before := World.walk_path(from, stand, player, World.PATH_FIRE_EXTRA, World.CLICK_SEARCH_TILES)
+	World.body_corner_rule = true
+	var after := World.walk_path(from, stand, player, World.PATH_FIRE_EXTRA, World.CLICK_SEARCH_TILES)
+	_check(squeezed.call(before), "the premise: without the rule the route to %s from %s goes between the two bodies %s" % [stand, from, before])
+	_check(not after.is_empty() and after.back() == stand and not squeezed.call(after), "with it, the route goes round (%s)" % [after])
+	# A resident's own route (not a Player's) is as it was: it steps cell to cell.
+	var other := held[1]
+	var theirs := World.walk_path(from, stand, other, World.PATH_FIRE_EXTRA, World.CLICK_SEARCH_TILES)
+	World.body_corner_rule = false
+	var theirs_before := World.walk_path(from, stand, other, World.PATH_FIRE_EXTRA, World.CLICK_SEARCH_TILES)
+	World.body_corner_rule = true
+	_check(theirs == theirs_before, "a resident's route is the same with the rule on or off (%d cells)" % theirs.size())
+	# The walk itself, stepped as the game steps it: it arrives, never pressing on the squeeze.
+	player.free_pos = Vector2(from)
+	World.free_drop(player)
+	player.free_pos = Vector2(from)
+	player.free_way = Vector2.ZERO
+	player.free_seen = -1
+	player.free_acked = -1
+	player.pack_free()
+	var saved: String = Net.controls
+	Net.controls = "click"
+	_main._free_taken_over(player)
+	_main._free.erase("replanned")
+	_main._move_click(player, stand, true, Main.TALK_STAND_SEARCH_TILES, false)
+	var arrived := false
+	for i in 900:
+		player.free_allowance = World.FREE_COMMANDS_PER_SECOND
+		_main._free_drive(1.0 / 60.0)
+		if i % 6 == 5:
+			World.step()
+			if player.tile == stand and player.free_pos.distance_to(Vector2(stand)) < 0.1:
+				arrived = true
+				break
+	_check(arrived, "the walk from behind him reaches %s with a body on %s (stood at %s)" % [stand, corner, player.free_pos])
+	_main._free["path"] = []
+	Net.controls = saved
+	# One body at the corner only (the keeper gone): not a squeeze, the free body slides along it; the route is the rule-off one.
+	World._relocate(held[0], keeper + Vector2i(30, 0))
+	var one_off := World.walk_path(from, stand, player, World.PATH_FIRE_EXTRA, World.CLICK_SEARCH_TILES)
+	World.body_corner_rule = false
+	var one_before := World.walk_path(from, stand, player, World.PATH_FIRE_EXTRA, World.CLICK_SEARCH_TILES)
+	World.body_corner_rule = true
+	_check(one_off == one_before and not one_off.is_empty(), "one body at a corner: the route is as without the rule (%s)" % [one_off])
+	# Not stranded: a straight way between two bodies (orthogonal steps, never a squeeze) is found, and bodies on the goal's two corners
+	# leave a way in.
+	World._relocate(held[0], Vector2i(192, 191))
+	World._relocate(held[1], Vector2i(194, 191))
+	var between := World.walk_path(Vector2i(193, 189), Vector2i(193, 193), player, World.PATH_FIRE_EXTRA, World.CLICK_SEARCH_TILES)
+	_check(not between.is_empty() and between.back() == Vector2i(193, 193), "a straight way between two bodies stays open (%d cells)" % between.size())
+	for body: GridEntity in held:
+		World.despawn(body)
+	for each: Array in moved:
+		World._relocate(each[0], each[1])
+	World._relocate(player, player_was)
+	# The walk's own state given up, as a rebuilt body's: later rows read a free body that has walked nothing.
+	World.free_drop(player)
+	player.free_pos = Vector2(player.tile)
+	player.free_way = Vector2.ZERO
+	player.free_seen = -1
+	player.free_acked = -1
+	player.free_view = null
+	for key: String in ["headway", "replanned", "held", "at", "click", "goal", "planned", "no_route", "pressed"]:
+		_main._free.erase(key)
+	_main._free["path"] = []
 	_main._free_taken_over(player)
 
 
