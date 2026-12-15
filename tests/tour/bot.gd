@@ -314,6 +314,13 @@ func click(at: Vector2i, button := MOUSE_BUTTON_LEFT) -> void:
 		if is_nan(point.x):
 			expect(false, "a click at %s has a point on the screen" % at, "off the screen or behind the lens: not pressed")
 			return
+		# 935 amended (16): a left press whose pixel meets a drawn solid that does not hold the cell (a roof between the lens and that ground)
+		# is a press on the building, in by its link (935 amended (13)), not on the cell: refused as a cell off the screen is (TASK 66, perf's
+		# walk into the barrow and ui-design's through the chapel, 12-15). A body drawn there first takes the press, as Main's does (press_body).
+		var solid := solid_at(at) if button == MOUSE_BUTTON_LEFT else {}
+		if not solid.is_empty():
+			expect(false, "a click at %s is on its own cell, no solid drawn before it" % at, "the press would be on %s: not pressed" % solid["what"])
+			return
 	for pressed: bool in [true, false]:
 		main._pick_grid = Vector2(at)
 		var event := InputEventMouseButton.new()
@@ -381,6 +388,10 @@ func walk_to(at: Vector2i, near := 0, seconds := 60.0) -> bool:
 	var from_zone := zone()
 	var route := World.walk_path(cell(), at, me())
 	log_line("walk %s -> %s: a route of %d cells" % [cell(), at, route.size()])
+	# 935 amended (16): standing there already, no click (a press on its own cell is on whatever is drawn there: look5's resident, 12-15).
+	if me() != null and World.distance(cell(), at) <= near:
+		log_line("  there already: no click")
+		return true
 	if route.is_empty():
 		var nearest := World.find_path(cell(), at, true, me(), 0, true)
 		log_line("  no way there (%s walkable: %s); nearest reachable %s, %d cells off" % [
@@ -397,8 +408,10 @@ func walk_to(at: Vector2i, near := 0, seconds := 60.0) -> bool:
 			return true
 		if me() != null and World.distance(cell(), at) <= near:
 			return true
-		if leg != at and World.distance(cell(), leg) <= 1:
-			leg = await _leg_in_sight(at)  # The leg walked: the next.
+		# The leg walked: the next. 935 amended (16): a leg a cell off (the only ground-read one) is walked, not pressed again each frame: on it, or
+		# half a second (30 frames) after its click.
+		if leg != at and (cell() == leg or World.distance(cell(), leg) <= 1 and frames_since_click() >= 30):
+			leg = await _leg_in_sight(at)
 			if leg == NO_LEG:
 				return false
 			await click(leg)
@@ -442,15 +455,111 @@ func _leg_toward(at: Vector2i) -> Vector2i:
 		return route[CLICK_LEG - 1] if route.size() > CLICK_LEG else at
 	# In a window a click refuses a cell off the screen (935 amended (9)), and a leg of CLICK_LEG reaches past what the low camera
 	# shows at 1920x1080 (about 16 to 20 cells; 935 amended (14)): the farthest route cell, up to CLICK_LEG, that reads on the
-	# screen, as a player clicks within sight. None on the screen: NO_LEG (_leg_in_sight turns the camera).
+	# screen, as a player clicks within sight. None on the screen: NO_LEG (_leg_in_sight turns the camera). 935 amended (16): a leg only where
+	# its pixel reads the ground (no solid and no body drawn before it; the walk's own goal as click allows it).
 	if route.is_empty():
-		return at if not is_nan(screen_point(at).x) else NO_LEG
+		return at if not is_nan(screen_point(at).x) and solid_at(at).is_empty() else NO_LEG
 	var reach := mini(route.size(), CLICK_LEG)
 	for i in range(reach - 1, -1, -1):
-		if not is_nan(screen_point(route[i]).x):
+		if not is_nan(screen_point(route[i]).x) and (ground_reads(route[i]) or route[i] == at and solid_at(at).is_empty()):
 			_leg_seen(i + 1, reach)
 			return route[i]
 	return NO_LEG
+
+
+## 935 amended (16): the ray a press at [param px] makes (the 3D view's camera through that pixel, as Client3D._mouse_ray at a press); [] headless,
+## with no 3D view or off the screen.
+func _ray_at(px: Vector2) -> Array[Vector3]:
+	var none: Array[Vector3] = []
+	if DisplayServer.get_name() == "headless" or main._client3d == null or is_nan(px.x):
+		return none
+	var cam: Camera3D = main._client3d.get_viewport().get_camera_3d()
+	if cam == null:
+		return none
+	var ray: Array[Vector3] = [cam.project_ray_origin(px), cam.project_ray_normal(px)]
+	return ray
+
+
+## The body a press at [param at]'s pixel picks (Client3D.entity_on_ray, as Main's press reads entity_under_mouse; the local player looked through),
+## or null: none, headless.
+func pick_at(at: Vector2i) -> GridEntity:
+	if DisplayServer.get_name() == "headless" or main._client3d == null:
+		return null
+	var ray := _ray_at(screen_point(at))
+	return null if ray.is_empty() else main._client3d.entity_on_ray(ray)
+
+
+## Whether a press at [param at]'s pixel lands on the ground: no body and no drawn solid before it (Client3D.solid_on_ray). Headless: true.
+func ground_reads(at: Vector2i) -> bool:
+	if DisplayServer.get_name() == "headless" or main._client3d == null:
+		return true
+	var ray := _ray_at(screen_point(at))
+	if ray.is_empty():
+		return false
+	return main._client3d.entity_on_ray(ray) == null and (main._client3d.solid_on_ray(ray) as Dictionary).is_empty()
+
+
+## What a left press at [param at]'s pixel would be on instead of the cell, {"what": ...}, or {} when it is on the cell: the ground, a body drawn
+## there (the press is on the body), or a solid that holds the cell (a building's footprint, a door within a cell of it: a press meant for it).
+## {} headless, with no 3D view or with WASD (a press does not walk).
+func solid_at(at: Vector2i) -> Dictionary:
+	if DisplayServer.get_name() == "headless" or main._client3d == null or Net.controls == "wasd":
+		return {}
+	var ray := _ray_at(screen_point(at))
+	if ray.is_empty() or main._client3d.entity_on_ray(ray) != null:
+		return {}
+	var solid: Dictionary = main._client3d.solid_on_ray(ray)
+	if solid.is_empty():
+		return {}
+	var entry: Vector3 = solid["at"]
+	var entry_cell := Vector2i(roundi(entry.x), roundi(entry.z))
+	if solid.has("rect") and (solid["rect"] as Rect2i).has_point(at):
+		return {}
+	if solid.has("door") and World.distance(entry_cell, at) <= 1:
+		return {}
+	return {"what": "a door entered at %s" % entry_cell if solid.has("door") else "a building %s entered at %s" % [solid.get("rect"), entry_cell]}
+
+
+## One turn of [param degrees] by the turn key held as a player's (_hold_turn), Main's settle waited out; the yaw after.
+func turn_by(degrees: float) -> float:
+	var view: Node = main._client3d
+	var yaw0 := float(view.get("yaw"))
+	_hold_turn(true)
+	await until(func() -> bool: return absf(angle_difference(deg_to_rad(float(view.get("yaw"))), deg_to_rad(yaw0))) >= deg_to_rad(degrees) - 0.001,
+		degrees / float(view.get("TURN_RATE")) + 0.5)
+	_hold_turn(false)
+	var last := NAN
+	var settle_end := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < settle_end and not is_equal_approx(float(view.get("yaw")), last):
+		last = float(view.get("yaw"))
+		await frames(1)
+	await frames(2)
+	return float(view.get("yaw"))
+
+
+## A press on [param body] as a player makes it (935 amended (16)): in a window, the body a press at its pixel picks is read first; another
+## (a resident drawn before it, look5's Agnes) and the camera is turned by the turn key 15 degrees a step, one full turn at most, until its
+## pixel reads it; then the one press, its line naming the yaw. False, with a line and no press, when no turn clears it, it is gone, or the
+## controls are not the click scheme. Headless: the press at its cell.
+func press_body(body: GridEntity, button := MOUSE_BUTTON_LEFT) -> bool:
+	if DisplayServer.get_name() == "headless" or main._client3d == null:
+		await click(body.tile, button)
+		return true
+	var view: Node = main._client3d
+	var picked := pick_at(body.tile)
+	var turns := 0
+	while is_instance_valid(body) and picked != body and turns < 24 and Net.controls == "click":
+		await turn_by(15.0)
+		turns += 1
+		if is_instance_valid(body):
+			picked = pick_at(body.tile)
+	if not is_instance_valid(body) or picked != body:
+		log_line("  press on %s: its pixel reads %s after %d turn(s) (controls \"%s\"): not pressed" % [label(body) if is_instance_valid(body) else "a body gone",
+			label(picked) if picked != null else "nothing", turns, Net.controls])
+		return false
+	log_line("  press on %s at %s: its pixel reads it at yaw %.1f, after %d turn(s)" % [label(body), body.tile, float(view.get("yaw")), turns])
+	await click(body.tile, button)
+	return true
 
 
 ## What _leg_toward gives when no route cell reads on the screen.
@@ -499,8 +608,21 @@ func _leg_in_sight(at: Vector2i) -> Vector2i:
 	await frames(2)
 	leg = _leg_toward(at)
 	log_line("turn at %s toward %s: D held %.2f s, yaw %.1f -> %.1f; %s" % [cell(), at, held, yaw0, float(view.get("yaw")),
-		"the leg %s on the screen" % leg if leg != NO_LEG else "still no route cell on the screen: the walk gives up"])
+		"the leg %s on the screen" % leg if leg != NO_LEG else "still no route cell on the screen: the walk gives up; %s" % _route_reads(at)])
 	return leg
+
+
+## What each route cell toward [param at] within CLICK_LEG reads for a press (935 amended (16)): off the screen, a body, a solid, or the ground.
+func _route_reads(at: Vector2i) -> String:
+	var out: Array[String] = []
+	var route := World.walk_path(cell(), at, me())
+	for i in mini(route.size(), CLICK_LEG):
+		var c: Vector2i = route[i]
+		var body := pick_at(c)
+		var solid := solid_at(c)
+		out.append("%s %s" % [c, "off the screen" if is_nan(screen_point(c).x) else (label(body) if body != null else (str(solid.get("what", "")) if not solid.is_empty()
+			else ("a solid it holds" if not ground_reads(c) else "ground")))])
+	return "the route's reads: " + ", ".join(out)
 
 
 ## The turn key (the "right" action's, D by default) pressed or let go as a parsed key event, as a player's.
