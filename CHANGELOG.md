@@ -9,6 +9,8 @@ notes (decision 324).
 
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+- Towns: Umbrage's store has a counter in the square by the chapel, with its merchant behind it through working hours; a click on it, or E as you face it, walks you to its front to buy and sell (853 amended (22), 734 amended (14), 765 amended (5)).
+- Towns: a store's counter trades only while its merchant is at it: when the merchant leaves at midday or in the evening the store's window shuts, and a click on the counter with nobody there opens nothing (560 amended (2)).
 
 ## v0.1.261
 
