@@ -3101,8 +3101,11 @@ def run(tree, kind, command, expect_minutes=None, no_queue=False):
         started = time.time()
         row = kinds()[kind] if estimate == kind else (lean_row(kinds(), kind) or kinds()[kind])
         # A soak below normal priority, and what it starts with it (Windows
-        # gives a below-normal process's children its class).
-        flags = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if row.get("below_normal") else 0
+        # gives a below-normal process's children its class). Every other kind
+        # at Normal, named, whatever class its caller has: a session started
+        # below normal (12-14, the logon task's default) gave a landing's suite
+        # its own class.
+        flags = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS" if row.get("below_normal") else "NORMAL_PRIORITY_CLASS", 0)
         child = subprocess.Popen(command, env=dict(os.environ, **{HELD_ENV: name, KIND_ENV: estimate}), creationflags=flags)
         job = Job(child)
         peak, low, stopped, long_logged = 0.0, 0, False, False

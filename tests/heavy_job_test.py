@@ -752,6 +752,19 @@ if os.name == "nt":
     check(gate.run("test", "soak", [sys.executable, "-c", probe]) == 0, "a soak runs below normal priority")
     check(gate.run("test", "scene", [sys.executable, "-c", probe]) == 0, "a scene runs below normal priority")
     check(gate.run("test", "suite", [sys.executable, "-c", probe]) == 1, "a suite does not")
+    # Nor from a caller below normal (12-14: every session started at the logon task's
+    # below-normal class, and a landing's suite took it).
+    import ctypes
+    k32 = ctypes.windll.kernel32
+    k32.GetCurrentProcess.restype = ctypes.c_void_p
+    me = ctypes.c_void_p(k32.GetCurrentProcess())
+    class_here = k32.GetPriorityClass(me)
+    k32.SetPriorityClass(me, 0x4000)
+    try:
+        check(gate.run("test", "suite", [sys.executable, "-c", probe]) == 1,
+            "a suite runs at normal priority from a caller below normal")
+    finally:
+        k32.SetPriorityClass(me, class_here)
 
 code = gate.run("test", "suite", [sys.executable, "-c", "import time; time.sleep(1)"])
 check(code == 0 and "last_peak_gb" in gate.kinds()["suite"], "run: the command's exit code, the kind's peak recorded")
