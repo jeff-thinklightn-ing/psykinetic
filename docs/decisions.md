@@ -65153,3 +65153,17 @@ comfort, its make on the shop; not under comfort, not beside a cook, not with no
 on the two words, the starter row's and the grave row's "refused" in a barter's pack. Package "Umbrage's shelf", on
 with this landing (economy's own switch: the rule's presence); no sign or line points at it. Server only; no new
 class_name; protocol unchanged (60); no bullet (the coordinator's word).
+
+986 amended (1) (TASK 77's tail, the coordinator's ruling): ui-design's joined look of ui's store window
+(C:/dev/review/look/task77u/sheet_task77u_c.png) found one press answering two ways. A bandaging kit pressed in the
+stall keeper's talk window said "That goes to Rolf at the stall." (the "offers" message's "points", 852), and the same
+press at Snagfin's counter said "Snagfin won't take that.", because the counter's "barter" carried no points and the
+window fell back on its own line. Now a shop counter's "barter", while someone fronts it (not on "unattended"),
+carries "points" too: Main._pointers_for over every kind in the pack, the depot pointers a person's offers give, so
+the kit says where it goes in both layouts, in words already in the rules (receives.pointers). The window reads them
+in BarterPanel.show_barter when the key is present, so a maker's barter (whose offers give the points) and an older
+server leave them as they were. True for the kit: the stall's keeper takes a starter kit from the pack for nothing
+(Donate, 807 amended (5)) and any other gear of value as a gift (802 amended (4)). An optional key, as on "offers":
+no new protocol number (release); net/net.gd's note. Rows: economy_test _test_barter_in_town (a starter kit at the
+counter: the barter's points say Rolf, and Rolf's takes have it), ui_test (a barter carrying points: their words for
+a thing the keeper won't take). No new line, no bullet, no class_name; server and client.

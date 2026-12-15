@@ -10365,6 +10365,7 @@ func _send_barter(player: Player, shop: GridEntity, why := "", maker := "", done
 		data["buys"] = World.economy.buys(place, Array(player.slots), "" if dear else player.player_id)
 		if not dear and World.economy.trusted(place, player.player_id):
 			data["trusted"] = true  # 831: its prices are a trusted player's (ui's mark).
+		data["points"] = _pointers_for(player, place, [])  # 986 (TASK 77 tail): where what the counter won't take goes, as a person's offers say.
 		# Grave goods are fenced at half the plain price, never a trusted one (586 amended (1)).
 		var plain: Dictionary = data["buys"] if dear or data["fence"] != Economy.FENCE_NIGHT else World.economy.buys(place, Array(player.slots), "")
 		for each: Dictionary in data["pack"]:

@@ -3500,6 +3500,12 @@ func _test_barter() -> void:
 	panel.show_barter(sample)
 	panel._on_store_square("mine", 7)
 	_check(panel.foot_shown() == "Food goes to the cook.", "a thing he won't take where the server says who does: its words (%s)" % panel.foot_shown())
+	panel.set_points({})
+	var pointed: Dictionary = sample.duplicate(true)
+	pointed["points"] = {"food_sack": "That goes to Rolf at the stall."}
+	panel.show_barter(pointed)
+	panel._on_store_square("mine", 7)
+	_check(panel.foot_shown() == "That goes to Rolf at the stall.", "a counter's barter carrying points: the same words a person's offers give (986, TASK 77 tail; %s)" % panel.foot_shown())
 	panel.close()
 	_check(not panel.is_open() and not view.visible and not pack.suppressed and not pack.held_open and panel.foot_shown() == "",
 		"closed: the window gone, the pack let go and shown as it was")

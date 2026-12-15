@@ -690,6 +690,7 @@ signal status_received(address: String, port: int, result: Dictionary)
 ## till they pass the floor: about 17 s or more standing still after each.
 ## 430 amended (1) (a client older than the server updates at join): a hello may carry "stay": true; an old server ignores it, and a new server turns an older client away on the same protocol as "client out of date" unless it says stay or is on loopback. No new number (release).
 ## 986 (TASK 77, Umbrage's shelf): a "barter" pack row may carry "refused": "<why>" (a unit that counter will not take whatever its kind's price: starter gear, grave goods but at the fence by night); an old client ignores it and shows the price, the server refuses the sale as before. No new number (release).
+## 986 also (TASK 77 tail): a shop counter's "barter" may carry "points" {item id: words}, as "offers" has since 852 (where what that counter won't take goes); an old client ignores it, a new client with an old server says its own "won't take that" line. No new number (release).
 const PROTOCOL_REVISION := 60
 ## The scripts whose RPCs are part of the wire.
 const RPC_SCRIPTS: Array[String] = ["res://net/net.gd", "res://sim/world.gd", "res://sim/grid_entity.gd", "res://sim/monster.gd"]

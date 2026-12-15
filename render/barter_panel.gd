@@ -928,6 +928,8 @@ func show_barter(given: Dictionary) -> void:
 		return
 	data = given
 	purse = int(given.get("gold", purse))
+	if given.get("points") is Dictionary:
+		set_points(given["points"])  # 986 (TASK 77 tail): a counter's barter says where what it won't take goes, as a person's offers do.
 	_sheet_since = -1  # The sheet is in: the window is drawn now, in the right form.
 	if person != null and talks and not trades and sheet_stock(given):
 		trades = true  # Her goods, the pack beside them: once, and never back (a later bare sheet changes nothing).

@@ -1377,6 +1377,21 @@ func _test_barter_in_town(host: Player, counter: Chest) -> void:
 			and not _main.barter_data.get("pack", []).any(func(row: Dictionary) -> bool: return int(row["uid"]) != starter and row.has("refused")),
 		"the barter's pack row of starter gear: refused, its why; no other row marked (986; %s)" % [starter_rows])
 	World.take_item(host, host, 1)
+	# 986 (TASK 77 tail): the counter's barter says where what it won't take goes, as a person's offers do: a starter
+	# bandaging kit to the stall's keeper, who does take it from the pack (Donate, for nothing).
+	var vendor_had: Dictionary = World.economy.rules.get("vendor", {}).duplicate(true)
+	World.economy.rules["vendor"] = {"towns": [STORE], "name": "Rolf", "price": 1, "wares": []}
+	var starter_kit := World.items.mint("bandaging_kit", "made", "test")
+	World.mark_starter(starter_kit)
+	World.put_item(host, host, 1, starter_kit)
+	World.command(host, "barter", {"shop": str(counter.get_path())})
+	var points: Variant = _main.barter_data.get("points")
+	var rolf_takes: Array = _main.person_takes(host, Offers.VENDOR + STORE).filter(func(row: Dictionary) -> bool: return int(row["uid"]) == starter_kit)
+	_check(points is Dictionary and str(points.get("bandaging_kit", "")) == "That goes to Rolf at the stall."
+			and rolf_takes.size() == 1 and bool(rolf_takes[0].get("starter", false)) and int(rolf_takes[0]["gold"]) == 0,
+		"a starter kit at the counter: its barter's points say it goes to Rolf at the stall, and Rolf takes it (986; %s, %s)" % [points, rolf_takes])
+	World.economy.rules["vendor"] = vendor_had
+	World.take_item(host, host, 1)
 	var kit := World.items.mint("bandaging_kit", "made", "test")
 	World.stockpile.stock_shop(STORE, kit, "Wren", "wren")
 	var ore := World.items.mint("ore_sack", "found", "test")
