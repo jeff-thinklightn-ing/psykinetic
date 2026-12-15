@@ -4800,11 +4800,14 @@ func _test_temple_furnished(wilds: Dictionary) -> void:
 	var drawn: Array = []
 	for spec: Dictionary in wilds["entities"]:
 		if str(spec.get("script", "")) == Level.CHEST and not spec.get("props", {}).has("cache") and str(spec.get("art", "")) != Level.UNDRAWN_ART 				and Rect2i(150, 170, 80, 60).has_point(spec["tile"]) and spec.get("props", {}).get("temple", false) != true:
-			drawn.append(spec["tile"])
-	_check(drawn.is_empty(), "no chest drawn in Umbrage: its depot, shop and locker drawn as nothing (%s)" % [drawn])
+			drawn.append([spec["tile"], str(spec.get("art", "")), spec.get("art_facing")])
+	# TASK 74 (the coordinator's ruling (A)): the shop's counter drawn as art-kit's prop.shop_counter, its front to the
+	# customers' cell (193, 197), the merchant's work spot (193, 195) behind it (853 amended (22)); never as a chest.
+	_check(drawn == [[Vector2i(193, 196), "prop.shop_counter", Vector2i(0, 1)]],
+		"no chest drawn in Umbrage: its depot and locker drawn as nothing, its shop as its counter, facing the square (%s)" % [drawn])
 	var undrawn: Array = wilds["entities"].filter(func(spec: Dictionary) -> bool: return str(spec.get("art", "")) == Level.UNDRAWN_ART) 		.map(func(spec: Dictionary) -> Vector2i: return spec["tile"])
 	undrawn.sort()
-	_check(undrawn == [Vector2i(172, 193), Vector2i(190, 196), Vector2i(193, 196)], "the three drawn as nothing (%s)" % [undrawn])
+	_check(undrawn == [Vector2i(172, 193), Vector2i(190, 196)], "the two drawn as nothing, the locker and the depot (%s)" % [undrawn])
 	var altars: Array = wilds["buildings"].filter(func(building: Dictionary) -> bool: return str(building.get("slot", "")) == "building.temple_altar")
 	_check(altars.size() == 1 and altars[0]["rect"] == Rect2i(199, 201, 1, 2) and altars[0]["facing"] == Vector2i(-1, 0)
 		and "building.temple_altar" in Level.SOLID and "building.temple_altar" in Level.DOORLESS,
