@@ -8,7 +8,10 @@ extends RefCounted
 ##   fish      fishing played blind, asking Wren first (see _fish)
 ## Every section logs "VERIFY <section> ..." lines; a verdict line "VERIFY <section> verdict: ..." ends each.
 
-const SQUARE := Vector2i(212, 205)
+## An open cell of Umbrage's square, out of every building (TASK 83 part 2: it was (212, 205), inside hut H2 (210, 204) 3x3 since that
+## hut was laid, so a walk to it ended in the hut and a still there drew the overhead inside view); (204, 201), east of the market
+## stall M2 and the temple's east end, is the stand v0.1.264's look took the chapel from.
+const SQUARE := Vector2i(204, 201)
 ## Umbrage walked through (folk.gd's spots): the square, its edges, the temple's huts, the store.
 const SPOTS := [Vector2i(212, 205), Vector2i(219, 195), Vector2i(196, 190), Vector2i(228, 214), Vector2i(204, 216), Vector2i(212, 218)]
 ## The day's hours watched, and the real seconds at each (the day runs at its own speed between).
@@ -3061,7 +3064,45 @@ func _lens_faults(bot: Node, view: Node, who: GridEntity, set_yaw: float, pieces
 		var b := _lens_blocks(bot, view, body, pieces)
 		if not b.is_empty():
 			out.append("between the lens and %s: %s" % ["me" if body == bot.me() else bot.label(body), ", ".join(b.slice(0, 4))])
+	if is_instance_valid(who) and who != bot.me():
+		var hidden := _me_before(view, bot.me(), who)
+		if not hidden.is_empty():
+			out.append("my own body between the lens and %s (%s)" % [bot.label(who), hidden])
 	return out
+
+
+## Which of [param who]'s chest and head the lens sees only through [param me] (TASK 83 part 2: v0.1.264's kind_resident_maud, my back
+## filling the frame at 0.4 with her 2 cells beyond me on the lens's line, passed "the lens clear": _lens_blocks reads the level's pieces,
+## and Client3D.entity_on_ray leaves out the player's own body). A ray from the camera to each point, through every pick area on it: the
+## first with an entity is mine, or the point is behind my body's box; "" when neither is.
+func _me_before(view: Node, me: GridEntity, who: GridEntity) -> String:
+	var cam: Variant = view.get("_camera")
+	var pup := _fl_puppet(view, who)
+	if not cam is Camera3D or pup == null or not is_instance_valid(me):
+		return ""
+	var space := (view as Node3D).get_world_3d().direct_space_state
+	var parts: Array = []
+	for part: Array in [["chest", 0.9], ["head", 1.5]]:
+		var from: Vector3 = (cam as Camera3D).global_position
+		var to: Vector3 = pup.global_position + Vector3.UP * float(part[1])
+		var query := PhysicsRayQueryParameters3D.create(from, to)
+		query.collide_with_areas = true
+		query.collide_with_bodies = false
+		var exclude: Array[RID] = []
+		for i in 8:
+			query.exclude = exclude
+			var hit := space.intersect_ray(query)
+			if hit.is_empty():
+				break
+			var area := hit["collider"] as Area3D
+			if area != null and area.has_meta("entity"):
+				var first := instance_from_id(area.get_meta("entity")) as GridEntity
+				if first == me:
+					parts.append(part[0])
+				if first == me or first == who:
+					break
+			exclude.append(hit["rid"])
+	return " and ".join(parts)
 
 
 ## The inside view (671) for a still's line: "the inside view off" when Client3D.inside_building() is the empty rect (the raw
@@ -3670,7 +3711,12 @@ func _look_pass(bot: Node) -> void:
 				continue
 			done[key] = true
 			await _lp_walk(bot, e.tile, 2, 40.0)
-			await bot.until(func() -> bool: return is_instance_valid(e) and World.distance(e.tile, bot.cell()) <= 3, 6.0)
+			# Held by a weakref (TASK 83 part 2): a lambda capturing the body itself printed "Lambda capture at index 0 was freed" every
+			# frame it waited past the body's despawn (2101 engine errors in v0.1.264's look, saturn 12-19).
+			var held: WeakRef = weakref(e)
+			await bot.until(func() -> bool:
+				var body := held.get_ref() as GridEntity
+				return body != null and World.distance(body.tile, bot.cell()) <= 3, 6.0)
 			await _close_panels(bot)
 			await bot.seconds(0.8)
 			if not is_instance_valid(e):
