@@ -1977,11 +1977,95 @@ func _solid_goal() -> Vector2i:
 	if solid.is_empty():
 		return NONE
 	var goal := solid_goal_of(level, solid)
-	if goal == NONE:
+	var inward := walk_in_goal(solid)
+	if inward != NONE:
+		goal = inward  # TASK 84: a building with an inside and no link is gone into by its door, its leaf, wall or roof alike.
+	elif goal == NONE:
 		goal = _wall_foot(solid)
 	if Net.test_click_log:
 		print("[click] press on %s: goal %s (the ground behind it reads %s)" % ["a door" if solid.has("door") else "a building", goal, _mouse_tile()])
 	return goal
+
+
+## The door edges on [param building]'s outline as the zone has them (TASK 84; a kind building's are Level.entrances, a slot building's house, hut or
+## shed's only in the zone's terrain edges): the outline edges World.edge_kind says are doors.
+func door_edges_of(building: Dictionary) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	for key: Vector3i in Level.building_outline(building):
+		var cells := Terrain.edge_cells(key)
+		if World.edge_kind(cells[0], cells[1] - cells[0]) == Terrain.Edge.DOOR:
+			out.append(key)
+	return out
+
+
+## Where a press on [param solid] (Client3D.solid_on_ray's: a door as drawn or a building drawn whole) goes when the building is one with an inside and no
+## link to go in by (TASK 84; the temple, the houses, huts and shed of Umbrage: a link whose cue is "down" is not a way in, 935 amended (15)): the inner cell
+## of its door, the one nearest the press (a press on a leaf: that leaf's), so a leaf, a wall and a roof end in one place. A door locked that the player
+## holds no key to: the cell outside it, he stands at the door. An inner cell not walkable or a link's: the nearest walkable cell of the building to it,
+## then the cell outside; NONE with no such building, no door or no cell (the caller walks to the wall's foot, or the door's own cell for a leaf).
+func walk_in_goal(solid: Dictionary) -> Vector2i:
+	var building := _walk_in_building(solid)
+	if building.is_empty():
+		return NONE
+	var doors := door_edges_of(building)
+	if doors.is_empty():
+		return NONE
+	var mark: Vector3 = solid["at"]
+	var door: Vector3i = doors[0]
+	if solid.has("door") and solid["door"] in doors:
+		door = solid["door"]
+	else:
+		var nearest := INF
+		for each: Vector3i in doors:
+			var middle := Client3D._edge_midpoint(each)
+			var gap := Vector2(middle.x, middle.z).distance_squared_to(Vector2(mark.x, mark.z))
+			if gap < nearest:
+				nearest = gap
+				door = each
+	var sides := Terrain.edge_cells(door)
+	var mine := Level.building_cells(building)
+	var inner: Vector2i = sides[0] if sides[0] in mine else sides[1]
+	var outer: Vector2i = sides[1] if inner == sides[0] else sides[0]
+	var tiles: Array[Vector2i] = []
+	for link: Dictionary in level.get("links", []):
+		tiles.append(Vector2i(link["tile"]))
+	var shut := World.door_across(sides[0], sides[1] - sides[0])
+	var player := _local_player()
+	if shut != null and not shut.is_open() and not shut.lock.is_empty() and (player == null or not World.has_key(player, shut.lock)):
+		return outer if World.is_walkable(outer) and not outer in tiles else NONE
+	if World.is_walkable(inner) and not inner in tiles:
+		return inner
+	var best := NONE
+	var best_gap := INF
+	for cell: Vector2i in mine:
+		if World.is_walkable(cell) and not cell in tiles:
+			var gap := Vector2(cell).distance_squared_to(Vector2(inner))
+			if gap < best_gap:
+				best = cell
+				best_gap = gap
+	if best != NONE:
+		return best
+	return outer if World.is_walkable(outer) and not outer in tiles else NONE
+
+
+## The level's building [param solid] (a building drawn whole: its rect; a door as drawn: its edge) presses on, when it is one to go into by a door
+## (walk_in_goal): it has an inside here (not another zone's, not a ruin, not open-air) and no link that is a way in; {} for any other.
+func _walk_in_building(solid: Dictionary) -> Dictionary:
+	var links: Array = level.get("links", [])
+	for building: Dictionary in level.get("buildings", []):
+		if not Level.has_inside(building) or not str(building.get("inside", "")).is_empty():
+			continue
+		if solid.has("door"):
+			if not solid["door"] in door_edges_of(building):
+				continue
+		elif not solid.has("rect") or Level.building_rect(building) != solid["rect"]:
+			continue
+		var code := str(building.get("code", ""))
+		for link: Dictionary in links:
+			if str(link.get("building", "")) == code and str(link.get("cue", "")) != "down":
+				return {}
+		return building
+	return {}
 
 
 ## The walkable cell at the foot of the wall [param solid] was entered at, on the camera's side, never a cell of the building's own footprint (935

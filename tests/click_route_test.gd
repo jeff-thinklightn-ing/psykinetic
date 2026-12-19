@@ -55,6 +55,7 @@ func _ready() -> void:
 		_test_footprint_click()
 		_test_way_in_over_person()
 		_test_solid_goal()
+		_test_walk_in()
 		_test_solid_hold()
 		_test_door_talk()
 		_test_counter_front()
@@ -437,6 +438,122 @@ func _test_solid_goal() -> void:
 			if kept == Main.NONE or hut_rect.has_point(kept) or not World.is_walkable(kept) or Vector2(kept).distance_to(corner) > 3.5:
 				bad_feet.append("%s way %s -> %s" % [corner, way, kept])
 	_check(bad_feet.is_empty(), "an entry inside the footprint's outline (%d tried: corners, the middle, a side): a walkable cell outside the building within 3.5 cells%s" % [inside_feet, "" if bad_feet.is_empty() else "; BAD: %s" % [bad_feet.slice(0, 5)]])
+
+
+## TASK 84: a building you can go into with no way in by a link is gone into by its door, from a press on its leaf, wall or roof. The wilds' walk-in
+## buildings: Umbrage's temple T1 (its link is the stair down, cue "down"), the houses H1 and H4, the shed S1, the huts H2 and H3, and the healer's turf
+## house T2, each with a door edge in the zone's terrain (door_edges_of; the probe's finding, a slot building's are not in its level entry).
+func _test_walk_in() -> void:
+	print("\n== a press on a walk-in building goes in by its door (TASK 84) ==")
+	var wilds: Dictionary = _main.level
+	var walk_in: Dictionary = {}
+	for building: Dictionary in wilds.get("buildings", []):
+		var code := str(building.get("code", ""))
+		var way := false
+		for link: Dictionary in wilds.get("links", []):
+			if str(link.get("building", "")) == code and str(link.get("cue", "")) != "down":
+				way = true
+		if Level.has_inside(building) and str(building.get("inside", "")).is_empty() and not way:
+			walk_in[code] = building
+	var codes: Array = walk_in.keys()
+	codes.sort()
+	_check(codes == ["H1", "H2", "H3", "H4", "S1", "T1", "T2"], "the wilds' walk-in buildings: the temple, the houses, the huts, the shed, the turf house (%s)" % [codes])
+	var links: Array[Vector2i] = []
+	for link: Dictionary in wilds.get("links", []):
+		links.append(Vector2i(link["tile"]))
+	var tried := 0
+	var wrong: Array[String] = []
+	var no_door: Array[String] = []
+	for code: String in codes:
+		var building: Dictionary = walk_in[code]
+		var rect: Rect2i = Level.building_rect(building)
+		var cells := Level.building_cells(building)
+		var doors: Array[Vector3i] = _main.door_edges_of(building)
+		if doors.is_empty():
+			no_door.append(code)
+			continue
+		var inners: Array[Vector2i] = []
+		for door: Vector3i in doors:
+			var sides := Terrain.edge_cells(door)
+			inners.append(sides[0] if sides[0] in cells else sides[1])
+		var presses: Array = []
+		for k in 3:
+			var along_x := float(rect.position.x) + float(rect.size.x - 1) * (0.15 + 0.35 * k)
+			var along_y := float(rect.position.y) + float(rect.size.y - 1) * (0.15 + 0.35 * k)
+			for face: Vector2 in [Vector2(rect.position.x - 0.75, along_y), Vector2(rect.end.x - 0.25, along_y), Vector2(along_x, rect.position.y - 0.75), Vector2(along_x, rect.end.y - 0.25)]:
+				presses.append({"index": 0, "rect": rect, "at": Vector3(face.x, 1.2, face.y)})
+		presses.append({"index": 0, "rect": rect, "at": Vector3(rect.get_center().x, 6.0, rect.get_center().y)})
+		for solid: Dictionary in presses:
+			tried += 1
+			var goal: Vector2i = _main.walk_in_goal(solid)
+			if not goal in inners or goal in links or not World.is_walkable(goal):
+				wrong.append("%s wall/roof %s -> %s (inner %s)" % [code, solid["at"], goal, inners])
+		for i in doors.size():
+			tried += 1
+			var middle := Client3D._edge_midpoint(doors[i])
+			var goal_leaf: Vector2i = _main.walk_in_goal({"index": 0, "door": doors[i], "at": Vector3(middle.x, 1.2, middle.z)})
+			if goal_leaf != inners[i]:
+				wrong.append("%s leaf %s -> %s (inner %s)" % [code, doors[i], goal_leaf, inners[i]])
+	_check(no_door.is_empty() and tried >= 80 and wrong.is_empty(), "each walk-in building (%d presses on walls, roofs and leaves): the inner cell of its nearest door, never a link, walkable%s%s" % [tried, "" if wrong.is_empty() else "; WRONG: %s" % [wrong.slice(0, 6)], "" if no_door.is_empty() else "; NO DOOR: %s" % [no_door]])
+	# One single-door building, one press: exactly the inner cell; the temple's two doors: the one nearer the press.
+	var hut_doors: Array[Vector3i] = _main.door_edges_of(walk_in["H3"])
+	var hut_cells := Level.building_cells(walk_in["H3"])
+	var hut_sides := Terrain.edge_cells(hut_doors[0])
+	var hut_inner: Vector2i = hut_sides[0] if hut_sides[0] in hut_cells else hut_sides[1]
+	var hut_rect: Rect2i = Level.building_rect(walk_in["H3"])
+	_check(_main.walk_in_goal({"index": 0, "rect": hut_rect, "at": Vector3(hut_rect.end.x - 0.25, 1.2, hut_rect.position.y + 0.5)}) == hut_inner, "H3's east wall (its door is on the south): the door's inner cell %s" % hut_inner)
+	var chapel_rect: Rect2i = Level.building_rect(walk_in["T1"])
+	var stair := Vector2i(199, 199)
+	var north: Vector2i = _main.walk_in_goal({"index": 6, "rect": chapel_rect, "at": Vector3(195.0, 1.2, chapel_rect.position.y - 0.75)})
+	var south: Vector2i = _main.walk_in_goal({"index": 6, "rect": chapel_rect, "at": Vector3(195.0, 1.2, chapel_rect.end.y - 0.25)})
+	_check(north == Vector2i(190, 201) and south == Vector2i(190, 202), "the temple's north wall: the north door's inner cell, its south wall the south one's (%s, %s), the door on its west" % [north, south])
+	_check(north != stair and south != stair and _main.walk_in_goal({"index": 6, "rect": chapel_rect, "at": Vector3(196.0, 6.0, 201.0)}) != stair, "never the stair down, from a wall or the roof")
+	# The routes: from the cell outside each door to its goal, bounded as a click's.
+	var player := _player()
+	var routed := 0
+	var unrouted: Array[String] = []
+	if player != null:
+		for code: String in codes:
+			var doors2: Array[Vector3i] = _main.door_edges_of(walk_in[code])
+			var cells2 := Level.building_cells(walk_in[code])
+			var sides2 := Terrain.edge_cells(doors2[0])
+			var inside: Vector2i = sides2[0] if sides2[0] in cells2 else sides2[1]
+			var outside: Vector2i = sides2[1] if inside == sides2[0] else sides2[0]
+			var way: Array[Vector2i] = World.walk_path(outside, inside, player, World.PATH_FIRE_EXTRA, World.CLICK_SEARCH_TILES)
+			routed += 1
+			if way.is_empty() or way[-1] != inside:
+				unrouted.append("%s %s -> %s" % [code, outside, inside])
+	_check(player != null and routed == codes.size() and unrouted.is_empty(), "a route from outside each door to its inner cell, within the click's bound%s" % ["" if unrouted.is_empty() else "; NONE: %s" % [unrouted]])
+	# A door locked, the player with no key: the cell outside it, nothing more.
+	var door_sides := Terrain.edge_cells(hut_doors[0])
+	var shut: Door = World.door_across(door_sides[0], door_sides[1] - door_sides[0])
+	_check(shut != null, "H3's door has its node")
+	if shut != null:
+		var was_open := shut.open
+		var hut_outer: Vector2i = door_sides[1] if hut_inner == door_sides[0] else door_sides[0]
+		shut.open = false
+		shut.lock = "test_key"
+		var press := {"index": 0, "rect": hut_rect, "at": Vector3(hut_rect.end.x - 0.25, 1.2, hut_rect.position.y + 0.5)}
+		_check(_main.walk_in_goal(press) == hut_outer, "a door locked, no key: the cell outside it %s (%s)" % [hut_outer, _main.walk_in_goal(press)])
+		shut.open = true
+		_check(_main.walk_in_goal(press) == hut_inner, "the same door open: the inner cell again")
+		shut.open = false
+		shut.lock = ""
+		_check(_main.walk_in_goal(press) == hut_inner, "shut, not locked: the inner cell (the walk opens it)")
+		shut.open = was_open
+	# What is not walked into: a ruin, the altar, the stalls, the stones, the Mughouse (a link: its own rule).
+	var left_alone: Array[String] = []
+	for building: Dictionary in wilds.get("buildings", []):
+		var code2 := str(building.get("code", ""))
+		if walk_in.has(code2):
+			continue
+		var rect2: Variant = Level.building_rect(building)
+		if not rect2 is Rect2i:
+			continue
+		var entered: Vector2i = _main.walk_in_goal({"index": 0, "rect": rect2, "at": Vector3(rect2.end.x - 0.25, 1.2, rect2.position.y + 0.5)})
+		if entered != Main.NONE:
+			left_alone.append("%s -> %s" % [code2, entered])
+	_check(left_alone.is_empty(), "every other building (ruins, altar, stalls, stones, the Mughouse): no door goal, as before%s" % ["" if left_alone.is_empty() else "; WRONG: %s" % [left_alone]])
 
 
 ## 935 amended (13), the coordinator's term 2: a press on a door or a building remembers the ground cell under the pointer as the cell it clicked
