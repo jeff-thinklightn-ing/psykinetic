@@ -7,11 +7,14 @@ notes (decision 324).
 
 ## Unreleased
 
+- Ask your companion the way and they stay by you as they answer (960).
+- A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+
+## v0.1.264
+
 - Towns: at Umbrage's store the merchant steps up to the counter on coming to work and stands upright behind it, hands resting on its top, showing and handing over wares from there, and steps back from it on leaving (877 amended (4)).
 - Towns: as the store's counter opens, you hear wares set down on its wooden top (987).
 - A click on someone with others standing close about them walks you round the others and up to them (935 amended (17)).
-- Ask your companion the way and they stay by you as they answer (960).
-- A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 
 ## v0.1.263
 
