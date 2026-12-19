@@ -4,20 +4,19 @@ extends RefCounted
 ## chapel stair both ways (832: open, the temple's level_link to the barrow's
 ## from_chapel, and the First Hall's way up to the wilds' from_crypt, inside
 ## the temple beside the stair); (4) a fallen player brought back at the
-## temple, by its place cell outside the door (the respawn).
+## temple, by its place cell outside the door (the respawn section alone, with a test foe; the default run says it is not run).
 ## Every cell is read from the levels at the start (_read), never typed here:
 ## the temple moved to (190, 199) facing west in 832 (11-10) and this tour's
 ## rect (215, 191) and its sealed way to barrow_deep stood on for five weeks
 ## (TASK 83 part 2). The sealed way (the draugr's mark) is the First Hall's
 ## slab to barrow_deep, laid with the barrow's generation: not this tour's.
 
-## Where the Ossuary's dead stand (barrow_deep's first halls): a lone bot
-## goes down there.
-const AMONG_THE_DEAD := Vector2i(49, 40)
-
 var TEMPLE := Rect2i()
 ## The temple's place cell (level "places", kind temple): beside its door, where the fallen are brought back.
 var OUTSIDE_DOOR := Vector2i(-1, -1)
+## The cell in through the door (the place cell, one step against the temple's facing): a press on an inside cell from out of doors
+## lands on the roof drawn over it and walks to the wall's foot on the camera's side (935 amended (13), Main._wall_foot), as a player's.
+var DOOR_IN := Vector2i(-1, -1)
 ## A walkable cell inside the temple, nearest its middle.
 var INSIDE := Vector2i(-1, -1)
 ## The chapel stair (the wilds link to barrow/from_chapel) and where it sets me down.
@@ -32,12 +31,15 @@ var UP_ARRIVAL := Vector2i(-1, -1)
 func _read(bot: Node) -> bool:
 	var wilds: Dictionary = Level.load_level("wilds")
 	var barrow: Dictionary = Level.load_level("barrow")
+	var facing := Vector2i.ZERO
 	for b: Variant in wilds.get("buildings", []):
 		if b is Dictionary and str((b as Dictionary).get("kind", "")) == "temple" and (b as Dictionary).get("rect") is Rect2i:
 			TEMPLE = b["rect"]
+			facing = (b as Dictionary).get("facing", Vector2i.ZERO)
 	for place: Variant in (wilds.get("places", {}) as Dictionary).values():
 		if place is Dictionary and str((place as Dictionary).get("kind", "")) == "temple" and (place as Dictionary).get("cell") is Vector2i:
 			OUTSIDE_DOOR = place["cell"]
+	DOOR_IN = OUTSIDE_DOOR - facing if OUTSIDE_DOOR.x >= 0 and facing != Vector2i.ZERO and TEMPLE.has_point(OUTSIDE_DOOR - facing) else Vector2i(-1, -1)
 	var mid := Vector2(TEMPLE.get_center())
 	for x in range(TEMPLE.position.x + 1, TEMPLE.end.x - 1):
 		for y in range(TEMPLE.position.y + 1, TEMPLE.end.y - 1):
@@ -52,8 +54,8 @@ func _read(bot: Node) -> bool:
 			UP_LINK = l["tile"]
 	BARROW_ARRIVAL = (barrow.get("spawn_points", {}) as Dictionary).get("from_chapel", Vector2i(-1, -1))
 	UP_ARRIVAL = (wilds.get("spawn_points", {}) as Dictionary).get("from_crypt", Vector2i(-1, -1))
-	var cells := [OUTSIDE_DOOR, INSIDE, STAIR_DOWN, BARROW_ARRIVAL, UP_LINK, UP_ARRIVAL]
-	bot.log_line("chapel cells (from the levels): temple %s, outside its door %s, inside %s, the stair %s to the barrow's %s, its way up %s to the wilds' %s" % ([TEMPLE] + cells))
+	var cells := [OUTSIDE_DOOR, DOOR_IN, INSIDE, STAIR_DOWN, BARROW_ARRIVAL, UP_LINK, UP_ARRIVAL]
+	bot.log_line("chapel cells (from the levels): temple %s, outside its door %s, in through it %s, inside %s, the stair %s to the barrow's %s, its way up %s to the wilds' %s" % ([TEMPLE] + cells))
 	return bot.expect(TEMPLE.has_area() and cells.all(func(c: Vector2i) -> bool: return c.x >= 0), "the temple and its ways are in the levels", "%s %s" % [TEMPLE, cells])
 
 
@@ -76,6 +78,7 @@ func run(bot: Node) -> void:
 func _aldous(bot: Node) -> void:
 	await bot.admin("hour 12")
 	await bot.walk_to(OUTSIDE_DOOR, 0, 120.0)
+	await bot.walk_to(DOOR_IN, 0, 15.0)
 	await bot.walk_to(INSIDE, 1, 30.0)
 	bot.expect(TEMPLE.has_point(bot.cell()), "in through the temple's door", "at %s" % bot.cell())
 	await bot.until(func() -> bool: return bot.find("Aldous") != null, 30.0)
@@ -134,15 +137,12 @@ func _shortcut(bot: Node) -> void:
 		bot.expect(TEMPLE.has_point(bot.cell()), "come up inside the chapel (beside its stair, or %s)" % UP_ARRIVAL, "at %s" % bot.cell())
 
 
-## Down among the Ossuary's dead, bled out: brought back at the temple's door.
+## A fall in the default run: not run (TASK 83 part 2). It went down among the Ossuary's dead at barrow_deep (49, 40), and since 832's
+## switch-on the deep is laid from its template and a move there sets me at its arrival (49, 2), where nothing takes me down (v0.1.264's
+## check run: hp 20 after 4 minutes). The fall and the return run in the respawn section: TOUR_ONLY=respawn with
+## TOUR_SERVER_ARGS="--test-foe=draugr,stick".
 func _respawn(bot: Node) -> void:
-	await bot.admin("move Tourbot %d %d barrow_deep" % [AMONG_THE_DEAD.x, AMONG_THE_DEAD.y])
-	await bot.until(func() -> bool: return bot.zone() == "barrow_deep", 30.0)
-	await bot.settled()
-	var fell: bool = await bot.until(func() -> bool: return bot.me() == null or int(bot.me().hp) <= 0, 240.0)
-	if not bot.expect(fell, "the dead take me down (to be brought back)", "hp %s at %s after 4 minutes" % [bot.me().get("hp") if bot.me() != null else "-", bot.cell()]):
-		return
-	await _brought_back(bot)
+	bot.log_line("brought back at the temple: NOT RUN in the default run (TOUR_ONLY=respawn with --test-foe=draugr,stick runs it)")
 
 
 ## The armed test draugr beside me (--test-foe): his challenge refused, then
