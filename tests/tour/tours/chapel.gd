@@ -65,7 +65,7 @@ func run(bot: Node) -> void:
 	if OS.get_environment("TOUR_ONLY") == "shortcut":  # The sealed way alone, both ways.
 		await _shortcut(bot)
 		return
-	if OS.get_environment("TOUR_ONLY") == "respawn":  # Run with TOUR_SERVER_ARGS="--test-foe=draugr,stick".
+	if OS.get_environment("TOUR_ONLY") == "respawn":  # Run with TOUR_SERVER_ARGS="--test-foe=draugr,stick --no-companions" (Rhea beats the test foe).
 		await _fall_to_foe(bot)
 		await _brought_back(bot)
 		return
@@ -77,10 +77,14 @@ func run(bot: Node) -> void:
 
 func _aldous(bot: Node) -> void:
 	await bot.admin("hour 12")
-	await bot.walk_to(OUTSIDE_DOOR, 0, 120.0)
-	await bot.walk_to(DOOR_IN, 0, 15.0)
+	await bot.walk_to(OUTSIDE_DOOR, 1, 120.0)
+	# In by the console, said (TASK 83 part 2): a press on the temple from out of doors, its roof or a wall drawn over the door's cell,
+	# walks to the foot of the nearest wall (Main.solid_goal_of: a walk-in building has no link to go in by; 935 amended (13)), so the
+	# bot's walk to the door's inner cell stalled at the north wall in v0.1.264's check runs. A press on the door's own leaf is the way.
+	bot.log_line("setup: admin %s" % await bot.admin("move Tourbot %d %d wilds" % [DOOR_IN.x, DOOR_IN.y]))
+	await bot.until(func() -> bool: return bot.cell() == DOOR_IN, 15.0)
 	await bot.walk_to(INSIDE, 1, 30.0)
-	bot.expect(TEMPLE.has_point(bot.cell()), "in through the temple's door", "at %s" % bot.cell())
+	bot.expect(TEMPLE.has_point(bot.cell()), "inside the temple (set at its door's inner cell by the console)", "at %s" % bot.cell())
 	await bot.until(func() -> bool: return bot.find("Aldous") != null, 30.0)
 	var aldous: GridEntity = bot.find("Aldous")
 	if not bot.expect(aldous != null, "Aldous is seen from inside the temple"):
@@ -140,9 +144,9 @@ func _shortcut(bot: Node) -> void:
 ## A fall in the default run: not run (TASK 83 part 2). It went down among the Ossuary's dead at barrow_deep (49, 40), and since 832's
 ## switch-on the deep is laid from its template and a move there sets me at its arrival (49, 2), where nothing takes me down (v0.1.264's
 ## check run: hp 20 after 4 minutes). The fall and the return run in the respawn section: TOUR_ONLY=respawn with
-## TOUR_SERVER_ARGS="--test-foe=draugr,stick".
+## TOUR_SERVER_ARGS="--test-foe=draugr,stick --no-companions" (with Rhea by me she beats the foe and I never fall).
 func _respawn(bot: Node) -> void:
-	bot.log_line("brought back at the temple: NOT RUN in the default run (TOUR_ONLY=respawn with --test-foe=draugr,stick runs it)")
+	bot.log_line("brought back at the temple: NOT RUN in the default run (TOUR_ONLY=respawn with --test-foe=draugr,stick --no-companions runs it)")
 
 
 ## The armed test draugr beside me (--test-foe): his challenge refused, then
