@@ -25,6 +25,8 @@ var BARROW_ARRIVAL := Vector2i(-1, -1)
 ## The First Hall's way up (the barrow link to wilds/from_crypt) and where it sets me down.
 var UP_LINK := Vector2i(-1, -1)
 var UP_ARRIVAL := Vector2i(-1, -1)
+## When the fall's watch began (bot.now_msec), for the server's words since.
+var _since := 0
 
 
 ## The cells above from the levels as the game parses them (Level.load_level); false, said, when any is missing.
@@ -152,6 +154,7 @@ func _respawn(bot: Node) -> void:
 ## The armed test draugr beside me (--test-foe): his challenge refused, then
 ## stood still for him; down within 7 minutes.
 func _fall_to_foe(bot: Node) -> void:
+	_since = bot.now_msec()
 	await bot.settled()
 	await bot.seconds(2.0)
 	for body: GridEntity in bot.seen(""):
@@ -161,17 +164,24 @@ func _fall_to_foe(bot: Node) -> void:
 			for answer: String in ["refuse", "fight", "no"]:
 				if bot.press(answer):
 					break
-	var fell: bool = await bot.until(func() -> bool: return bot.me() == null or int(bot.me().hp) <= 0, 420.0)
+	# The fall read from the server's word too (TASK 83 part 2): downed, a blessed hand and the return passed in 10 s between this
+	# wait's looks at hp in v0.1.264's check run ("You are mortally wounded" at 23.8 s, "Aldous brought you back" at 33.8 s).
+	var fell: bool = await bot.until(func() -> bool: return bot.me() == null or int(bot.me().hp) <= 0 or not bot.told_since(_since, "mortally wounded").is_empty(), 420.0)
 	bot.expect(fell, "the test draugr takes me down (to be brought back)", "hp %s at %s" % [bot.me().get("hp") if bot.me() != null else "-", bot.cell()])
 
 
 func _brought_back(bot: Node) -> void:
-	if bot.me() != null and int(bot.me().hp) > 0:
+	var downed: bool = not bot.told_since(_since, "mortally wounded").is_empty()
+	if not downed and bot.me() != null and int(bot.me().hp) > 0:
 		return
-	await bot.seconds(2.0)
-	bot.log_line("buttons while down: %s" % [bot.buttons().map(func(b: Dictionary) -> String: return str(b["text"]))])
-	bot.press("bleed out")
-	var back: bool = await bot.until(func() -> bool: return bot.me() != null and int(bot.me().hp) > 0 and bot.zone() == "wilds", 150.0)
+	if bot.me() == null or int(bot.me().hp) <= 0:
+		await bot.seconds(2.0)
+		bot.log_line("buttons while down: %s" % [bot.buttons().map(func(b: Dictionary) -> String: return str(b["text"]))])
+		bot.press("bleed out")
+	# Downed by the server's word, the return is its word too: my hp on the client still reads above 0 while I am down (the check run's
+	# "brought back" passed at the fall's own second, hp 5, where I fell).
+	var back: bool = await bot.until(func() -> bool: return bot.me() != null and int(bot.me().hp) > 0 and bot.zone() == "wilds" \
+		and (not downed or not bot.told_since(_since, "brought you back").is_empty()), 150.0)
 	if bot.expect(back, "brought back in the wilds", "in %s, hp %s" % [bot.zone(), bot.me().get("hp") if bot.me() != null else "-"]):
 		await bot.settled()
 		bot.expect(World.distance(bot.cell(), OUTSIDE_DOOR) <= 2, "brought back at the temple, outside its door %s" % OUTSIDE_DOOR, "at %s" % bot.cell())
