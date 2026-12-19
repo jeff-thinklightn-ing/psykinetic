@@ -59567,6 +59567,50 @@ standing, no gait after (on main: Kneel_Down, Jog_Short, Kneel_Work); the work o
 stood still short 1.5 s, it kneels where it stands; a keeper at its counter's cell steps up at once. Client only;
 protocol unchanged.
 
+877 amended (4): the goblin's own counter clips at a shop counter (the decision-number script's label; the
+coordinator's TASK 79 and its go, 12-18). Snagfin tends Umbrage's shop counter (prop.shop_counter at (193, 196),
+facing (0, 1); its top 0.58 m, its back edge 0.63 m ahead of the middle of his cell) with the people's "tend",
+Counter_Low_*, made for a man at a stall's 0.88 m top: on his goblin body, drawn at 0.83 (the rig's 1.2 m drawn
+1.0), main's joined run (C:/dev/review/t79_before_d) put his hands 0.36 to 0.43 m up and 0.33 to 0.48 m short of the
+back edge, hunched at his belly behind the counter. tools/humanoid_clips.py builds Goblin_Counter_Idle_Loop, _Show,
+_Give, _Enter and _Exit from the UAL's own counter clips (Counter_Idle_Loop, _Show, _Give, _Enter, _Exit): the trunk
+stood up (BAR_UPRIGHT) and let a little forward, the shoulders forward, each wrist reached onto the top's back edge
+(the stock's moves kept at 0.6 of their size), and the step up to the counter's open back in the clips themselves
+(GOBLIN_COUNTER_STEP 0.79 on the mannequin, about 0.30 to 0.36 m drawn, inside his cell): the hips carried and each
+foot stepped, lifted, over its own window of the enter and the exit, so his feet step and never slide, where a
+client ease of the whole step (the bandage kneel's "toward") would slide them. Keyed to the counter, not to the
+body's word: Client3D.counter_tend is true for a Resident at "tend" whose body is a goblin (MODELS "goblin") with a
+prop.shop_counter on the cell ahead of him, turned his way; work_of and every reader of the work's clips (_work_def:
+the lay, the animation, the enter and exit, the sounds' strokes, the face light) then take COUNTER_TEND. The word
+stays "tend", so the sounds and the idle words are as they were. Today only Snagfin tends as an imp (residents.json;
+economy's imp bands are foes and never tend); a goblin at a stall, a bar or anywhere but this prop keeps
+Counter_Low_*, and so does a person at this counter. Two things the joined looks found. (a) A goblin's own width
+(goblin_look's, 0.88 to 1.12, drawn on x and z only) drew the step and the reach that much shorter or longer across
+the ground: Snagfin's 0.90 left his wrists 0.04 to 0.05 m short of the edge (t79_after_c). COUNTER_TEND's "reach"
+(0.78, the rig's metres his wrists come ahead of his cell's middle at width 1): while he stands there _lay sets his
+Body (1 - width) x the reach x his scale further up (Snagfin 0.065 m), eased over his step up and back as the clips
+carry his hips (_reach_ease: a few mm a frame), nothing at width 1. (b) The step is in the clips, so his body's pick
+(its capsule at his cell's middle) stayed behind: a press on his drawn chest over the counter found nothing
+(t79_after_a). While he stands there his pick has a second shape, "Ahead", the first's copy COUNTER_TEND's
+"pick_ahead" (0.4, times his width and scale, plus his Body's place) ahead; the first stays, so a press at his cell's
+point (the tours' presses) still picks him (moving the one shape lost it, t79_after_c). Joined on the take
+(C:/dev/review/t79_after_e, 8316f252c's code): his idle's wrists 0.60 to 0.63 m up and 0.01 to 0.03 m over the back
+edge, the show's 0.60 to 0.68 up and 0.01 to 0.04 over, the give's 0.62 to 0.63 up, reaching back from the top to
+his chest; one press from the customers' cell picks him at his cell's point and at his drawn chest and opens his
+window. The sheet: C:/dev/review/animation/counter79/sheet_task79.png. The bandage kneel's "toward" is unchanged.
+Also mended, every counter keeper's (Rolf, the stall keepers, the taverner): a work's exit set "unseat_until", which a
+seat's get-up sets, so _seated_share drew the keeper SEAT_TOWARD (0.245 m) forward, into his counter, through the
+step back; the exit now marks itself not a seat's ("unseat_seat"), and only a get-up from a seat eases. Their clips
+are unchanged; their exit no longer leans into the board. view_test (view_bodies_test) _test_goblin_counter: the clips
+in the library and the idle looping; the keying (the counter ahead and turned his way, a goblin, at "tend": one cell
+back, the counter turned away, a person, or not tending gives today's clips); the step up and back played; his pick's
+second shape ahead at the counter and off after, the first at his cell; the body at no offset after the exit; a
+goblin of width 0.9 stood 0.078 further up, eased in and out; the bandage's toward 0.3 at 0.9 scale; the idle's
+wrists over the top's back edge (0.58 to 0.65 m up, within 0.05 m past the edge), at width 1 and at both ends of
+GOBLIN_WIDTH; the people's tend on his body more than 0.2 m short of it; no wrist through the counter under its top
+in the idle, show or give; his feet in the enter and exit sliding no more than 0.02 m in 1/30 s on the ground.
+Client only: no sim/ file, nothing the server sends; protocol unchanged; no new class_name; no levels/ file.
+
 ## 870. The crypt bar, dungeon's side: the band's posts out of each other's reach, the Ossuary's packs apart, two kits in the robbers' camp
 
 The coordinator set a bar for package "the crypt under the temple": a newcomer with a companion and starter gear finishes the knight's quest with at most two falls, resting between rooms. Playtest's unboosted walk on 3bedbeee9 fell four times to the band and was downed by the Ossuary's dead in 8 s. The joint page is C:/dev/review/enemy-ai/crypt_bar.md (enemy-ai leads; section 5 is dungeon's, with the measures). The coordinator picked P1 and O1, and the kits as built.

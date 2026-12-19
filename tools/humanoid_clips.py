@@ -1670,6 +1670,64 @@ CLIPS["People_Counter_Bar_Enter"] = {"keys": people_over(CLIPS["Counter_Bar_Ente
 	[(0.65, 1.05, "idle", "counter", True)], [(0.1, 0.65, "idle", "counter", True)])}
 CLIPS["People_Counter_Bar_Exit"] = {"keys": people_over(CLIPS["Counter_Bar_Exit"]["keys"],
 	[(0.1, 0.5, "counter", "idle", True)], [(0.55, 1.1, "counter", "idle", True)])}
+# The goblin keeper at a shop counter (TASK 79, the coordinator's go: Snagfin at Umbrage's prop.shop_counter, its top
+# 0.58 m and its back edge 0.63 m before the middle of his cell; he is drawn 1.00 m, the goblin's rig 1.20 m at rest):
+# the UAL's counter clips, a key a frame, the trunk stood up as at the bar (BAR_UPRIGHT) and let a little forward over
+# the top (GOBLIN_COUNTER_LEAN), the shoulders brought forward, and both wrists reached to the top's back edge at his
+# shoulder's height (GOBLIN_COUNTER_LEFT, _RIGHT: from the shoulder, in the mannequin's metres, the goblin's arm 0.353
+# m to the mannequin's 0.547, so 1.55 times what the goblin's wrist is to take), the stock clip's own moves (its
+# breath, its show, its give) kept at GOBLIN_COUNTER_MOVES of their size about where it rests (COUNTER_REST_LEFT,
+# _RIGHT: the stock idle's wrists from its shoulders); eased in over the step up and out over the step back, as the
+# bar's are. He steps up to the counter's open back in them (GOBLIN_COUNTER_STEP, the hips carried that far ahead
+# and each foot stepped after them, lifted, over the stock step's windows: the right then the left going in, the left
+# then the right coming back; held there through the idle, the show and the give), so his feet are stepped, not slid;
+# Client3D plays these for the goblin's body at a shop counter alone (its COUNTER_TEND).
+GOBLIN_COUNTER_LEAN = [("spine_01", LIFT, -4.0), ("spine_02", LIFT, -3.0), ("spine_03", LIFT, -1.0), ("Head", LIFT, 5.0)]
+GOBLIN_COUNTER_SHOULDERS = both("clavicle", TURN, -8.0)
+GOBLIN_COUNTER_LEFT = (-0.05, -0.41, 0.03)
+GOBLIN_COUNTER_RIGHT = (-0.09, -0.485, -0.06)
+GOBLIN_COUNTER_MOVES = 0.6
+COUNTER_REST_LEFT = (0.114, -0.353, -0.253)
+COUNTER_REST_RIGHT = (-0.209, -0.033, -0.368)
+GOBLIN_COUNTER_STEP = 0.79
+GOBLIN_STEP_IN = {"hips": (0.1, 1.05), "r": (0.1, 0.65), "l": (0.65, 1.05)}
+GOBLIN_STEP_OUT = {"hips": (0.1, 1.1), "l": (0.1, 0.5), "r": (0.55, 1.1)}
+def _stepped(window: tuple, t: float) -> float:
+	return 0.0 if t <= window[0] else 1.0 if t >= window[1] else smooth((t - window[0]) / (window[1] - window[0]))
+def goblin_counter(base: str, length: float, ease: str = "") -> list:
+	"""[base] (a UAL counter clip, [length] seconds) a key a frame for the goblin at a shop counter; its share 1
+	throughout, or eased "in" from 0 or "out" to 0 (the wrists from the stock clip's to the counter's)."""
+	frames = round(length * FPS)
+	keys = []
+	for f in range(frames + 1):
+		t = min(f / FPS, length)
+		share = 1.0 if ease == "" else (t / length if ease == "in" else 1.0 - t / length)
+		share = share * share * (3.0 - 2.0 * share)
+		m = GOBLIN_COUNTER_MOVES
+		# How far he has stepped: the hips and each foot (0 at the stock stance, 1 at the counter's open back).
+		plan = GOBLIN_STEP_IN if ease == "in" else GOBLIN_STEP_OUT if ease == "out" else None
+		went = {k: (1.0 if plan is None else _stepped(plan[k], t) if ease == "in" else 1.0 - _stepped(plan[k], t)) for k in ("hips", "l", "r")}
+		move = (0.0, -GOBLIN_COUNTER_STEP * went["hips"], 0.0)
+		legs = []
+		if plan is not None:
+			for side, pole in (("l", (0.2, -1.0, 0.0)), ("r", (-0.2, -1.0, 0.0))):
+				u = _stepped(plan[side], t)
+				lift = PEOPLE_STEP_LIFT * math.sin(math.pi * u) if 0.0 < u < 1.0 else 0.0
+				legs.append(("thigh_" + side, ([("foot_" + side, (0.0, -GOBLIN_COUNTER_STEP * went[side] - move[1], lift), 1.0)], pole), REACH))
+		reaches = []
+		for side, there, rest, pole in (("l", GOBLIN_COUNTER_LEFT, COUNTER_REST_LEFT, (1.0, -0.3, -0.4)),
+				("r", GOBLIN_COUNTER_RIGHT, COUNTER_REST_RIGHT, (-1.0, -0.3, -0.4))):
+			# share x (the shoulder + there + m x (the stock wrist from its shoulder - rest)) + (1 - share) x the stock wrist.
+			off = tuple(there[i] - m * rest[i] for i in range(3))
+			reaches.append(("upperarm_" + side, ([("hand_%s@base" % side, move, 1.0 - share + share * m),
+				("upperarm_" + side, off, share), ("upperarm_%s@base" % side, move, -share * m)], pole), REACH))
+		turns = [(bone, axis, degrees * share) for bone, axis, degrees in BAR_UPRIGHT + GOBLIN_COUNTER_LEAN + GOBLIN_COUNTER_SHOULDERS]
+		keys.append((t, P(base, t, turns + legs + reaches, move=move)))
+	return keys
+for _name, _base, _length, _ease in (("Goblin_Counter_Idle_Loop", "Counter_Idle_Loop", 2.6667, ""),
+		("Goblin_Counter_Show", "Counter_Show", 4.6667, ""), ("Goblin_Counter_Give", "Counter_Give", 4.3667, ""),
+		("Goblin_Counter_Enter", "Counter_Enter", 1.1667, "in"), ("Goblin_Counter_Exit", "Counter_Exit", 1.1667, "out")):
+	CLIPS[_name] = {"loop": _name.endswith("_Loop"), "keys": goblin_counter(_base, _length, _ease)}
 # Down and up: sat on a seat (the right foot steps with the clip's own, the left carried to the
 # seat's), sat on the ground, a kneel (the left foot, planted before the knee, kept at the people's;
 # the knelt right leg the clip's own).

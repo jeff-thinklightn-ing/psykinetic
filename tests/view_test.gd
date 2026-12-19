@@ -268,6 +268,7 @@ func _ready() -> void:
 		_test_head_socket()
 		_test_sleeper()
 		_test_townsfolk_spots()
+		_test_goblin_counter()
 		await _test_two_hands()  # It lets frames run (the pose the modifiers leave): after the tests that read a pose unrun.
 		await _test_blows_seen()  # It lets frames run too.
 		await _test_wind_flinch()  # 392 amended (11): after blows_seen, with its player still standing (the list's end has none).
@@ -17248,6 +17249,226 @@ func _test_sleeper_posture() -> void:
 	puppet.set_meta("posture_ms", Time.get_ticks_msec() - int(Client3D.POSTURE_FADE * 1000.0))
 	_rig._lay(puppet, body, 0.0)
 	_check(is_zero_approx(amount.call()), "lain down again: off (%.2f)" % amount.call())
+	puppet.free()
+
+
+## TASK 79: the goblin keeper at a shop counter (Snagfin at Umbrage's prop.shop_counter, its top 0.58 m, its back edge
+## 0.63 m before the middle of his cell; he is drawn 1.00 m, GOBLIN_DRAWN of the rig's 1.20). Keyed: a goblin's body
+## tending on the cell behind a counter turned his way plays COUNTER_TEND; the same body tending anywhere else, a
+## person at the counter, or a counter turned away, plays "tend" as it is, with no step to the counter. His clips: the
+## wrists over the top's back edge through the idle, the show and the give (none over the counter under its top), his
+## feet stepped, not slid, up to it and back. The bandage kneel's lean in ("toward") as it was; a counter's step back
+## draws nobody over a seat.
+const GOBLIN_DRAWN := 1.0 / 1.2
+const COUNTER_TOP := 0.58
+const COUNTER_FOOT_SLIDE := 0.02
+func _test_goblin_counter() -> void:
+	print("\n== the goblin at a shop counter: his own counter clips, stepped up to its open back ==")
+	var lib := load("res://art/models/animations/goblin.res") as AnimationLibrary
+	var tend: Dictionary = Client3D.COUNTER_TEND
+	var clips: Array = [tend["clip"], tend["enter"], tend["exit"]] + (tend["asides"] as Array)
+	var missing := clips.filter(func(clip: String) -> bool: return not lib.has_animation(clip))
+	_check(missing.is_empty() and lib.get_animation(str(tend["clip"])).loop_mode != Animation.LOOP_NONE,
+			"its clips in the library, its idle looped (missing: %s)" % [missing])
+	# Keyed to the counter: two free cells, the counter's ahead of the keeper's.
+	var player := _player()
+	var spot := Vector2i(-1, -1)
+	for r in range(2, 30):
+		for dx in range(-r, r + 1):
+			var at: Vector2i = player.tile + Vector2i(dx, r)
+			if spot.x < 0 and World.is_free(at) and World.is_free(at + Vector2i(0, 1)) and World.is_free(at + Vector2i(0, -1)):
+				spot = at
+	var counter := Chest.new()
+	counter.spawn_spec = {"art": Client3D.COUNTER_ART}
+	var placed := spot.x >= 0 and World.spawn(counter, spot + Vector2i(0, 1))
+	var goblin := Resident.new()
+	goblin.spawn_spec = {"kind": "imp"}
+	goblin.activity = "tend"
+	goblin.tile = spot
+	goblin.facing = Vector2i(0, 1)
+	var person := Resident.new()
+	person.spawn_spec = {}
+	person.activity = "tend"
+	person.tile = spot
+	person.facing = Vector2i(0, 1)
+	var keyed := Client3D.counter_tend(goblin) and Client3D.work_of(goblin) == Client3D.COUNTER_TEND
+	goblin.tile = spot + Vector2i(0, -1)  # One back: nothing ahead of him but the empty cell.
+	var away := not Client3D.counter_tend(goblin) and Client3D.work_of(goblin) == Client3D.ACTIVITIES["tend"]
+	goblin.tile = spot
+	counter.facing = Vector2i(0, -1)
+	goblin.remove_meta("counter_at")
+	var turned := not Client3D.counter_tend(goblin)
+	counter.facing = Vector2i(0, 1)
+	goblin.remove_meta("counter_at")
+	var human := not Client3D.counter_tend(person) and Client3D.work_of(person) == Client3D.ACTIVITIES["tend"]
+	goblin.activity = "talk"
+	var other := not Client3D.counter_tend(goblin)
+	_check(placed and keyed and away and turned and human and other,
+			"the goblin behind a counter turned his way: COUNTER_TEND (%s); one cell back, plain tend (%s); the counter turned away (%s); a person at it (%s); not tending (%s)"
+			% [keyed, away, turned, human, other])
+	if placed:
+		World.despawn(counter)
+	goblin.free()
+	person.free()
+	# The plays: the puppet's "counter_tend" picks the clips and keeps them through the step back.
+	var puppet := Node3D.new()
+	var body := Node3D.new()
+	body.name = "Body"
+	puppet.add_child(body)
+	var model := (load(Client3D.MODELS["imp"]["scene"]) as PackedScene).instantiate() as Node3D
+	model.name = "Model"
+	body.add_child(model)
+	var pick := Area3D.new()
+	pick.name = "Pick"
+	var pick_shape := CollisionShape3D.new()
+	pick_shape.shape = CapsuleShape3D.new()
+	pick_shape.position.y = 0.5
+	pick.add_child(pick_shape)
+	puppet.add_child(pick)
+	add_child(puppet)
+	puppet.set_meta("faces", 0.0)
+	puppet.set_meta("entity_id", 79)
+	var rig := AnimRig.make(model, lib, 0.0, true, null)
+	rig.loop("Idle", 0.0)
+	var now := Time.get_ticks_msec()
+	var plays := {}
+	for keyed_on: bool in [true, false]:
+		puppet.set_meta("counter_tend", keyed_on)
+		puppet.set_meta("work", "tend")
+		puppet.set_meta("entered", "")
+		puppet.set_meta("arrive_since", now - 5000)
+		puppet.set_meta("busy_until", 0)
+		_rig._work_enter(puppet, rig, Client3D._work_def(puppet, "tend"), 0.0, now, 1.0)
+		var stepped_in := rig.base_clip()
+		_rig._lay(puppet, body, 0.0)
+		var ahead_in := pick.get_node_or_null("Ahead") as CollisionShape3D
+		var pick_in := ahead_in.position.x if ahead_in != null and not ahead_in.disabled else 0.0
+		puppet.set_meta("work", "")
+		_rig._work_enter(puppet, rig, {}, 0.0, now, 1.0)
+		var stepped_back := rig.base_clip()
+		# A counter's step back draws nobody over a seat (it set the seat's getting up, 0.245 m ahead).
+		_rig._lay(puppet, body, 0.0)
+		var ahead_out := pick.get_node_or_null("Ahead") as CollisionShape3D
+		plays[keyed_on] = [stepped_in, stepped_back, body.position.length(), pick_in, ahead_out.position.x if ahead_out != null and not ahead_out.disabled else 0.0,
+			pick_shape.position]
+		puppet.set_meta("unseat_until", 0)
+		puppet.set_meta("busy_until", 0)
+	_check(plays[true][0] == tend["enter"] and plays[true][1] == tend["exit"] and plays[false][0] == Client3D.ACTIVITIES["tend"]["enter"]
+			and plays[false][1] == Client3D.ACTIVITIES["tend"]["exit"] and is_zero_approx(float(plays[true][2])) and is_zero_approx(float(plays[false][2])),
+			"keyed, steps up and back in his own clips; not, in tend's; neither drawn over a seat as it steps back (body %.3f and %.3f m off): %s"
+			% [plays[true][2], plays[false][2], plays])
+	# His pick goes with his step (COUNTER_TEND's "pick_ahead": the step is in the clips, the Body stays put): a second shape
+	# ahead while he stands at the counter, off once he steps back, the first at his cell's middle all the while; the plain
+	# tend's has none.
+	_check(is_equal_approx(float(plays[true][3]), float(Client3D.COUNTER_TEND["pick_ahead"]))
+			and is_zero_approx(float(plays[true][4])) and is_zero_approx(float(plays[false][3])) and is_zero_approx(float(plays[false][4]))
+			and plays[true][5] == Vector3(0.0, 0.5, 0.0) and plays[false][5] == Vector3(0.0, 0.5, 0.0),
+			"his pick's second shape %.3f ahead at the counter, %.3f (off) after his step back, the first at %s; the plain tend's %.3f and %.3f"
+			% [plays[true][3], plays[true][4], plays[true][5], plays[false][3], plays[false][4]])
+	# A narrow goblin's reach made up (COUNTER_TEND's "reach", _reach_ease): at width 0.9 his Body (1 - 0.9) x 0.78 ahead at the
+	# counter, his pick's second shape with it; eased from nothing at his step's start; part way through his step back; nothing
+	# after it, its mark gone.
+	var reach := float(tend["reach"])
+	puppet.set_meta("goblin_look", {"width": 0.9})
+	puppet.set_meta("counter_tend", true)
+	puppet.set_meta("work", "tend")
+	puppet.set_meta("entered", "tend")
+	var eased := {}
+	for at_step: Array in [["there", []], ["stepping up", [now, now + 1000, true, reach]], ["half back", [now - 500, now + 500, false, reach]],
+			["back", [now - 2000, now - 1000, false, reach]]]:
+		if at_step[0] == "half back":
+			puppet.set_meta("work", "")
+		if (at_step[1] as Array).is_empty():
+			puppet.remove_meta("reach_step")
+		else:
+			puppet.set_meta("reach_step", at_step[1])
+		_rig._lay(puppet, body, 0.0)
+		var ahead_now := pick.get_node_or_null("Ahead") as CollisionShape3D
+		eased[at_step[0]] = [body.position.x, ahead_now.position.x if ahead_now != null and not ahead_now.disabled else 0.0, puppet.has_meta("reach_step")]
+	var full := 0.1 * reach
+	_check(is_equal_approx(float(eased["there"][0]), full) and is_equal_approx(float(eased["there"][1]), 0.4 * 0.9 + full)
+			and absf(float(eased["stepping up"][0])) < 0.002 and float(eased["half back"][0]) > 0.01 and float(eased["half back"][0]) < full - 0.01
+			and is_zero_approx(float(eased["back"][0])) and not bool(eased["back"][2]),
+			"a goblin of width 0.9 stands %.3f further up at the counter (his pick's second shape %.3f), eased in and out: %s" % [full, 0.4 * 0.9 + full, eased])
+	puppet.remove_meta("goblin_look")
+	puppet.set_meta("entered", "")
+	puppet.set_meta("work", "")
+	_rig._lay(puppet, body, 0.0)
+	# The bandage kneel's lean in, as it was: 0.3 of the body's scale ahead while still.
+	puppet.set_meta("counter_tend", false)
+	puppet.set_meta("work", "bandage")
+	puppet.set_meta("speed", 0.0)
+	puppet.set_meta("model_scale", 0.9)
+	_rig._lay(puppet, body, 0.0)
+	_check(body.position.is_equal_approx(Vector3(0.27, 0.0, 0.0)) and is_equal_approx(float(Client3D.ACTIVITIES["bandage"]["toward"]), 0.3),
+			"the bandage kneel leans in as it did: 0.3 x its scale ahead (%s)" % body.position)
+	puppet.set_meta("work", "")
+	puppet.remove_meta("model_scale")
+	_rig._lay(puppet, body, 0.0)
+	# Where his clips put him, drawn at GOBLIN_DRAWN: the wrists on the top's back edge; the plain tend's short of it.
+	var skeleton := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var front := skeleton.global_basis.z.normalized()
+	var at := func(clip: String, seconds: float, bone: String) -> Vector3:
+		rig.base_at(clip, seconds)
+		rig.tree.advance(0.0)
+		return (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin) * GOBLIN_DRAWN
+	var edge := 1.0 - ArtKit.size(Client3D.COUNTER_ART).z * 0.5
+	var spans := {}
+	var under: Array[String] = []
+	for clip: String in [str(tend["clip"])] + (tend["asides"] as Array) + [str(Client3D.ACTIVITIES["tend"]["clip"])]:
+		var length := lib.get_animation(clip).length
+		var lo := Vector2(9.0, 9.0)
+		var hi := Vector2(-9.0, -9.0)
+		for k in 25:
+			for hand: String in ["LeftHand", "RightHand"]:
+				var wrist: Vector3 = at.call(clip, k * length / 24.0, hand)
+				var ahead := wrist.dot(front)
+				lo = Vector2(minf(lo.x, wrist.y), minf(lo.y, ahead))
+				hi = Vector2(maxf(hi.x, wrist.y), maxf(hi.y, ahead))
+				if ahead > edge and wrist.y < COUNTER_TOP and clip != str(Client3D.ACTIVITIES["tend"]["clip"]):
+					under.append("%s %.2f s %s (%.2f up, %.2f ahead)" % [clip, k * length / 24.0, hand, wrist.y, ahead])
+		spans[clip] = "%.2f..%.2f up, %.2f..%.2f ahead" % [lo.x, hi.x, lo.y, hi.y]
+		if clip == str(tend["clip"]):
+			_check(lo.x >= COUNTER_TOP and hi.x < COUNTER_TOP + 0.07 and lo.y > edge and hi.y < edge + 0.05,
+					"his idle's wrists on the top's back edge: %s (the top %.2f, its back edge %.2f ahead)" % [spans[clip], COUNTER_TOP, edge])
+		elif clip == str(Client3D.ACTIVITIES["tend"]["clip"]):
+			_check(hi.y < edge - 0.2, "the plain tend on his body steps nowhere near it: %s" % spans[clip])
+	_check(under.is_empty(), "no wrist over the counter under its top in his idle, show or give (%s; %s)" % [under.slice(0, 4), spans])
+	# The narrowest and widest goblin (Client3D.GOBLIN_WIDTH, on x and z), stood (1 - width) x the reach further up (_reach_ease):
+	# the idle's wrists in the same span over the back edge.
+	var widths := {}
+	for width: float in [Client3D.GOBLIN_WIDTH.x, Client3D.GOBLIN_WIDTH.y]:
+		model.scale = Vector3(width, 1.0, width)
+		var lo_w := 9.0
+		var hi_w := -9.0
+		var idle_length := lib.get_animation(str(tend["clip"])).length
+		for k in 25:
+			for hand: String in ["LeftHand", "RightHand"]:
+				var wrist: Vector3 = at.call(str(tend["clip"]), k * idle_length / 24.0, hand)
+				var ahead := wrist.dot(front) + (1.0 - width) * float(tend["reach"]) * GOBLIN_DRAWN
+				lo_w = minf(lo_w, ahead)
+				hi_w = maxf(hi_w, ahead)
+		widths["%.2f" % width] = "%.3f..%.3f ahead" % [lo_w, hi_w]
+		_check(lo_w > edge and hi_w < edge + 0.05, "a goblin of width %.2f: his idle's wrists %.3f..%.3f ahead, the back edge %.3f" % [width, lo_w, hi_w, edge])
+	model.scale = Vector3.ONE
+	# His feet up to it and back: a foot on the ground (within 1 cm of its lowest) moves no more than COUNTER_FOOT_SLIDE a 1/30 s.
+	var slid: Array[String] = []
+	var went := {}
+	for clip: String in [str(tend["enter"]), str(tend["exit"])]:
+		var length := lib.get_animation(clip).length
+		var frames := int(ceil(length * 30.0))
+		for foot: String in ["LeftFoot", "RightFoot"]:
+			var path: Array[Vector3] = []
+			for f in frames + 1:
+				path.append(at.call(clip, minf(f / 30.0, length), foot))
+			var ground := path.map(func(v: Vector3) -> float: return v.y).min() as float
+			for f in frames:
+				var a: Vector3 = path[f]
+				var b: Vector3 = path[f + 1]
+				if a.y < ground + 0.01 and b.y < ground + 0.01 and Vector2(b.x - a.x, b.z - a.z).length() > COUNTER_FOOT_SLIDE:
+					slid.append("%s %s at %.2f s: %.3f" % [clip, foot, f / 30.0, Vector2(b.x - a.x, b.z - a.z).length()])
+			went["%s %s" % [clip, foot]] = "%.2f" % (path[frames] - path[0]).dot(front)
+	_check(slid.is_empty(), "his feet stepped up to it and back, not slid (%s; each foot's way: %s)" % [slid.slice(0, 4), went])
 	puppet.free()
 
 

@@ -4503,7 +4503,7 @@ static func face_lift(to_face: float, lit: float, attenuation: float, ahead := F
 ## Whether [param puppet]'s face light stands and where (its position set): false lying.
 func _place_face_light(puppet: Node3D, light: OmniLight3D) -> bool:
 	var body := puppet.get_node_or_null("Body") as Node3D
-	var work: Dictionary = ACTIVITIES.get(str(puppet.get_meta("work", "")), {})
+	var work: Dictionary = _work_def(puppet, str(puppet.get_meta("work", "")))
 	if body == null or bool(puppet.get_meta("lying", false)) or bool(puppet.get_meta("downed", false)) \
 			or bool(work.get("lying", false)) or Time.get_ticks_msec() < int(puppet.get_meta("rising_until", 0)):
 		return false
@@ -25103,7 +25103,7 @@ static func stroke_slot(entity: GridEntity, word: String) -> String:
 
 func _stroke_sounds(entity: GridEntity, puppet: Node3D, rig: AnimRig) -> void:
 	var word := str(puppet.get_meta("work", ""))
-	var work: Dictionary = ACTIVITIES.get(word, {})
+	var work: Dictionary = _work_def(puppet, word)
 	var on_base := work.has("clip")
 	var clip := rig.base_clip() if on_base else rig.upper_clip()
 	var blows: Array = WORK_STROKES.get(clip, [])
@@ -28631,6 +28631,24 @@ const ACTIVITIES := {
 	# (The coordinator's pick, 11-14, over a crouch at the bank, whose head the look could not lift.)
 	"watch": {"clip": "Watch", "asides": ["Fidget_Shoulders"]},
 }
+## The goblin keeper at a shop counter (TASK 79, the coordinator's go; Snagfin, drawn 1.00 m, at Umbrage's
+## prop.shop_counter, its top 0.58 m and its back edge 0.63 m before the middle of his cell): his own counter clips
+## (humanoid_clips.py's Goblin_Counter_*: the trunk stood up, the wrists at the top's back edge, at his shoulder's
+## height; he steps up to the counter's open back in the enter and back in the exit, his feet stepped), in place of
+## "tend"'s, for a goblin's body (MODELS' "goblin") tending on the cell behind a COUNTER_ART turned his way alone
+## (counter_tend): any other body, and a goblin tending anywhere else, keeps "tend" as it is. Its word stays "tend"
+## (sounds, the idle's murmur); the puppet's "counter_tend" says which it plays (_work_def). Its "pick_ahead": the
+## step is in the clips, so while he stands at the counter his pick (the "Pick" area's shape, at his cell's middle) has a
+## second shape, "Ahead", this far ahead (the rig's metres, times its scale: his drawn hips, 0.33 m), as _lay places it:
+## a press on his drawn body over the counter found nothing (the joined look, t79_after_a), and moving the one shape
+## lost a press at his cell's point (t79_after_c), which the tours' presses use. Its "reach": how far ahead of his cell's
+## middle the clips put his wrists (the rig's metres), at a goblin's width 1; a goblin's own width (goblin_look's, 0.88 to
+## 1.12, on x and z only) draws all of that across the ground that much shorter or longer, so the step and reach of a
+## narrow one fell short of the top (Snagfin, about 0.9: 0.04 to 0.05 m short of its back edge, t79_after_c); _lay sets
+## his Body (1 - width) x the reach ahead while he stands there, eased over his step up and back (_reach_ease).
+const COUNTER_ART := "prop.shop_counter"
+const COUNTER_TEND := {"clip": "Goblin_Counter_Idle", "enter": "Goblin_Counter_Enter", "exit": "Goblin_Counter_Exit",
+	"asides": ["Goblin_Counter_Show", "Goblin_Counter_Give"], "pick_ahead": 0.4, "reach": 0.78}
 ## A hand's id that names an art slot, not an item (a work's tool).
 const ART_ID := "art:"
 
@@ -28643,7 +28661,38 @@ static func _grip(tool: Node3D, work: Dictionary) -> void:
 ## [param entity]'s work as ACTIVITIES has it ({} for none): a resident's
 ## activity, anyone's bandaging (tending).
 static func work_of(entity: GridEntity) -> Dictionary:
+	if counter_tend(entity):
+		return COUNTER_TEND
 	return ACTIVITIES.get(work_word(entity), {})
+
+
+## [param word]'s work as [param puppet] plays it: COUNTER_TEND for "tend" while its "counter_tend" is set (_sync_work,
+## kept as it was when the tend ends, so the step back is the counter's), else ACTIVITIES' row ({} for none).
+static func _work_def(puppet: Node3D, word: String) -> Dictionary:
+	if word == "tend" and bool(puppet.get_meta("counter_tend", false)):
+		return COUNTER_TEND
+	return ACTIVITIES.get(word, {})
+
+
+## Whether [param entity] tends at a shop counter as the goblin does (COUNTER_TEND): a resident whose body is a
+## goblin's (MODELS' "goblin"), at "tend", on the cell behind a COUNTER_ART turned the way it faces. Read again only
+## when its cell or facing changes (kept on the entity as "counter_at" and "counter_tend").
+static func counter_tend(entity: GridEntity) -> bool:
+	if not entity is Resident or (entity as Resident).activity != "tend" \
+			or not bool(MODELS.get(str(entity.spawn_spec.get("kind", "")), {}).get("goblin", false)):
+		return false
+	var key := [entity.tile, entity.facing]
+	if entity.has_meta("counter_at") and entity.get_meta("counter_at") == key:
+		return bool(entity.get_meta("counter_tend"))
+	var found := false
+	for other in World.entities():
+		if other.tile == entity.tile + entity.facing and other.facing == entity.facing \
+				and str(other.spawn_spec.get("art", "")) == COUNTER_ART:
+			found = true
+			break
+	entity.set_meta("counter_at", key)
+	entity.set_meta("counter_tend", found)
+	return found
 
 
 ## The ACTIVITIES word of [param entity]'s work: a resident's activity,
@@ -28702,6 +28751,8 @@ static func _sleeping_yaw(entity: GridEntity, yaw: float) -> float:
 func _sync_work(entity: GridEntity, puppet: Node3D) -> void:
 	var work := work_of(entity)
 	puppet.set_meta("work", work_word(entity) if not work.is_empty() else "")
+	if str(puppet.get_meta("work")) == "tend":
+		puppet.set_meta("counter_tend", counter_tend(entity))
 	if not puppet.has_meta("laid"):
 		puppet.set_meta("laid", work.has("down"))  # First seen asleep: already down (_lying_down).
 	if not puppet.has_meta("rig"):
@@ -29251,13 +29302,14 @@ const SLEEP_HEAD_BACK := SLEEP_MIDDLE + 0.46
 ## half the difference so it lies across the bed's middle (build/sleep/fit.gd, 751 amended (4)).
 const SLEEP_ASIDE := 0.11
 func _lay(puppet: Node3D, body: Node3D, yaw: float, cell := Vector2i(-1, -1)) -> void:
-	var work: Dictionary = ACTIVITIES.get(str(puppet.get_meta("work", "")), {})
+	var work: Dictionary = _work_def(puppet, str(puppet.get_meta("work", "")))
 	var lying := bool(work.get("lying", false)) or Time.get_ticks_msec() < int(puppet.get_meta("rising_until", 0))
 	_posture_lying(puppet, lying)
 	var offset: Vector3 = _stand_at.get(cell, Vector3.ZERO)
 	if work.has("toward") and float(puppet.get_meta("speed", 0.0)) <= WALKING:
 		# Leant in to its work (the bandage kneel), only while it is still: walking, as it stands.
 		offset += Vector3(cos(yaw), 0.0, -sin(yaw)) * float(work["toward"]) * float(puppet.get_meta("model_scale", 1.0))
+	offset += _reach_ease(puppet, work, yaw)
 	var seated := _seated_share(puppet, Time.get_ticks_msec())
 	if seated > 0.0:
 		# Sat (or sitting down, or got up): its hips over the seat under its cell (SEAT_TOWARD).
@@ -29277,6 +29329,7 @@ func _lay(puppet: Node3D, body: Node3D, yaw: float, cell := Vector2i(-1, -1)) ->
 	puppet.set_meta("lay_at", offset)  # Where the Body rests (_body_rest).
 	if body.position != offset:
 		body.position = offset
+	_pick_ahead(puppet, work, yaw, offset)
 	var model := body.get_node_or_null("Model") as Node3D
 	if model == null:
 		return
@@ -29287,6 +29340,69 @@ func _lay(puppet: Node3D, body: Node3D, yaw: float, cell := Vector2i(-1, -1)) ->
 	if not is_equal_approx(model.rotation.y, want):
 		model.rotation.y = want
 
+
+
+## A goblin's width (goblin_look's "width"; 1 for any other body).
+static func _goblin_width(puppet: Node3D) -> float:
+	if not puppet.has_meta("goblin_look"):
+		return 1.0
+	var look: Variant = puppet.get_meta("goblin_look")
+	return float((look as Dictionary).get("width", 1.0)) if look is Dictionary else 1.0
+
+
+## Where a goblin's Body stands while at a work with a "reach" (COUNTER_TEND): (1 - his width) x the reach x his scale
+## ahead, so his hands come where a goblin of width 1's do. Eased over his step up and back ("reach_step", [from, until,
+## up, reach], _work_enter's) as the clips carry his hips (from a tenth of the step to its end), so his feet move a few
+## mm a frame; first seen at it, at once. Nothing at width 1, at any other work, or once the step back is done.
+static func _reach_ease(puppet: Node3D, work: Dictionary, yaw: float) -> Vector3:
+	var at_it := work.has("reach") and str(puppet.get_meta("entered", "")) == str(puppet.get_meta("work", ""))
+	var reach := float(work.get("reach", 0.0))
+	var share := 1.0 if at_it else 0.0
+	if puppet.has_meta("reach_step"):
+		var step: Array = puppet.get_meta("reach_step")
+		var up := bool(step[2])
+		var u := clampf(float(Time.get_ticks_msec() - int(step[0])) / maxf(float(int(step[1]) - int(step[0])), 1.0), 0.0, 1.0)
+		var eased := smoothstep(0.1, 1.0, u)
+		if up and at_it:
+			share = eased
+		elif not up:
+			share = 0.0 if at_it else 1.0 - eased
+			reach = float(step[3])
+		if (up and not at_it) or (not up and u >= 1.0) or (up and u >= 1.0):
+			puppet.remove_meta("reach_step")
+	var width := _goblin_width(puppet)
+	if share <= 0.0 or is_equal_approx(width, 1.0):
+		return Vector3.ZERO
+	return Vector3(cos(yaw), 0.0, -sin(yaw)) * (1.0 - width) * reach * share * float(puppet.get_meta("model_scale", 1.0))
+
+
+## Stood up to his counter, the step in his clips (COUNTER_TEND's "pick_ahead"): a second shape of his pick, "Ahead", the
+## first's copy that far ahead (times his width, plus where his Body stands, [param body_at]: _reach_ease), on while that
+## work is entered and off otherwise; the first stays at his cell's middle.
+func _pick_ahead(puppet: Node3D, work: Dictionary, yaw: float, body_at: Vector3) -> void:
+	var pick := puppet.get_node_or_null("Pick") as Area3D
+	if pick == null:
+		return
+	var ahead := pick.get_node_or_null("Ahead") as CollisionShape3D
+	var on := work.has("pick_ahead") and str(puppet.get_meta("entered", "")) == str(puppet.get_meta("work", ""))
+	if not on:
+		if ahead != null and not ahead.disabled:
+			ahead.disabled = true
+		return
+	var first := pick.get_child(0) as CollisionShape3D if pick.get_child_count() > 0 else null
+	if first == null or first == ahead:
+		return
+	if ahead == null:
+		ahead = CollisionShape3D.new()
+		ahead.name = "Ahead"
+		ahead.shape = first.shape
+		pick.add_child(ahead)
+	var at := Vector3(cos(yaw), 0.0, -sin(yaw)) * float(work["pick_ahead"]) * _goblin_width(puppet) * float(puppet.get_meta("model_scale", 1.0)) \
+			+ Vector3(body_at.x, first.position.y, body_at.z)
+	if ahead.position != at:
+		ahead.position = at
+	if ahead.disabled:
+		ahead.disabled = false
 
 
 ## A person's posture (the old's stoop, a slouch: POSTURES, added on its AnimRig) is a
@@ -29607,7 +29723,7 @@ func _animate(puppet: Node3D) -> void:
 	if puppet.has_meta("knock") and _knocked(puppet, rig, speed, now):
 		return
 	var calm := now - int(_combat_at.get(int(puppet.get_meta("entity_id", 0)), -(1 << 40))) > int(FIDGET_CALM_SECONDS * 1000.0)
-	var work: Dictionary = ACTIVITIES.get(str(puppet.get_meta("work", "")), {})
+	var work: Dictionary = _work_def(puppet, str(puppet.get_meta("work", "")))
 	var crouched: bool = puppet.get_meta("crouched", false) and rig.has(CLIP_CROUCH)
 	var aside := str(puppet.get_meta("aside_of", ""))
 	if rig.varies():
@@ -29978,8 +30094,10 @@ func _seat(puppet: Node3D, rig: AnimRig, work: Dictionary, speed: float, now: in
 			_settle_after(puppet, lasts)
 			puppet.set_meta("busy_until", until)
 			puppet.set_meta("unseat_until", until)
+			puppet.set_meta("unseat_seat", true)
 			return true
 		puppet.set_meta("unseat_until", now)
+		puppet.set_meta("unseat_seat", true)
 	if speed > WALKING and now < int(puppet.get_meta("unseat_until", 0)):
 		puppet.set_meta("unseat_until", now)  # Walked off while getting up: it goes.
 		puppet.set_meta("busy_until", 0)
@@ -29999,7 +30117,7 @@ func _work_enter(puppet: Node3D, rig: AnimRig, work: Dictionary, speed: float, n
 		return false
 	if not entered.is_empty():
 		puppet.set_meta("entered", "")
-		var exit := str(ACTIVITIES.get(entered, {}).get("exit", ""))
+		var exit := str(_work_def(puppet, entered).get("exit", ""))
 		if exit != "" and rig.has(exit) and speed <= WALKING:
 			var lasts := int(rig.once(exit, tempo) * 1000.0)
 			var until := now + lasts
@@ -30011,6 +30129,12 @@ func _work_enter(puppet: Node3D, rig: AnimRig, work: Dictionary, speed: float, n
 				puppet.set_meta("rise_until", until)
 			else:
 				puppet.set_meta("unseat_until", until)
+				var reach := float(_work_def(puppet, entered).get("reach", 0.0))
+				if reach > 0.0:
+					puppet.set_meta("reach_step", [now, until, false, reach])  # Eased out over the step back (_reach_ease).
+				# A counter's step back (TASK 79): no seat to be drawn over (_seated_share); it drew every
+				# keeper SEAT_TOWARD (0.245 m) into the counter through its exit.
+				puppet.set_meta("unseat_seat", false)
 			return true
 	if speed > WALKING or not work.has("enter"):
 		puppet.remove_meta("arrive_since")  # Moving, or no work to step into: its wait for its body (_work_arrived) starts again.
@@ -30023,6 +30147,8 @@ func _work_enter(puppet: Node3D, rig: AnimRig, work: Dictionary, speed: float, n
 		var until := now + int(rig.once(str(work["enter"]), tempo) * 1000.0)
 		puppet.set_meta("busy_until", until)
 		puppet.set_meta("enter_until", until)
+		if work.has("reach"):
+			puppet.set_meta("reach_step", [now, until, true, float(work["reach"])])  # Eased in over the step up (_reach_ease).
 		return true
 	return false
 
@@ -30052,10 +30178,13 @@ func _work_aside(puppet: Node3D, rig: AnimRig, work: Dictionary, now: int, tempo
 
 
 ## How far [param puppet] is drawn toward its seat's place (0 to 1): eased in over SEAT_EASE as
-## it sits (_seat's "seat_at"), held while sat and while it gets up, eased out after.
+## it sits (_seat's "seat_at"), held while sat and while it gets up, eased out after; none after a
+## counter's step back ("unseat_seat" false), which keeps "unseat_until" for its cut-short alone.
 static func _seated_share(puppet: Node3D, now: int) -> float:
 	if bool(puppet.get_meta("sat", false)):
 		return clampf((now - int(puppet.get_meta("seat_at", 0))) / (SEAT_EASE * 1000.0), 0.0, 1.0)
+	if not bool(puppet.get_meta("unseat_seat", true)):
+		return 0.0  # Stepped back from a counter (_work_enter's exit), not got up from a seat.
 	var since := now - int(puppet.get_meta("unseat_until", -(1 << 40)))
 	return clampf(1.0 - since / (SEAT_EASE * 1000.0), 0.0, 1.0)
 

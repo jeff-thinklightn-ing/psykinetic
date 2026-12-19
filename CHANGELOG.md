@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Towns: at Umbrage's store the merchant steps up to the counter on coming to work and stands upright behind it, hands resting on its top, showing and handing over wares from there, and steps back from it on leaving (877 amended (4)).
 - Towns: as the store's counter opens, you hear wares set down on its wooden top (987).
 - A click on someone with others standing close about them walks you round the others and up to them (935 amended (17)).
 - Ask your companion the way and they stay by you as they answer (960).
