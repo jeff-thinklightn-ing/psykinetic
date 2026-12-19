@@ -318,7 +318,15 @@ func _test_noises_are_the_sims() -> void:
 			"a thing handled: light or heavy at the sim's thud split (%s, %s)" % [light, heavy])
 	var chest := Chest.new()
 	_check(SoundKit.closing(chest) == "sfx.chest_close" and SoundKit.closing(null) == "", "a chest's lid shuts; nothing else")
+	_check(SoundKit.opening(chest) == "sfx.chest_open", "a plain chest still opens with its lid (TASK 80)")
+	var counter := Chest.new()
+	counter.shop = true
+	_check(SoundKit.opening(counter) == "sfx.counter_open" and SoundKit.closing(counter) == "",
+			"a shop counter opens with goods set on its top and shuts with no lid of its own (TASK 80: %s, %s)"
+			% [SoundKit.opening(counter), SoundKit.closing(counter)])
+	counter.free()
 	chest.free()
+	_test_counter_level()
 	var someone := Player.new()
 	var her := Companion.new()
 	var imp := Monster.new()
@@ -799,6 +807,52 @@ const DENS_TRACKS_DB := {"den 1 (156, 204)": [-43.6, -54.8, "the town's day bed"
 	"den 2 (132, 201)": [-37.9, -50.1, "the forest's day bed"]}
 const DENS_OVER_DB := 6.0
 const DENS_OVER_MAX_DB := 9.0
+
+
+## TASK 80: the shop counter's open, measured off its takes (ffmpeg volumedetect's mean,
+## strike.py's loudest 125 ms) beside the chest's open it replaced at a counter.
+const COUNTER_TAKES_DB := {"sfx.counter_open.ogg": [-30.3, -24.8], "sfx.counter_open.2.ogg": [-32.3, -25.1]}
+const CHEST_OPEN_TAKES_DB := {"sfx.chest_open.ogg": [-41.9, -35.0], "sfx.chest_open.2.ogg": [-25.8, -22.2]}
+const COUNTER_UNDER_CHEST_DB := 6.0
+
+
+## TASK 80: a shop counter's open is a soft set-down: no sim noise (heard by its own range,
+## the cup's 6 cells), its two takes level by strike, and its gain sets it about 6 dB under a
+## chest's open both by take mean and by strike (each averaged over the slot's takes in dB).
+func _test_counter_level() -> void:
+	print("\n== the shop counter's open, under a chest's (TASK 80) ==")
+	var slot := "sfx.counter_open"
+	_check(SoundKit.has(slot) and SoundKit.positional(slot) and SoundKit.bus(slot) == "sfx" and SoundKit.noise(slot) == ""
+			and SoundKit.reach(slot) == 6 and not SoundKit.spec(slot).has("fallback"),
+			"its slot: positional on the sfx bus, no sim noise, heard 6 cells, no fallback to the chest (%d)" % SoundKit.reach(slot))
+	var gain := float(SoundKit.spec(slot).get("volume_db", 0.0))
+	var chest_gain := float(SoundKit.spec("sfx.chest_open").get("volume_db", 0.0))
+	var unders: Array[float] = []
+	for k in 2:  # 0: by take mean, 1: by strike
+		var ours := 0.0
+		for take: String in COUNTER_TAKES_DB:
+			ours += float(COUNTER_TAKES_DB[take][k]) / COUNTER_TAKES_DB.size()
+		var theirs := 0.0
+		for take: String in CHEST_OPEN_TAKES_DB:
+			theirs += float(CHEST_OPEN_TAKES_DB[take][k]) / CHEST_OPEN_TAKES_DB.size()
+		unders.append((chest_gain + theirs) - (gain + ours))
+	_check(absf(unders[0] - COUNTER_UNDER_CHEST_DB) <= 1.0 and absf(unders[1] - COUNTER_UNDER_CHEST_DB) <= 1.0,
+			"heard %.1f dB under a chest's open by take mean, %.1f by strike (gain %.1f against the chest's %.1f), each within 1 of 6"
+			% [unders[0], unders[1], gain, chest_gain])
+	_check(absf(float(COUNTER_TAKES_DB["sfx.counter_open.ogg"][1]) - float(COUNTER_TAKES_DB["sfx.counter_open.2.ogg"][1])) <= 1.0,
+			"its two takes level by strike, within 1 dB")
+	var names: Array[String] = []
+	for path: String in SoundKit.files(slot):
+		names.append(path.get_file())
+	if names.is_empty():
+		_check(true, "its takes not synced here: the take names and lengths skipped")
+	else:
+		names.sort()
+		var longest := 0.0
+		for path: String in SoundKit.files(slot):
+			longest = maxf(longest, (load(path) as AudioStream).get_length())
+		_check(names == ["sfx.counter_open.2.ogg", "sfx.counter_open.ogg"] and longest < 1.0,
+				"the takes measured are the slot's (%s), each under a second (%.2f s)" % [names, longest])
 
 
 ## 952: the digger's pick, one slot heard as far as Monster.DIG_REACH (the one number a

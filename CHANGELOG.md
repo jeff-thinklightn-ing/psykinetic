@@ -7,6 +7,8 @@ notes (decision 324).
 
 ## Unreleased
 
+- Towns: as the store's counter opens, you hear wares set down on its wooden top (987).
+- A click on someone with others standing close about them walks you round the others and up to them (935 amended (17)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 

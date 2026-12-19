@@ -65167,3 +65167,32 @@ server leave them as they were. True for the kit: the stall's keeper takes a sta
 no new protocol number (release); net/net.gd's note. Rows: economy_test _test_barter_in_town (a starter kit at the
 counter: the barter's points say Rolf, and Rolf's takes have it), ui_test (a barter carrying points: their words for
 a thing the keeper won't take). No new line, no bullet, no class_name; server and client.
+
+## 987. A shop counter opens with its own sound, wares set down on its wooden top, and shuts with none (sound; the coordinator's TASK 80, 2026-12-18)
+
+ui-design's joined looks of 12-15 found that the store counter's window in Umbrage (live in v0.1.263) opened with a
+chest's creak and shut with its lid's thud: a shop counter is a Chest with shop set, and SoundKit.opening and
+SoundKit.closing answered every Chest with sfx.chest_open and sfx.chest_close. A counter is not a chest. Now both
+answer a shop Chest before the chest rule: opening gives the new slot sfx.counter_open, and closing gives "", so the
+pack panel plays nothing of its own as it lets the counter go and the window's own close (ui.panel_close) is what
+is heard. The choice stays in SoundKit, so neither caller changes (Main._open_counter_window, PackPanel.open). The
+merchant's talk window, opened by pressing him, keeps no sound, as before. A temple's counter is still a chest.
+
+sfx.counter_open is a short, dry knock of wood on wood, under a second, with no hinge or creak (the chest's) and
+no coins (ui.trade_buy's at a buy). It is positional on the sfx bus, heard 6 cells by its own range, and has no
+sim noise. That changes nothing on the server: the "rummage" a chest makes there is raised by World's slot moves
+into or out of a Chest, never by a sound slot, whose noise field only sets how far the client hears it. It has
+no fallback, so a checkout without its takes is silent and never plays the chest's. Two CC0 Freesound takes by
+elynch0901 (464483 and 464484, a brittle wooden box set down), cut level by strike: each take's loudest 125 ms is
+-24.8 and -25.1, and their means are -30.3 and -32.3. Its gain of -13 puts it about 6 dB under a chest's open
+(gain -4; its two takes' means -41.9 and -25.8, strikes -35.0 and -22.2), averaged over each slot's takes in dB:
+6.4 under by take mean and 5.4 by strike. Read on a joined log, not listened to.
+
+Rows: sound_kit_test (a shop counter opens with sfx.counter_open and shuts with ""; a plain chest still opens with
+sfx.chest_open; the slot positional, with no noise, 6 cells, no fallback; heard within 1 dB of 6 under the chest
+by mean and by strike; the two takes level by strike; the measured takes are the slot's). A joined run (tests/tour/tours/counter_ears.gd: a local server and one test player, headless, audio driver
+Dummy, each step a player's own click or key) logs the slots Main asks: a click on Snagfin's counter in the wilds
+opens the store window with "sfx.counter_open", Escape shuts it with none, and a click on the wilds' Chest1 (a cache,
+the one drawn chest there outside the store; the one beside the counter is the store's own, drawn as nothing)
+opens with "sfx.chest_open"; both slots' takes are in place on that client. Client
+only; no protocol change, no class_name, no levels/ file.

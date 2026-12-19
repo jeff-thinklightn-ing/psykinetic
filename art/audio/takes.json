@@ -1857,6 +1857,26 @@
 				"license": "CC0 1.0"
 			}
 		],
+		"sfx.counter_open": [
+			{
+				"file": "sfx.counter_open.ogg",
+				"from": "freesound",
+				"original": "freesound 464483: Brittle Wooden Box Landing On Floor (from 0.38 s for 0.6 s)",
+				"sha256": "2e8c2145da350c9a01240ba7b7079cd549eff0f29c33e43000fecfe9e9f993ba",
+				"by": "elynch0901",
+				"url": "https://freesound.org/people/elynch0901/sounds/464483/",
+				"license": "CC0 1.0"
+			},
+			{
+				"file": "sfx.counter_open.2.ogg",
+				"from": "freesound",
+				"original": "freesound 464484: Brittle Wooden Box Landing On Floor 2 (from 0.12 s for 0.7 s)",
+				"sha256": "43bb8a2c0df0b355fb746fa8e7fc7f638d483fe45daf40b099470ef23b3cf591",
+				"by": "elynch0901",
+				"url": "https://freesound.org/people/elynch0901/sounds/464484/",
+				"license": "CC0 1.0"
+			}
+		],
 		"sfx.crate_break": [
 			{
 				"file": "sfx.crate_break.ogg",

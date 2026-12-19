@@ -611,18 +611,22 @@ static func breaking(entity: GridEntity) -> String:
 	return "sfx.crate_break" if str(entity.spawn_spec.get("art", "")) in ["prop.crate", "prop.cart"] else "sfx.break_wood"
 
 
-## The slot for opening [param entity]'s slots: a chest's lid, a crate's or
-## cart's (Cargo), else a pack's leather.
+## The slot for opening [param entity]'s slots: a shop counter's store window,
+## goods set down on its wooden top (TASK 80: a counter is not a chest); a
+## chest's lid, a crate's or cart's (Cargo), else a pack's leather.
 static func opening(entity: GridEntity) -> String:
+	if entity is Chest and (entity as Chest).shop:
+		return "sfx.counter_open"
 	if entity is Chest:
 		return "sfx.chest_open"
 	return "sfx.crate_open" if entity is Cargo else "sfx.pack_open"
 
 
 ## The slot [param entity]'s row shuts with as the pack panel lets it go:
-## a chest's lid, "" for anything else.
+## a chest's lid; "" for a shop counter (no lid: the window's own close is
+## heard, TASK 80) and for anything else.
 static func closing(entity: GridEntity) -> String:
-	return "sfx.chest_close" if entity is Chest else ""
+	return "sfx.chest_close" if entity is Chest and not (entity as Chest).shop else ""
 
 
 ## A thing of [param id] put down, picked up, or thrown and landing

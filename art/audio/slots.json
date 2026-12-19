@@ -904,6 +904,15 @@
 			"uses": "a crate or cart opened (Main._sound, SoundKit.opening)",
 			"fallback": "sfx.chest_open"
 		},
+		"sfx.counter_open": {
+			"category": "props",
+			"type": "oneshot",
+			"bus": "sfx",
+			"noise": null,
+			"range": 6,
+			"volume_db": -13.0,
+			"uses": "a shop counter's store window opened: something set down on its wooden top, no hinge and no coins (Main._open_counter_window, SoundKit.opening); a counter shuts with none (SoundKit.closing). Its gain sets it about 6 dB under a chest's open by take mean and by strike (TASK 80)"
+		},
 		"sfx.crate_break": {
 			"category": "props",
 			"type": "oneshot",
