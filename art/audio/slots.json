@@ -913,6 +913,15 @@
 			"volume_db": -13.0,
 			"uses": "a shop counter's store window opened: something set down on its wooden top, no hinge and no coins (Main._open_counter_window, SoundKit.opening); a counter shuts with none (SoundKit.closing). Its gain sets it about 6 dB under a chest's open by take mean and by strike (TASK 80)"
 		},
+		"sfx.offering_open": {
+			"category": "props",
+			"type": "oneshot",
+			"bus": "sfx",
+			"noise": null,
+			"range": 6,
+			"volume_db": -13.0,
+			"uses": "a temple's offering table opened: a small coin set down in the bronze bowl on its oak top, damped, no ring, bell or chime, no lid or latch (Main.open_other, SoundKit.opening); it shuts with none (SoundKit.closing). Heard at the shop counter's level (sfx.counter_open) by strike (TASK 86)"
+		},
 		"sfx.crate_break": {
 			"category": "props",
 			"type": "oneshot",

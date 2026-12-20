@@ -613,20 +613,32 @@ static func breaking(entity: GridEntity) -> String:
 
 ## The slot for opening [param entity]'s slots: a shop counter's store window,
 ## goods set down on its wooden top (TASK 80: a counter is not a chest); a
-## chest's lid, a crate's or cart's (Cargo), else a pack's leather.
+## temple's offering table, a coin laid in its bronze bowl (TASK 86); a cache
+## drawn as a pack, the pack's leather (TASK 86); a chest's lid, a crate's or
+## cart's (Cargo), else a pack's leather.
 static func opening(entity: GridEntity) -> String:
 	if entity is Chest and (entity as Chest).shop:
 		return "sfx.counter_open"
+	if entity is Chest and (entity as Chest).temple:
+		return "sfx.offering_open"
+	if entity is Chest and str(entity.spawn_spec.get("art", "")) == CACHE_PACK_ART:
+		return "sfx.pack_open"
 	if entity is Chest:
 		return "sfx.chest_open"
 	return "sfx.crate_open" if entity is Cargo else "sfx.pack_open"
 
 
+## A cache drawn as a pack left on the ground (heard as a pack, not a chest).
+const CACHE_PACK_ART := "prop.cache_pack"
+
+
 ## The slot [param entity]'s row shuts with as the pack panel lets it go:
-## a chest's lid; "" for a shop counter (no lid: the window's own close is
-## heard, TASK 80) and for anything else.
+## a chest's lid; "" for a counter, a shop's or a temple's (no lid: the
+## window's own close is heard, TASK 80, TASK 86), and for anything else.
 static func closing(entity: GridEntity) -> String:
-	return "sfx.chest_close" if entity is Chest and not (entity as Chest).shop else ""
+	if entity is Chest and ((entity as Chest).shop or (entity as Chest).temple):
+		return ""
+	return "sfx.chest_close" if entity is Chest else ""
 
 
 ## A thing of [param id] put down, picked up, or thrown and landing

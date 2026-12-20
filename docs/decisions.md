@@ -65243,3 +65243,41 @@ opens the store window with "sfx.counter_open", Escape shuts it with none, and a
 the one drawn chest there outside the store; the one beside the counter is the store's own, drawn as nothing)
 opens with "sfx.chest_open"; both slots' takes are in place on that client. Client
 only; no protocol change, no class_name, no levels/ file.
+
+## 988. The temple's offering table opens with a coin laid in its bronze bowl and shuts with none; a cache drawn as a pack is searched with the pack's leather (sound; the coordinator's TASK 86, 2026-12-19)
+
+After 987 the temple's offering table in Umbrage (198, 201; a Chest with temple set, drawn as prop.offering_table,
+a low oak table with a bronze offering bowl on its top) still opened with a chest's creak and shut with its lid's
+thud: SoundKit.opening and SoundKit.closing answered it as any Chest. Now opening answers a temple Chest with the new
+slot sfx.offering_open, before the chest rule, and closing gives "" for any counter, a shop's or a temple's, so the
+pack panel plays nothing of its own as it lets the table go and the window's own close is what is heard. The choice
+stays in SoundKit; no caller changes (Main.open_other, PackPanel.open and its thing-landed sound). In the same
+commit a cache drawn as a pack (prop.cache_pack, SoundKit.CACHE_PACK_ART; the wilds' old camp at (198, 83), the boar
+lair, the grey den, the wolf cave) is searched with the pack's own sound, sfx.pack_open, not a chest's lid. Left as
+they are (the coordinator's ruling): the floorboard and stone caches, which keep sfx.chest_open until takes of their
+own are called, and a player's locker (Locker), which is the chest Jeff gave each character and keeps the chest's
+pair.
+
+sfx.offering_open is a small coin set down in the bowl: a single damped strike, no ring, bell or chime, no lid or
+latch, each take under a second. It is positional on the sfx bus, heard 6 cells as the counter is, with no sim noise
+and no fallback. Two CC0 Freesound takes by SpaceJoe (485722 and 485719, "Coin Drop - 6" and "- 3"), cut level by
+strike: each take's loudest 125 ms is -25.4 and -24.8 (the counter's -24.8 and -25.1), so at the counter's gain of
+-13 it is heard within 0.1 dB of the counter's open by strike. The takes are short, about 0.16 and 0.26 s once their
+silence is trimmed, so a whole-take mean is near the strike itself: -26.5 and -28.1, 4.0 dB over the counter's
+longer set-downs by that measure; the strike is the one held. Against a chest's open (gain -4) it is 5.5 dB under by
+strike and 2.4 by mean. Read on a joined log, not listened to.
+
+Rows: sound_kit_test (a temple's table opens with sfx.offering_open and shuts with ""; a pack cache opens with
+sfx.pack_open; a floorboard cache and a Locker keep sfx.chest_open and sfx.chest_close; the slot positional, with no
+noise, the counter's reach, no fallback; heard within 1 dB of the counter's open by strike, the mean printed; the
+two takes level by strike; the measured takes are the slot's, each under a second). A joined run on saturn
+(tests/tour/tours/offering_ears.gd through tools/remote_shot.sh --runner saturn --tour; its own server on loopback,
+the fixed test ids) logs the slots Main asks: a click on the table opens it with "sfx.offering_open"; a bow put
+onto it by the tour's direct call (Main._transfer, the command a drag sends; not a player's drag) goes to the priest
+(the server's hand-in line) and asks nothing, as before, since the table's row shows no new thing: that a hand-in
+asks nothing rests on that call and on the code read (PackPanel plays its landed sound only for a thing new in the
+row). Escape shuts it with none. At the old camp's pack cache (198, 83) the player stood at (198, 84) for three
+clicks on the pack (the tour's walks to (197, 83) and (198, 82) did not move it), and each opened Crate2 at (199,
+84), the crate beside the player, with "sfx.crate_open": a fault of the click's pick, listed with the coordinator
+for its owner. From (199, 83) the click on the pack searched it with "sfx.pack_open". Saturn has no takes, so that
+client asks the slot and plays nothing. Client only; no protocol change, no class_name, no levels/ file.

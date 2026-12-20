@@ -3510,6 +3510,26 @@
 				"license": "CC0 1.0"
 			}
 		],
+		"sfx.offering_open": [
+			{
+				"file": "sfx.offering_open.ogg",
+				"from": "freesound",
+				"original": "freesound 485722: Coin Drop - 6 (from 0.36 s for 0.5 s)",
+				"sha256": "68b74f142129763c830bdaa03907421a270698fc2b3c1c11c529633abfb26ec4",
+				"by": "SpaceJoe",
+				"url": "https://freesound.org/people/SpaceJoe/sounds/485722/",
+				"license": "CC0 1.0"
+			},
+			{
+				"file": "sfx.offering_open.2.ogg",
+				"from": "freesound",
+				"original": "freesound 485719: Coin Drop - 3 (from 0.66 s for 0.5 s)",
+				"sha256": "9840857de51ee6069754488ff51f61160b72d40bca2f32b9170eb81e8944f8ba",
+				"by": "SpaceJoe",
+				"url": "https://freesound.org/people/SpaceJoe/sounds/485719/",
+				"license": "CC0 1.0"
+			}
+		],
 		"sfx.ore_sack": [
 			{
 				"file": "sfx.ore_sack.ogg",

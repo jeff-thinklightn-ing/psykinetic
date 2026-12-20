@@ -324,9 +324,31 @@ func _test_noises_are_the_sims() -> void:
 	_check(SoundKit.opening(counter) == "sfx.counter_open" and SoundKit.closing(counter) == "",
 			"a shop counter opens with goods set on its top and shuts with no lid of its own (TASK 80: %s, %s)"
 			% [SoundKit.opening(counter), SoundKit.closing(counter)])
+	var table := Chest.new()
+	table.temple = true
+	table.spawn_spec = {"art": "prop.offering_table"}
+	_check(SoundKit.opening(table) == "sfx.offering_open" and SoundKit.closing(table) == "",
+			"a temple's offering table opens with a coin laid in its bowl and shuts with no lid (TASK 86: %s, %s)"
+			% [SoundKit.opening(table), SoundKit.closing(table)])
+	var pack_cache := Chest.new()
+	pack_cache.cache = "wilds_pack"
+	pack_cache.spawn_spec = {"art": SoundKit.CACHE_PACK_ART}
+	var board_cache := Chest.new()
+	board_cache.cache = "wilds_floor"
+	board_cache.spawn_spec = {"art": "prop.cache_floorboard"}
+	var locker := Locker.new()
+	_check(SoundKit.opening(pack_cache) == "sfx.pack_open" and SoundKit.opening(board_cache) == "sfx.chest_open"
+			and SoundKit.opening(locker) == "sfx.chest_open" and SoundKit.closing(locker) == "sfx.chest_close",
+			"a cache drawn as a pack is searched with the pack's leather; a floorboard cache and a player's locker keep the chest's (TASK 86: %s, %s, %s/%s)"
+			% [SoundKit.opening(pack_cache), SoundKit.opening(board_cache), SoundKit.opening(locker), SoundKit.closing(locker)])
+	locker.free()
+	board_cache.free()
+	pack_cache.free()
+	table.free()
 	counter.free()
 	chest.free()
 	_test_counter_level()
+	_test_offering_level()
 	var someone := Player.new()
 	var her := Companion.new()
 	var imp := Monster.new()
@@ -852,6 +874,48 @@ func _test_counter_level() -> void:
 		for path: String in SoundKit.files(slot):
 			longest = maxf(longest, (load(path) as AudioStream).get_length())
 		_check(names == ["sfx.counter_open.2.ogg", "sfx.counter_open.ogg"] and longest < 1.0,
+				"the takes measured are the slot's (%s), each under a second (%.2f s)" % [names, longest])
+
+
+## TASK 86: the temple's offering table heard at the shop counter's level by strike (the loudest 125 ms, TASK 31's
+## measure), each take a single damped coin. Its takes are short (a coin's tick, no ring), so a whole-file mean is
+## near the strike itself and reads louder than the counter's longer set-downs: that mean is printed, not held.
+const OFFERING_TAKES_DB := {"sfx.offering_open.ogg": [-26.5, -25.4], "sfx.offering_open.2.ogg": [-28.1, -24.8]}
+
+
+func _test_offering_level() -> void:
+	print("\n== the temple's offering table, at the counter's level (TASK 86) ==")
+	var slot := "sfx.offering_open"
+	_check(SoundKit.has(slot) and SoundKit.positional(slot) and SoundKit.bus(slot) == "sfx" and SoundKit.noise(slot) == ""
+			and SoundKit.reach(slot) == SoundKit.reach("sfx.counter_open") and not SoundKit.spec(slot).has("fallback"),
+			"its slot: positional on the sfx bus, no sim noise, heard as far as the counter (%d), no fallback" % SoundKit.reach(slot))
+	var gain := float(SoundKit.spec(slot).get("volume_db", 0.0))
+	var counter_gain := float(SoundKit.spec("sfx.counter_open").get("volume_db", 0.0))
+	var heard: Array[float] = []  # 0: by take mean, 1: by strike; ours less the counter's
+	for k in 2:
+		var ours := 0.0
+		for take: String in OFFERING_TAKES_DB:
+			ours += float(OFFERING_TAKES_DB[take][k]) / OFFERING_TAKES_DB.size()
+		var theirs := 0.0
+		for take: String in COUNTER_TAKES_DB:
+			theirs += float(COUNTER_TAKES_DB[take][k]) / COUNTER_TAKES_DB.size()
+		heard.append((gain + ours) - (counter_gain + theirs))
+	_check(absf(heard[1]) <= 1.0,
+			"heard %+.1f dB beside the counter's open by strike (gain %.1f against its %.1f), within 1; by whole-take mean %+.1f (short takes)"
+			% [heard[1], gain, counter_gain, heard[0]])
+	_check(absf(float(OFFERING_TAKES_DB["sfx.offering_open.ogg"][1]) - float(OFFERING_TAKES_DB["sfx.offering_open.2.ogg"][1])) <= 1.0,
+			"its two takes level by strike, within 1 dB")
+	var names: Array[String] = []
+	for path: String in SoundKit.files(slot):
+		names.append(path.get_file())
+	if names.is_empty():
+		_check(true, "its takes not synced here: the take names and lengths skipped")
+	else:
+		names.sort()
+		var longest := 0.0
+		for path: String in SoundKit.files(slot):
+			longest = maxf(longest, (load(path) as AudioStream).get_length())
+		_check(names == ["sfx.offering_open.2.ogg", "sfx.offering_open.ogg"] and longest < 1.0,
 				"the takes measured are the slot's (%s), each under a second (%.2f s)" % [names, longest])
 
 
