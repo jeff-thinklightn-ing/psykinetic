@@ -2191,6 +2191,44 @@
 				"license": "CC0 1.0"
 			}
 		],
+		"sfx.dress_cut": [
+			{
+				"file": "sfx.dress_cut.ogg",
+				"from": "freesound",
+				"original": "freesound 165355: cutting / slicing (from 1.25 s for 0.2 s)",
+				"sha256": "89e28a86a4cb8494905c14f8da4daee403f85d91400a43bfbcda03fa9d86d033",
+				"by": "slickrickowski",
+				"url": "https://freesound.org/people/slickrickowski/sounds/165355/",
+				"license": "CC0 1.0"
+			},
+			{
+				"file": "sfx.dress_cut.2.ogg",
+				"from": "freesound",
+				"original": "freesound 165355: cutting / slicing (from 5.89 s for 0.3 s)",
+				"sha256": "855974772c87c51935cadb8fb111dd129cdafaba8e1aed9eb6123b64fd8d066b",
+				"by": "slickrickowski",
+				"url": "https://freesound.org/people/slickrickowski/sounds/165355/",
+				"license": "CC0 1.0"
+			},
+			{
+				"file": "sfx.dress_cut.3.ogg",
+				"from": "freesound",
+				"original": "freesound 165355: cutting / slicing (from 7.2 s for 0.3 s)",
+				"sha256": "06628dc258b4de775b2810b7c28e29882249886644de57384f6930bb1c2c568a",
+				"by": "slickrickowski",
+				"url": "https://freesound.org/people/slickrickowski/sounds/165355/",
+				"license": "CC0 1.0"
+			},
+			{
+				"file": "sfx.dress_cut.4.ogg",
+				"from": "freesound",
+				"original": "freesound 839137: Long_slice_vegetable_8 (from 0 s for 0.2 s)",
+				"sha256": "0097b63dd8f9206c5d015a1741a3c4d5cf201c678ebe1607b601d4abdec2dc52",
+				"by": "BenParamoreAudio",
+				"url": "https://freesound.org/people/BenParamoreAudio/sounds/839137/",
+				"license": "CC0 1.0"
+			}
+		],
 		"sfx.fish_bite": [
 			{
 				"file": "sfx.fish_bite.ogg",

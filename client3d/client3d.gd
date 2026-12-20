@@ -25091,12 +25091,16 @@ func _footfall_sounds(entity: GridEntity, puppet: Node3D, rig: AnimRig) -> void:
 ## (23)'s design): the taverner's cup set down at 3.60 s of
 ## Counter_Bar_Show's 4.67 and 3.48 of Counter_Bar_Give's 4.38, played as
 ## each aside comes round (animation's measure of the hands, probe.log,
-## 11-12).
+## 11-12). The hunter's knife (804 amended (24)): the right hand's two draws
+## in Kneel_Work's 2.67 s, from 0.062 (a 0.26 m sweep out to the side) and
+## from 0.600 (0.11 m drawn back toward the body), each where its speed
+## first passes half its peak (sound's measure of the hand, 12-20); the
+## shear, the bandage and the scrape kneel in it too, and name no slot.
 const WORK_STROKES: Dictionary[String, Array] = {"Chop": [0.3875], "Saw": [0.0, 0.5], "Hammer": [0.314], "Hoe": [0.375],
-		"Counter_Bar_Show": [0.771], "Counter_Bar_Give": [0.795]}
+		"Counter_Bar_Show": [0.771], "Counter_Bar_Give": [0.795], "Kneel_Work": [0.062, 0.6]}
 ## A work's stroke sound by its ACTIVITIES word.
 const STROKE_SLOTS := {"chop": "sfx.chop_wood", "saw": "sfx.saw_stroke", "hammer": "sfx.hammer_wood", "hoe": "sfx.hoe_strike",
-		"tend_bar": "sfx.cup_set_down"}
+		"tend_bar": "sfx.cup_set_down", "dress": "sfx.dress_cut"}
 ## How high over its feet a stroke is heard (the tool at the hands).
 const STROKE_UP := 1.0
 

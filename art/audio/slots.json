@@ -2466,6 +2466,15 @@
 			"volume_db": -21.0,
 			"uses": "a cup or tankard set down on a wooden counter, the taverner at the \"tend_bar\" work (920, the cup half of 804 amended (23)'s design); Client3D._stroke_sounds, as its Counter_Bar_Show or Counter_Bar_Give aside puts it down"
 		},
+		"sfx.dress_cut": {
+			"category": "world",
+			"type": "oneshot",
+			"bus": "sfx",
+			"noise": null,
+			"range": 6,
+			"volume_db": -18.5,
+			"uses": "a small knife drawn through hide, quiet and dry, nothing wet: the hunter knelt at the \"dress\" work (804 amended (24)); Client3D._stroke_sounds, at each of the right hand's two draws in Kneel_Work. Heard at the taverner's cup's level (sfx.cup_set_down) by strike; not far work"
+		},
 		"sfx.ore_sack": {
 			"category": "world",
 			"type": "oneshot",

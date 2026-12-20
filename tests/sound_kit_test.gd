@@ -23,6 +23,7 @@ func _ready() -> void:
 	_test_ambience_weights()
 	_test_town_day()
 	_test_tavern()
+	_test_dress_cut()
 	_test_idle_people()
 	_test_biters()
 	_test_digger()
@@ -1105,6 +1106,63 @@ func _test_idle_people() -> void:
 				wrong.append(path)
 	_check(wrong.is_empty(), "five one-shots on the voice bus, heard to %d cells, 6 dB or more under a footstep, takes under a second (%s; lengths %s)"
 			% [Client3D.PEOPLE_REACH, wrong, lengths if not lengths.is_empty() else "no takes"])
+
+
+## 804 amended (24): the hunter's knife, knelt at the "dress" work, at the taverner's cup's level by
+## strike. Each take's [whole-take mean, strike] (dB; ffmpeg volumedetect, task31/strike.py's loudest
+## 125 ms), as cut.
+const CUP_TAKES_DB := {"sfx.cup_set_down.ogg": [-22.5, -19.6], "sfx.cup_set_down.2.ogg": [-21.3, -19.7],
+	"sfx.cup_set_down.3.ogg": [-21.8, -19.9], "sfx.cup_set_down.4.ogg": [-21.1, -19.7]}
+const DRESS_TAKES_DB := {"sfx.dress_cut.ogg": [-25.1, -23.3], "sfx.dress_cut.2.ogg": [-24.9, -21.2],
+	"sfx.dress_cut.3.ogg": [-26.0, -22.3], "sfx.dress_cut.4.ogg": [-23.2, -22.2]}
+
+
+func _test_dress_cut() -> void:
+	print("\n== the hunter's knife at the dress (804 amended (24)) ==")
+	var slot := "sfx.dress_cut"
+	var cup := "sfx.cup_set_down"
+	_check(SoundKit.has(slot) and SoundKit.positional(slot) and SoundKit.bus(slot) == "sfx" and SoundKit.noise(slot) == ""
+			and SoundKit.reach(slot) == SoundKit.reach(cup) and str(SoundKit.spec(slot).get("category", "")) == "world"
+			and not SoundKit.spec(slot).has("fallback") and not "dress" in Ambience.TOWN_DAY["far_words"],
+			"its slot: a world one-shot on the sfx bus, no sim noise, the cup's reach (%d), no fallback, not far work" % SoundKit.reach(slot))
+	_check(Client3D.stroke_slot(null, "dress") == slot and Client3D.stroke_slot(null, "shear") == "" and Client3D.stroke_slot(null, "bandage") == ""
+			and Client3D.stroke_slot(null, "scrape") == "" and Client3D.WORK_STROKES.get("Kneel_Work", []) == [0.062, 0.6]
+			and str(Client3D.ACTIVITIES["dress"]["clip"]) == "Kneel_Work",
+			"the dress work strikes it at Kneel_Work's two draws %s; the shear, the bandage and the scrape kneel in that clip silent"
+			% [Client3D.WORK_STROKES.get("Kneel_Work", [])])
+	var heard: Array[float] = []  # 0: by take mean, 1: by strike; ours less the cup's
+	var mean_strike := 0.0
+	for k in 2:
+		var ours := 0.0
+		for take: String in DRESS_TAKES_DB:
+			ours += float(DRESS_TAKES_DB[take][k]) / DRESS_TAKES_DB.size()
+		var theirs := 0.0
+		for take: String in CUP_TAKES_DB:
+			theirs += float(CUP_TAKES_DB[take][k]) / CUP_TAKES_DB.size()
+		heard.append((SoundKit.volume_db(slot) + ours) - (SoundKit.volume_db(cup) + theirs))
+		mean_strike = ours
+	_check(absf(heard[1]) <= 1.0,
+			"heard %+.1f dB beside the cup set down by strike (gain %.1f against its %.1f), within 1; by whole-take mean %+.1f"
+			% [heard[1], SoundKit.volume_db(slot), SoundKit.volume_db(cup), heard[0]])
+	var spread := 0.0
+	for take: String in DRESS_TAKES_DB:
+		spread = maxf(spread, absf(float(DRESS_TAKES_DB[take][1]) - mean_strike))
+	_check(spread <= 1.5, "each take within 1.5 dB of the four's mean strike (%.1f)" % spread)
+	var names: Array[String] = []
+	for path: String in SoundKit.files(slot):
+		names.append(path.get_file())
+	if names.is_empty():
+		_check(SoundKit.takes(slot).size() == 4, "its takes not synced here: four listed; names and lengths skipped")
+		return
+	names.sort()
+	var wanted: Array[String] = []
+	for take: String in DRESS_TAKES_DB:
+		wanted.append(take)
+	wanted.sort()
+	var longest := 0.0
+	for path: String in SoundKit.files(slot):
+		longest = maxf(longest, (load(path) as AudioStream).get_length())
+	_check(names == wanted and longest < 1.0, "the takes measured are the slot's (%s), each under a second (%.2f s)" % [names, longest])
 
 
 func _test_tavern() -> void:

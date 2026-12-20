@@ -52334,6 +52334,52 @@ base layer silent. Watched for the cut: no one works within hearing of a joined 
 records a joined client 2 and 6 cells from a townsperson at the chop, saw or hammer. Client sound only;
 protocol unchanged, no new class_name.
 
+804 amended (24) (sound; the coordinator's TASK 92, 2026-12-20; label from tools/decision_number.sh). The hunter's
+knife: a hunter knelt at the "dress" work (residents.json's show, hunter -> "dress"; ACTIVITIES["dress"]: Kneel_Down,
+Kneel_Work looped, Kneel_Up, 877 amended (1)) is heard drawing a small knife through hide, sfx.dress_cut, at each of
+the right hand's two draws in Kneel_Work. It is the sound piece of package "the hunter's dressing spot" (853's hunter's
+two spots by the cook shed's woodpile in Umbrage, (183, 195) and (181, 195), which 853 held until this slot was in);
+maps' landing of the spots follows this one. Client3D.STROKE_SLOTS gains "dress": "sfx.dress_cut" and
+Client3D.WORK_STROKES gains "Kneel_Work": [0.062, 0.6]; Client3D._stroke_sounds plays it as it plays the chop, the saw,
+the hammer, the hoe and the cup, only while the word's own clip plays, so never in the kneel down or up. The shear, the
+bandage and the scrape kneel in that clip too and name no slot: they stay silent. Not in Ambience's far_words: a knife
+is not heard across the town.
+
+The moments, sound's measure of the hand: the right hand's place (the human_m body of anim_rig_test's _sword_body,
+model space, less the hips' x and z) through People_Kneel_Work's 2.67 s at 60 samples a second, read in a gated scene
+here (a probe not committed; its log and the scene kept at C:/dev/review/sound/task92/). The hand rests at 0.037 (0.12
+m/s), sweeps 0.26 m out to the side to a peak of 0.74 m/s at 0.131, slows below half that by 0.225, rests again about
+0.55 to 0.58, draws 0.11 m back toward the body to 0.37 m/s at 0.656, below half by 0.738, and makes a last 7 cm flick
+from 0.80 into the loop's eased return (its last 0.4 s, 877 amended (1)), which is no draw. Each cut is set where its
+draw's speed first passes half its peak: 0.062 (0.17 s) and 0.600 (1.60 s). view_test's stroke row (_test_work_strokes,
+run here with the takes) hears sfx.dress_cut at 0.062 and 0.606 of the clip in each of three cycles, six of six, and
+none between.
+
+The slot: world, a oneshot on the sfx bus, no sim noise, range 6, as the taverner's cup (sfx.cup_set_down), the
+lightest town work sound. Four takes, Freesound CC0 1.0 (credited in THIRD_PARTY.md and art/audio/takes.json; release
+had the credits before this commit): three dry strokes cut from 165355 "cutting / slicing" by slickrickowski (from
+1.25, 5.89 and 7.2 s) and the clean stroke at the start of 839137 "Long_slice_vegetable_8" by BenParamoreAudio; nothing
+wet (593682, a knife through meat, was left out). They are 0.20 to 0.30 s long and strike at -23.3, -21.2, -22.3 and
+-22.2, each within 1.1 dB of their mean; at a gain of -18.5 they are heard within 0.1 dB of the cup set down by
+strike (its four at -19.6 to -19.9 with a gain of -21), 0.6 under by whole-take mean. Read on logs, not listened to.
+
+Rows: sound_kit_test _test_dress_cut (the slot's fields, the cup's reach, not far work; "dress" strikes it at
+Kneel_Work's two draws and the shear, bandage and scrape name none; the level by strike within 1 dB of the cup, the
+mean printed; each take within 1.5 dB of the four's mean strike; the measured takes the slot's, each under a second);
+view_test's stroke row takes the new word as it takes every STROKE_SLOTS word. A joined watch,
+tests/tour/tours/dress_ears.gd (through tools/remote_shot.sh --runner saturn --tour), finds a body showing "dress", is
+set down by the console a few cells off, and logs each sfx.dress_cut the client's Sfx plays with the clip the body
+plays then, and fails without a cut in Kneel_Work or with one in any other clip. Read joined on saturn over a local
+scratch of main (animation's knife and laid kill in), maps' spots and this commit, never landed (C:/dev/review/sound/task92/joined/,
+sound_t92_dress_joined2): at the tenth hour the hunter knelt at "dress" on the spot (181, 195) within 5 s; watched 90 s
+from (181, 198), she knelt three times between Kneel_Up, the idles and the fidgets, and sfx.dress_cut was asked 50 times,
+all in Kneel_Work, at 0.064 to 0.067 and 0.602 to 0.604 of the clip, none in another clip, none out of reach, no script
+error (Kneel_Work is entered partway through its loop after Kneel_Down, so a first draw already past is not cut). Read on
+the log, not listened to (saturn has no takes: Sfx's placeholder stood in). On this commit over main alone (from (182,
+198) at the tenth hour) it saw no body at "dress" within 240 s, nor did animation's two 300 s runs: without maps' spots
+the hunter does not take up "dress", so the cut is unheard in play until maps' spots land. Client only; protocol unchanged, no
+class_name, no levels/ file; no bullet of its own (the package's bullet is maps', through voice).
+
 ## 805. The core loop's first slice: Wren wants to go fishing
 
 Jeff's loop, the coordinator's top priority: a town or companion has a need, the player works out
