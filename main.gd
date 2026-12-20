@@ -20419,6 +20419,7 @@ func _build_talk() -> void:
 	gains.play = _gain_cue
 	gains.has_cue = SoundKit.has
 	gains.shown_elsewhere = _gain_shown_elsewhere
+	gains.card_up = func() -> bool: return arrival_card != null and arrival_card.showing  # TASK 85: held while the card shows.
 	gains.trade_window_open = func() -> bool: return barter_panel != null and barter_panel.is_open()
 	$HUD.add_child(gains)
 	$HUD.move_child(gains, 1)

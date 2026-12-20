@@ -6,7 +6,7 @@ extends Control
 ## builders run over frames. begin(zone_name, line) as the crossing starts:
 ## the dark (the theme's outline colour at DARK_ALPHA, never black) comes in
 ## over DARK_IN seconds and the name with it, Alegreya at the title size with
-## the text outline and no box, a third of the way down; an optional line
+## the text outline and no box, in the banner's band (TASK 85); an optional line
 ## under it, dim; a short bone rule under them breathes while the build
 ## runs (no spinner, no bar: the no-bars rule, and nothing to count).
 ## finish() when Client3D.building turns false: the dark lifts over DARK_OUT
@@ -29,8 +29,9 @@ const DARK_OUT := 0.3
 const NAME_HOLD := 1.5
 const NAME_OUT := 0.4
 const BREATH_PERIOD := 1.6
-## Where the name sits: this far down the screen.
-const NAME_TOP := 1.0 / 3.0
+## Where the name sits: this far down the screen, the found-place banner's band (Gains.BANNER_AT), so a name and a
+## banner share one line, the card first and the banner after it (TASK 85: a third down was the player's own head).
+const NAME_TOP := Gains.BANNER_AT
 const RULE_SIZE := Vector2(160.0, 4.0)
 ## 660 amended (12): after finish() the card stays up until [member steady_when] says the view has drawn steadily, or this long
 ## (seconds) from finish(), whichever is first; then the dark lifts and [signal lifted] says how.

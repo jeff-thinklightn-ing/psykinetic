@@ -4614,6 +4614,62 @@ func _test_gains() -> void:
 		gains.add({"track": "explore", "amount": 1, "of": "Hollowfell", "big": true, "banner": "Hollowfell"})
 		_check(gains.banners.is_empty() and gains.floats.size() == 1, "a zone's name the arrival card shows is no second banner; the float stays")
 		_main.arrival_card.zone_name = name_was
+	# TASK 85: while the arrival card shows, the floats, the banner and their cues are held; all come out together after it.
+	var card_was: Callable = gains.card_up
+	var card_on := [false]
+	gains.card_up = func() -> bool: return card_on[0]
+	clear.call()
+	gains._held_cues.clear()
+	gains._hold_from = -1.0
+	# A float up before the card shows, 0.5 s into its life when the hold begins; the hold then lasts 2 s by the wall clock
+	# inside a few long frames (the engine cuts a long frame's delta short, so frames' deltas are never summed).
+	gains.add({"track": "item", "amount": 1, "of": "hide", "at": Vector2i(10, 10)})
+	card_on[0] = true
+	gains._process(0.016)
+	gains._hold_from = gains._now() - 2.0
+	gains.floats[0]["born"] = gains._hold_from - 0.5
+	gains.add({"track": "explore", "amount": 1, "of": "The Last Light Mughouse", "big": true, "banner": "The Last Light Mughouse", "at": Vector2i(10, 10)})
+	gains.add({"track": "regard", "amount": 1, "of": "Umbrage", "at": Vector2i(10, 10)})
+	_check(gains.cues.size() == 1 and gains._held_cues.size() == 2 and gains.banners.size() == 1 and gains.floats.size() == 2,
+		"the card showing: the gains' cues wait (%d held, %d played, the item's own was before it), the banner is queued (%d banners, floats %s)" % [gains._held_cues.size(), gains.cues.size(), gains.banners.size(), gains.floats.map(func(f: Dictionary) -> String: return gains.float_text(f))])
+	gains._process(0.9)
+	gains._process(0.016)
+	_check(gains.banner_shown().is_empty() and gains.banners.size() == 1 and gains._hold_from >= 0.0,
+		"the card showing: the banner is not taken up")
+	card_on[0] = false
+	gains._last_cue = -100.0  # The item's cue was asked a moment ago; the clock is the test's.
+	gains._process(0.0)
+	var ages: Array = gains.floats.map(func(f: Dictionary) -> float: return gains._now() - float(f["born"]))
+	_check(gains.banner_shown() == "The Last Light Mughouse (Wayfaring +1)" and gains._held_cues.is_empty() and gains.cues.size() == 2
+		and gains.cues[1][0] == "ui.reward_found" and gains.floats.size() == 2 and gains._hold_from < 0.0,
+		"the card gone: the banner, the floats and the cue (the first asked, one in a burst) come out together (%s)" % [gains.cues])
+	_check(absf(float(ages[0]) - 0.5) < 0.05 and float(ages[1]) < 0.05 and gains._now() - float(gains._banner["born"]) < 0.05,
+		"a float up before the hold is released at the age it was held at (0.5 s), the one made in it at age 0, the banner at 0, after a 2 s hold (%s)" % [ages])
+	# A stack keeps its places at the floor: three floats over one cell, row 0 lowest, never on one line.
+	var stack_font := UiTheme.font("serif_bold")
+	var floors: Array = [2, 1, 0].map(func(above: int) -> float: return Gains.floor_of(1000.0, 28, stack_font, above))
+	_check(floors[0] > floors[1] and floors[1] > floors[2] and is_equal_approx(float(floors[0]) - float(floors[1]), 28 * Gains.FLOAT_STACK)
+		and float(floors[2]) > 1000.0 * Gains.BANNER_AT,
+		"a stack's rows stop at floors one row of text apart, the top one under the banner (%s)" % [floors])
+	# TASK 85: a float stops one row under the banner's text at any zoom.
+	_check(is_equal_approx(Gains.rise_of(0.0, 100.0, 500.0, 200.0), 0.0) and is_equal_approx(Gains.rise_of(Gains.FLOAT_SECONDS, 100.0, 500.0, 200.0), 150.0)
+		and is_equal_approx(Gains.rise_of(Gains.FLOAT_SECONDS, 400.0, 500.0, 200.0), 300.0) and is_equal_approx(Gains.rise_of(Gains.FLOAT_SECONDS, 400.0, 150.0, 200.0), 0.0),
+		"a float rises 1.5 tiles over its life but never past the floor under the banner (nearest zoom: stopped at 300 of 600), and none from above it")
+	# A found place is named once: the banner's words are not also a float; a gain with other words keeps its float.
+	clear.call()
+	gains.add({"track": "explore", "amount": 1, "of": "The Last Light Mughouse", "big": true, "banner": "The Last Light Mughouse"})
+	_check(gains.banners.size() == 1 and gains.floats.is_empty() and gains.cues.size() == 1 and gains.lines.size() == 1,
+		"a banner that says the float's words leaves no float (the cue and the log line stay) (%d banners, %d floats, %d cues, %d lines)" % [gains.banners.size(), gains.floats.size(), gains.cues.size(), gains.lines.size()])
+	gains.add({"track": "explore", "amount": 1, "of": "The Last Light Mughouse", "big": true, "banner": "The Last Light Mughouse"})
+	_check(gains.banners.size() == 1 and gains.floats.is_empty(), "the same place again is no second banner and no float")
+	clear.call()
+	gains.add({"track": "regard", "amount": 1, "of": "Umbrage", "big": true, "banner": "Umbrage knows you"})
+	_check(gains.banners.size() == 1 and gains.floats.size() == 1, "a banner with other words than the float's: both")
+	# No card, as quick as before: the float and the cue at once.
+	clear.call()
+	gains.add({"track": "regard", "amount": 1, "of": "Umbrage"})
+	_check(gains.floats.size() == 1 and gains.cues.size() == 1 and gains._held_cues.is_empty(), "no card showing: the float and the cue at once")
+	gains.card_up = card_was
 	clear.call()
 	gains.fighting = func() -> bool: return true
 	gains.add({"track": "regard", "amount": 1, "of": "Umbrage", "big": true, "banner": "Umbrage knows you"})

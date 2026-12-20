@@ -124,6 +124,10 @@ var play: Callable
 var has_cue: Callable
 ## (banner text) -> whether another panel shows it now (the arrival card).
 var shown_elsewhere: Callable
+## () -> whether the arrival card shows now (Main). While it does, the floats and the banner are held (hidden, their
+## clocks stopped) and their cues wait, and all come out together once its name has faded (TASK 85: the card's name
+## and a gain's words were drawn over one another).
+var card_up: Callable
 ## () -> whether a trading window is open now (Main: the barter panel). A trade's gain
 ## ("trade" on it, economy's 856) then keeps its chip and leaves its words out, as the
 ## window's foot line says them once (852).
@@ -146,6 +150,11 @@ var _last_cue := -100.0
 var _need_frame := -1
 var _other_frame := -1
 var _burst := 0
+## Cues asked while the arrival card showed: [slot, merged, time], played once it is gone (_release_held).
+var _held_cues: Array[Array] = []
+## The wall-clock time the card's hold began (-1 none): the hold's length is read from the clock the ages are read from, never
+## summed from frames' deltas (a long frame's delta is cut short by the engine, and a crossing's rebuild makes long frames).
+var _hold_from := -1.0
 ## Practice held in a fight: art -> {amount, last} (HOLD_SECONDS).
 var held: Dictionary = {}
 ## The floats and the banner drawn the last time (tests): the canvas keeps
@@ -259,6 +268,24 @@ func add(data: Dictionary) -> bool:
 		while lines.size() > LOG_KEPT:
 			lines.pop_front()
 	var in_fight := _fighting()
+	# The big banner says this gain's words: a float of the same words would name the place twice (TASK 85).
+	var step := str(data.get("step", ""))
+	var big: bool = data.get("big") == true or not step.is_empty()
+	var carried := false
+	if big and shown == "all":
+		var text := str(data.get("banner", "")).strip_edges()
+		if text.is_empty():
+			text = words
+		var elsewhere := shown_elsewhere.is_valid() and bool(shown_elsewhere.call(text))
+		var queued := banners.any(func(each: Dictionary) -> bool: return each["bare"] == text) or str(_banner.get("bare", "")) == text
+		# Its own words whole, the gain in brackets after (not gold's or an item's).
+		var line_up := text if track in ["gold", "item"] else text + " (" + gain_of(track, amount) + ")"
+		if not text.is_empty() and not elsewhere and not queued:
+			banners.append({"text": line_up, "bare": text, "color": color_of(track)})
+		# A banner up or waiting that says the float's words, whichever gain queued it.
+		var said := fixed if not fixed.is_empty() else text_of(track, amount, of)
+		# (The float drops a leading "The" as the log does: "Last Light Mughouse" is the banner's "The Last Light Mughouse".)
+		carried = not text.is_empty() and not elsewhere and (said == line_up or track not in ["gold", "item"] and said == thing_of(text) + " (" + gain_of(track, amount) + ")")
 	if shown != "log":
 		for live: Dictionary in floats + waiting:
 			if live["key"] == key and now - float(live["merged"]) < MERGE_SECONDS:
@@ -266,7 +293,7 @@ func add(data: Dictionary) -> bool:
 				live["merged"] = now
 				merged = true
 				break
-		if not merged:
+		if not merged and not carried:
 			var made := {"key": key, "track": track, "of": of, "amount": amount, "at": at, "born": now, "merged": now,
 				"color": color_of(track), "small": in_fight}
 			if not fixed.is_empty():
@@ -275,18 +302,6 @@ func add(data: Dictionary) -> bool:
 				floats.append(made)
 			else:
 				waiting.append(made)
-	var step := str(data.get("step", ""))
-	var big: bool = data.get("big") == true or not step.is_empty()
-	if big and shown == "all":
-		var text := str(data.get("banner", "")).strip_edges()
-		if text.is_empty():
-			text = words
-		var elsewhere := shown_elsewhere.is_valid() and bool(shown_elsewhere.call(text))
-		if not text.is_empty() and not elsewhere and not banners.any(func(each: Dictionary) -> bool: return each["bare"] == text) \
-				and str(_banner.get("bare", "")) != text:
-			# Its own words whole, the gain in brackets after (not gold's or an item's).
-			var line_up := text if track in ["gold", "item"] else text + " (" + gain_of(track, amount) + ")"
-			banners.append({"text": line_up, "bare": text, "color": color_of(track)})
 	if shown != "log":
 		var slot: String = str(TRACKS.get(track, OTHER)["cue"])
 		if not step.is_empty():
@@ -297,7 +312,10 @@ func add(data: Dictionary) -> bool:
 			slot = SPOTTED_CUE
 		# In a fight only a step sounds; the rest of the burst is the float.
 		if not in_fight or not step.is_empty():
-			_cue(slot, merged, now)
+			if _card_shows():
+				_held_cues.append([slot, merged, now])  # With the words, once the card has gone.
+			else:
+				_cue(slot, merged, now)
 	logged.emit()
 	queue_redraw()
 	return true
@@ -359,6 +377,42 @@ static func pop(age: float) -> float:
 	return 1.0
 
 
+func _card_shows() -> bool:
+	return card_up.is_valid() and bool(card_up.call())
+
+
+## The cues asked while the card showed, played now it is gone (_cue's own gap and burst rules apply).
+func _release_held() -> void:
+	var cues_held := _held_cues
+	_held_cues = []
+	for each: Array in cues_held:
+		_cue(str(each[0]), bool(each[1]), _now())
+
+
+## The card has gone: what was up before the hold has its held time back (it is released at the age it was held at), and a
+## float made during the hold is born now.
+func _release_hold(now: float) -> void:
+	var from := _hold_from
+	_hold_from = -1.0
+	for live: Dictionary in floats:
+		live["born"] = now if float(live["born"]) >= from else float(live["born"]) + (now - from)
+	if not _banner.is_empty():
+		_banner["born"] = float(_banner["born"]) + (now - from)
+
+
+## How far a float has risen [param age] seconds on: FLOAT_RISE_TILES of [param tile_px], never past [param floor_y] from
+## [param from_y] (screen y of its baseline when it began; TASK 85: the band under the banner is the card's and the banner's).
+static func rise_of(age: float, tile_px: float, from_y: float, floor_y: float) -> float:
+	return clampf(tile_px * FLOAT_RISE_TILES * age / FLOAT_SECONDS, 0.0, maxf(from_y - floor_y, 0.0))
+
+
+## The screen y a float's baseline stops at: one row ("row") under the banner's text, plus [param above] stack rows for a
+## float with that many over it, so the top of a stack stops there and each below keeps its place under it.
+static func floor_of(height: float, float_size: int, font: Font, above: int) -> float:
+	return height * BANNER_AT + font.get_descent(UiTheme.size("title")) + UiTheme.constant("row") + font.get_ascent(float_size) \
+		+ maxi(above, 0) * float_size * FLOAT_STACK
+
+
 func _fighting() -> bool:
 	return fighting.is_valid() and bool(fighting.call())
 
@@ -370,6 +424,17 @@ func _now() -> float:
 func _process(_delta: float) -> void:
 	_flush_need()
 	var now := _now()
+	# The arrival card shows: the floats and the banner stand still, unseen (their clocks stopped), and the next banner
+	# waits; the frame it has gone they come out together with their cues (TASK 85).
+	if _card_shows():
+		if _hold_from < 0.0:
+			_hold_from = now
+		queue_redraw()
+		return
+	if _hold_from >= 0.0:
+		_release_hold(now)
+	if not _held_cues.is_empty():
+		_release_held()
 	var in_fight := _fighting()  # Asked each frame, so a fall in hit points is seen.
 	var showing := not floats.is_empty() or not _banner.is_empty() or drawn > 0
 	for art: String in held.keys():
@@ -396,11 +461,16 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	var now := _now()
 	drawn = 0
+	if _card_shows():
+		return  # Held: nothing of the gains over the card's name.
 	var font := UiTheme.font("serif_bold")
 	var outline := UiTheme.color("outline")
 	var px := float(tile_px.call()) if tile_px.is_valid() else SpeechBubbles.REFERENCE_TILE_PX
 	var size_hud := UiTheme.size("hud")
 	var stacked := {}
+	var rows := {}  # Floats over one cell, so each row's floor keeps its place in the stack.
+	for live: Dictionary in floats:
+		rows[str(live["at"])] = int(rows.get(str(live["at"]), 0)) + 1
 	for live: Dictionary in floats:
 		var where: Variant = anchor_of.call(live["at"]) if anchor_of.is_valid() else null
 		if where is not Vector2:
@@ -413,7 +483,12 @@ func _draw() -> void:
 		stacked[spot] = row + 1
 		var text := float_text(live)
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		var at: Vector2 = where - Vector2(width / 2.0, px * FLOAT_RISE_TILES * age / FLOAT_SECONDS + row * font_size * FLOAT_STACK)
+		# A float stops one row under the banner's text, at any zoom (the band above is the card's and the banner's).
+		var base_size := maxi(int(size_hud * FLOAT_SCALE * (FIGHT_SCALE if live["small"] else 1.0)), 1)
+		var start: Vector2 = where
+		var from_y := start.y - row * font_size * FLOAT_STACK
+		var floor_y := floor_of(size.y, base_size, font, int(rows[spot]) - 1 - row)
+		var at := Vector2(start.x - width / 2.0, from_y - rise_of(age, px, from_y, floor_y))
 		var color: Color = live["color"]
 		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UiTheme.constant("outline") * 2,
 			Color(outline, outline.a * alpha))
