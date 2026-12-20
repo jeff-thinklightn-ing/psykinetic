@@ -23,6 +23,15 @@ os.environ["HEAVY_JOBS_DIR"] = STATE
 # 394 amended (59): the gate reads the land lock's freeze; never the real one here (a cut's freeze
 # let an import past the local suite in 49's rows). The rows that want one make their own.
 os.environ["PSYKINETIC_LAND_LOCK"] = os.path.join(STATE, "no_land.lock")
+# TASK 95: never this checkout's .godot, and no real Godot. The gate reads a saturn import's mark in the
+# working folder (978 amended (3)) and imports here first: maps' landing of 6e9199b0f (12-20) ran a real
+# Godot import from the --visible row while its checkout's mark stood, and that Godot's crash at its exit
+# (0xC0000005, read as exit 5) failed the row. The test's own unmarked checkout, and GODOT_PATH unset; the
+# rows that want a mark or a Godot set their own.
+UNMARKED = os.path.join(STATE, "unmarked_checkout")
+os.makedirs(os.path.join(UNMARKED, ".godot"), exist_ok=True)
+os.environ["HEAVY_JOB_TEST_CHECKOUT"] = UNMARKED
+os.environ.pop("GODOT_PATH", None)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import heavy_job as gate  # noqa: E402
 # main's GATE_REVISION as this code's, unless a check sets another (394 amended (43)).
@@ -252,6 +261,23 @@ check(gate.unseen_problem(["bash", "tools/clip.sh", "x", "out"]) is None, "a scr
 check(gate.unseen_problem(["python", "-B", "tools/x.py", "--", "godot"]) is not None, "a Godot anywhere in the line is read")
 code = gate.main(["run", "perf", "scene", "--", G, "--path", "."])
 check(code == 2, "heavy_job run refuses it before queueing (exit %s)" % code)
+# TASK 95: a working folder whose saturn mark stands is not read; the scene runs alone, no import first.
+marked_cwd = os.path.join(STATE, "marked_cwd")
+os.makedirs(os.path.join(marked_cwd, ".godot"), exist_ok=True)
+with open(os.path.join(marked_cwd, gate.SATURN_IMPORT_MARK), "w") as handle:
+    handle.write("treeabc shadef 2026-12-20T14:32:22\n")
+here = os.getcwd()
+said = io.StringIO()
+os.chdir(marked_cwd)
+try:
+    with contextlib.redirect_stderr(said):
+        code = gate.main(["run", "perf", "scene", "--", sys.executable, "-c", "pass"])
+finally:
+    os.chdir(here)
+check(code == 0 and "imported on saturn" not in said.getvalue() and gate.saturn_import_mark(marked_cwd) is not None,
+    "a working folder with a saturn import's mark standing: not read, the scene alone (TASK 95) (%s)" % code)
+check(gate._test_env("HEAVY_JOB_TEST_CHECKOUT") == UNMARKED and "GODOT_PATH" not in os.environ,
+    "the test's own unmarked checkout, and no Godot to start")
 code = gate.main(["run", "perf", "scene", "--visible", "--", sys.executable, "-c", "pass"])
 check(code == 0, "--visible is taken as an option (exit %s)" % code)
 code = gate.main(["run", "perf", "scene", "--expect", "300", "--", sys.executable, "-c", "pass"])
@@ -3486,7 +3512,7 @@ if saved_godot is None:
     os.environ.pop("GODOT_PATH", None)
 else:
     os.environ["GODOT_PATH"] = saved_godot
-os.environ.pop("HEAVY_JOB_TEST_CHECKOUT")
+os.environ["HEAVY_JOB_TEST_CHECKOUT"] = UNMARKED  # TASK 95: back to the test's own, never this checkout.
 (gate.REMOTE_LOAD_CHECK, gate.REMOTE_IMPORT, gate.IMPORT_FLAGS) = saved_tools
 (gate.JOBS_PROBE, gate.JOBS_PROBE_SECONDS, gate.REMOTE_JOBS, gate.RUN_SH, gate._memory) = saved_jobs
 os.environ.pop("HEAVY_JOB_TEST_SATURN_TREES", None)
