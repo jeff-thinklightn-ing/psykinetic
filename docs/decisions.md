@@ -65283,3 +65283,54 @@ clicks on the pack (the tour's walks to (197, 83) and (198, 82) did not move it)
 84), the crate beside the player, with "sfx.crate_open": a fault of the click's pick, listed with the coordinator
 for its owner. From (199, 83) the click on the pack searched it with "sfx.pack_open". Saturn has no takes, so that
 client asks the slot and plays nothing. Client only; no protocol change, no class_name, no levels/ file.
+
+988 amended (1) (sound; the coordinator's TASK 89, 2026-12-20). The caches not drawn as a chest are searched with a sound
+of what they are drawn as, and none of them is answered with a chest's lid. After 988 a cache under a floorboard
+(prop.cache_floorboard: the wilds' old farmstead, (119, 139)) and one under a heap of stones (prop.cache_stones: the
+hills' cairn, (114, 80), laid by tools/make_hills.gd) still opened with sfx.chest_open. The rule is now one map in
+SoundKit, CACHE_OPENING, by art: a pack (prop.cache_pack: the old camp, the boar lair, the grey den, the wolf cave)
+opens with the new slot sfx.cache_pack_open, a floorboard with the new sfx.floorboard_open (the board prised up, a dry
+wooden creak), stones with the new sfx.stones_open (a stone shifted, stone grinding on stone); SoundKit.closing gives
+"" for each of the three. A cache with no art of its own is drawn as a chest (Level.CHEST_SPEC's prop.chest: the
+barrow's robbers' camp, Hollowfell's two hoards, the crypts' caches) and keeps the chest's pair, as does a player's
+locker (the coordinator's ruling of 12-19). No caller changes.
+
+The pack's reach. sfx.pack_open, which 988 gave the pack caches, is a carried pack's slot: no sim noise, heard two
+cells. A cache is a Chest, and a take from any Chest raises the sim's rummage (World, NOISE_RUMMAGE, four cells), which
+sfx.chest_open names; so 988 had cut, without meaning to, how far a player hears a pack cache searched, from four cells
+to two. sfx.cache_pack_open puts it back: it plays the pack's own takes (its fallback, sfx.pack_open, the Kenney fill)
+at the pack's gain (+2) and names rummage, heard four cells as a chest is. A companion's or a player's pack keeps
+sfx.pack_open as it was. The two new slots name rummage too: the sound changes, the reach does not.
+
+The shut. The coordinator's call took it that the packs, the floorboard and the stones shut with a chest's lid; the
+joined read showed they never did. A cache is searched, not opened in the pack row: Main.open_other's cache branch asks
+the opening slot, sends "search" and returns before the pack row (599), and the find comes in the find window, whose
+close plays nothing. Every path into the pack row goes through open_other, so PackPanel.open never asks
+SoundKit.closing of a cache, and 988 did not leave the packs shutting with a lid in play. The "" closing gives the three
+arts is kept so that SoundKit says what each thing shuts with, true if a cache ever opens in the row; it changes nothing
+heard today.
+
+Takes (Freesound, CC0 1.0, credited in THIRD_PARTY.md and art/audio/takes.json; release had the credits before this
+commit). sfx.floorboard_open: 646696 "Creaking Wooden Floor (8)" and 646687 "Creaking Wooden Floor (3)" by
+SoundDesignForYou; they are a wooden floor's creaks underfoot, not a board lifted, the nearest CC0 match found, and the
+slot's uses say so. sfx.stones_open: 743262 "Stone Sliding" by qubodup and the first 0.55 s of 95001
+"cinderblockmove2" by j1987. Level, by strike against the pack (each take's loudest 125 ms, the rule of TASK 31): the
+pack's two strike at -30.8 and -33.5, heard at a gain of +2; the board's at -16.6 and -18.3 with a gain of -13, heard
+0.3 dB under the pack's; the stones' at -21.4 and -22.5 with a gain of -8, heard 0.2 dB over. Each pair is within 2 dB
+of itself (the pack's own two are 2.7 apart); each take is under a second (0.58 s and 0.55 s the longest). By
+whole-take mean they are 2.0 and 2.9 dB over the pack's, being short; the strike is the one held. Read on a joined
+log, not listened to.
+
+Rows: sound_kit_test (by art, a pack, floorboard and stones cache open with sfx.cache_pack_open, sfx.floorboard_open,
+sfx.stones_open and shut with ""; a cache with no art and a Locker keep sfx.chest_open and sfx.chest_close; the pack
+cache's slot is the pack's takes at the pack's gain, heard as far as a chest; each new slot positional, rummage, a
+chest's reach, no fallback, heard within 1 dB of the pack's by strike, the mean printed, its pair within 2 dB, its takes
+the slot's and each under a second). A joined run on saturn (tests/tour/tours/cache_ears.gd through
+tools/remote_shot.sh --runner saturn --tour; its own server on loopback, the fixed test ids) moves the player by the
+console beside each cache and clicks it: the farmstead's from (120, 139) asks "sfx.floorboard_open", the old camp's
+pack from (198, 84) "sfx.cache_pack_open", the cairn from (115, 80) "sfx.stones_open", each opening the find window
+with the pack row empty; Escape then shuts the find window and asks nothing at each. At the old camp the walk to (199,
+83) stopped at (199, 85) with Crate2's row open (the crate beside the pack: ui's TASK 87 read of 12-20 found that a press takes
+the first pick box on its ray, so a crate in front of the pack on that ray is opened instead; the coordinator ruled no
+change to the pick, and where the camp's crates stand is with maps, TASK 90), and that click asked nothing. Saturn has no takes, so that client asks the slot and plays nothing. Client only;
+no protocol change, no class_name, no levels/ file.

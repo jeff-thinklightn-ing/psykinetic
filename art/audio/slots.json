@@ -922,6 +922,31 @@
 			"volume_db": -13.0,
 			"uses": "a temple's offering table opened: a small coin set down in the bronze bowl on its oak top, damped, no ring, bell or chime, no lid or latch (Main.open_other, SoundKit.opening); it shuts with none (SoundKit.closing). Heard at the shop counter's level (sfx.counter_open) by strike (TASK 86)"
 		},
+		"sfx.cache_pack_open": {
+			"category": "props",
+			"type": "oneshot",
+			"bus": "sfx",
+			"noise": "rummage",
+			"volume_db": 2.0,
+			"uses": "a cache drawn as a pack left on the ground searched (Main.open_other, SoundKit.opening): a pack's own sound at its own gain, heard as far as the chest it is (the sim's rummage) and not a carried pack's two cells; it shuts with none (SoundKit.closing) (988 amended (1))",
+			"fallback": "sfx.pack_open"
+		},
+		"sfx.floorboard_open": {
+			"category": "props",
+			"type": "oneshot",
+			"bus": "sfx",
+			"noise": "rummage",
+			"volume_db": -13.0,
+			"uses": "a cache under a loose floorboard searched: the board prised up, a dry wooden creak, no lid or latch (Main.open_other, SoundKit.opening); it shuts with none (SoundKit.closing). Heard at a pack cache's level by strike. Its takes are a wooden floor's creaks underfoot, not a board lifted: the nearest CC0 match found (988 amended (1))"
+		},
+		"sfx.stones_open": {
+			"category": "props",
+			"type": "oneshot",
+			"bus": "sfx",
+			"noise": "rummage",
+			"volume_db": -8.0,
+			"uses": "a cache under a heap of stones searched: a stone shifted off, stone grinding on stone, no lid or latch (Main.open_other, SoundKit.opening); it shuts with none (SoundKit.closing). Heard at a pack cache's level by strike (988 amended (1))"
+		},
 		"sfx.crate_break": {
 			"category": "props",
 			"type": "oneshot",

@@ -614,15 +614,16 @@ static func breaking(entity: GridEntity) -> String:
 ## The slot for opening [param entity]'s slots: a shop counter's store window,
 ## goods set down on its wooden top (TASK 80: a counter is not a chest); a
 ## temple's offering table, a coin laid in its bronze bowl (TASK 86); a cache
-## drawn as a pack, the pack's leather (TASK 86); a chest's lid, a crate's or
-## cart's (Cargo), else a pack's leather.
+## by what it is drawn as (CACHE_OPENING: a pack's leather, a floorboard
+## prised up, a stone shifted; 988 and its amendment (1)); a chest's lid, a
+## crate's or cart's (Cargo), else a pack's leather.
 static func opening(entity: GridEntity) -> String:
 	if entity is Chest and (entity as Chest).shop:
 		return "sfx.counter_open"
 	if entity is Chest and (entity as Chest).temple:
 		return "sfx.offering_open"
-	if entity is Chest and str(entity.spawn_spec.get("art", "")) == CACHE_PACK_ART:
-		return "sfx.pack_open"
+	if entity is Chest and CACHE_OPENING.has(str(entity.spawn_spec.get("art", ""))):
+		return str(CACHE_OPENING[str(entity.spawn_spec.get("art", ""))])
 	if entity is Chest:
 		return "sfx.chest_open"
 	return "sfx.crate_open" if entity is Cargo else "sfx.pack_open"
@@ -630,13 +631,26 @@ static func opening(entity: GridEntity) -> String:
 
 ## A cache drawn as a pack left on the ground (heard as a pack, not a chest).
 const CACHE_PACK_ART := "prop.cache_pack"
+## The caches not drawn as a chest, by art, and the slot each opens with: a
+## pack (its leather, heard as far as a chest), a loose floorboard, a heap of
+## stones. None has a lid, so none shuts with a chest's (closing). A cache with
+## no art of its own is drawn as a chest and heard as one.
+const CACHE_OPENING := {
+	CACHE_PACK_ART: "sfx.cache_pack_open",
+	"prop.cache_floorboard": "sfx.floorboard_open",
+	"prop.cache_stones": "sfx.stones_open",
+}
 
 
 ## The slot [param entity]'s row shuts with as the pack panel lets it go:
 ## a chest's lid; "" for a counter, a shop's or a temple's (no lid: the
-## window's own close is heard, TASK 80, TASK 86), and for anything else.
+## window's own close is heard, TASK 80, TASK 86), for a cache drawn as a
+## pack, a floorboard or stones (no lid either: 988 amended (1)), and for
+## anything else.
 static func closing(entity: GridEntity) -> String:
 	if entity is Chest and ((entity as Chest).shop or (entity as Chest).temple):
+		return ""
+	if entity is Chest and CACHE_OPENING.has(str(entity.spawn_spec.get("art", ""))):
 		return ""
 	return "sfx.chest_close" if entity is Chest else ""
 

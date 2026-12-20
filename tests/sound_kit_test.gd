@@ -336,12 +336,26 @@ func _test_noises_are_the_sims() -> void:
 	var board_cache := Chest.new()
 	board_cache.cache = "wilds_floor"
 	board_cache.spawn_spec = {"art": "prop.cache_floorboard"}
+	var stone_cache := Chest.new()
+	stone_cache.cache = "hills_cairn"
+	stone_cache.spawn_spec = {"art": "prop.cache_stones"}
+	var plain_cache := Chest.new()
+	plain_cache.cache = "hoard"
 	var locker := Locker.new()
-	_check(SoundKit.opening(pack_cache) == "sfx.pack_open" and SoundKit.opening(board_cache) == "sfx.chest_open"
+	_check(SoundKit.opening(pack_cache) == "sfx.cache_pack_open" and SoundKit.opening(board_cache) == "sfx.floorboard_open"
+			and SoundKit.opening(stone_cache) == "sfx.stones_open",
+			"a cache is searched by what it is drawn as: a pack's leather, a floorboard prised up, a stone shifted (988 amended (1): %s, %s, %s)"
+			% [SoundKit.opening(pack_cache), SoundKit.opening(board_cache), SoundKit.opening(stone_cache)])
+	_check(SoundKit.closing(pack_cache) == "" and SoundKit.closing(board_cache) == "" and SoundKit.closing(stone_cache) == "",
+			"none of them shuts with a chest's lid (988 amended (1): %s, %s, %s)"
+			% [SoundKit.closing(pack_cache), SoundKit.closing(board_cache), SoundKit.closing(stone_cache)])
+	_check(SoundKit.opening(plain_cache) == "sfx.chest_open" and SoundKit.closing(plain_cache) == "sfx.chest_close"
 			and SoundKit.opening(locker) == "sfx.chest_open" and SoundKit.closing(locker) == "sfx.chest_close",
-			"a cache drawn as a pack is searched with the pack's leather; a floorboard cache and a player's locker keep the chest's (TASK 86: %s, %s, %s/%s)"
-			% [SoundKit.opening(pack_cache), SoundKit.opening(board_cache), SoundKit.opening(locker), SoundKit.closing(locker)])
+			"a cache drawn as a chest and a player's locker keep the chest's pair (TASK 86: %s/%s, %s/%s)"
+			% [SoundKit.opening(plain_cache), SoundKit.closing(plain_cache), SoundKit.opening(locker), SoundKit.closing(locker)])
 	locker.free()
+	plain_cache.free()
+	stone_cache.free()
 	board_cache.free()
 	pack_cache.free()
 	table.free()
@@ -349,6 +363,7 @@ func _test_noises_are_the_sims() -> void:
 	chest.free()
 	_test_counter_level()
 	_test_offering_level()
+	_test_cache_levels()
 	var someone := Player.new()
 	var her := Companion.new()
 	var imp := Monster.new()
@@ -918,6 +933,65 @@ func _test_offering_level() -> void:
 		_check(names == ["sfx.offering_open.2.ogg", "sfx.offering_open.ogg"] and longest < 1.0,
 				"the takes measured are the slot's (%s), each under a second (%.2f s)" % [names, longest])
 
+
+
+## 988 amended (1): the caches not drawn as a chest, heard at a pack cache's level by strike.
+## Each take's [whole-take mean, strike] (dB; ffmpeg volumedetect, task31/strike.py's loudest
+## 125 ms), as cut; the pack's are Kenney's fill.
+const PACK_TAKES_DB := {"pack_open_1.ogg": [-35.7, -30.8], "pack_open_2.ogg": [-39.9, -33.5]}
+const CACHE_TAKES_DB := {
+	"sfx.floorboard_open": {"sfx.floorboard_open.ogg": [-20.3, -16.6], "sfx.floorboard_open.2.ogg": [-21.2, -18.3]},
+	"sfx.stones_open": {"sfx.stones_open.ogg": [-23.8, -21.4], "sfx.stones_open.2.ogg": [-25.9, -22.5]},
+}
+
+
+func _test_cache_levels() -> void:
+	print("\n== the caches drawn as a pack, a floorboard or stones (988 amended (1)) ==")
+	var pack := "sfx.cache_pack_open"
+	_check(SoundKit.has(pack) and SoundKit.positional(pack) and SoundKit.bus(pack) == "sfx"
+			and SoundKit.noise(pack) == SoundKit.noise("sfx.chest_open") and SoundKit.reach(pack) == SoundKit.reach("sfx.chest_open")
+			and SoundKit.volume_db(pack) == SoundKit.volume_db("sfx.pack_open") and SoundKit.played_from(pack, false) == "sfx.pack_open",
+			"a pack cache: the pack's takes at the pack's gain (%.1f), heard as far as a chest (%d cells, not a carried pack's %d)"
+			% [SoundKit.volume_db(pack), SoundKit.reach(pack), SoundKit.reach("sfx.pack_open")])
+	var pack_gain := SoundKit.volume_db("sfx.pack_open")
+	for slot: String in CACHE_TAKES_DB:
+		var db: Dictionary = CACHE_TAKES_DB[slot]
+		_check(SoundKit.has(slot) and SoundKit.positional(slot) and SoundKit.bus(slot) == "sfx"
+				and SoundKit.noise(slot) == SoundKit.noise("sfx.chest_open") and SoundKit.reach(slot) == SoundKit.reach("sfx.chest_open")
+				and not SoundKit.spec(slot).has("fallback"),
+				"%s: positional on the sfx bus, heard as far as a chest (%d), no fallback" % [slot, SoundKit.reach(slot)])
+		var heard: Array[float] = []  # 0: by take mean, 1: by strike; ours less the pack's
+		for k in 2:
+			var ours := 0.0
+			for take: String in db:
+				ours += float(db[take][k]) / db.size()
+			var theirs := 0.0
+			for take: String in PACK_TAKES_DB:
+				theirs += float(PACK_TAKES_DB[take][k]) / PACK_TAKES_DB.size()
+			heard.append((SoundKit.volume_db(slot) + ours) - (pack_gain + theirs))
+		_check(absf(heard[1]) <= 1.0,
+				"%s heard %+.1f dB beside a pack's open by strike (gain %.1f against its %.1f), within 1; by whole-take mean %+.1f (short takes)"
+				% [slot, heard[1], SoundKit.volume_db(slot), pack_gain, heard[0]])
+		var strikes: Array = db.values().map(func(v: Array) -> float: return float(v[1]))
+		_check(absf(float(strikes[0]) - float(strikes[1])) <= 2.0,
+				"%s: its two takes within 2 dB of each other by strike (%.1f; a pack's own two are %.1f apart)"
+				% [slot, absf(float(strikes[0]) - float(strikes[1])), absf(float(PACK_TAKES_DB["pack_open_1.ogg"][1]) - float(PACK_TAKES_DB["pack_open_2.ogg"][1]))])
+		var names: Array[String] = []
+		for path: String in SoundKit.files(slot):
+			names.append(path.get_file())
+		if names.is_empty():
+			_check(true, "%s: its takes not synced here: the take names and lengths skipped" % slot)
+			continue
+		names.sort()
+		var wanted: Array[String] = []
+		for take: String in db:
+			wanted.append(take)
+		wanted.sort()
+		var longest := 0.0
+		for path: String in SoundKit.files(slot):
+			longest = maxf(longest, (load(path) as AudioStream).get_length())
+		_check(names == wanted and longest < 1.0,
+				"%s: the takes measured are the slot's (%s), each under a second (%.2f s)" % [slot, names, longest])
 
 ## 952: the digger's pick, one slot heard as far as Monster.DIG_REACH (the one number a
 ## companion's ear reads too), each take a single strike done before the next can come;

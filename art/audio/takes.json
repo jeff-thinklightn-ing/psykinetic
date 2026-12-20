@@ -2331,6 +2331,26 @@
 				"mean_db": -30.3
 			}
 		],
+		"sfx.floorboard_open": [
+			{
+				"file": "sfx.floorboard_open.ogg",
+				"from": "freesound",
+				"original": "freesound 646696: Creaking Wooden Floor [8] (from 0.06 s for 0.75 s)",
+				"sha256": "49b4789f5a9d81185cfb576ddeaa103ab8fc01572ad87c71e0aa1d3718489950",
+				"by": "SoundDesignForYou",
+				"url": "https://freesound.org/people/SoundDesignForYou/sounds/646696/",
+				"license": "CC0 1.0"
+			},
+			{
+				"file": "sfx.floorboard_open.2.ogg",
+				"from": "freesound",
+				"original": "freesound 646687: Creaking Wooden Floor [3] (from 0.06 s for 0.6 s)",
+				"sha256": "57b3fed6bf79a8ecdf04958a79e2e47b44665f52eb758dd2a2cfe132ddad588b",
+				"by": "SoundDesignForYou",
+				"url": "https://freesound.org/people/SoundDesignForYou/sounds/646687/",
+				"license": "CC0 1.0"
+			}
+		],
 		"sfx.footstep_claws": [
 			{
 				"file": "sfx.footstep_claws.ogg",
@@ -3878,6 +3898,26 @@
 				"by": "dobroide",
 				"url": "https://freesound.org/people/dobroide/sounds/104581/",
 				"license": "CC BY 4.0"
+			}
+		],
+		"sfx.stones_open": [
+			{
+				"file": "sfx.stones_open.ogg",
+				"from": "freesound",
+				"original": "freesound 743262: Stone Sliding",
+				"sha256": "7ff27e026c9bda7cc5133c067ce6b1f61c8992f696f1b1f9557d704612325cd9",
+				"by": "qubodup",
+				"url": "https://freesound.org/people/qubodup/sounds/743262/",
+				"license": "CC0 1.0"
+			},
+			{
+				"file": "sfx.stones_open.2.ogg",
+				"from": "freesound",
+				"original": "freesound 95001: cinderblockmove2.wav (from 0 s for 0.55 s)",
+				"sha256": "6c51b1cccf34623bde5c617a04ef483af92a1424db33a869855d1f4f1e961665",
+				"by": "j1987",
+				"url": "https://freesound.org/people/j1987/sounds/95001/",
+				"license": "CC0 1.0"
 			}
 		],
 		"sfx.swing": [

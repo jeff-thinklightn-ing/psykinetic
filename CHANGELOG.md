@@ -7,6 +7,8 @@ notes (decision 324).
 
 ## Unreleased
 
+- The Wilds: as you lift the loose floorboard at the old farmstead, you hear it creak (988 amended (1)).
+- At the cairn in the hills, as you shift the stones heaped against it, you hear them grind (988 amended (1)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 
