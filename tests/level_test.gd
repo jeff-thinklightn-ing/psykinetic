@@ -1708,8 +1708,9 @@ func _test_clicked_things_clear(wilds: Dictionary) -> void:
 		and not Vector2i(186, 212) in carts and not Vector2i(188, 214) in carts,
 		"the wilds: no cart, crate or chest by the newcomer's line to the Mughouse's door, on or beside the lane, or on a road; the two carts by the store (%s; %s)" % [carts, in_walk])
 	var where := Regen.moved_markers("wilds")
-	_check(where == {"186,212": Vector2i(184, 193), "188,214": Vector2i(185, 192)},
-		"the wilds' level.json moves the two carts' markers by its word, so a saved world's carts follow them (%s)" % [where])
+	# 807 amended (10) (TASK 90): the old camp's south-east crate moved off the pack's camera line by the same word.
+	_check(where == {"186,212": Vector2i(184, 193), "188,214": Vector2i(185, 192), "199,84": Vector2i(200, 83)},
+		"the wilds' level.json moves the two carts' markers and the old camp's crate's by its word, so a saved world's follow them (%s)" % [where])
 	var placed: Array[String] = []
 	var levels := 0
 	for level_name: String in Level.names():
@@ -3682,6 +3683,19 @@ func _test_caches(wilds: Dictionary, hills: Dictionary) -> void:
 			cairn = building["rect"]
 	_check(cairn.grow(1).has_point(Vector2i(114, 80)) and not cairn.has_point(Vector2i(114, 80)),
 		"the cairn's cache stands against the cairn (%s)" % [cairn])
+	# 807 amended (10) (TASK 90, the coordinator's approval of maps' read): the old camp's pack (0.55 m) is seen at a new
+	# player's camera (low, yaw 0, looking from the south-east), so no crate (0.8 m) stands on a cell diagonal to it, the
+	# cell in front of it at one of the four yaws; as laid Crate2 stood at (199, 84), its south-east diagonal, and hid it
+	# from the trail and from the east (C:/dev/review/look/task90/task90_sheet.png). The two crates: (197, 83) and (200, 83).
+	var pack := Vector2i(198, 83)
+	var crates: Array[Vector2i] = []
+	for spec: Dictionary in wilds.get("entities", []):
+		if spec.get("script") == Level.CARGO and maxi(absi(spec["tile"].x - pack.x), absi(spec["tile"].y - pack.y)) <= 2:
+			crates.append(spec["tile"])
+	crates.sort()
+	var diagonal := crates.filter(func(at: Vector2i) -> bool: return absi(at.x - pack.x) == 1 and absi(at.y - pack.y) == 1)
+	_check(crates == [Vector2i(197, 83), Vector2i(200, 83)] and diagonal.is_empty(),
+		"the old camp's two crates at (197, 83) and (200, 83), none on a cell diagonal to its pack %s (%s)" % [pack, crates])
 
 
 ## The boar's lair (780 amended (12), forest phase D): a thorn-roofed den

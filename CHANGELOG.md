@@ -11,6 +11,7 @@ notes (decision 324).
 - At the cairn in the hills, as you shift the stones heaped against it, you hear them grind (988 amended (1)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+- The Wilds: the pack at the old camp lies in plain view as you come up the trail (807 amended (10)).
 
 ## v0.1.265
 
