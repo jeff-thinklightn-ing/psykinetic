@@ -7,11 +7,14 @@ notes (decision 324).
 
 ## Unreleased
 
+- Ask your companion the way and they stay by you as they answer (960).
+- A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+
+## v0.1.265
+
 - Towns: as the offering table in Umbrage's temple opens, you hear a small coin set down in its bronze bowl (988).
 - The Wilds: as you open a pack left lying at the old camp or in a beast's den, you hear it rustle (988).
 - Towns: in Umbrage, a click on the roof, a wall or the door of the temple, a house, a hut or the shed walks you in through its door, to stand just inside (935 amended (18)).
-- Ask your companion the way and they stay by you as they answer (960).
-- A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 - The name of a place you walk into shows near the top of the screen, clear of your character, and once it fades your gains for arriving come up together: a found place named once, on its banner, with the +1s below it (665 amended (2)).
 
 ## v0.1.264
