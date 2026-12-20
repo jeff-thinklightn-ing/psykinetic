@@ -1688,6 +1688,10 @@ const SEAT_UP := "Sitting_Exit"
 const SEAT_TOWARD := 0.245
 ## The kneel at work's get-up (877 amended (1)): its "exit", cut short by a move or a fight.
 const KNEEL_UP := "Kneel_Up"
+## The kneel's three clips, down, at work and up (877 amended (1)): a person's posture is off through them as it is
+## lying (_posture_lying; TASK 93: Agnes's stoop doubled onto the kneel's own 44 degrees folded her trunk to 57-59,
+## her head under her chest and her hands on the stones).
+const KNEEL_CLIPS: Array[String] = ["Kneel_Down", "Kneel_Work", KNEEL_UP]
 const SEAT_EASE := 0.5
 const FIDGET_SECONDS_MIN := 6.0
 const FIDGET_SECONDS_MAX := 25.0
@@ -29304,7 +29308,7 @@ const SLEEP_ASIDE := 0.11
 func _lay(puppet: Node3D, body: Node3D, yaw: float, cell := Vector2i(-1, -1)) -> void:
 	var work: Dictionary = _work_def(puppet, str(puppet.get_meta("work", "")))
 	var lying := bool(work.get("lying", false)) or Time.get_ticks_msec() < int(puppet.get_meta("rising_until", 0))
-	_posture_lying(puppet, lying)
+	_posture_lying(puppet, lying or _kneeling(puppet))
 	var offset: Vector3 = _stand_at.get(cell, Vector3.ZERO)
 	if work.has("toward") and float(puppet.get_meta("speed", 0.0)) <= WALKING:
 		# Leant in to its work (the bandage kneel), only while it is still: walking, as it stands.
@@ -29409,8 +29413,15 @@ func _pick_ahead(puppet: Node3D, work: Dictionary, yaw: float, body_at: Vector3)
 ## standing body's: added to a sleeper's curl it lifted the trunk 7 cm off the bed, the legs
 ## on it (751 amended (5); Hob, the healer, stooped with age). Lying, lying down and rising
 ## ([param lying], _lay's), it fades off over POSTURE_FADE; standing, back on. Seen first
-## lying, it is off at once.
+## lying, it is off at once. Knelt (_kneeling) it is off the same way: the kneel at work leans the trunk 44 degrees of
+## its own, and the stoop on it folded the head under the chest, the hands to the ground (TASK 93).
 const POSTURE_FADE := 0.6
+## Whether [param puppet]'s base clip is one of the kneel's (KNEEL_CLIPS: down, at work, up).
+static func _kneeling(puppet: Node3D) -> bool:
+	var rig: Variant = puppet.get_meta("rig") if puppet.has_meta("rig") else null
+	return rig is AnimRig and (rig as AnimRig).base_clip() in KNEEL_CLIPS
+
+
 func _posture_lying(puppet: Node3D, lying: bool) -> void:
 	if not puppet.has_meta("posture"):
 		return

@@ -17005,6 +17005,7 @@ func _test_sleeper() -> void:
 	_check(is_zero_approx(model.rotation.y) and body.position == Vector3.ZERO, "stood: as it stands (%s)" % body.position)
 	puppet.free()
 	_test_sleeper_posture()
+	_test_kneel_posture()
 
 
 ## Umbrage's townsfolk at their spots (npc's spots contract; the coordinator's Umbrage focus, Jeff:
@@ -17249,6 +17250,58 @@ func _test_sleeper_posture() -> void:
 	puppet.set_meta("posture_ms", Time.get_ticks_msec() - int(Client3D.POSTURE_FADE * 1000.0))
 	_rig._lay(puppet, body, 0.0)
 	_check(is_zero_approx(amount.call()), "lain down again: off (%.2f)" % amount.call())
+	puppet.free()
+
+
+## TASK 93 (877 amended): a stooped person's posture is off through the kneel (Kneel_Down, Kneel_Work, Kneel_Up: Client3D.KNEEL_CLIPS)
+## as it is lying, and back on standing. Agnes the hunter, stooped, at "dress": the stoop on the kneel's own 44 degrees folded her
+## trunk to 57-59, her head under her upper chest and her hands on the stones (maps' joined look, C:/dev/review/look/task91b/). Her
+## head over her upper chest at work tells the two apart (on saturn's runner, at her scale: 0.07 m over with it off, 0.01 to 0.03
+## under with it on).
+func _test_kneel_posture() -> void:
+	var lib := load("res://art/models/animations/goblin.res") as AnimationLibrary
+	var puppet := Node3D.new()
+	var body := Node3D.new()
+	body.name = "Body"
+	puppet.add_child(body)
+	var model := (load(Client3D.HUMAN_F["scene"]) as PackedScene).instantiate() as Node3D
+	model.name = "Model"
+	body.add_child(model)
+	add_child(puppet)
+	var rig := AnimRig.make(model, lib, 0.0, true, null)
+	rig.stood_as = Client3D.PEOPLE_PREFIX
+	var stoop := lib.get_animation(str(Client3D.POSTURES["stooped"]))
+	rig.posture(stoop, 1.0)
+	puppet.set_meta("rig", rig)
+	puppet.set_meta("posture", stoop)
+	puppet.set_meta("work", "dress")
+	var skeleton := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var amount := func() -> float: return float(rig.tree.get("parameters/posture/add_amount"))
+	var head_over := func() -> float:
+		rig.tree.advance(0.0)
+		return skeleton.get_bone_global_pose(skeleton.find_bone("Head")).origin.y - skeleton.get_bone_global_pose(skeleton.find_bone("UpperChest")).origin.y
+	rig.loop("Kneel_Work", 0.0)
+	rig.base_at("Kneel_Work", 0.5)
+	var folded: float = head_over.call()
+	_rig._lay(puppet, body, 0.0)
+	var upright: float = head_over.call()
+	_check(rig.base_clip() == "Kneel_Work" and rig.as_played("Kneel_Work") == "People_Kneel_Work" and is_zero_approx(amount.call()),
+			"a stooped person at Kneel_Work (People_Kneel_Work), first seen knelt: its stoop off at once (%.2f)" % amount.call())
+	_check(folded < 0.02 and upright > 0.04, "its head over its upper chest: %.3f m with the stoop off, %.3f with it on (under 0.02: folded to the ground)"
+			% [upright, folded])
+	puppet.set_meta("posture_ms", Time.get_ticks_msec() - int(Client3D.POSTURE_FADE * 1000.0))
+	for clip: String in ["Kneel_Down", Client3D.KNEEL_UP]:
+		rig.once(clip)
+		_rig._lay(puppet, body, 0.0)
+		_check(rig.base_clip() == clip and is_zero_approx(amount.call()), "and through %s: off (%.2f)" % [clip, amount.call()])
+	puppet.set_meta("work", "")
+	rig.loop("Idle", 0.0)
+	puppet.set_meta("posture_ms", Time.get_ticks_msec() - int(Client3D.POSTURE_FADE * 500.0))
+	_rig._lay(puppet, body, 0.0)
+	_check(absf(amount.call() - 0.5) < 0.1, "stood: the stoop half back after half of POSTURE_FADE (%.2f)" % amount.call())
+	puppet.set_meta("posture_ms", Time.get_ticks_msec() - int(Client3D.POSTURE_FADE * 1000.0))
+	_rig._lay(puppet, body, 0.0)
+	_check(is_equal_approx(amount.call(), 1.0), "and all back after it (%.2f)" % amount.call())
 	puppet.free()
 
 

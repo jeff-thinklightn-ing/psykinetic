@@ -59616,6 +59616,27 @@ GOBLIN_WIDTH; the people's tend on his body more than 0.2 m short of it; no wris
 in the idle, show or give; his feet in the enter and exit sliding no more than 0.02 m in 1/30 s on the ground.
 Client only: no sim/ file, nothing the server sends; protocol unchanged; no new class_name; no levels/ file.
 
+877 amended (5): a person's posture is off through the kneel, as it is lying (the decision-number script's label;
+TASK 93, the coordinator's ruling of 2026-12-20 on animation's read). Maps' joined look on saturn (C:/dev/review/look/
+task91b/) caught Agnes the hunter at "dress" (Kneel_Down, Kneel_Work, Kneel_Up; 877 amended (1)) folded to the ground:
+her rear leg flat behind her, her head on the woodpile's end post, a hand on bare stone. Bodies made beside the player
+on open ground, facing nothing (C:/dev/review/t93_d, C:/dev/review/animation/kneel93/sheet_task93.png), isolated it:
+her look is "stooped", and the stoop (POSTURES, a standing body's, added on its AnimRig) stayed on at full weight
+in the kneel. On the kneel's own lean, 44 degrees from upright (the UAL's Fixing_Kneeling as it is, the pelvis at an
+upright kneel's height, the hands to the ground 0.5 m ahead), it folded her trunk to 57-59 degrees, her head 0.59 m
+up, under her own upper chest, her hands 0.16 m up. With it off the same body leans 44 degrees, head 0.71 m, hands
+0.30 m up and 0.43 m ahead: kneeling at a task. Neither the people's legs, the people's rig, her facing nor her spot
+made it. Now Client3D._lay fades the posture off (_posture_lying, over POSTURE_FADE, at once when first seen so)
+while the body's base clip is one of KNEEL_CLIPS (Kneel_Down, Kneel_Work, Kneel_Up: every kneeling work, "dress",
+"shear", "scrape" and "bandage", and their down and up), and back on standing. A body with no posture is as it was;
+bandage's "toward" is as it was; the clip and its timing are unchanged (sound's cuts read its right hand: its times
+the same, the hand 0.13 m higher, at 0.29-0.30 m instead of 0.16-0.17 m, on a stooped body). A raised-trunk copy of the kneel is not built
+(the coordinator decides it after the joined look with the hunter's laid kill, 853's package). view_test
+(view_bodies_test) _test_kneel_posture: a stooped person at Kneel_Work (People_Kneel_Work) first seen knelt, its
+stoop off at once and its head over its upper chest (with the stoop on, under 0.02 m: folded); off through
+Kneel_Down and Kneel_Up; standing, half back after half of POSTURE_FADE and all back after it. Client only: no sim/
+file, nothing the server sends; protocol unchanged; no new class_name; no levels/ file.
+
 ## 870. The crypt bar, dungeon's side: the band's posts out of each other's reach, the Ossuary's packs apart, two kits in the robbers' camp
 
 The coordinator set a bar for package "the crypt under the temple": a newcomer with a companion and starter gear finishes the knight's quest with at most two falls, resting between rooms. Playtest's unboosted walk on 3bedbeee9 fell four times to the band and was downed by the Ossuary's dead in 8 s. The joint page is C:/dev/review/enemy-ai/crypt_bar.md (enemy-ai leads; section 5 is dungeon's, with the measures). The coordinator picked P1 and O1, and the kits as built.
