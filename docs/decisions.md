@@ -57918,6 +57918,23 @@ code 45 of 45 samples waiting), and freed he is back on it within 40 game minute
 freed a game minute on, he is on it within 5 game minutes (on the old code not in 5). Server only; protocol
 unchanged; no new class_name; no bullet.
 
+853 amended (24) (maps' side, package "the hunter's dressing spot"; TASK 91 (a), the coordinator's approval, 2026-12-20,
+after maps' read of playtest's TASK 88 sheet; the label from tools/decision_number.sh): the hunter's two work spots by
+the cook shed's woodpile, held since 853, maps' side (11-14), are laid. Wilds "spots" gains (183, 195) and (181, 195),
+stands, facing the woodpile W3 (182, 194), town "store", trade "hunter". What the server reads: Main._resident_places
+gives a resident its town's work spots of its own trade, and Resident._free_spot puts the hunter at work on one, where
+she shows "dress" in bouts (853 amended (11): Kneel_Down, Kneel_Work, Kneel_Up), sound's sfx.dress_cut (804 amended
+(24)) with it. Why: Umbrage has no hunter's building, and with no laid spot Main._open_work gave the hunter a 3x3 on the
+store square's inner ring by her trade's hash, x 194-196, y 193-195, at Snagfin's east shoulder. From the north-east
+(playtest's stand (195, 195) at yaw 90) the town's gatherer Agnes stood before half of him at his counter, a known leak
+in two cut lists. maps' joined runs on b1f5e65f7 (C:/dev/review/look/task91/) found the cover hers, not a buyer's.
+The 3x3 stays her work rect for when both spots are held, as the merchant's (22). The counter is not moved (the
+coordinator): from the south, at the yaw the game gives, he is seen whole, and the temple hiding him from the east at
+yaw 0 goes to Jeff as a known thing. tests/town_day_test: both spots are open ground beside the woodpile, which is not;
+through the day, a hunter at work at her goal stands on a spot at least 40 samples, dresses there, and never stands on
+the store square (on the take 89 of 89 on the spots, 70 dressing; on main, without the spots, 0 of 65, all on the square). The package's other pieces are landed: art-kit's prop.game_laid, animation's 877 amended (5) and (6), and sound's 804 amended (24); this lands on
+the coordinator's call. Levels data the server reads; protocol unchanged; no new class_name; bullet from voice.
+
 ## 851. Builder's tools run headless on a level, and level.json is written in its own words
 
 The coordinator's approval, for Umbrage (Jeff, 11-10: one area at a time, Umbrage first). Maps lays

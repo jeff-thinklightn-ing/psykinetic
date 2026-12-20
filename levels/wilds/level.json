@@ -3729,6 +3729,22 @@
 			"trade": "tanner"
 		},
 		{
+			"use": "work",
+			"cell": [183, 195],
+			"face": [182, 194],
+			"pose": "stand",
+			"town": "store",
+			"trade": "hunter"
+		},
+		{
+			"use": "work",
+			"cell": [181, 195],
+			"face": [182, 194],
+			"pose": "stand",
+			"town": "store",
+			"trade": "hunter"
+		},
+		{
 			"use": "temple",
 			"cell": [193, 200],
 			"face": [194, 200],

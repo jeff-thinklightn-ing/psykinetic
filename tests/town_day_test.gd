@@ -8,7 +8,8 @@ extends Node
 ## addressing a player is not standing idle. At every tenth sample, no body stands beside its goal while
 ## another that chose that cell too stands on it, two samples running (853 amended (16)). Between 12:00 and 14:00
 ## someone sits at the square's fire facing it, and before 17:00 never more than Resident.FIRE_SITTERS hold its seats
-## (853 amended (18)).
+## (853 amended (18)). The hunter at work stands at his two spots by the cook shed's woodpile and dresses there, never on
+## the store square's 3x3 (Main._open_work) by the merchant's shoulder (853, maps' side, the hunter's dressing spot).
 
 const TOWN := "wilds/store"
 const HOUR := 2250
@@ -40,6 +41,11 @@ const FIRE_NOON := Vector2(12.0, 14.0)
 const FIRE_DAY_END := 17.0
 var _hurt: Array[String] = []  # 707 amended (3): a townsperson hurt, or on a burning cell, at a sample.
 var _fire := {"noon": [], "most": 0, "most_at": "", "askew": [], "keepers": [], "keeper_work": 0, "healer_work": 0}
+## The hunter's dressing spot (853, maps' side): his two work spots by the cook shed's woodpile W3 (182, 194), and the
+## store square (the store (192, 195), radius 4), where his open 3x3 stood by Snagfin's counter before them.
+const HUNTER_SPOTS: Array[Vector2i] = [Vector2i(183, 195), Vector2i(181, 195)]
+const STORE_SQUARE := Rect2i(188, 191, 9, 9)
+var _hunter := {"work": 0, "spot": 0, "dress": 0, "square": [], "cells": {}}
 
 
 func _ready() -> void:
@@ -78,6 +84,9 @@ func _run() -> void:
 	var store: Dictionary = World.holdings.place(TOWN)
 	World._relocate(player, _main._nearest_free(store.get("cell", Vector2i.ZERO) + Vector2i(0, 3)))
 	_fire_path_row()  # 707 amended (3).
+	for at: Vector2i in HUNTER_SPOTS:
+		_check(World.is_walkable(at) and not World.is_walkable(Vector2i(182, 194)) and World.distance(at, Vector2i(182, 194)) == 1,
+			"the hunter's spot %s is open ground beside the woodpile (182, 194), which is not (%s, %s)" % [at, World.is_walkable(at), World.is_walkable(Vector2i(182, 194))])
 	print("== townsfolk keep moving (853): %d hours from %d:00 in Umbrage, a player in the square ==" % [HOURS, FROM_HOUR])
 	while int(DayNight.hour(DayNight.now())) != FROM_HOUR:
 		World.step()
@@ -109,6 +118,10 @@ func _run() -> void:
 	_check(int(_fire["keeper_work"]) > 0 and int(_fire["healer_work"]) > 0 and (_fire["keepers"] as Array).is_empty(),
 		"853am18: the stall's keeper and the healer never hold a fire seat in a work spell (%d and %d work samples; %s)" % [
 			int(_fire["keeper_work"]), int(_fire["healer_work"]), (_fire["keepers"] as Array).slice(0, 3)])
+	_check(int(_hunter["spot"]) >= 40 and int(_hunter["dress"]) > 0 and (_hunter["square"] as Array).is_empty(),
+		"the hunter's dressing spot: of %d samples a hunter at work stood still, %d on his spots %s (%d dressing); none on the store square %s (%s; cells %s)" % [
+			int(_hunter["work"]), int(_hunter["spot"]), HUNTER_SPOTS, int(_hunter["dress"]), STORE_SQUARE, (_hunter["square"] as Array).slice(0, 5),
+			(_hunter["cells"] as Dictionary).keys().slice(0, 8)])
 	var names: Array = _worst.keys()
 	names.sort()
 	print("  longest idle stay each, game minutes: %s" % ", ".join(names.map(func(n: String) -> String: return "%s %d" % [n, _worst[n]])))
@@ -171,6 +184,24 @@ func _sample() -> void:
 			_runs.erase(who)
 	_sample_keeper()
 	_sample_fire()
+	_sample_hunter()
+
+
+## Each hunter at work standing at his goal (no task: a load carried to the store is no stand): on his spots, or on the store square.
+func _sample_hunter() -> void:
+	for entity in World.townsfolk():
+		var body := entity as Resident
+		if body == null or not body.spawned or body.trade != "hunter" or body.doing != Resident.Doing.WORK or not body.task.is_empty() \
+				or body.tile != body._goal:
+			continue
+		_hunter["work"] = int(_hunter["work"]) + 1
+		(_hunter["cells"] as Dictionary)[body.tile] = true
+		if body.tile in HUNTER_SPOTS:
+			_hunter["spot"] = int(_hunter["spot"]) + 1
+			if body.activity == "dress":
+				_hunter["dress"] = int(_hunter["dress"]) + 1
+		elif STORE_SQUARE.has_point(body.tile) and (_hunter["square"] as Array).size() < 20:
+			(_hunter["square"] as Array).append("%s at %s, %.2f" % [body.person, body.tile, DayNight.hour(DayNight.now())])
 
 
 ## The square's fire (853 amended (18)): who sits at a seat of it, facing in, and how many hold its seats before evening.

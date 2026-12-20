@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Towns: in Umbrage, the hunter works by the cook shed's woodpile through the day, kneeling there now and then to dress game, and you hear the knife at work (853 amended (24)).
 - The Wilds: as you lift the loose floorboard at the old farmstead, you hear it creak (988 amended (1)).
 - At the cairn in the hills, as you shift the stones heaped against it, you hear them grind (988 amended (1)).
 - Ask your companion the way and they stay by you as they answer (960).
