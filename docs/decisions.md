@@ -59637,6 +59637,23 @@ stoop off at once and its head over its upper chest (with the stoop on, under 0.
 Kneel_Down and Kneel_Up; standing, half back after half of POSTURE_FADE and all back after it. Client only: no sim/
 file, nothing the server sends; protocol unchanged; no new class_name; no levels/ file.
 
+877 amended (6): the hunter's knife and her kill at "dress" (the decision-number script's label; TASK 93 stage 2, the
+coordinator's ruling of 2026-12-20; animation's side of 853's package "the hunter's dressing spot", which maps' spots
+switch on). ACTIVITIES["dress"] gains "right": "item.knife" (the kit's knife, held as shear holds tool.shears) and
+"before": "prop.game_laid" (art-kit's 40c3a2008: a rabbit laid on a split log, 0.78 x 0.27 x 0.26 m, its origin on
+the ground under the log's middle, its head toward +x, its belly toward +z, the flank's top 0.27 m, under her hands at
+0.30 m with her posture off through the kneel, 877 amended (5)). Client3D._sync_before, after _animate each frame:
+the work's "before" slot as a child of the Body named "Before", BEFORE_AHEAD (0.43 m, her hands' reach ahead of her
+feet at Kneel_Work) ahead along the Body's facing (+X), turned so its +z faces the body, while the body is at the
+work and entered it (_work_enter: knelt down to it, or first seen at it), still (WALKING) and calm
+(FIDGET_CALM_SECONDS since a fight). It goes at once as the work ends (the exit clears "entered", so as her Kneel_Up
+begins), as she walks off, in a fight, and with the Body when the puppet goes (a zone change, out of sight): never a
+kill at an empty spot. Drawn only: nothing the server knows, no pick shape, no level piece. view_test
+(view_bodies_test) _test_dress_before: the knife and the slot; first seen knelt, the kill 0.43 m ahead along her
+facing, its belly toward her, kept frame to frame; gone at the work's end, walking off, in a fight; none at scrape,
+shear or no work; freed with the puppet. Client only: no sim/ file; protocol unchanged; no new class_name; no levels/
+file; no bullet of its own (the package's is maps').
+
 ## 870. The crypt bar, dungeon's side: the band's posts out of each other's reach, the Ossuary's packs apart, two kits in the robbers' camp
 
 The coordinator set a bar for package "the crypt under the temple": a newcomer with a companion and starter gear finishes the knight's quest with at most two falls, resting between rooms. Playtest's unboosted walk on 3bedbeee9 fell four times to the band and was downed by the Ossuary's dead in 8 s. The joint page is C:/dev/review/enemy-ai/crypt_bar.md (enemy-ai leads; section 5 is dungeon's, with the measures). The coordinator picked P1 and O1, and the kits as built.

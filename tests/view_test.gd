@@ -17006,6 +17006,7 @@ func _test_sleeper() -> void:
 	puppet.free()
 	_test_sleeper_posture()
 	_test_kneel_posture()
+	_test_dress_before()
 
 
 ## Umbrage's townsfolk at their spots (npc's spots contract; the coordinator's Umbrage focus, Jeff:
@@ -17303,6 +17304,76 @@ func _test_kneel_posture() -> void:
 	_rig._lay(puppet, body, 0.0)
 	_check(is_equal_approx(amount.call(), 1.0), "and all back after it (%.2f)" % amount.call())
 	puppet.free()
+
+
+## 877 amended (6), TASK 93 stage 2 (853's package "the hunter's dressing spot"): "dress" holds the kit's knife in the right
+## hand, and lays art-kit's prop.game_laid (the kill on its split log) BEFORE_AHEAD (0.43 m) ahead of the body's feet along its
+## facing, its belly (+z) toward the body, while the body is at "dress" and entered (knelt down to it, or first seen at it), still
+## and calm (_sync_before). Never left at an empty spot: gone at once as the work ends (its Kneel_Up begins), as it walks off, in a
+## fight, and with the Body as the puppet goes (a zone change); no kill at the other kneels ("scrape", "shear", "bandage").
+func _test_dress_before() -> void:
+	var dress: Dictionary = Client3D.ACTIVITIES["dress"]
+	_check(str(dress.get("right", "")) == "item.knife" and ArtKit.has("item.knife"), "dress: the kit's knife in the right hand (%s)" % dress.get("right", "-"))
+	_check(str(dress.get("before", "")) == "prop.game_laid" and ArtKit.has("prop.game_laid"), "dress: the kill laid before her, art-kit's prop.game_laid (%s)" % dress.get("before", "-"))
+	_check(["scrape", "shear", "bandage"].all(func(w: String) -> bool: return not Client3D.ACTIVITIES[w].has("before")), "no kill at the other kneels")
+	var puppet := Node3D.new()
+	var body := Node3D.new()
+	body.name = "Body"
+	puppet.add_child(body)
+	add_child(puppet)
+	puppet.position = Vector3(10.0, 0.0, 20.0)
+	var facing := Vector2(1.0, -1.0).normalized()
+	body.rotation.y = Client3D._yaw_of(facing)  # As _sync_puppets turns a Body.
+	puppet.set_meta("entity_id", 9393)
+	var now := Time.get_ticks_msec()
+	var laid := func() -> Node3D: return body.get_node_or_null("Before") as Node3D
+	# First seen at it (_work_enter: "entered" the work at once).
+	puppet.set_meta("work", "dress")
+	puppet.set_meta("entered", "dress")
+	puppet.set_meta("speed", 0.0)
+	_rig._sync_before(puppet, body, now)
+	var piece: Node3D = laid.call()
+	_check(piece != null and str(piece.get_meta("slot", "")) == "prop.game_laid", "first seen knelt at dress: the kill laid before her (%s)" % [piece])
+	if piece != null:
+		var at := piece.global_position - puppet.global_position
+		var want := Vector3(facing.x, 0.0, facing.y) * Client3D.BEFORE_AHEAD
+		var belly := piece.global_basis.z.normalized()
+		var to_her := -Vector3(facing.x, 0.0, facing.y)
+		_check(at.distance_to(want) < 0.005, "%.2f m ahead of her feet along her facing (%s, want %s)" % [Client3D.BEFORE_AHEAD, at, want])
+		_check(belly.dot(to_her) > 0.99, "its belly (+z) toward her (%.2f)" % belly.dot(to_her))
+	_rig._sync_before(puppet, body, now)
+	_check(laid.call() == piece, "kept, not made again, frame to frame")
+	# The work ends: its Kneel_Up begins with "entered" cleared (_work_enter).
+	puppet.set_meta("entered", "")
+	_rig._sync_before(puppet, body, now)
+	_check(laid.call() == null, "the work ending (her Kneel_Up): gone at once")
+	# Knelt down to it again; then walked off with the word still hers.
+	puppet.set_meta("entered", "dress")
+	_rig._sync_before(puppet, body, now)
+	puppet.set_meta("speed", Client3D.WALKING + 0.5)
+	_rig._sync_before(puppet, body, now)
+	_check(laid.call() == null, "walking off: gone")
+	puppet.set_meta("speed", 0.0)
+	_rig._sync_before(puppet, body, now)
+	# A fight.
+	_rig._combat_at[9393] = now
+	_rig._sync_before(puppet, body, now)
+	_check(laid.call() == null, "in a fight: gone")
+	_rig._combat_at.erase(9393)
+	# Another work, or none.
+	for word: String in ["scrape", "shear", ""]:
+		puppet.set_meta("work", word)
+		puppet.set_meta("entered", word)
+		_rig._sync_before(puppet, body, now)
+		_check(laid.call() == null, "at %s: no kill" % ("\"%s\"" % word if word != "" else "no work"))
+	# A zone change: the puppet goes, its Body and the kill with it.
+	puppet.set_meta("work", "dress")
+	puppet.set_meta("entered", "dress")
+	_rig._sync_before(puppet, body, now)
+	piece = laid.call()
+	var drawn := piece != null  # (A freed object compares equal to null: read before the free.)
+	puppet.free()
+	_check(drawn and not is_instance_valid(piece), "the puppet gone (a zone change): the kill with it (drawn before: %s)" % drawn)
 
 
 ## TASK 79: the goblin keeper at a shop counter (Snagfin at Umbrage's prop.shop_counter, its top 0.58 m, its back edge

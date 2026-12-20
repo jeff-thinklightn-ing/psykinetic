@@ -24716,6 +24716,7 @@ func _sync_puppets() -> void:
 			_teeter_lean(entity, puppet, body, now)
 			(puppet.get_meta("rig") as AnimRig).every = _pose_every(puppet)
 			_animate(puppet)
+			_sync_before(puppet, body, now)
 			_footfall_sounds(entity, puppet, puppet.get_meta("rig") as AnimRig)
 			_stroke_sounds(entity, puppet, puppet.get_meta("rig") as AnimRig)
 		elif puppet.has_meta("creature_view"):
@@ -28626,9 +28627,11 @@ const ACTIVITIES := {
 	"tend_bar": {"clip": "Counter_Bar_Idle", "enter": "Counter_Bar_Enter", "exit": "Counter_Bar_Exit",
 		"asides": ["Counter_Bar_Show", "Counter_Bar_Give"]},
 	# Knelt at a task on the ground (877, the coordinator's interim, npc's "show"): the hunter dressing
-	# game, the tanner scraping a hide; no tool in the hand until items and art-kit make a knife and a
-	# scraper.
-	"dress": {"clip": "Kneel_Work", "enter": "Kneel_Down", "exit": "Kneel_Up"},
+	# game, the tanner scraping a hide; no tool in the tanner's hand until items and art-kit make a
+	# scraper. The hunter (877 amended (6), TASK 93, 853's package "the hunter's dressing spot"): the
+	# kit's knife in her right hand, and her kill laid before her while she kneels there ("before":
+	# art-kit's prop.game_laid, _sync_before).
+	"dress": {"clip": "Kneel_Work", "enter": "Kneel_Down", "exit": "Kneel_Up", "right": "item.knife", "before": "prop.game_laid"},
 	"scrape": {"clip": "Kneel_Work", "enter": "Kneel_Down", "exit": "Kneel_Up"},
 	# 916, the taught fisher: a resident watching a player fish, the left forearm folded across, the right at
 	# its side with the rod it was given, leant toward the water, its head on the float (_watched_float).
@@ -29416,6 +29419,34 @@ func _pick_ahead(puppet: Node3D, work: Dictionary, yaw: float, body_at: Vector3)
 ## lying, it is off at once. Knelt (_kneeling) it is off the same way: the kneel at work leans the trunk 44 degrees of
 ## its own, and the stoop on it folded the head under the chest, the hands to the ground (TASK 93).
 const POSTURE_FADE := 0.6
+## A work's "before" (877 amended (6), TASK 93: the hunter's kill at "dress"): that kit slot's piece laid on the ground
+## BEFORE_AHEAD ahead of the body's feet along its facing (a child of its Body, named "Before"), its +z (the kill's belly)
+## toward the body, while the body is at that work, entered (_work_enter: knelt down to it, or first seen at it), still and
+## calm. Gone at once as it leaves the work (its Kneel_Up begins), walks off, or is in a fight; with the Body as the puppet
+## goes (a zone change, out of sight). Nothing the server knows: no pick shape, no level piece.
+const BEFORE_AHEAD := 0.43
+func _sync_before(puppet: Node3D, body: Node3D, now: int) -> void:
+	var word := str(puppet.get_meta("work", ""))
+	var slot := str(_work_def(puppet, word).get("before", ""))
+	var calm := now - int(_combat_at.get(int(puppet.get_meta("entity_id", 0)), -(1 << 40))) > int(FIDGET_CALM_SECONDS * 1000.0)
+	if slot != "" and (str(puppet.get_meta("entered", "")) != word or float(puppet.get_meta("speed", 0.0)) > WALKING or not calm):
+		slot = ""
+	var laid := body.get_node_or_null("Before") as Node3D
+	if laid != null and str(laid.get_meta("slot", "")) == slot:
+		return
+	if laid != null:
+		body.remove_child(laid)
+		laid.queue_free()
+	if slot == "" or not ArtKit.has(slot):
+		return
+	var piece := ArtKit.instance(slot)
+	piece.name = "Before"
+	piece.set_meta("slot", slot)
+	piece.position = Vector3(BEFORE_AHEAD, 0.0, 0.0)  # The Body faces +X.
+	piece.rotation.y = -PI * 0.5  # Its +z (the kill's belly) to -X, toward the body.
+	body.add_child(piece)
+
+
 ## Whether [param puppet]'s base clip is one of the kneel's (KNEEL_CLIPS: down, at work, up).
 static func _kneeling(puppet: Node3D) -> bool:
 	var rig: Variant = puppet.get_meta("rig") if puppet.has_meta("rig") else null
