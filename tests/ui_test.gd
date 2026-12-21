@@ -1065,17 +1065,32 @@ func _test_quest_tracker() -> void:
 	own.quest = {"title": "Clear the barrow", "giver": "the fallen knight", "items": items, "ready": false}
 	await get_tree().process_frame
 	var rows := panel.rows()
-	_check(panel.visible and panel._title.text == "Clear the barrow" and rows.size() == 9
-			and rows[0][1].text == "Robber 0" and rows[0][0].done and rows[3][1].text == "Robber 3" and not rows[3][0].done
-			and rows[0][1].get_theme_color("font_color") == UiTheme.color("friend") and not panel._return.visible,
-			"the quest shown: its title, nine names, three checked in green, no way back yet")
+	_check(panel.visible and panel._title.text == "Clear the barrow" and rows.size() == QuestPanel.MAX_ROWS
+			and rows[0][1].text == "Robber 3" and not rows[0][0].done and rows[2][1].text == "Robber 5"
+			and rows[0][1].theme_type_variation == &"QuestLine" and not panel._return.visible,
+			"the quest shown at the card's cap: its title, the open things first (three), \"and 6 more\" last, no way back yet")
+	_check(rows[3][0] == null and rows[3][1].text == "and 6 more" and rows[3][1].theme_type_variation == &"QuestMore",
+			"the last row says how many more there are, in the mock's dim, with no mark")
+	var few := [{"name": "Brand the Ox", "done": true}, {"name": "Robbers 3/5", "done": false}, {"name": "The fallen knight", "done": false}]
+	own.quest = {"title": "Clear the barrow", "giver": "the fallen knight", "items": few, "ready": false}
+	await get_tree().process_frame
+	rows = panel.rows()
+	_check(rows.size() == 3 and rows[0][1].text == "Robbers 3/5" and rows[2][1].text == "Brand the Ox" and rows[2][0].done
+			and rows[2][1].theme_type_variation == &"QuestDone" and rows[2][1].get_theme_color("font_color") == UiTheme.color("friend"),
+			"three things fit whole: the open ones first, the done one last, ticked, in green")
+	_check(panel.theme_type_variation == &"QuestCard", "the card is the theme's QuestCard pane")
+	own.quest = {"title": "Clear the barrow", "giver": "the fallen knight", "items": items, "ready": false}
+	await get_tree().process_frame
 	for item: Dictionary in items:
 		item["done"] = true
 	own.quest = {"title": "Clear the barrow", "giver": "the fallen knight", "items": items, "ready": true}
 	await get_tree().process_frame
-	_check(panel.rows().all(func(row: Array) -> bool: return row[0].done)
-			and panel._return.visible and panel._return.text == "Return to the fallen knight.",
-			"all done: every name checked, \"Return to the fallen knight.\"")
+	_check(panel.rows().size() <= QuestPanel.MAX_ROWS - 1 and panel._return.visible and panel._return.text == "Return to the fallen knight."
+			and panel.rows().size() + panel._return_rows() <= QuestPanel.MAX_ROWS,
+			"all done: the line back, \"Return to the fallen knight.\", and rows and line within the cap (%d rows + %d)" % [panel.rows().size(), panel._return_rows()])
+	await get_tree().process_frame
+	_check(panel.get_combined_minimum_size().y <= 316.0 and panel.size.x <= 600.0 * panel.get_viewport_rect().size.y / 2160.0 + 0.5,
+			"the card at its cap is inside the mock's 600 x 316 units (%s)" % panel.size)
 	var right := panel.get_viewport_rect().size.x
 	_check(panel.position.x + panel.size.x <= right and panel.position.y >= Minimap.CORNER_TOP + Minimap.CORNER_SIZE,
 			"it sits at the right, under the corner map (%s)" % panel.position)

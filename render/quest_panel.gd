@@ -17,6 +17,7 @@ extends PanelContainer
 ## local player stands in, "" while it is not known yet, as in the first frames
 ## after a zone change or a login; a quest with no "zones" is drawn anywhere).
 
+## The card's width on a 1080-line screen (the mock's 600 canvas units at 2160 lines), scaled as the corner map is.
 const WIDTH := 300.0
 ## A window's rect widened by this many pixels meets the card's: an edge a few
 ## pixels off the card still counts as touching it.
@@ -24,11 +25,13 @@ const OVERLAP_MARGIN := 12.0
 ## The card comes back this long after the last window over its place has
 ## closed (no flicker while a window animates or is dragged across it).
 const RETURN_SECONDS := 0.5
-## A thing's mark, drawn (the theme's fonts have no check mark): a tick for
-## a done one, a dot for an open one, MARK px square.
-const MARK := 16.0
+## The most rows the card holds below its title (ui-design's hud mock, approved 11-11): the things and the line
+## back; past it the last row says how many more there are (MORE_WORDS).
+const MAX_ROWS := 4
 ## The line once every thing is done: "Return to " and the giver.
 const RETURN_WORDS := "Return to %s."
+## The last row when there are more things than rows: "and 3 more".
+const MORE_WORDS := "and %d more"
 
 ## The local player's quest, read each frame (Main's).
 var quest_of: Callable
@@ -49,24 +52,26 @@ var _return: Label
 func _init() -> void:
 	name = "QuestPanel"
 	visible = false
-	custom_minimum_size = Vector2(WIDTH, 0)
+	theme_type_variation = &"QuestCard"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _ready() -> void:
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 2)
+	column.theme_type_variation = &"QuestColumn"
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(column)
 	_title = Label.new()
-	_title.theme_type_variation = &"Heading"
+	_title.theme_type_variation = &"Title"  # The theme's bold serif: the mock's card title.
 	column.add_child(_title)
 	_rows = VBoxContainer.new()
-	_rows.add_theme_constant_override("separation", 0)
+	_rows.theme_type_variation = &"QuestRows"
+	_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(_rows)
 	_return = Label.new()
+	_return.theme_type_variation = &"QuestReturn"
 	_return.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_return.add_theme_color_override("font_color", UiTheme.color("brass_bright"))
+	_return.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(_return)
 	if not quest.is_empty():
 		show_quest(quest)
@@ -121,10 +126,11 @@ func _covered() -> bool:
 
 ## Under the corner map and its world map button (Minimap's CORNER_TOP,
 ## CORNER_SIZE and WORLD_ROW, scaled as it is for screens over BASE_HEIGHT
-## lines), its right edge on the map's.
+## lines), its right edge on the map's, WIDTH wide (scaled the same), as tall as its rows.
 func _place() -> void:
 	var screen := get_viewport_rect().size
 	var k := maxf(1.0, screen.y / Minimap.BASE_HEIGHT)
+	size = Vector2(WIDTH * k, 0.0)  # Smaller than its content: it shrinks to the rows it has.
 	position = Vector2(screen.x - size.x - Minimap.CORNER_MARGIN * k,
 			(Minimap.CORNER_TOP + Minimap.CORNER_SIZE + Minimap.WORLD_ROW + 16.0) * k)
 
@@ -141,45 +147,89 @@ func show_quest(given: Dictionary) -> void:
 	if quest.is_empty():
 		return
 	_title.text = str(quest.get("title", ""))
-	for item: Dictionary in quest.get("items", []):
-		var done := bool(item.get("done", false))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		var mark := Mark.new()
-		mark.done = done
-		mark.colour = UiTheme.color("friend") if done else UiTheme.color("text_dim")
-		row.add_child(mark)
-		var label := Label.new()
-		label.text = str(item.get("name", ""))
-		label.add_theme_color_override("font_color", UiTheme.color("friend") if done else UiTheme.color("text"))
-		row.add_child(label)
-		_rows.add_child(row)
-	_return.text = RETURN_WORDS % str(quest.get("giver", "")) if bool(quest.get("ready", false)) else ""
+	var things: Array = []
+	for done_first: bool in [false, true]:  # Open things first, done ones after (the mock).
+		for item: Dictionary in quest.get("items", []):
+			if bool(item.get("done", false)) == done_first:
+				things.append(item)
+	var back := bool(quest.get("ready", false))
+	_return.text = RETURN_WORDS % str(quest.get("giver", "")) if back else ""
 	_return.visible = _return.text != ""
+	var room := MAX_ROWS - _return_rows()
+	var shown := things.size() if things.size() <= room else maxi(room - 1, 0)
+	for i in shown:
+		_rows.add_child(_row(things[i]))
+	if shown < things.size():
+		var more := Label.new()
+		more.theme_type_variation = &"QuestMore"
+		more.text = MORE_WORDS % (things.size() - shown)
+		more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var line := HBoxContainer.new()  # Under the words, past the marks' column (the mock).
+		line.theme_type_variation = &"QuestItem"
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2.ONE * float(UiTheme.constant(&"mark"))
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(gap)
+		line.add_child(more)
+		_rows.add_child(line)
 
 
-## The rows, in order, each [its Mark, its Label] (tests).
+## One thing's row: its mark, then its words (a done one the friend's colour).
+func _row(item: Dictionary) -> HBoxContainer:
+	var done := bool(item.get("done", false))
+	var row := HBoxContainer.new()
+	row.theme_type_variation = &"QuestItem"
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mark := Mark.new()
+	mark.done = done
+	mark.colour = UiTheme.color("friend") if done else UiTheme.color("text_dim")
+	row.add_child(mark)
+	var label := Label.new()
+	label.theme_type_variation = &"QuestDone" if done else &"QuestLine"
+	label.text = str(item.get("name", ""))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(label)
+	return row
+
+
+## The rows the line back counts against the cap: none while it is not told, one, two when the
+## giver's name makes it wrap (the mock: "counted as two rows"), measured in the card's own face and width.
+func _return_rows() -> int:
+	if not bool(quest.get("ready", false)):
+		return 0
+	var font := UiTheme.theme().get_font(&"font", &"QuestReturn")
+	var size_px := UiTheme.theme().get_font_size(&"font_size", &"QuestReturn")
+	var room := WIDTH * maxf(1.0, get_viewport_rect().size.y / Minimap.BASE_HEIGHT) - UiTheme.theme().get_stylebox(&"panel", &"QuestCard").get_minimum_size().x
+	if font != null and font.get_string_size(_return.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > room:
+		return 2
+	return 1
+
+
+## The rows, in order, each [its Mark, its Label] (tests); "and N more" is the last, with no mark.
 func rows() -> Array[Array]:
 	var out: Array[Array] = []
 	for row in _rows.get_children():
 		if not row.is_queued_for_deletion():
-			out.append([row.get_child(0), row.get_child(1)])
+			var parts := row.get_children()
+			out.append([null if parts[0] is Control and not parts[0] is Mark else parts[0], parts[1]])  # The last row's gap is no mark.
 	return out
 
 
-## A row's mark: a tick when [member done], else a dot, in [member colour].
+## A row's mark: a tick when [member done], else a dot, in [member colour], the theme's "mark" units square.
 class Mark extends Control:
 	var done := false
 	var colour := Color.WHITE
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(MARK, MARK)
+		custom_minimum_size = Vector2.ONE * float(UiTheme.constant(&"mark"))
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
+		var side := custom_minimum_size.x
 		if done:
-			draw_polyline(PackedVector2Array([Vector2(MARK * 0.15, MARK * 0.55), Vector2(MARK * 0.4, MARK * 0.8),
-					Vector2(MARK * 0.85, MARK * 0.2)]), colour, 2.5, true)
+			draw_polyline(PackedVector2Array([Vector2(side * 0.15, side * 0.55), Vector2(side * 0.4, side * 0.8),
+					Vector2(side * 0.85, side * 0.2)]), colour, side * 0.16, true)
 		else:
-			draw_circle(Vector2(MARK, MARK) * 0.5, 2.0, colour)
+			draw_circle(Vector2(side, side) * 0.5, side * 0.3, colour)
