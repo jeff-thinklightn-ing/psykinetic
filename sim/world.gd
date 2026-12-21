@@ -624,6 +624,16 @@ const FreeNet := preload("res://net/free_net.gd")
 ## past the end of its slide, wall or no wall: a beat to double over before
 ## it can act again.
 @export var knockback_stun_ticks := 7
+## 989 (TASK 96; Jeff, 12-20, at the kobold digger: "as a concept, the knockback was proven, in play it
+## doesn't add anything to the experience"): whether a blow struck from where its striker stands moves
+## what it strikes. 0 (physics.json's "blow_knockback"): it hurts where it stands, no slide, no stagger
+## past its harm, nothing over a rim; anyone's (a player's, a companion's, a creature's), fists or
+## weapon, standing or stepping in (_blow_pushes), and a creature's sweep (the bear's swipe and slam, the
+## cat's pounce: sweep). Still moving a body: a shove and a shield's bash, the Tomb Sledge's knockback
+## verb, a raised shield's throw-back, a body in motion meeting one (a rush, a charge, a lunge, the boar
+## king's knock aside, the old wolf's drag), a throw (the draugr's spin and thrown weapon, a hurl, the
+## staff's), and a fall. 1: as decision 592 had it.
+@export var blow_knockback := 0
 ## An attack's blow (after ATTACK_FORCE_FACTOR and momentum) pushes only
 ## from this speed up; a lighter one only hurts. Shoves, tosses, throws and falls are not
 ## held to it (decision 305).
@@ -5856,7 +5866,7 @@ func load_physics_rules(text: String) -> void:
 		var given: Variant = data[key]
 		if not field in ["shove_scale", "knockback_min_force", "slide_per_speed", "max_travel", "momentum_scale",
 				"momentum_ticks", "restitution", "impact_per_energy", "brace_restitution", "stun_ticks_base",
-				"stun_ticks_per_force", "knockback_stun_ticks", "lunge_ticks_per_cell", "lunge_min_speed", "rush_stop_speed", "swing_speed", "throw_speed",
+				"stun_ticks_per_force", "knockback_stun_ticks", "blow_knockback", "lunge_ticks_per_cell", "lunge_min_speed", "rush_stop_speed", "swing_speed", "throw_speed",
 				"load_k", "load_free", "load_heavy", "load_overloaded", "clank_plate", "clank_mail",
 				"teeter_speed", "teeter_ticks", "fall_hp_per_level", "fall_lethal_levels", "fall_down_ticks",
 				"track_drag", "roll_gravity", "cart_top_speed", "cart_stop_speed"]:
@@ -11232,6 +11242,15 @@ func _capped_blow_push(hit: Hit) -> float:
 	return minf(hit.force, (float(cells) + 0.5) / slide_per_speed)  # Half a cell over: _push floors its reach.
 
 
+## 989: whether [param hit] moves what it strikes: a shove or a shield's bash always; a blow only with
+## blow_knockback on, or as the Tomb Sledge's knockback verb (built as a throw: its look first, 874).
+## A braced spear's blow on a charge ("braced") throws it back by its own momentum: a body in motion met.
+func _blow_pushes(hit: Hit) -> bool:
+	if hit.shove or hit.bash > 0 or blow_knockback != 0 or hit.deed == "braced":
+		return true  # (A charge run onto a braced spear: thrown back by its own momentum, a body in motion meeting a stop.)
+	return is_instance_valid(hit.source) and str(blow_verb(hit.source).get("kind", "")) == "knockback"
+
+
 ## A Hit of [param attacker] on [param target] queued for _resolve_hits.
 func _queue_hit(attacker: GridEntity, target: GridEntity, aim: Vector2i, push_direction: Vector2i, hit_damage: int,
 		force: float, raw_force: float, is_shove: bool, down_ticks: int) -> void:
@@ -11296,10 +11315,13 @@ func _resolve_hits() -> void:
 				_stun_for(hit.target, int(Items.growth()["grudge_stagger"]))  # A grudge's blow (decision 417).
 		var lived := _alive(hit.target)
 		var way := hit.push_way if hit.push_way != Vector2.ZERO else Vector2(hit.push_direction)
+		var pushes := _blow_pushes(hit)
+		if not pushes:
+			hit.force = 0.0  # 989: it hurts where it stands.
 		if hit.force > 0.0 and _alive(hit.target):
 			_push(hit.source, hit.target, way, _capped_blow_push(hit), hit.push_direction != hit.direction)
 		if _alive(hit.target) and not is_sheltered(hit.target):
-			if not _teeter_struck(hit.target, hit.source, way.normalized() * hit.raw_force):  # Over the rim (783).
+			if not pushes or not _teeter_struck(hit.target, hit.source, way.normalized() * hit.raw_force):  # Over the rim (783).
 				_rush_struck(hit.target, way.normalized() * hit.raw_force)  # A rush slowed or stopped (604).
 		# The gear's deed once the push is done (783, combat's): a blow whose
 		# knockback sent its foe to a fall that killed it felled it; a shove
@@ -11571,6 +11593,8 @@ func apply_blow(source: GridEntity, target: GridEntity, blow: Dictionary) -> Dic
 		return result
 	var way := direction.normalized() * float(blow.get("impulse", 0.0)) / maxf(pushed_mass(target), 0.001) \
 			+ momentum_push(source, target, direction)
+	if bool(blow.get("blow", false)) and blow_knockback == 0:
+		way = Vector2.ZERO  # 989: a sweep's blow (sweep) hurts where it stands; nothing moved, nothing over a rim.
 	result["speed"] = way.length()
 	if way.length() >= knockback_min_force or bool(blow.get("no_floor", false)) and way.length() > 0.0:
 		_fill_slide(result, target, _push(source, target, way, way.length(), false, int(blow.get("stagger", -1))))
@@ -12157,7 +12181,7 @@ func sweep(source: GridEntity, toward: Vector2, arc_degrees: float, cells: int, 
 		if maxi(absi(off.x), absi(off.y)) > cells or absf(toward.angle_to(Vector2(off))) > half:
 			continue  # Knocked out of the cone by one struck before it.
 		out.append({"body": body, "result": apply_blow(source, body, {"impulse": float(blow.get("impulse", 0.0)),
-				"direction": Vector2(off), "stagger": int(blow.get("stagger", -1))})})
+				"direction": Vector2(off), "stagger": int(blow.get("stagger", -1)), "blow": true})})  # 989: a blow.
 	_log("sweep: %s toward %s, %.0f degrees, %d cells: %d struck" % [source.name, toward, arc_degrees, cells, out.size()])
 	swept.emit(source, out)
 	return out

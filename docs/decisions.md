@@ -65617,3 +65617,42 @@ TASK 98, the coordinator's ruling: where a carried load is set down is economy's
 - a smokehouse laid: the game goes to its door.
 
 The wilds lay no woodshed or smokehouse today, so nothing a player sees changes until maps lays one. Server-side: protocol unchanged, no new class_name; `levels/economy.json` is rules, not decor.
+## 989. A blow hurts where it stands: an ordinary blow moves nobody, a shove, a bash, a charge and a throw still do (combat; the coordinator's TASK 96, 2026-12-20)
+
+Jeff on v0.1.265 at the kobold digger: "the combat was chaotic and it just turned into pip kicking the kobold
+repeatedeldy across the map while i tried to get a hit on it, then it ran and died dropped a gold", and after the
+coordinator's first answer: "as a concept, the knockback was proven, in play it doesn't add anything to the
+experience. i think all enemies need to be more challenging." The box's journal of his fight (read grepped and masked)
+had his companion push the digger seven times in 4.9 s, two cells each, her standing blow 1.77 over 592's
+knockback_min_force (1.5) against its 28.5 kg; it ran for its burrow and died 11 cells off. Since 592 every blow,
+anyone's, pushed at or over knockback_min_force, a step in adding its momentum (momentum_push), a slide followed by a
+stagger as long as the slide and knockback_stun_ticks.
+
+Now World.blow_knockback (physics.json "blow_knockback", 0) decides whether a blow struck from where its striker stands
+moves what it strikes. At 0, World._resolve_hits zeroes a hit's force unless World._blow_pushes says otherwise: a
+shove, a shield's bash, the Tomb Sledge's knockback verb (blow_verb "kind" "knockback", built as a throw) and a braced
+spear's blow on a charge (deed "braced": the charge thrown back by its own momentum, a body in motion meeting a stop).
+A blow that does not push sends nobody over a rim (_teeter_struck is not asked) and leaves the stagger of a slide out
+with the slide; its harm, a grudge's stagger (417), a flank's (780), a knock-down verb and a rush slowed by the blow
+(604, _rush_struck) stand. World.sweep marks its blow ("blow": true in apply_blow's dict), so the great bear's swipe and
+slam and the hill cat's pounce hurt in their cone and move nobody; apply_blow's own callers that are not a sweep (a
+rush's impact, a lunge's, the draugr's spin and thrown weapon) and World.launch (the boar king's knock aside, the old
+wolf's drag, a hurl, the staff's throw) are unchanged, as is a fall. At 1 everything is as 592 had it, and the model's
+rows in physics_test and push_test read it with blow_knockback 1 in those rows alone.
+
+Measured by a probe of combat's (C:/dev/review/combat/task96/t96_probe_test.gd, not landed: the wilds host, a new
+player bare-handed, their companion, clicking the foe after a human's 0.3 s whenever no chase is on), main then this
+take. The digger, fresh companion (three fights): on main 10.0 to 13.6 s, in the player's reach 16, 31 and 72% of it,
+pushed 2 to 5 times for 4 to 10 cells, carried up to 11 cells from where it began, its pick told 3 to 6 times and
+landing 0 to 5; it ran at 8 hp 1 to 11 cells off. With her blow at the box's 1.77 (her mass raised): in reach 11 to
+24%, pushed 7 or 8 times (hers 2 to 6) for 9 to 17 cells, carried up to 15 cells; its pick landed in none of the three.
+On this take, all six alike: 5.5 s, in reach 67%, pushed 0 times, never more than a cell from where it began, its pick
+told 2 or 3 times and landing twice (4 hp on the player), it ran at 6 hp from beside him and died where it began. An imp
+(laid in the open by the den) and the bank boar (laid as Wanderers.come makes it, 31 cells off, drawn to the player at
+the bank) are the same on both, never pushed: the imp's fights 4.7 to 8.8 s, the boar's 5.4 to 6.8 s, in reach 40%, one
+bite of 3 hp landed a fight, broken off at 6 to 8 hp. The blow's push was the digger's, a light body, and her standing
+blow over the threshold. Tests: physics_test's sweep and the sword
+over a rim take a 989 row each at 0 and read the model at 1; push_test's heavy monster hurts the player where they
+stand at 0, knocks them a tile at 1; monster_test's great bear's swipe lands and the hunter stays beside it (and its
+prints' row zeroes the stride count the fight left); items_test's braced spear still throws a charging boar back.
+Server only; physics.json read at start; protocol unchanged; no new class_name; no levels/ file.

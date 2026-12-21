@@ -3113,8 +3113,9 @@ func _test_great_bear() -> void:
 	var before := hunter.hp
 	for i in bear.swipe["windup"] + 1:
 		World.step()
-	_check(hunter.hp == before - int(bear.swipe["damage"]) and World.distance(hunter.tile, bear.tile) >= 2,
-			"then the swipe lands: %d hp and swept back (%d off)" % [before - hunter.hp, World.distance(hunter.tile, bear.tile)])
+	_check(hunter.hp == before - int(bear.swipe["damage"]) and World.distance(hunter.tile, bear.tile) == 1,
+			"then the swipe lands: %d hp, and the hunter where it stood (%d off; 989: a sweep's blow moves nobody)" % [
+			before - hunter.hp, World.distance(hunter.tile, bear.tile)])
 	# A tell broken: knocked down mid-tell, the move is lost.
 	World.lay_again(hunter, bear.tile + Vector2i(1, 0))
 	bear._next_swipe = 0
@@ -3261,6 +3262,7 @@ func _test_great_bear() -> void:
 	var on_tracks := func(_level: String, add: PackedInt32Array, _gone: PackedInt32Array, _full: bool) -> void: marked.append(add)
 	World.tracks_changed.connect(on_tracks)
 	bear._last_tile = Monster.NO_TILE
+	bear._strides = 0  # Its count from the fight above's steps is its own, not this row's.
 	for x in [20, 21, 22, 23, 24]:
 		World.lay_again(bear, Vector2i(x, 3))
 		bear._track()

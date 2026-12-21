@@ -413,7 +413,16 @@ func _test_sweep() -> void:
 		World.spawn(body, each[1])
 		body.hp = 50
 		bodies[each[0]] = body
+	# 989: a sweep's blow moves nobody unless physics.json's blow_knockback is 1; the model is read with it on.
+	var not_moved := World.sweep(source, Vector2(1, 0), 90.0, 2, {"impulse": 178.0})
+	_check(not_moved.size() == 3 and bodies["A"].tile == Vector2i(6, 6) and bodies["B"].tile == Vector2i(6, 7) and bodies["C"].tile == Vector2i(7, 5),
+			"989: three in the cone struck and none moved (%d; %s, %s, %s)" % [not_moved.size(), bodies["A"].tile, bodies["B"].tile, bodies["C"].tile])
+	for body: GridEntity in bodies.values():
+		body.hp = 50
+		body.stunned_until_tick = 0
+	World.blow_knockback = 1
 	var struck := World.sweep(source, Vector2(1, 0), 90.0, 2, {"impulse": 178.0})
+	World.blow_knockback = 0
 	# 178 / m along each one's own line: A 2.23 east, 3 cells; B 2.54 south-east,
 	# 3; C 4.45 along (2, -1), 6; D is behind.
 	_check(struck.size() == 3, "three in the cone struck (%d)" % struck.size())
@@ -759,8 +768,20 @@ func _test_falls() -> void:
 	_check(not World._alive(imp) and (imp as Monster).struck_by == e["P"][0],
 			"eight levels down kills, and the kill is the shover's (struck_by %s)" % [(imp as Monster).struck_by])
 
+	# 989: a sword's blow at the rim of that drop hurts it where it stands.
+	e = _build(rows, 20.0)
+	_sink(9, 3, 8)
+	imp = e["m"][0]
+	var rim: Vector2i = imp.tile
+	_give(e["P"][0], "sword")
+	_blow(e["P"][0], imp)
+	_check(World._alive(imp) and imp.tile == rim and imp.teeter == Vector2i.ZERO,
+			"989: a sword's blow at the rim hurts it where it stands, nothing over (%s, hp %d)" % [imp.tile, imp.hp])
+
 	# A sword's blow sending its foe over a deadly drop: one deed, felled
-	# (combat's ask: never the blow's and the kill's both).
+	# (combat's ask: never the blow's and the kill's both). With blow_knockback 1 (989): the sledge's
+	# knockback verb still sends a body over, and its deed is the same.
+	World.blow_knockback = 1
 	e = _build(rows, 20.0)
 	_sink(9, 3, 8)
 	player = e["P"][0]
@@ -774,6 +795,7 @@ func _test_falls() -> void:
 		deeds.merge(row["deeds"])
 	_check(not World._alive(imp) and deeds == {"felled": 1},
 			"a sword's knockback over eight levels: dead, and the sword's one deed is felled (%s)" % [deeds])
+	World.blow_knockback = 0
 
 
 func _give(entity: GridEntity, id: String) -> void:

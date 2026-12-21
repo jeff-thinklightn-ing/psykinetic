@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- A foe you or your companion strike stays in reach and fights back; a shove, a shield bash, a charge or a throw moves a body (989).
 - Towns: in the Mughouse, the windowless hired rooms upstairs and the attic each have a candle on a stand, lit at night (946 amended (8)).
 - Builder mode: a way off the level laid with the link tool, a cave mouth, a door or a road's end, takes you to the level it names (792 amended (4)).
 - Every woman you meet, and you if you play one, has a face with eyes, a nose, lips, brows and ears, with hair, hoods and hats fitted to the head (910).
