@@ -42,6 +42,9 @@ var _out := ""
 ## resident mind on the box's Ollama over a tunnel) before stepping on, one
 ## request per ask and no retries, so the box is never tied up.
 var _ask := false
+## --mark: the server's last-step marker on (817 amended (3), sim/step_mark.gd), as the box's
+## server has it; the report gives its writes a step and a write's cost (perf's bench of it).
+var _mark := false
 var _asks_made := 0
 var _asks_answered := 0
 ## --give=N: at the counter each day, each player gives up to N gold toward
@@ -129,6 +132,8 @@ func _run() -> void:
 			_out = arg.trim_prefix("--out=")
 		elif arg == "--ask":
 			_ask = true
+		elif arg == "--mark":
+			_mark = true
 		elif arg == "--hail-day":
 			_hail_day = true
 		elif arg.begins_with("--hail-calls="):
@@ -183,6 +188,8 @@ func _run() -> void:
 	add_child(_main)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if _mark:
+		World.start_mark(Net.state_path)
 	if _ask or _hail_day:
 		_main.mind_kind = "ollama"  # The real resident mind (Net.llm_url and llm_model from the flags), never the stub for words.
 	print("######## soak: %d days, %d players, the wilds, lawspeaker %s, mind %s %s ########" % [days, players, Net.lawspeaker, _main.mind_kind, Net.llm_model if _ask else ""])
@@ -630,6 +637,19 @@ func _report(days: int) -> void:
 		print("SOAK count %s %d" % [key, _counts[key]])
 	print("SOAK offered by kind %s" % [_offered])
 	print("SOAK tick avg %.0f us, worst %d us, over %d steps" % [float(_tick_total) / maxi(_tick_n, 1), _tick_worst, _tick_n])
+	if _mark and World._mark != null:
+		var writes: int = World._mark.writes
+		var mark := preload("res://sim/step_mark.gd").new()
+		mark.open(Net.state_path.get_base_dir().path_join("mark_bench.txt"))
+		var timed := Time.get_ticks_usec()
+		for i in 20000:
+			mark.began(i)
+		var each := float(Time.get_ticks_usec() - timed) / 20000.0
+		mark.stopped()
+		print("SOAK mark writes %d over %d steps: %.1f a step; a write %.2f us; %.2f us a step, %.3f%% of the average step" % [
+			writes, _tick_n, float(writes) / maxi(_tick_n, 1), each, each * writes / maxi(_tick_n, 1),
+			100.0 * each * writes / maxi(_tick_n, 1) / maxf(float(_tick_total) / maxi(_tick_n, 1), 1.0)])
+		World.stop_watch()
 	var kinds: Array = _work.keys()
 	kinds.sort()
 	for kind: String in kinds:

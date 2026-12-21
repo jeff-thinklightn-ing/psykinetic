@@ -7,6 +7,7 @@ extends Node
 ## exit code 1 if any assertion failed, 0 otherwise.
 
 const TickWatch := preload("res://sim/tick_watch.gd")
+const StepMark := preload("res://sim/step_mark.gd")
 
 var _failures := 0
 
@@ -64,11 +65,40 @@ func _test_wedged() -> void:
 	print("\n== a wedged main loop: its watchdog prints the line and ends it ==")
 	var output: Array = []
 	var started := Time.get_ticks_msec()
+	var world_path: String = preload("res://tests/test_ports.gd").scratch_path("tick_watch_mark/world.json")
+	var mark_path: String = StepMark.path_for(world_path)
+	DirAccess.remove_absolute(mark_path)
 	OS.execute(OS.get_executable_path(), ["--log-file", ProjectSettings.globalize_path("res://build/logs/tick_watch_wedge.log"),
 		"--headless", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
-		"--scene", "res://tests/tick_watch_wedge.tscn"], output, true)
+		"--scene", "res://tests/tick_watch_wedge.tscn", "--", "--mark=" + world_path], output, true)
 	var took := (Time.get_ticks_msec() - started) / 1000.0
 	var text := "".join(output)
 	_check("[tick] stalled: the main loop stuck" in text and "since tick 7" in text and "the last part done: act: monsters" in text,
 			"the stall's line printed (%s)" % text.substr(text.find("[tick]"), 160).strip_edges())
 	_check(not "NOT ENDED" in text and took < 60.0, "ended by its watchdog, not by its own end (%.1f s)" % took)
+	_test_mark(world_path, mark_path)
+
+
+## 817 amended (3): the last-step marker the killed child left, read as the next start reads it;
+## a clean stop names nothing.
+func _test_mark(world_path: String, mark_path: String) -> void:
+	print("\n== the last-step marker: a run killed mid-step names the step at the next start; a clean stop names nothing ==")
+	var said: String = StepMark.last_run_line(mark_path)
+	_check(said == "[tick] the last run ended without a clean stop inside step 7",
+			"the killed run's file read: %s" % said)
+	_check(FileAccess.get_file_as_string(mark_path).length() == StepMark.WIDTH, "one line, overwritten in place at its width")
+	var started: String = World.start_mark(world_path)
+	_check(started == said, "the next start prints that line (%s)" % started)
+	_check(StepMark.last_run_line(mark_path) == "[tick] the last run ended without a clean stop before its first step",
+			"the new run's file, before its first step: a crash there is named too")
+	var at: int = World.steps
+	World.step()
+	World.step()
+	_check(World._mark.writes == 3 and StepMark.last_run_line(mark_path) == "[tick] the last run ended without a clean stop inside step %d" % (at + 1),
+			"World.step marks it once a step, as it begins (%d writes: %s)" % [World._mark.writes, StepMark.last_run_line(mark_path)])
+	World.stop_watch()
+	_check(FileAccess.get_file_as_string(mark_path).strip_edges() == StepMark.CLEAN and World._mark == null, "a clean stop: the file says so")
+	_check(World.start_mark(world_path).is_empty(), "the next start after a clean stop prints nothing")
+	World.stop_watch()
+	_check(World.start_mark("").is_empty() and World._mark == null, "no state path: no file, no line")
+	DirAccess.remove_absolute(mark_path)

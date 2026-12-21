@@ -1149,6 +1149,9 @@ var _last_ticks_usec := 0
 ## The tick watchdog (decision 817, sim/tick_watch.gd): a dedicated server's
 ## only, made on its first frame; null elsewhere.
 var _watch: RefCounted
+## The last-step marker (817 amended (3), sim/step_mark.gd): made with the watch when the server
+## has a state path; null elsewhere. Written once a step, as it begins.
+var _mark: RefCounted
 
 
 ## Adds the time since [param since] (Time.get_ticks_usec) to this tick's
@@ -1314,6 +1317,7 @@ func _process(delta: float) -> void:
 		if _watch == null:
 			_watch = preload("res://sim/tick_watch.gd").new()
 			_watch.start()
+			start_mark(Net.state_path)
 		_watch.alive(tick)  # A frame: the main loop goes on, ticks due or held.
 	if Net.test_holds(tick):
 		_accumulator = 0.0
@@ -1372,6 +1376,8 @@ func step() -> void:
 	if not Net.is_authority():
 		return
 	_stepping = true
+	if _mark != null:
+		_mark.began(steps)
 	var was := zone
 	var t := Time.get_ticks_usec()
 	if zones.is_empty():
@@ -5834,6 +5840,26 @@ func stop_watch() -> void:
 	if _watch != null:
 		_watch.stop()
 		_watch = null
+	if _mark != null:
+		_mark.stopped()
+		_mark = null
+
+
+## The last-step marker for the world saved at [param state_path] (817 amended (3)): the last
+## run's line printed when it did not stop cleanly, then this run's file opened. None with no
+## state path. Returns the line printed, or "" (tests).
+func start_mark(state_path: String) -> String:
+	const StepMark := preload("res://sim/step_mark.gd")
+	var path: String = StepMark.path_for(state_path)
+	if path.is_empty():
+		return ""
+	var line: String = StepMark.last_run_line(path)
+	if not line.is_empty():
+		print(line)
+	_mark = StepMark.new()
+	if not _mark.open(path):
+		_mark = null
+	return line
 
 
 func _exit_tree() -> void:
