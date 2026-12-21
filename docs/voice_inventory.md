@@ -1458,17 +1458,17 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | SIL Open Font License 1.1 | `render/ui_theme.gd` credits() |
 |  | Juan Pablo del Peral, Huerta Tipografica | `render/ui_theme.gd` credits() |
 |  | SIL Open Font License 1.1 | `render/ui_theme.gd` credits() |
-|  | %d of %d places found | `render/world_map_panel.gd` found_words() |
-|  | %s knows the way | `render/world_map_panel.gd` knows_words() |
-|  | ask %s to lead you there (Enter: yes, Esc: no) | `render/world_map_panel.gd` ask_words() |
-|  | > %s leads you here | `render/world_map_panel.gd` leads_words() |
+|  | The known world | `render/world_map_panel.gd` _init() |
 |  | the wagon from %s, bound for %s | `render/world_map_panel.gd` caravan_words() |
 |  | , less than a day out | `render/world_map_panel.gd` caravan_words() |
 |  | , a day out | `render/world_map_panel.gd` caravan_words() |
 |  | , %d days out | `render/world_map_panel.gd` caravan_words() |
-|  | The known world | `render/world_map_panel.gd` _draw() |
-|  | wheel: zoom drag: pan Esc or M: close | `render/world_map_panel.gd` _draw() |
-|  | a marked place: ask %s to lead you there | `render/world_map_panel.gd` _draw() |
+|  | a marked place: ask %s to lead you there | `render/world_map_panel.gd` _rebuild_how() |
+|  | %d of %d places found | `render/world_map_panel.gd` found_words() |
+|  | %s knows the way | `render/world_map_panel.gd` knows_words() |
+|  | ask %s to lead you there | `render/world_map_panel.gd` ask_question() |
+|  | %s (Enter: yes, Esc: no) | `render/world_map_panel.gd` ask_words() |
+|  | > %s leads you here | `render/world_map_panel.gd` leads_words() |
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
