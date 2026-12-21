@@ -211,6 +211,28 @@ check $([ $code = 7 ] && grep -q "saturn's disk has .* GB free, under 99999999: 
 check $(grep -qx 'SHOT_WAIT_S=2700' tools/remote_jobs.sh && grep -q '\[ "\$verb" = shot \] && wait_most="\$SHOT_WAIT_S"' tools/remote_jobs.sh; echo $?) \
 	"a picture run waits 45 minutes in saturn's ledger (SHOT_WAIT_S; TASK 109 B), a scene 15"
 
+echo "== two picture runs at once (TASK 109 C) =="
+sleep 600 & other_shot=$!
+mkdir -p "$L"; echo "run 4 $(date +%s) 10 shot" >"$L/0000000000000000001-shot-$other_shot"
+shoot "$base" beside -- res://scenes/look.tscn -- --shot-out={out}/look.png
+check $([ $code = 0 ] && grep -q "holds the ledger's slot 11" <<<"$out" && grep -q "watch: off (another picture run on :99 at the start)" "$tmp/review/beside/runner.log" \
+	&& [ ! -e "$tmp/review/beside/out/watch.mp4" ] && [ -f "$L/0000000000000000001-shot-$other_shot" ]; echo $?) \
+	"another picture run on :99: this one runs beside it in slot 11, its watch off ($code: $(grep -E 'watch|VOID' "$tmp/review/beside/runner.log" | tr '\n' '|'))"
+kill "$other_shot" 2>/dev/null; wait "$other_shot" 2>/dev/null; rm -f "$L/"*
+# The first run, its watch on, when a second picture run is admitted during it: its watch stops there
+# and its runner.log says when (the coordinator's read of TASK 109 C).
+echo 12 >"$home/client_sleep"
+sleep 600 & other_shot2=$!
+( until [ -f "$home/shots/first/out/godot.log" ]; do sleep 1; done; sleep 6
+  echo "run 4 $(date +%s) 11 shot" >"$L/0000000000000000009-shot-$other_shot2" ) & writer=$!
+shoot "$base" first -- res://scenes/look.tscn -- --shot-out={out}/look.png
+wait "$writer" 2>/dev/null
+check $([ $code = 0 ] && grep -q "holds the ledger's slot 10" <<<"$out" && grep -q "watch on" "$tmp/review/first/runner.log" \
+	&& grep -Eq "watch: another picture run began on :99 at [0-9:]+, [0-9]+ s into this run: the watch stopped there and holds this run's window alone; the stills and the clip are this run's own" "$tmp/review/first/runner.log" \
+	&& [ -f "$tmp/review/first/out/look.png" ] && [ ! -e "$home/shots/first/beside_began" ] && [ ! -e "$tmp/review/first/beside_began" ]; echo $?) \
+	"a second picture run admitted during the first: the first's watch stops and its log says when ($code: $(grep -E 'watch|VOID' "$tmp/review/first/runner.log" | tr '\n' '|'))"
+kill "$other_shot2" 2>/dev/null; wait "$other_shot2" 2>/dev/null; rm -f "$L/"* "$home/client_sleep"
+
 echo "== what saturn lacks, and --with =="
 (cd "$pc" && printf 'two\n' >scenes/later.txt && git add -A && git commit -qm later)
 later="$(cd "$pc" && git rev-parse HEAD)"

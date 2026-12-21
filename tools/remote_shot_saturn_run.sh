@@ -74,8 +74,9 @@ child_of() {
 # A PNG's size from its header (IHDR's width and height), "WxH".
 png_size() { od -An -tu1 -j16 -N8 "$1" 2>/dev/null | awk '{ printf "%dx%d", $1 * 16777216 + $2 * 65536 + $3 * 256 + $4, $5 * 16777216 + $6 * 65536 + $7 * 256 + $8 }'; }
 
-GPID=""; FPID=""; SPID=""; void=""; APORT=""
+GPID=""; FPID=""; SPID=""; NPID=""; void=""; APORT=""
 finish() {
+	[ -n "$NPID" ] && kill -TERM "$NPID" 2>/dev/null
 	[ -n "$FPID" ] && kill -INT "$FPID" 2>/dev/null
 	[ -n "$GPID" ] && kill -TERM "$GPID" 2>/dev/null
 	[ -n "$SPID" ] && kill -TERM "$SPID" 2>/dev/null
@@ -117,6 +118,9 @@ unset PSYKINETIC_LLM_MODEL PSYKINETIC_VOICE_URL PSYKINETIC_VOICE_MODEL WAYLAND_D
 export DISPLAY=:99
 
 say "run $NAME at $SHA, $SIZE, limit $LIMIT min, screen gpu (:99), camera $CAMERA, watch $([ "$WATCH" = 1 ] && echo on || echo off)"
+# Another picture run on :99 when this one started (TASK 109 C: two at once): no watch, which would
+# record both games' windows; the picture itself is the game's own and is not touched.
+if [ -n "${PSYKINETIC_SHOT_BESIDE:-}" ] && [ "$WATCH" = 1 ]; then WATCH=0; say "watch: off (another picture run on :99 at the start)"; fi
 say "runner: sha256 $(sha256sum "$R/in/run.sh" | cut -c1-64)"
 
 # The checkout: a plain archive of the sha, from saturn's clone when it has it, else from the
@@ -271,9 +275,32 @@ if [ "$WATCH" = 1 ]; then
 	nice -n 10 ffmpeg -loglevel error -y -f x11grab -framerate 2 -video_size 1920x1080 -i :99.0+0,0 \
 		-vf scale=640:-2 -c:v libx264 -preset veryfast -pix_fmt yuv420p out/watch.mp4 < /dev/null > out/watch.log 2>&1 &
 	FPID=$!
+	# Another picture run that starts during this one draws on the same :99 (TASK 109 C): from its
+	# admission the watch stops, keeping what it had (this run's window alone), and the log says when.
+	if [ -n "${PSYKINETIC_SHOT_TICKET:-}" ]; then
+		rm -f "$R/beside_began"
+		( while kill -0 "$GPID" 2>/dev/null; do
+			for t in "$(dirname "$PSYKINETIC_SHOT_TICKET")"/*-shot-*; do
+				[ "$t" = "$PSYKINETIC_SHOT_TICKET" ] && continue
+				st=""; read -r st _ <"$t" 2>/dev/null
+				if [ "$st" = run ]; then
+					echo "$(date +%T) $(( $(date +%s) - t0 ))" >"$R/beside_began"
+					kill -INT "$FPID" 2>/dev/null
+					exit 0
+				fi
+			done
+			sleep 2
+		done ) &
+		NPID=$!
+	fi
 fi
 wait "$GPID"; code=$?
 GPID=""
+if [ -n "$NPID" ]; then kill -TERM "$NPID" 2>/dev/null; wait "$NPID" 2>/dev/null; NPID=""; fi
+if [ -f "$R/beside_began" ]; then
+	read -r at into <"$R/beside_began"; rm -f "$R/beside_began"
+	say "watch: another picture run began on :99 at $at, $into s into this run: the watch stopped there and holds this run's window alone; the stills and the clip are this run's own"
+fi
 secs=$(( $(date +%s) - t0 ))
 if [ -n "$FPID" ]; then
 	kill -INT "$FPID" 2>/dev/null; wait "$FPID" 2>/dev/null; FPID=""

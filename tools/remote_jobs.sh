@@ -35,11 +35,12 @@
 # fresh each run), and a ledger (~/jobs/.ledger): first come, one job a tree, two at
 # once, none while a landing holds ~/land/.busy, and only with the job's estimate and
 # 8 GB free. A job waits there at most 15 minutes, then runs here.
-# A picture run (TASK 70) holds a ticket of the same ledger under the name "shot" (so one at a
-# time, as one job a tree), SHOT_GB its estimate, counted in the two at once; it never starts
+# A picture run (TASK 70) holds a ticket of the same ledger under the name "shot", SHOT_GB its
+# estimate: two at once (TASK 109 C), beside the scene jobs' two, three in all; it never starts
 # while a landing holds ~/land/.busy, and its SHOT_WAIT_S (45 minutes) waited out it is refused
-# (exit 7: a picture has no "here", so it waits longer than a scene; TASK 109 B). It runs in this job's own session, so a lost connection stops it whole.
-# A picture run waiting while another runs is passed by the jobs behind it, keeping its place.
+# (exit 7: a picture has no "here", so it waits longer than a scene; TASK 109 B). It runs in this
+# job's own session, so a lost connection stops it whole. A picture run waiting while two run is
+# passed by the jobs behind it, keeping its place.
 # A load check (seconds of work) keeps a line of its own: one at a time, outside the two at once,
 # first come among load checks, never waited on by another job (its estimate and margin checked).
 set -u
@@ -104,6 +105,13 @@ LEDGER="$J/.ledger"
 MARGIN_GB=8
 GODOT_GB=1.8
 MOST_AT_ONCE=2
+## Picture runs at once (TASK 109 C; one before), beside the scene jobs' two, and every job but a load
+## check at most ALL_AT_ONCE: two picture runs leave the scenes a slot, two scenes a picture run one.
+## The probe of 12-20: two games at once on :99 drew within one alone's own frame-to-frame noise.
+SHOTS_AT_ONCE=2
+ALL_AT_ONCE=3
+## A picture run's ledger slot (its pid file's name, never a test port's offset): 10 and 11.
+SHOT_SLOT_BASE=10
 DISK_FLOOR_GB=40
 JOBS_CAP_GB=40
 ## A picture run (TASK 70): a Godot drawing on :99, its server and an import beside it at most.
@@ -152,7 +160,7 @@ else
 	valid "$tree" '^[A-Za-z0-9][A-Za-z0-9_.-]*$' && valid "$sha" '^[0-9a-f]{40}$' && valid "$treesha" '^[0-9a-f]{40}$' \
 		&& valid "$limit" '^[0-9]+$' && valid "$job" '^[A-Za-z0-9_.-]+\.tar$' \
 		&& valid "$said" "$said_re" || { echo "remote: a malformed job line"; exit 2; }
-	# "shot" is the picture runs' ledger name (its one-at-a-time and .pids/shot): never a tree's.
+	# "shot" is the picture runs' ledger name (their count and .pids/shot-<slot>): never a tree's.
 	[ "$tree" != shot ] || { echo "remote: the tree name shot is the picture runs' own"; exit 2; }
 fi
 scenes=0; serial=""
@@ -247,8 +255,11 @@ trap 'stop_watcher; rm -f "$ticket"' EXIT
 # ssh session's) nor one older than the job. A session whose number has since been given to a
 # new leader (its start not the one written) is left whole.
 PIDS="$J/.pids"
+## A job's pid file: its tree's; a picture run's its slot's (shot-10, shot-11: TASK 109 C), so one
+## picture run never reads another's live file as a dead run's.
+pidname="$tree"
 stop_leftovers() {
-	file="$PIDS/$tree"
+	file="$PIDS/$pidname"
 	[ -f "$file" ] || return 0
 	osid=""; olead=""; ostart=""
 	read -r osid olead ostart <"$file" 2>/dev/null
@@ -305,23 +316,25 @@ available_gb() {
 # Admits this job (its ticket to "run") or prints why it waits.
 admit() {
 	lock_ledger
-	first=""; running=0; owed=0; same=""; used=" "; now=$(date +%s); waiting=""; shot_runs=""; check_runs=""
+	first=""; running=0; shots=0; owed=0; same=""; used=" "; shot_used=" "; now=$(date +%s); waiting=""; check_runs=""
 	for each in $(ls "$LEDGER" 2>/dev/null | sort); do
 		pid="${each##*-}"
 		if ! kill -0 "$pid" 2>/dev/null; then rm -f "$LEDGER/$each"; continue; fi
 		read -r state gb since slot what <"$LEDGER/$each" 2>/dev/null || continue
 		rest="${each#*-}"
 		if [ "$state" = run ]; then
-			# A load check runs outside the two at once and holds neither of their slots (TASK 109 3a).
-			if [ "$what" = load_check ]; then check_runs=1; else running=$(( running + 1 )); used="$used${slot:-} "; fi
-			[ "${rest%-*}" = "$tree" ] && same=1
-			[ "${rest%-*}" = shot ] && shot_runs=1
+			# A load check runs outside the two at once and holds neither of their slots (TASK 109 3a);
+			# a picture run is counted with the picture runs, its slot among theirs (TASK 109 C).
+			if [ "$what" = load_check ]; then check_runs=1
+			elif [ "${rest%-*}" = shot ]; then shots=$(( shots + 1 )); shot_used="$shot_used${slot:-} "
+			else running=$(( running + 1 )); used="$used${slot:-} "; fi
+			[ "${rest%-*}" = "$tree" ] && [ "$tree" != shot ] && same=1
 			[ $(( now - since )) -lt 60 ] && owed="$(awk -v a="$owed" -v b="$gb" 'BEGIN { print a + b }')"
 		else
 			waiting="$waiting $each:$what"
 		fi
 	done
-	# First come; but a picture run waiting while another picture run runs cannot start whatever
+	# First come; but a picture run waiting while SHOTS_AT_ONCE picture runs run cannot start whatever
 	# else stands, so the jobs behind it pass it and it keeps its place (TASK 109 A: three scenes
 	# sat behind a waiting picture run, 12-20, a slot and 23 GB free). Load checks (seconds of
 	# work) keep a line of their own, first come among them, outside the two at once (TASK 109 3a):
@@ -333,7 +346,7 @@ admit() {
 				[ "${each##*:}" = load_check ] || continue
 			else
 				[ "${each##*:}" = load_check ] && continue
-				[ -n "$shot_runs" ] && [ "${rest%-*}" = shot ] && continue
+				[ "$shots" -ge "$SHOTS_AT_ONCE" ] && [ "${rest%-*}" = shot ] && continue
 			fi
 		fi
 		first="$it"
@@ -349,8 +362,12 @@ admit() {
 		why="$tree's own other job runs"
 	elif [ "$verb" = load_check ] && [ -n "$check_runs" ]; then
 		why="a load check runs, one at a time"
-	elif [ "$verb" != load_check ] && [ "$running" -ge "$MOST_AT_ONCE" ]; then
+	elif [ "$verb" = shot ] && [ "$shots" -ge "$SHOTS_AT_ONCE" ]; then
+		why="$shots picture runs run, $SHOTS_AT_ONCE at most"
+	elif [ "$verb" != load_check ] && [ "$verb" != shot ] && [ "$running" -ge "$MOST_AT_ONCE" ]; then
 		why="$running jobs run, $MOST_AT_ONCE at most"
+	elif [ "$verb" != load_check ] && [ $(( running + shots )) -ge "$ALL_AT_ONCE" ]; then
+		why="$(( running + shots )) jobs run with the picture runs, $ALL_AT_ONCE at most"
 	else
 		free="$(available_gb)"
 		if ! awk -v f="$free" -v o="$owed" -v e="$estimate" -v m="$MARGIN_GB" 'BEGIN { exit !(f - o >= e + m) }'; then
@@ -360,9 +377,14 @@ admit() {
 	if [ -z "$why" ]; then
 		# Its ledger slot, the lowest no running job holds: its test ports' offset.
 		# A load check's is MOST_AT_ONCE, a slot of its own: it opens no test port (it ends before them).
+		# A picture run's is SHOT_SLOT_BASE and up, among the picture runs' own (TASK 109 C).
 		slot=0
 		[ "$verb" = load_check ] && slot="$MOST_AT_ONCE"
 		while [ "$slot" -lt "$MOST_AT_ONCE" ] && case "$used" in *" $slot "*) true ;; *) false ;; esac; do slot=$(( slot + 1 )); done
+		if [ "$verb" = shot ]; then
+			slot="$SHOT_SLOT_BASE"
+			while case "$shot_used" in *" $slot "*) true ;; *) false ;; esac; do slot=$(( slot + 1 )); done
+		fi
 		echo "run $estimate $now $slot $verb" >"$ticket"
 		unlock_ledger
 		return 0
@@ -390,7 +412,7 @@ t0=$(date +%s)
 own_pids() {
 	if [ -n "$job_sid" ] && [ -n "$job_start" ]; then
 		read -r _ lead_start <<<"$(sid_start "$job_sid")"
-		echo "$job_sid ${lead_start:-0} $job_start" >"$PIDS/$tree" && pids_mine=1
+		echo "$job_sid ${lead_start:-0} $job_start" >"$PIDS/$pidname" && pids_mine=1
 	fi
 }
 if [ "$verb" = shot ]; then
@@ -398,13 +420,20 @@ if [ "$verb" = shot ]; then
 	# Godots with it; what a killed one left in ~/shots is stopped by the next, as a scene's), its
 	# ticket held to its end. Its exit is its own (6: void; 7: a landing waited out before a start).
 	pids_mine=""
-	trap 'stop_watcher; rm -f "$ticket"; [ -n "$pids_mine" ] && rm -f "$PIDS/$tree"' EXIT
+	pidname="shot-$slot"
+	trap 'stop_watcher; rm -f "$ticket"; [ -n "$pids_mine" ] && rm -f "$PIDS/$pidname"' EXIT
 	mkdir -p "$PIDS"
 	stop_leftovers
 	own_pids
 	cd "$HOME/shots/$name" || exit 1
 	echo "remote: $who's picture run $name holds the ledger's slot $slot"
-	timeout --kill-after=30 "$limit" bash in/run.sh "$@" </dev/null 2>&1
+	# Another picture run on :99 at its start: its watch is off (x11grab records the whole screen).
+	beside=""
+	for each in $(ls "$LEDGER" 2>/dev/null); do
+		[ "$LEDGER/$each" = "$ticket" ] && continue
+		case "$each" in *-shot-*) read -r st _ <"$LEDGER/$each" 2>/dev/null; [ "$st" = run ] && beside=1 ;; esac
+	done
+	PSYKINETIC_SHOT_BESIDE="$beside" PSYKINETIC_SHOT_TICKET="$ticket" timeout --kill-after=30 "$limit" bash in/run.sh "$@" </dev/null 2>&1
 	code=$?
 	stop_watcher
 	exit "$code"

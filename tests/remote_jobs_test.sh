@@ -456,9 +456,9 @@ rm -f "$L/"*
 lay_shot pic
 out="$(shot pic "floor=0;mem=64;wait=6" --size 1920x1080 "a b" 2>/dev/null)"; code=$?
 check $([ $code = 0 ] && printf '%s' "$out" | grep -qx "ran in $home/shots/pic with: \[--size\] \[1920x1080\] \[a b\]" \
-	&& printf '%s' "$out" | grep -qx "ledger: shot run 4" && printf '%s' "$out" | grep -q "mytree's picture run pic holds the ledger's slot 0" \
-	&& [ -z "$(ls "$L")" ] && [ ! -e "$home/jobs/.pids/shot" ]; echo $?) \
-	"run in its folder with its args, under a ticket of its own (shot, 4 GB), given back with its pid file ($code: $(printf '%s' "$out" | tr '\n' '|'))"
+	&& printf '%s' "$out" | grep -qx "ledger: shot run 4" && printf '%s' "$out" | grep -q "mytree's picture run pic holds the ledger's slot 10" \
+	&& [ -z "$(ls "$L")" ] && [ ! -e "$home/jobs/.pids/shot-10" ]; echo $?) \
+	"run in its folder with its args, under a ticket of its own (shot, 4 GB, slot 10), given back with its pid file ($code: $(printf '%s' "$out" | tr '\n' '|'))"
 echo 6 >"$home/shot_exit"
 out="$(shot pic "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
 check $([ $code = 6 ] && [ -z "$(ls "$L")" ]; echo $?) "its run's own exit (6, void) comes back, its ticket given back ($code)"
@@ -473,28 +473,44 @@ check $([ $code = 7 ] && printf '%s' "$out" | grep -q "it yields to a landing" &
 	"a landing's slot: never started, refused after its wait ($code)"
 rm -rf "$home/land/.busy"
 now=$(date +%s)
-echo "run 4 $now" >"$L/0000000000000000001-shot-$alive"
+# TASK 109 C: two picture runs at once, each in a slot of its own (10, 11), with its own pid file.
+echo "run 4 $now 10 shot" >"$L/0000000000000000001-shot-$alive"
+mkdir -p "$home/jobs/.pids"; echo "$$ 1 1" >"$home/jobs/.pids/shot-10"
 out="$(shot pic "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
-check $([ $code = 7 ] && printf '%s' "$out" | grep -q "shot's own other job runs" && ! printf '%s' "$out" | grep -q "ran in"; echo $?) \
-	"another picture run runs: waits, one at a time ($code)"
-# TASK 109 A: a picture run waiting on another picture run holds nobody behind it, and keeps its place.
-echo "wait 4 0" >"$L/0000000000000000002-shot-$alive"
+check $([ $code = 0 ] && printf '%s' "$out" | grep -q "mytree's picture run pic holds the ledger's slot 11" && printf '%s' "$out" | grep -q "^ran in" \
+	&& [ -f "$home/jobs/.pids/shot-10" ] && ! printf '%s' "$out" | grep -q "stopping what"; echo $?) \
+	"another picture run runs: the second runs beside it in slot 11, the first's pid file never read as a dead run's ($code: $(printf '%s' "$out" | grep -E 'slot|waits'))"
+rm -f "$home/jobs/.pids/shot-10"
+echo "run 4 $now 11 shot" >"$L/0000000000000000001-shot2-$alive"
+mv "$L/0000000000000000001-shot2-$alive" "$L/0000000000000000002-shot-$alive"
+out="$(shot pic "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "2 picture runs run, 2 at most" && ! printf '%s' "$out" | grep -q "ran in"; echo $?) \
+	"two picture runs run: a third waits ($code)"
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ] && printf '%s' "$out" | grep -q "(slot 0)$"; echo $?) "two picture runs run: a scene keeps its slot, slot 0 ($code: $(printf '%s' "$out" | grep -E 'waits|test ports'))"
+echo "run 1.8 $now 0 scene" >"$L/0000000000000000003-other-$alive"
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "3 jobs run with the picture runs, 3 at most"; echo $?) "two picture runs and a scene: a second scene waits, three in all ($code)"
+rm -f "$L/0000000000000000003-other-$alive" "$L/0000000000000000002-shot-$alive"
+# TASK 109 A, with C's two: a picture run waiting on two picture runs holds nobody behind it, and keeps its place.
+echo "run 4 $now 11 shot" >"$L/0000000000000000002-shot-$alive"
+echo "wait 4 0" >"$L/0000000000000000003-shot-$alive"
 out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 0 ] && ! printf '%s' "$out" | grep -q "behind shot's job" && [ -f "$L/0000000000000000002-shot-$alive" ]; echo $?) \
 	"a picture run waiting on a picture run: the scene behind it passes it ($code: $(printf '%s' "$out" | grep waits))"
 out="$(shot pic "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
-check $([ $code = 7 ] && printf '%s' "$out" | grep -q "shot's own other job runs" && ! printf '%s' "$out" | grep -q "ran in"; echo $?) \
-	"a second picture run behind it still waits, one at a time ($code)"
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "2 picture runs run, 2 at most" && ! printf '%s' "$out" | grep -q "ran in"; echo $?) \
+	"a picture run behind it still waits, two at most ($code)"
 rm -f "$L/0000000000000000001-shot-$alive"
 out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 7 ] && printf '%s' "$out" | grep -q "behind shot's job"; echo $?) \
-	"no picture run running: the waiting one keeps its place, first come ($code)"
-rm -f "$L/0000000000000000002-shot-$alive"
+	"one picture run running: the waiting one could start, it keeps its place, first come ($code)"
+rm -f "$L/0000000000000000002-shot-$alive" "$L/0000000000000000003-shot-$alive"
 now=$(date +%s)
 echo "run 4 $now" >"$L/0000000000000000001-shot-$alive"
 echo "run 1.8 $now" >"$L/0000000000000000002-other-$alive"
 out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
-check $([ $code = 7 ] && printf '%s' "$out" | grep -q "2 jobs run, 2 at most"; echo $?) "a picture run counts in the two at once: a scene waits ($code)"
+check $([ $code = 0 ]; echo $?) "a picture run and a scene: a second scene runs, the scenes keep their two (TASK 109 C) ($code)"
 rm -f "$L/0000000000000000002-other-$alive"
 out="$(saturn mine "$headtree" "floor=0;mem=13;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 7 ] && printf '%s' "$out" | grep -q "13 GB free less 4 owed is under 1.8 + 8"; echo $?) "a picture run's start owes its 4 GB to a scene ($code: $(printf '%s' "$out" | grep waits))"
