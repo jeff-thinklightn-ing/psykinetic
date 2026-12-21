@@ -498,6 +498,14 @@ func _test_talk_panel() -> void:
 	_check(talk.visible and talk.pinned, "Tab pins it")
 	_check(talk.theme_type_variation == TalkPanel.FULL and talk._pin.visible and talk._head_rule.visible and talk._head.visible,
 		"pinned: the full glass, the pin mark and the head's rule")
+	_check(talk._dim() == TalkPanel.ASIDE, "pinned: the grey of the narration and asides is the dim the rows always had")
+	talk.toggle_pin()
+	await get_tree().process_frame
+	var rest_dim: Color = talk.get_theme_color(&"font_dim_color", TalkPanel.REST) if talk.has_theme_color(&"font_dim_color", TalkPanel.REST) else TalkPanel.ASIDE
+	_check(talk._dim() == rest_dim and talk.theme_type_variation == TalkPanel.REST,
+		"at rest: the theme's TalkRest grey where it has one (854 amended (16)), else the same dim")
+	talk.toggle_pin()
+	await get_tree().process_frame
 	talk.toggle_pin()
 	await get_tree().process_frame
 	_check(not talk.visible, "and again lets it go")

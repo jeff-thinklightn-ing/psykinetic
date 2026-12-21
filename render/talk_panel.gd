@@ -203,13 +203,28 @@ func add_line(speaker: String, text: String, is_chat := false, party := false, a
 	# Hover for when it was said; the rows take the mouse for that alone.
 	label.tooltip_text = at
 	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.set_meta("content", [speaker, text, party, aside])
+	_fill_label(label, speaker, text, party, aside)
+	_list.add_child(label)
+	while _list.get_child_count() > MAX_LINES:
+		var oldest := _list.get_child(0)
+		_list.remove_child(oldest)
+		oldest.queue_free()
+	_shown_until = Time.get_ticks_msec() / 1000.0 + FADE_AFTER
+	visible = true
+	_scroll_to_end()
+	line_added.emit(speaker, is_chat, party)
+
+
+## The row's words (rebuilt when the log passes between rest and full, for its dim parts).
+func _fill_label(label: RichTextLabel, speaker: String, text: String, party: bool, aside: String) -> void:
 	var said := PARTY if party else CHAT
 	var narration := party and speaker == NARRATOR
 	var notice := party and speaker == NOTICE
 	if narration:
 		# The game's own narration ("You pick up 5 gold."): plain dim text, no name, no "[party]" (voice's, with
 		# the coordinator): a machine is not in a party with the player.
-		said = ASIDE
+		said = _dim()
 	elif notice:
 		# A true notice (an update, a restart) keeps its mark: its own word, no "[party]", in the theme's TalkNotice
 		# (ui-design's: the mark rust bold sans, the words bone), not a speaker's name.
@@ -236,19 +251,23 @@ func add_line(speaker: String, text: String, is_chat := false, party := false, a
 	label.pop()
 	if not aside.is_empty():
 		label.push_font(UiTheme.font("sans"))
-		label.push_color(ASIDE)
+		label.push_color(_dim())
 		label.add_text(ASIDE_DASH + aside)
 		label.pop()
 		label.pop()
-	_list.add_child(label)
-	while _list.get_child_count() > MAX_LINES:
-		var oldest := _list.get_child(0)
-		_list.remove_child(oldest)
-		oldest.queue_free()
-	_shown_until = Time.get_ticks_msec() / 1000.0 + FADE_AFTER
-	visible = true
-	_scroll_to_end()
-	line_added.emit(speaker, is_chat, party)
+
+
+## The grey of the narration and the asides: at rest the theme's own TalkRest grey (ui-design's 854 amended (16), made for the faint
+## backing); pinned, hovered or typing the dim the rows always had. A theme without it gives the old dim.
+func _dim() -> Color:
+	if theme_type_variation == REST and has_theme_color(&"font_dim_color", REST):
+		return get_theme_color(&"font_dim_color", REST)
+	return ASIDE
+
+
+## True for a row with a dim part (a narration, an aside).
+static func _has_dim(content: Array) -> bool:
+	return (bool(content[2]) and str(content[0]) == NARRATOR) or str(content[3]) != ""
 
 
 ## The Gains list in place of the talk ([param on]), or the talk again.
@@ -318,6 +337,11 @@ func _restyle() -> void:
 	var want := FULL if full else REST
 	if theme_type_variation != want:
 		theme_type_variation = want
+		for row in _list.get_children():
+			if row is RichTextLabel and row.has_meta("content") and _has_dim(row.get_meta("content")):
+				var c: Array = row.get_meta("content")
+				(row as RichTextLabel).clear()
+				_fill_label(row as RichTextLabel, str(c[0]), str(c[1]), bool(c[2]), str(c[3]))
 	_pin.visible = pinned
 	var head := full and (pinned or _gains_button.visible)
 	_head.visible = head
