@@ -110,5 +110,31 @@
 		}
 	},
 	"passages": {},
+	"lit_candles": [
+		{
+			"at": [
+				5,
+				4
+			],
+			"top": 0.0,
+			"up": 0.1,
+			"energy": 0.9,
+			"reach": 4.0,
+			"falloff": 1.0,
+			"slot": "prop.candle_stand"
+		},
+		{
+			"at": [
+				12,
+				4
+			],
+			"top": 0.0,
+			"up": 0.1,
+			"energy": 0.9,
+			"reach": 4.0,
+			"falloff": 1.0,
+			"slot": "prop.candle_stand"
+		}
+	],
 	"windows": []
 }

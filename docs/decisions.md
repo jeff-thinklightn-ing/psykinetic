@@ -64398,6 +64398,8 @@ by 0.9 or less in every still; a room's mean moved by over 1.0 in 12 of 32 still
 view), each from the few cells a body or a faded near wall covered in one run and not the other. Client only: no
 levels/ file, no protocol change, no new class_name.
 
+946 amended (8): candle stands in the Mughouse's windowless hired rooms and its attic (buildings; TASK 102, the coordinator's call of 2026-12-20). Upstairs room_3 and room_5 have no window and read black at 21:00 on v0.1.265 (environment's C:/dev/review/environment/task102/sheet_265.jpg); the attic has no gable art yet. The spec (levels/interiors/umbrage_tavern.json) gains "candle_stands" (589 amended (4)'s key: art-kit's prop.candle_stand, the temple's numbers): room_3 (12,0), room_5 (11,13), the attic (5,4) and (12,4); tools/make_interior.py rebuilt umbrage_tavern_up's and umbrage_tavern_attic's level.json (lit_candles rows added, nothing else; the hand-edited ground floor not rebuilt). Seen on saturn (inside view, zoom 1.0, the player in each room, 12:00 and 21:00; C:/dev/review/buildings/t98/task102_candles.jpg): each stand lights its corner at 21:00; the attic's middle stays dim, judged with the gable windows' take (art-kit's gable.wood.window). level_test's two rows count the stands (upstairs five lit, the attic two). levels/ files changed, drawn decor only (lights, no solid cell); protocol unchanged; no new class_name.
+
 ## 977. The people's run as a body: the lean from the feet, the arms in, the pelvis and the chest (animation; the coordinator's approval, 2026-11-17)
 
 Jeff on v0.1.230, 11-17: "running animation is better but not done yet, the alternating arms is good, but body the arms

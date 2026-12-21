@@ -4428,8 +4428,8 @@ func _test_storey_stairs() -> void:
 		for key: String in ["slot", "top", "up", "energy", "reach", "falloff"]:
 			if lit.get(key) != temple.get(key):
 				unlike.append("%s %s" % [lit["at"], key])
-	_check(not temple.is_empty() and stands == ["(12.0, 11.0)", "(17.0, 13.0)"] and unlike.is_empty(),
-		"upstairs, the stair room's two candle stands at (12, 11) and (17, 13) (moved off the east window's cell in 946's merge), the temple's own (%s; unlike %s)" % [stands, unlike])
+	_check(not temple.is_empty() and stands == ["(12.0, 0.0)", "(11.0, 13.0)", "(12.0, 11.0)", "(17.0, 13.0)"] and unlike.is_empty(),
+		"upstairs, the stair room's two candle stands at (12, 11) and (17, 13) (moved off the east window's cell in 946's merge), and one in each windowless hired room (TASK 102: room_3's (12, 0), room_5's (11, 13)), the temple's own (%s; unlike %s)" % [stands, unlike])
 
 
 ## 811 amended (8) (the coordinator's bar on Jeff's report, 11-15: "often you end up in the shell of the mughouse instead
@@ -4582,11 +4582,12 @@ func _test_tavern_zone(wilds: Dictionary) -> void:
 	var landing: Array = (up["buildings"] as Array).filter(func(b: Dictionary) -> bool: return b["slot"] == "building.tavern_table")
 	_check(on_pieces == ["building.bar_counter 1.05", "building.tavern_table 0.79", "building.tavern_table 0.79",
 			"building.tavern_table 0.79", "building.tavern_table 0.79"]
-		and up_lit.size() == 3 and up_table.size() == 1 and Vector2(up_table[0]["at"]) == Vector2(16.5, 8.5)
-		and is_equal_approx(float(up_table[0]["top"]), 0.79) and up_stands == [Vector2(12, 11), Vector2(17, 13)]
+		and up_lit.size() == 5 and up_table.size() == 1 and Vector2(up_table[0]["at"]) == Vector2(16.5, 8.5)
+		and is_equal_approx(float(up_table[0]["top"]), 0.79) and up_stands == [Vector2(11, 13), Vector2(12, 0), Vector2(12, 11), Vector2(17, 13)]
+		and (floors["umbrage_tavern_attic"]["terrain"].get("lit_candles", []) as Array).map(func(lit: Dictionary) -> Vector2: return Vector2(lit["at"])) == [Vector2(5, 4), Vector2(12, 4)]
 		and landing.size() == 1 and landing[0]["rect"] == Rect2i(16, 8, 2, 2),
-		"the Mughouse's lit candles on its four tables and its bar, at their tops; upstairs three: one on the landing's table (946 amended (1))"
-		+ " and the stair room's two candle stands (589 amended (4); the east one at (17,13), off the window's cell) (%s; up %s)" % [on_pieces, up_lit])
+		"the Mughouse's lit candles on its four tables and its bar, at their tops; upstairs five: one on the landing's table (946 amended (1)), one stand in each windowless hired room (TASK 102)"
+		+ " and the stair room's two candle stands (589 amended (4); the east one at (17,13), off the window's cell); the attic two stands (TASK 102) (%s; up %s)" % [on_pieces, up_lit])
 	# 946 amended (1): each floor's windows marked, on the outside's sides (I1's one wall.wood.window_tall a side, turned in:
 	# the wilds' north, west, east and south walls to the inside's east, north, south and west), each on floor with no floor
 	# across its side (an outer wall), off a link, an arrival, the front door and the hearth's fire; the attic none (no gable art).
