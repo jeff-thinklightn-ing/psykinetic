@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3254)
+## Lines in the code (3255)
 
 ### companions (Pip, Wren, Nix) (756)
 
@@ -2310,7 +2310,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (868)
+### server and windows (869)
 
 | | Line | Where |
 |---|---|---|
@@ -2346,6 +2346,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s walkable %s held %s line %s | `main.gd` _free_round() |
 |  | %s no way on from it | `main.gd` _free_round() |
 |  | no plan from %s | `main.gd` _free_round() |
+|  | made again at a rebuild, its kept one put back | `main.gd` _carry_containers() |
 |  | no generation could be made or written (no map joined its anchors, or the overlay refused it) | `main.gd` _lay_changed_at_boot() |
 |  | someone is in it | `main.gd` _lay_changed_at_boot() |
 |  | the overlay is not written here | `main.gd` _lay_changed_at_boot() |
