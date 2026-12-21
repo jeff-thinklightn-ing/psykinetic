@@ -442,32 +442,86 @@ def dress(obj, region: list, refs: dict) -> None:
 	# The exporter takes the render colour: a mesh that came with colours of its own
 	# (Quaternius's) would otherwise export those.
 	mesh.color_attributes.render_color_index = mesh.color_attributes.find("parts")
-	shade = mesh.uv_layers.get("hairline")
+	# The hairline layer is the second (the import names it "UVMap.001"; body_gen wrote it as "hairline").
+	shade = mesh.uv_layers[1] if len(mesh.uv_layers) > 1 else None
+	shades = cloth_shades(obj, region) if shade is not None else {}
 	for poly, name in zip(mesh.polygons, region):
-		name, value = GARMENT_VALUES.get(name, (name, 1.0))
 		at = swatches[name][1] if name in swatches else swatches[next(iter(swatches))][1]
 		mask = [1.0 if TINTED.index(name) == i else 0.0 for i in range(4)] if name in TINTED else [0.0] * 4
 		poly.material_index = 0
 		for li in poly.loop_indices:
 			uv[li].uv = at
 			parts.data[li].color = mask
-			if value != 1.0 and shade is not None:
-				shade.data[li].uv = (value - 1.0, shade.data[li].uv[1])
+			if name in CLOTHS and mesh.loops[li].vertex_index in shades:
+				shade.data[li].uv = (shades[mesh.loops[li].vertex_index] - 1.0, shade.data[li].uv[1])
 	# The body's own colours, as the concept has them: the game's defaults
 	# for each tinted part (the node's extras, its metadata in Godot).
 	for name in TINTED:
 		c = refs[name]
 		obj[name.lower()] = "#%02x%02x%02x" % tuple(round(max(0.0, min(1.0, v)) * 255) for v in (c.x, c.y, c.z))
 	print("  faces: %s" % {n: region.count(n) for n in REGIONS})
-	print("  garment values: %s" % {n: region.count(n) for n in GARMENT_VALUES if n in region})
+	print("  cloth shades: %d points, %.2f..%.2f" % (len(shades), min(shades.values(), default=1.0), max(shades.values(), default=1.0)))
 	print("  palette: %s" % {n: swatches[n][0] for n in swatches})
 
 
-## body_gen's garment classes (GARMENT_CLASSES there, TASK 103): each a tinted region and its tint's multiplier,
-## written into the face's UV2 u (1 + u, human_body.gdshader) on the "hairline" layer, whose u is read only on a
-## hair cap (v 1 in the game); every other face keeps u 0, its tint as picked.
-GARMENT_VALUES = {"Tunic_band": ("Tunic", 0.32), "Tunic_seam": ("Tunic", 0.17), "Tunic_lit": ("Tunic", 1.28),
-	"Trousers_band": ("Trousers", 0.32), "Trousers_seam": ("Trousers", 0.17)}
+## The clothes' shade (TASK 103): each point of a tunic or trousers a multiplier of its tint, from its normal and
+## where it sits on the rest pose, written into the hairline layer's u (UV2.x, human_body.gdshader; off a hair cap
+## its v is 0 and the root reads none), smooth across the faces (the decimated body's faces are large: per face the
+## values read as patches, the first try's look). Deepest a side's fall (SIDE), the hem's (HEM, over HEM_SPAN), under the arm (UNDER), the inner leg
+## (INNER), the crotch and the back of the knee (FOLD); the shoulders' and yoke's tops lit (LIT); never under LEAST.
+SHADE_SIDE, SHADE_HEM, HEM_SPAN, SHADE_UNDER, SHADE_INNER, SHADE_FOLD, SHADE_LIT = 0.28, 0.25, 0.04, 0.30, 0.25, 0.18, 0.16
+SHADE_LEAST, SHADE_MOST = 0.6, 1.25
+CLOTHS = ("Tunic", "Trousers")
+
+
+def _ramp(a: float, b: float, x: float) -> float:
+	t = max(0.0, min(1.0, (x - a) / (b - a)))
+	return t * t * (3.0 - 2.0 * t)
+
+
+def cloth_shades(obj, base: list) -> dict:
+	"""Each tunic and trousers point's shade (vertex index: multiplier), human bodies only (a body in a tunic: an orc's
+	and a kobold's chests are bare, a kobold's limbs its "Trousers" tint unshaded)."""
+	if obj.name != "Body" or "Tunic" not in base:  # The worn pieces in the tint (a hood, a cloak) as they were.
+		return {}
+	try:
+		arm = armature()
+	except SystemExit:
+		return {}
+	J = {b.name: arm.matrix_world @ b.head_local for b in arm.data.bones}
+	if "upperarm_l" not in J or "hand_l" not in J:
+		return {}
+	mesh, W = obj.data, obj.matrix_world
+	N = W.to_3x3()
+	sh, wrist, neck = abs(J["upperarm_l"].x), abs(J["hand_l"].x), J["neck_01"].z
+	thigh, knee = J["thigh_l"].z, J["calf_l"].z
+	back = -axes(arm)[0]
+	of = {}
+	for poly, name in zip(mesh.polygons, base):
+		if name in CLOTHS:
+			for vi in poly.vertices:
+				of.setdefault(vi, name)
+	at = {vi: W @ mesh.vertices[vi].co for vi in of}
+	hem = min((c.z for vi, c in at.items() if of[vi] == "Tunic" and abs(c.x) < sh - 0.02), default=0.0)
+	out = {}
+	for vi, name in of.items():
+		c, n = at[vi], (N @ mesh.vertices[vi].normal).normalized()
+		v = 1.0
+		if name == "Tunic" and abs(c.x) > sh - 0.02:
+			v -= SHADE_UNDER * _ramp(-0.2, -0.85, n.z)
+			v -= SHADE_HEM * _ramp(wrist - 0.06, wrist - 0.02, abs(c.x))
+			v += SHADE_LIT * _ramp(0.4, 0.9, n.z) * (1.0 - _ramp(sh, sh + 0.14, abs(c.x)))
+		elif name == "Tunic":
+			v -= SHADE_SIDE * _ramp(0.6, 0.95, abs(n.x))
+			v -= SHADE_HEM * (1.0 - _ramp(hem, hem + HEM_SPAN, c.z))
+			v += SHADE_LIT * _ramp(0.2, 0.8, n.z) * _ramp(neck - 0.14, neck - 0.06, c.z)
+		else:
+			out_x = n.x if c.x >= 0.0 else -n.x
+			v -= SHADE_INNER * _ramp(-0.3, -0.9, out_x)
+			v -= SHADE_FOLD * _ramp(-0.3, -0.8, n.z) * _ramp(thigh - 0.14, thigh - 0.06, c.z)
+			v -= SHADE_FOLD * _ramp(0.4, 0.8, n.dot(back)) * (1.0 - _ramp(0.03, 0.07, abs(c.z - knee)))
+		out[vi] = round(max(SHADE_LEAST, min(SHADE_MOST, v)), 3)
+	return out
 
 
 ## A body built of named parts (tools/body_gen.py): each face's region is its
@@ -479,8 +533,7 @@ PART_COLOURS = {"Skin": "c49075", "Hair": "564135", "Tunic": "838065", "Trousers
 
 def colour_parts(obj) -> None:
 	names = [m.name.split(".")[0] if m else "" for m in obj.data.materials]
-	region = [names[p.material_index] if names[p.material_index] in REGIONS or names[p.material_index] in GARMENT_VALUES
-		else "Tunic" for p in obj.data.polygons]
+	region = [names[p.material_index] if names[p.material_index] in REGIONS else "Tunic" for p in obj.data.polygons]
 	refs = {k: Vector([int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]) for k, h in PART_COLOURS.items()}
 	dress(obj, region, refs)
 	print("  parts: %s" % {n: region.count(n) for n in REGIONS})
