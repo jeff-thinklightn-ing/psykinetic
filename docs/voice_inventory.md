@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3257)
+## Lines in the code (3258)
 
 ### companions (Pip, Wren, Nix) (756)
 
@@ -1475,7 +1475,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (674)
+### other (sim) (675)
 
 | | Line | Where |
 |---|---|---|
@@ -1793,6 +1793,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | [level] removed in %s (%d): %d saved entities removed, %d holding things, %d things laid on the ground, %d left where they were (no floor near) | `sim/relaid.gd` _remove() |
 |  | [level] removed in %s (%d): %d saved entities removed, %d holding things, %d kit things to the shop, %d players' things held for %d owners at the temple, %d of no known owner to the shop, %d laid on the ground | `sim/relaid.gd` _remove() |
 |  | , %d with an unknown destination laid on the ground | `sim/relaid.gd` _remove() |
+|  | %s at %d,%d | `sim/relaid.gd` _body_words() |
 |  | a chest's, unrecorded | `sim/relaid.gd` to_temple() |
 |  | [level] %s not shelled (%d): it loads with no shell at %s (an overlay copy?); nothing moved, it waits | `sim/relaid.gd` shell() |
 |  | %s@%d,%d | `sim/relaid.gd` shell() |
