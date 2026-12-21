@@ -75,6 +75,8 @@ const SERVICE_NAMES := {"care": "Healing", "bless": "Blessing", "reforge": "Rema
 const WORK_VERBS := {"bless": "Bless", "reforge": "Remake", "mend": "Mend"}
 ## The counter's title by its kind (CounterPanel's before 765).
 const COUNTER_TITLES := {"temple": "The temple's counter", "shop": "The smith's counter"}
+## A temple's counter with nothing to bless (a bare pack): its one line in the goods head's place, never a shop's "Goods" over nothing.
+const TEMPLE_BARE_LINE := "Nothing you carry can be blessed here."
 ## The "why" a barter, trade, counter or shop answer carries when nobody fronts the shop counter (economy's fronted-counter rule, 560 amended,
 ## unlanded: a key, no words): the window shuts on it, silent (765 amended, TASK 74), and a press on a counter opens none.
 const UNATTENDED := "unattended"
@@ -2400,6 +2402,12 @@ func _layout_store() -> bool:
 	return _open and trades and not talks and not _counter_work() and care().is_empty()
 
 
+## "temple" while the window is a temple's counter with no work rows (the store layout carries it: nothing of a bare pack to bless), else
+## "": that window takes its kind's title and says what is done there. A shop's own chest with no rows stays "The shop" (see _counter_work).
+func _bare_temple() -> String:
+	return "temple" if _open and str(counter.get("kind", "")) == "temple" and not _has_work_rows() else ""
+
+
 ## Whether the counter message has any work to show: jobs, work in hand or work ready. A store's own chest is told as a
 ## counter of kind "shop" too, with none of them (economy's fish_home tour, v0.1.210: its window was titled "The smith's
 ## counter"): that is no counter work, and neither the title nor the layout follows it.
@@ -2509,8 +2517,8 @@ func _store_state() -> Dictionary:
 	elif not near:
 		foot = STEP_CLOSER
 		refused = true
-	return {"title": title_words(merchant, ""), "trusted": data.get("trusted") == true, "tabs": tabs, "remake": remake,
-		"goods_head": ("%s's goods" % merchant if not merchant.is_empty() else "Goods") if not giving else "",
+	return {"title": title_words(merchant, _bare_temple()), "trusted": data.get("trusted") == true, "tabs": tabs, "remake": remake,
+		"goods_head": TEMPLE_BARE_LINE if not _bare_temple().is_empty() else (("%s's goods" % merchant if not merchant.is_empty() else "Goods") if not giving else ""),
 		"goods": goods, "mine_head": "Your pack", "mine": mine, "gold": purse,
 		"lines": _donate_lines(), "foot": foot, "refused": refused,
 		"load_share": ((player.load_arms + player.load_body) / maxf(World.load_capacity(player), 0.001)) if is_instance_valid(player) else 0.0,

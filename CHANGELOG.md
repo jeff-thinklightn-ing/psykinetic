@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Towns: the temple's counter opens under its own name, and when you carry nothing it can bless it says so (765 amended (7)).
 - At a jog, you, your companion and the townsfolk lean forward into the stride, the body giving a little at every footfall (977 amended (3)).
 - A foe you or your companion strike stays in reach and fights back; a shove, a shield bash, a charge or a throw moves a body (989).
 - Towns: in the Mughouse, the windowless hired rooms upstairs and the attic each have a candle on a stand, lit at night (946 amended (8)).

@@ -79,6 +79,7 @@ func _ready() -> void:
 	_test_practice_bars()
 	await _test_gains()
 	await _test_store_chips()
+	await _test_temple_bare()
 	await _test_trade_float()
 	_test_find_window()
 	_test_seam_click()
@@ -3953,6 +3954,46 @@ func _test_store_chips() -> void:
 	view._close.pressed.emit()
 	_check(not panel.is_open(), "the close mark closes the window, as Esc does")
 	panel.close()
+
+
+## A temple's counter with nothing to bless (playtest, v0.1.265: an empty window titled "The shop" with "Goods" over nothing): the window takes
+## the counter's title and one line in the goods head's place; a shop's own chest with no rows stays the shop's window.
+func _test_temple_bare() -> void:
+	print("\n== a temple's counter with no work: its title, one line, never a shop's look ==")
+	var panel: BarterPanel = _main.barter_panel
+	if panel == null:
+		print("  (no window in this scene: its checks skipped)")
+		return
+	var kept_other: GridEntity = _main.pack_panel.other
+	_main.pack_panel.other = null
+	var temple := Chest.new()
+	temple.temple = true
+	temple.name = "Counter_temple_bare"
+	_main.add_child(temple)
+	var path := str(temple.get_path())
+	panel.open(temple, "")
+	panel.show_barter({"shop": "", "town": "Umbrage", "gold": 3, "goods": [], "buys": {}, "fenced": {}, "pack": [], "why": ""})
+	panel.show_counter({"counter": path, "kind": "temple", "why": "", "waiting": [], "working": [], "jobs": []})
+	for i in 3:
+		await get_tree().process_frame
+	var state: Dictionary = panel._store_state()
+	_check(state["title"] == "The temple's counter" and state["goods_head"] == BarterPanel.TEMPLE_BARE_LINE,
+		"a temple's counter with no rows: its title and its line, not the shop's (%s, %s)" % [state["title"], state["goods_head"]])
+	_check(panel._store_view != null and panel._store_view.goods_head_shown() == BarterPanel.TEMPLE_BARE_LINE, "the line stands where the goods head stood")
+	panel.close()
+	var shop := Chest.new()
+	shop.shop = true
+	shop.name = "Counter_shop_bare"
+	_main.add_child(shop)
+	panel.open(shop, "")
+	panel.show_barter({"shop": "", "town": "Umbrage", "gold": 3, "goods": [], "buys": {}, "fenced": {}, "pack": [], "why": ""})
+	panel.show_counter({"counter": str(shop.get_path()), "kind": "shop", "why": "", "waiting": [], "working": [], "jobs": []})
+	state = panel._store_state()
+	_check(state["title"] == "The shop" and state["goods_head"] == "Goods", "a shop's own chest with no rows is still the shop's window (%s, %s)" % [state["title"], state["goods_head"]])
+	panel.close()
+	temple.queue_free()
+	shop.queue_free()
+	_main.pack_panel.other = kept_other
 
 
 ## A trade's float and the store window's foot (852; the coordinator): the server's "Bought ... for N gold"
