@@ -246,22 +246,30 @@ CLIPS["People_Sprint_Short_Loop"] = dict(CLIPS["Sprint_Short_Loop"], untwist=PEO
 # the hips sink, a frame behind them. The arms closed in (these ARMS take the place of 953 amended (2)'s above): the
 # elbow bent BEND +- BEND_SWING (never near straight), the hand at the back just behind the top of the hip. The sprint keeps its lean and its legs (Sprint_Short's, the foes'),
 # so its pelvis too.
-PEOPLE_JOG_LEAN = 5.0
-PEOPLE_JOG_LEAN_NECK = 4.0
+# TASK 100 (977 amended (3); Jeff's run report of 11-17 still open on v0.1.265): the jog leaned further (LEAN 5 to 9,
+# AHEAD 0.02 to 0.03, the neck back 4 to 7: the trunk's mean 12.3 to 15.9 degrees, his goblin's 19.0), and given at each
+# landing alike: the jog's own settle PEOPLE_JOG_SETTLE over spine_01..03 (PEOPLE_JOG_SETTLE_SPREAD) and run_body's
+# "even" (the stock trunk's once-a-stride pitch taken out: 4.7 and 2.0 degrees a step before, 5.2 and 5.1 after); the
+# arms' center 5.5 further back, the hand kept behind the hip; "unroll" read off the leaned pose and "hold_head", so the
+# lean adds no side-to-side roll to the shoulders or turn to the head.
+PEOPLE_JOG_LEAN = 9.0
+PEOPLE_JOG_LEAN_NECK = 7.0
 PEOPLE_JOG_PELVIS = 5.0
 PEOPLE_JOG_UNROLL = 0.4
 PEOPLE_SPRINT_UNROLL = 0.6
 PEOPLE_RUN_SETTLE = 3.0
+PEOPLE_JOG_SETTLE = 12.0
+PEOPLE_JOG_SETTLE_SPREAD = (0.3, 0.4, 0.3)
 PEOPLE_RUN_SHOULDERS = 4.0
 PEOPLE_RUN_SETTLE_LAG = 1
-PEOPLE_JOG_AHEAD = 0.02
+PEOPLE_JOG_AHEAD = 0.03
 PEOPLE_JOG_HIPS_DOWN = 0.02
-PEOPLE_JOG_ARMS = {"center": -42.5, "swing": 22.5, "bend": 90.0, "bend_swing": 15.0, "out": 12.0, "inward": 4.0}
+PEOPLE_JOG_ARMS = {"center": -48.0, "swing": 22.5, "bend": 90.0, "bend_swing": 15.0, "out": 12.0, "inward": 4.0}
 PEOPLE_SPRINT_ARMS = {"center": -53.0, "swing": 19.8, "bend": 90.0, "bend_swing": 35.0, "out": 13.0, "inward": 4.0}
 CLIPS["People_Jog_Short_Loop"] = dict(CLIPS["People_Jog_Short_Loop"], arms=PEOPLE_JOG_ARMS, hips_up=-PEOPLE_JOG_HIPS_DOWN, body={
 	"lean": PEOPLE_JOG_LEAN, "ahead": PEOPLE_JOG_AHEAD, "neck": PEOPLE_JOG_LEAN_NECK,
-	"yaw": PEOPLE_JOG_PELVIS, "unroll": PEOPLE_JOG_UNROLL, "settle": PEOPLE_RUN_SETTLE, "shoulders": PEOPLE_RUN_SHOULDERS,
-	"settle_lag": PEOPLE_RUN_SETTLE_LAG})
+	"yaw": PEOPLE_JOG_PELVIS, "unroll": PEOPLE_JOG_UNROLL, "settle": PEOPLE_JOG_SETTLE, "shoulders": PEOPLE_RUN_SHOULDERS,
+	"settle_lag": PEOPLE_RUN_SETTLE_LAG, "settle_spread": PEOPLE_JOG_SETTLE_SPREAD, "even": True, "hold_head": True})
 CLIPS["People_Sprint_Short_Loop"] = dict(CLIPS["People_Sprint_Short_Loop"], arms=PEOPLE_SPRINT_ARMS, body={
 	"unroll": PEOPLE_SPRINT_UNROLL, "settle": PEOPLE_RUN_SETTLE, "shoulders": PEOPLE_RUN_SHOULDERS, "settle_lag": PEOPLE_RUN_SETTLE_LAG})
 # The run's variation (977; Jeff, 11-17: "throwing in a some slight variation into movement so it's not just a strict
@@ -1907,6 +1915,17 @@ class Rig:
 					rolled = self.pose(P(base, t, frame_turns, move=move))["neck_01"].to_3x3().normalized().to_quaternion()
 					axis, angle = (plain @ rolled.inverted()).to_axis_angle()
 					frame_turns.append(("neck_01", Vector(axis), math.degrees(angle)))
+				if clip["body"].get("hold_head"):
+					# TASK 100: the head's bearing held to the stock's: the jog's lean and settle, pitched on a trunk
+					# that yaws with the stride, turned the head's facing 3.3 degrees side to side against the pack's
+					# 2.1; the neck turned back about the vertical by what they added (its pitch untouched).
+					now = self.pose(P(base, t, frame_turns, move=move))["Head"]
+					was = stock["Head"]
+					ahead_v = Vector((0.0, -1.0, 0.0))
+					c = max(range(3), key=lambda k: abs(was.col[k].xyz.dot(ahead_v)))
+					sign = 1.0 if was.col[c].xyz.dot(ahead_v) >= 0.0 else -1.0
+					facing = lambda m: math.atan2(m.col[c].xyz.x * sign, -m.col[c].xyz.y * sign)
+					frame_turns.append(("neck_01", TURN, -math.degrees(facing(now) - facing(was))))
 			if rise != 1.0 or floor is not None:
 				for side, sign in (("l", 1.0), ("r", -1.0)):
 					lift = max(0.0, floor - stock["ball_" + side].translation.z) if floor is not None else 0.0
@@ -2229,8 +2248,8 @@ def run_body(rig, clip: dict, base: str, times: list, heights: list) -> list:
 	"ahead" m over the feet (the line from the planted ankle through the hips to the shoulders tipped as one, the
 	feet kept where the base and the stance plan put them), the neck back by "neck"; the pelvis turned "yaw" degrees
 	each way about the vertical with its own thigh (the right hip forward as the right thigh is), the spine taking it
-	back so the shoulders keep their line; "unroll" that share of the shoulders' side-to-side roll (the stock's, about
-	its mean) taken back over spine_01 to spine_03, the neck turning by exactly what that gave it so the head keeps
+	back so the shoulders keep their line; "unroll" that share of the shoulders' side-to-side roll (the stock's as
+	leaned by "lean", about its mean) taken back over spine_01 to spine_03, the neck turning by exactly what that gave it so the head keeps
 	its bearing and pitch (segment_poses); and the settle: the
 	upper back pitched "settle" degrees further forward and the clavicles let down "shoulders" degrees as the hips
 	sink to their lowest (mid-stance), "settle_lag" frames behind them, the neck taking the pitch back."""
@@ -2243,10 +2262,27 @@ def run_body(rig, clip: dict, base: str, times: list, heights: list) -> list:
 	sink = [(middle - heights[(i - lag) % cycle]) / (high - low) * 2.0 if high > low else 0.0 for i in range(len(times))]
 	rolls = []
 	for t in times:
-		stock = rig.posed(base, t)
+		# The roll "unroll" takes back is read off the pose leaned as this body leans it (TASK 100): the pack's
+		# shoulders yawing on a trunk tipped 9 degrees roll more than the stock's upright one (15.3 degrees about
+		# the mean against 11.6 when read off the stock), and the stock's roll alone left that unmet.
+		stock = rig.pose(P(base, t, [("pelvis", LIFT, -body.get("lean", 0.0))])) if body.get("lean") else rig.posed(base, t)
 		sh = stock["upperarm_l"].translation - stock["upperarm_r"].translation
 		rolls.append(math.degrees(math.atan2(sh.z, math.hypot(sh.x, sh.y))))
 	roll_mean = sum(rolls[:cycle]) / cycle
+	# "even" (TASK 100): the stock trunk's pitch (the pelvis to the neck, forward of upright) once a stride taken out, its
+	# first harmonic over the cycle, so the two steps give alike (the pack's jog dips on one step only: 4.8 degrees
+	# against 3.0); its twice-a-stride part, the give at each landing, kept.
+	even = [0.0] * len(times)
+	if body.get("even"):
+		pitches = []
+		for t in times[:cycle]:
+			stock = rig.posed(base, t)
+			line = stock["neck_01"].translation - stock["pelvis"].translation
+			pitches.append(math.degrees(math.atan2(-line.y, line.z)))
+		c = sum(p * math.cos(2.0 * math.pi * k / cycle) for k, p in enumerate(pitches)) * 2.0 / cycle
+		d = sum(p * math.sin(2.0 * math.pi * k / cycle) for k, p in enumerate(pitches)) * 2.0 / cycle
+		even = [c * math.cos(2.0 * math.pi * k / cycle) + d * math.sin(2.0 * math.pi * k / cycle) for k in range(len(times))]
+		print("EVEN %s: the stock trunk's once-a-stride pitch %.2f degrees each way, taken out" % (base, math.hypot(c, d)))
 	out = []
 	for i in range(len(times)):
 		yaw = body.get("yaw", 0.0) * right[i]
@@ -2256,7 +2292,9 @@ def run_body(rig, clip: dict, base: str, times: list, heights: list) -> list:
 		turns = [("pelvis", LIFT, -body.get("lean", 0.0)), ("pelvis", TURN, yaw)]
 		for k in (1, 2, 3):
 			turns.append(("spine_0%d" % k, TURN, -yaw / 3.0))
-		turns += [("spine_02", LIFT, -pitch), ("neck_01", LIFT, body.get("neck", 0.0) + pitch), ("clavicle_l", TILT, drop), ("clavicle_r", TILT, -drop)]
+		spread = body.get("settle_spread", (0.0, 1.0, 0.0))  # The settle's share on spine_01..03 (the sprint's all on spine_02).
+		turns += [("spine_0%d" % (k + 1), LIFT, (even[i] - pitch) * spread[k]) for k in range(3) if spread[k]]
+		turns += [("neck_01", LIFT, body.get("neck", 0.0) + pitch), ("clavicle_l", TILT, drop), ("clavicle_r", TILT, -drop)]
 		out.append((turns, [("spine_0%d" % k, TILT, roll / 3.0) for k in (1, 2, 3)] if roll else []))
 	return out
 

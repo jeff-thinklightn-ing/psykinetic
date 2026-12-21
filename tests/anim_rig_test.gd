@@ -3082,14 +3082,17 @@ static func _relax_least(tips: Array) -> float:
 ## 0.23 m), its hands as high over the hips as Jog_Short's and under the shoulder; a person's rig plays
 ## it for "Jog_Short" and reads it so, a body with no people's stance plays Jog_Short. Read off the
 ## tracks on the bone chain (8 samples a cycle), man and woman.
-const PEOPLE_JOG_LEAN_LEAST := 18.0
-const PEOPLE_JOG_LEAN_MOST := 23.0
-const PEOPLE_JOG_LEAN_PEAK := 26.0
+## TASK 100 (977 amended (3)) moved it again with the lean from 5 to 9: the mean 19.8 to 23.1, the peak 23.0 to 25.9; and
+## the hips' path off Jog_Short's (PEOPLE_JOG_ACROSS) 0.028 to 0.039 m with "ahead" 0.02 to 0.03, the hips put further
+## over the feet on purpose.
+const PEOPLE_JOG_LEAN_LEAST := 21.5
+const PEOPLE_JOG_LEAN_MOST := 24.5
+const PEOPLE_JOG_LEAN_PEAK := 27.0
 const JOG_LEAN_STOCK := 22.0
 const PEOPLE_JOG_HEAD := 5.0
 const PEOPLE_JOG_FEET := 0.04
 const PEOPLE_JOG_UNDER := 0.005
-const PEOPLE_JOG_ACROSS := 0.03
+const PEOPLE_JOG_ACROSS := 0.045
 const PEOPLE_JOG_BOB_MOST := 0.15
 ## The stride row (Jeff, 11-11: "the walk looks like skipping"; the coordinator's (b), 11-16: the skip was the
 ## hang): every key of Jog_Short's kept (its length), the planted toe's pace within PEOPLE_JOG_PACE m/s of the gait
@@ -3761,8 +3764,10 @@ func _test_run_arms() -> void:
 ## share of it, at 1/60 s); stood again after the run, every arm bone within POSTURE_STAND of a body that never ran.
 ## 977: the rest of the posture at AnimRig.POSTURE_GAIT_BODY in a gait and whole again at rest, so the run's lean is
 ## part of the bend, not on top of it: the man's jog's trunk (the hips to the shoulders' middle, its mean) within
-## POSTURE_JOG_TRUNK degrees of v0.1.231's (POSTURE_JOG_TODAY: the posture whole, the run upright).
-const POSTURE_JOG_TRUNK := 2.0
+## POSTURE_JOG_TRUNK degrees of v0.1.231's (POSTURE_JOG_TODAY: the posture whole, the run upright). TASK 100 (977 amended
+## (3)): the plain jog leans 3.6 degrees more, and a bent body's jog with it (the slouch 14.8 to 18.4, the stoop 20.8 to
+## 24.4), so the band 2 to 3 degrees of v0.1.231's.
+const POSTURE_JOG_TRUNK := 3.0
 const POSTURE_JOG_TODAY := {"Posture_Stooped": 22.7, "Posture_Slouch": 16.2}
 const POSTURE_RUN_SIDE := 0.06
 const POSTURE_HANDS_R := -0.9
@@ -4013,7 +4018,13 @@ func _test_people_jog() -> void:
 ## steady while the trunk works). A foot is planted while its sole (the lower of its toe's and its ankle's height from
 ## rest) is within 2 cm of its own lowest; its stance the longest such run.
 const RUN_BODY_SAMPLES := 96
-const RUN_TRUNK := Vector2(11.0, 14.0)
+## TASK 100 (Jeff, 11-17: "running adjust the center of gravity forward"; the coordinator, 12-20: between v0.1.265's 12.3 and
+## his goblin's Jog_Fwd at 19.0): the lean 14.5 to 17.5 on the mean. And the give (RUN_GIVE): at each step the trunk swinging
+## at least RUN_GIVE degrees from its most upright to its most forward (the goblin's 6.8 and 4.8, v0.1.265's 4.7 and 2.0),
+## the two steps within RUN_GIVE_ALIKE of each other (a trunk that dips on one step only reads as a limp).
+const RUN_TRUNK := Vector2(14.5, 17.5)
+const RUN_GIVE := 4.0
+const RUN_GIVE_ALIKE := 1.0
 const RUN_MID_STANCE := 9.0
 const RUN_TOUCHDOWN := 0.27
 const RUN_SETTLE_MORE := 0.005
@@ -4069,6 +4080,16 @@ func _test_run_body() -> void:
 		var trunk: float = mean.call(s["trunk"])
 		if trunk < RUN_TRUNK.x or trunk > RUN_TRUNK.y:
 			bad.append("the trunk %.1f" % trunk)
+		# The give, a step at a time: from each of the hips' two lowest, half a cycle of the trunk's swing.
+		var hips_low: int = (s["hips"] as Array).find((s["hips"] as Array).min())
+		var gives := []
+		for step in 2:
+			var part := []
+			for k in n / 2:
+				part.append(s["trunk"][(hips_low + step * n / 2 + k) % n])
+			gives.append(part.max() - part.min())
+		if gives.min() < RUN_GIVE or absf(float(gives[0]) - float(gives[1])) > RUN_GIVE_ALIKE:
+			bad.append("the give %.1f and %.1f" % [gives[0], gives[1]])
 		var stances: Array[String] = []
 		var feet := {}
 		for side in ["L", "R"]:
@@ -4142,8 +4163,8 @@ func _test_run_body() -> void:
 		var pitch: float = span.call(s["pitch"])
 		if pitch > RUN_HEAD_PITCH:
 			bad.append("the head's pitch %.1f" % pitch)
-		print("  %s: trunk %.1f to %.1f, mean %.1f deg; %s; up travel hips %.3f, shoulders %.3f m, settled lowest on the hips %.0f and %.0f ms after the hips' lowest; head pitch %.1f deg" % [
-			build[0], (s["trunk"] as Array).min(), (s["trunk"] as Array).max(), trunk, "; ".join(stances), hips_up, shoulders_up, lags[0] * 1000.0, lags[1] * 1000.0, pitch])
+		print("  %s: give %.1f and %.1f deg; trunk %.1f to %.1f, mean %.1f deg; %s; up travel hips %.3f, shoulders %.3f m, settled lowest on the hips %.0f and %.0f ms after the hips' lowest; head pitch %.1f deg" % [
+			build[0], gives[0], gives[1], (s["trunk"] as Array).min(), (s["trunk"] as Array).max(), trunk, "; ".join(stances), hips_up, shoulders_up, lags[0] * 1000.0, lags[1] * 1000.0, pitch])
 		_check(bad.is_empty(), "%s: the jog leans from its feet, the body over the planted foot, the shoulders settling after the hips, the gaze steady (%s)" % [build[0], "; ".join(bad)])
 		model.free()
 	_check(alike.is_empty(), "the jog's two feet alike: the left lands half a cycle from the right, its touchdown and mid-stance where the right's are within a sample (%s)" % "; ".join(alike))
