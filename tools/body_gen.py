@@ -1081,11 +1081,16 @@ BEARD_REACH = 0.007
 BEARD_HANG = 0.056
 ## Its front leans forward of upright by this (degrees), so the tip stands forward of the chin, not on the throat.
 BEARD_LEAN = 15.0
+## The long beard over a built head: this share of each of BEARD_LONG_DROPS (see built_beard).
+BEARD_LONG_OVER_BUILT = 0.75
+## Its front this much further forward than BEARD_LONG_DROPS has it, and this deep front to back, to the clothes.
+BEARD_LONG_PROUD = 0.020
+BEARD_LONG_DEPTH = 0.045
 ## Its depth front to back under the chin and at the tip (art-kit 11-14: a body in profile, a shadow under it).
 BEARD_DEPTH = (0.030, 0.015)
 
 
-def built_beard(J: dict, full: bool) -> list:
+def built_beard(J: dict, full: bool, long: bool = False) -> list:
 	"""A beard over a built head (decision 910): ear to ear, its rows laid on the head's own surface by
 	ray casts from the head's middle (so it follows the jaw line, the chin and the lips as built), [out] a
 	finger's depth over them, a thin sheet: under the jaw and the chin's underside (the full beard a little
@@ -1151,10 +1156,21 @@ def built_beard(J: dict, full: bool) -> list:
 		chin = low_front[3]
 		spade = []
 		lean = math.tan(math.radians(BEARD_LEAN))
-		for share, narrow in ((1.0, 0.30), (0.5, 0.65)):
-			drop = BEARD_HANG * share
-			depth = BEARD_DEPTH[0] + (BEARD_DEPTH[1] - BEARD_DEPTH[0]) * share  # Thick under the chin, less at the tip.
-			row_front = [Vector((bone.x + (q.x - bone.x) * narrow, chin.y - drop * lean, chin.z - drop)) for q in low_front]
+		if long:
+			# The long beard (the men's outline row, 11-16): BEARD_LONG_DROPS past the jaw onto the chest, broader
+			# than the chin, as over the ring head; its rows' widths 0.8 of theirs over the jaw row's (as wide as the ring head's).
+			# Measured from under the chin (lower than the ring head's chin ring), BEARD_LONG_OVER_BUILT of each
+			# drop puts the tip where the ring head's was (1.315 m on human_m).
+			# Its front BEARD_LONG_PROUD further forward and BEARD_LONG_DEPTH deep, back to the clothes, so a profile
+			# shows a beard, not a plate standing off the chest (the first take, 1.5 cm proud and 1.5 to 3 cm deep, did).
+			drops = [(drop * BEARD_LONG_OVER_BUILT, narrow * 0.8, fwd + BEARD_LONG_PROUD, BEARD_LONG_DEPTH)
+				for drop, narrow, fwd in BEARD_LONG_DROPS]
+		else:
+			drops = [(BEARD_HANG * share, narrow, BEARD_HANG * share * lean,
+				BEARD_DEPTH[0] + (BEARD_DEPTH[1] - BEARD_DEPTH[0]) * share)  # Thick under the chin, less at the tip.
+				for share, narrow in ((1.0, 0.30), (0.5, 0.65))]
+		for drop, narrow, fwd, depth in drops:
+			row_front = [Vector((bone.x + (q.x - bone.x) * narrow, chin.y - fwd, chin.z - drop)) for q in low_front]
 			spade.append(row_front + [q + Vector((0, depth, 0)) for q in reversed(row_front)])
 		for r in spade:
 			p.add(r)
@@ -1862,7 +1878,7 @@ def beard(J: dict, full: bool, long: bool = False) -> list:
 	"""A beard over the jaw, ear to ear: from under the jaw (short) or a hanging point below
 	the chin (full) up to the sideburns and the moustache, as the head's own rings, out."""
 	if PEOPLE == "human" and HEAD != "rings":
-		return built_beard(J, full)
+		return built_beard(J, full, long)
 	p = Part("Beard", "Hair", rigid="Head")
 	rings = head_rings(J)
 	axis = J["Head"] + Vector((0, -0.004, 0))

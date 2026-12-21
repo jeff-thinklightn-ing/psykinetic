@@ -19,9 +19,10 @@ characters/human_m.blend, characters/human_f.blend
                          tools/body_gen.py on the Quaternius Universal Animation Library's own
                          skeleton (CC0; stood 1.75 m and 1.66 m), no mesh from elsewhere:
                            blender -b -P tools/body_gen.py -- build/ual_extract/UAL1.glb <out>.glb [--sex female]
-                         (the woman with --head file:art/models/characters/head_f.json, decision 910:
-                         her head made by hand in Blender from art-kit's A woman: characters/head_f.blend,
-                         written to head_f.json by tools/export_head.py)
+                         (with --head file:art/models/characters/head_m.json for the man and head_f.json
+                         for the woman, decision 910: each head made by hand in Blender from art-kit's A
+                         man and A woman: characters/head_m.blend and head_f.blend, written to the .json
+                         by tools/export_head.py)
                          a body (1,526 triangles) and the parts a person may wear, each its own mesh
                          on the skeleton (Hair_Cropped, Hair_Bound, Hair_Long, Beard_Short,
                          Beard_Full, Hood, Hat_Brimmed, Apron), each with seven shape keys (lean,
