@@ -426,7 +426,8 @@ func _test_turn_back() -> void:
 
 
 ## A jog and a stop: she stands within STOP behind him, a true stand. From
-## still, 555's start band: she sets off only once he is heel.start off.
+## still: a band of START or less (cooling or warmer) sets off with him (TASK 101); a wary
+## band, 555's: she sets off only once he is heel.start off.
 func _test_stop() -> void:
 	print("\n== a jog and a stop: a true stand; from still she waits for the start band ==")
 	var him := _player()
@@ -446,7 +447,9 @@ func _test_stop() -> void:
 		var behind := Heel.ahead_of(pet.tile - him.tile, u) <= 0
 		_check(World.distance(pet.tile, him.tile) <= Heel.STOP and behind and stood.all(func(r: Dictionary) -> bool: return r["her"] == at),
 			"%s: he stops, she stands within STOP behind him (%s, he at %s) and stays" % [w, pet.tile, him.tile])
-		# From still: settled behind him, he walks off; her first step not before he is start off.
+		# From still: settled behind him, he walks off. A band no wider than START (cooling or warmer, TASK 101):
+		# she sets off with him, once a footstep of his is hers, never later than the band. A wider band
+		# (wary or colder, 555): her first step not before he is start off.
 		var first := -1
 		var log2: Array = []
 		for i in 30:
@@ -454,7 +457,21 @@ func _test_stop() -> void:
 			if pet.tile != at:
 				first = World.distance(at, him.tile)
 				break
-		_check(first >= pet.heel.start, "%s from still: she sets off with him %d off (start %d)" % [w, first, pet.heel.start])
+		_check(first >= 1 and first <= pet.heel.start, "%s from still: she sets off with him, %d off (start %d, TASK 101: no later)" % [w, first, pet.heel.start])
+		_idle(him, pet, 25)
+		var step_was: String = pet.bond_step
+		pet.bond_step = "wary"  # Its band from 555's table (companion_traits' loyalty.heel_start), as a cooled bond's.
+		_place(him, pet, c, c - u)
+		_idle(him, pet, 20)
+		at = pet.tile
+		first = -1
+		for i in 40:
+			_jog(him, pet, w, 1, log2)
+			if pet.tile != at:
+				first = World.distance(at, him.tile)
+				break
+		_check(first >= pet.heel.start, "%s from still, a wary band: she sets off with him %d off (start %d, 555)" % [w, first, pet.heel.start])
+		pet.bond_step = step_was
 		_idle(him, pet, 25)
 
 

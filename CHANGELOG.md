@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Companions: your companion sets off with you as you start walking, unless keeping a distance from you, hanging back or walking apart (485 amended (9)).
 - Every man you meet, and you if you play one, has a face with eyes, a nose, lips, brows and ears, a beard lying along the jaw, and a long beard hanging down onto the chest (910 amended (1)).
 - Companions: when you first arrive, your companion greets you as the place's name fades (929 amended (3)).
 - Towns: the temple's counter opens under its own name, and when you carry nothing it can bless it says so (765 amended (7)).

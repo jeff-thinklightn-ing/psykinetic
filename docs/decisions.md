@@ -17739,6 +17739,29 @@ companion_test's own-pace row reads her own as base_ticks (it read the
 move_ticks a paced step of the check before had left). Server only; protocol
 unchanged; no new class_name.
 
+485 amended (9): she sets off with him (the script's label; the coordinator's TASK 101,
+Jeff 11-11 "when a companion follows they don't follow smoothly" and 11-17 "companion trails you still in
+a zig zag"; K3 of 485 amended (7)). Physics' follow101 tour, joined on saturn (wilds at noon, open ground,
+100 s of a road walked, turned, stopped and started by clicks and keys) on main's c6b7ed7cd: her stands of
+0.2 s or more while he walked came to 13.4 s, every one at a start of his, the most of them 555's start band
+(the server's trace: 103 of her 156 standing ticks while he moved, settled within it). Heel.sets_off_with:
+a band no wider than START (a bond cooling or warmer: companion_traits' loyalty.heel_start names only
+devoted, 2, and wary or colder, 5) sets off once he moves on away from her (she behind his centre along his
+heading) and a footstep of his is hers (_footstep); before, she stood till he was start off. A wider band
+(wary, sullen, apart) waits as before, one of 555's signs of a cooled bond (companions). Her first step
+after he sets off (Heel._his_start) may be onto his last cell, a cell back from him (_close_in,
+_close_step): one step ahead of her (_with, not _yet_to_cross), he past his own cell's centre along his
+heading and at CLOSE_IN_PACE (0.8) of his walk or more, so she sets off with his first cell, not standing
+till his second; every later step his footsteps a cell further back, as ever (a cell behind him the whole
+walk ended her a cell off him at 4 of heel_test's 80 plain stops, and on a turn back stepped her on and off
+his line through the fall-in's bounce guard). Only Companion's Heel (falls_in): an escort's steps as on main,
+cell for cell. The tour on the take: her stands 8.7 s; moving 85% of his walking time (76%); her steps that
+turn 22% (27%; his 11% and 14%); behind him mean 2.75 cells, p90 3.68 (2.95, 4.05); off his drawn path mean
+0.18, p90 0.73 (0.27, 0.96). Her clip changes are his stops and starts (26 a minute, his 25). Not here: a
+place beside his line ("to one side", the client's ride, 655: designed first), her turns in Umbrage's lanes.
+tests/heel_test: from still, a band of START sets off with him no later than its band; a wary bond (5)
+not before he is 5 off. Server only; protocol unchanged; no levels/ file; no new class_name.
+
 Amended (Jeff: "no birds at night, maybe owls bats"): birds belong to the
 day only. The drips' take with birds (freesound 841641) is dropped, and the
 deep night bed's owl-dense takes (475376, 151241) are replaced by two quiet

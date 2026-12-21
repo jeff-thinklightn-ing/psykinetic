@@ -79,6 +79,9 @@ const FALL_IN_SPEED := 2.0
 ## Her paced step time against his while she has fallen more than STOP + 1
 ## behind him (task 4): a little quicker, never under her own (base_ticks).
 const CATCH_UP := 0.9
+## Her close-in step onto his last cell (TASK 101, _close_step) only while he walks at this share of his
+## walk's pace or more: a walk's end slows him (a route's last cell), and stepping then ended her a cell off him.
+const CLOSE_IN_PACE := 0.8
 ## The tick follow last set her pace (Companion._sim_tick unpaces once it is stale).
 var paced_tick := -1
 ## She has set off after the leader and not yet closed in.
@@ -120,6 +123,14 @@ var _stretched := false
 ## coming back at her is in her path again.
 var _rejoin := false
 var _rejoin_way := Vector2i.ZERO
+## He moves on away from her this tick and she has not stepped since he set off (TASK 101): his last cell,
+## the one a cell back from him, is a footstep she may take, so she sets off with his first cell, not
+## standing till his second. Her first step only: then his footsteps a cell further back, as ever, so a
+## stop at any tick ends her STOP off him.
+var _close_in := false
+## The tick he last set off from a stand (moving after not moving; TASK 101), and whether he moved last tick.
+var _his_start := -1
+var _he_moved := false
 ## Goals found with no way, each to the tick it may be tried again, and the
 ## tick before which she asks for no way at all (685 amended).
 var _no_way: Dictionary[Vector2i, int] = {}
@@ -208,6 +219,12 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 			_trail.clear()  # A jump (a link, a respawn): no footsteps to follow.
 		_leader_at = leader.tile
 		_leader_moved = World.tick
+	var he_moves := moving(leader)
+	if he_moves and not _he_moved:
+		_his_start = World.tick
+	_he_moved = he_moves
+	if not catching_up and sets_off_with(body, leader):
+		catching_up = true
 	# In a doorway, or on the other side of a building's walls from the
 	# leader (they went in, or out): she moves, however near (391).
 	var astray := Companion.door_cells().has(body.tile) or Companion._inside_of(body.tile) != Companion._inside_of(leader.tile)
@@ -287,6 +304,7 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 	# else a heel cell, kept while it serves.
 	_falling = falls_in and _passed and not astray and moving(leader) \
 			and (Vector2(body.tile) - World.body_centre(leader)).dot(_heading(leader).normalized()) < -0.001
+	_close_in = falls_in and moving(leader) and (Vector2(body.tile) - World.body_centre(leader)).dot(_heading(leader).normalized()) < -0.001
 	var footstep := _footstep(body, leader, avoid) if walking_on(leader) else NONE
 	_fall_goal = footstep if _falling else NONE
 	if footstep != NONE:
@@ -432,6 +450,40 @@ static func moving(leader: GridEntity) -> bool:
 	return World.tick <= leader.step_until + 1.0 and leader.step_velocity != Vector2.ZERO
 
 
+## Whether [param body], settled within her start band, sets off with [param leader] now
+## (TASK 101): a band no wider than START (a bond cooling or warmer: heel_start names only devoted, 2, and wary or colder, 5) and he moving on away from her
+## (she behind his centre along his heading), once a footstep of his is hers to take (_footstep,
+## his last cell a step ahead of her among them: settled beside him, she is still a cell off him after
+## his first). The band alone stood her 0.3 to 0.8 s at each start while he walked off, two thirds of
+## her stands while he moved (physics' follow101 tour, joined on v0.1.265); a wider band (wary or
+## colder, 555) keeps it.
+func sets_off_with(body: GridEntity, leader: GridEntity) -> bool:
+	if not falls_in or start > START or not moving(leader) or (Vector2(body.tile) - World.body_centre(leader)).dot(_heading(leader).normalized()) >= -0.001:
+		return false
+	# Only to a footstep of his (_footstep, his last cell among them): set off with none, she made for a
+	# heel cell off his line (companion_test's travel back, 4 ticks off it).
+	_close_in = true
+	var at := _footstep(body, leader, _with_ways(keep_clear(leader), leader))
+	return at != NONE and at != body.tile
+
+
+## Whether [param at], [param leader]'s last cell, is a step for [param body] closing in (TASK 101):
+## her first since he set off (_his_start; every later one his footsteps a cell further back, so a stop
+## on any tick ends her STOP off him: heel_test's plain stops, 4 of 80 a cell off with every step so),
+## one step ahead of her (_with), not one he has yet to cross, and he past his own cell's centre along
+## his heading, leaving it, at CLOSE_IN_PACE of his walk or more (not slowing to a stop).
+func _close_step(body: GridEntity, leader: GridEntity, at: Vector2i) -> bool:
+	var heading := _heading(leader).normalized()
+	if body.last_step_tick >= _his_start or at == body.tile or World.distance(at, body.tile) != 1 or not _with(body, leader, at) or _yet_to_cross(leader, at) \
+			or (World.body_centre(leader) - Vector2(leader.tile)).dot(heading) <= 0.0:
+		return false
+	var way := travel(leader)
+	var straight := Vector2i(way.x, 0) if way.x != 0 else Vector2i(0, way.y)
+	if straight == Vector2i.ZERO:
+		return false
+	return leader.step_velocity.length() * World.step_ticks(leader, straight, leader.tile) >= CLOSE_IN_PACE
+
+
 ## [param body] back on her own pace (485 amended (2)): she is not following.
 func unpace(body: GridEntity) -> void:
 	if base_ticks >= 0.0 and absf(body.move_ticks - base_ticks) > 0.001:
@@ -458,10 +510,12 @@ func _footstep(body: GridEntity, leader: GridEntity, clear: Dictionary) -> Vecto
 	# never straight back onto the cell she has just left (a bounce).
 	var open := _rejoin or _falling
 	var fall_only := _falling and not _rejoin
-	for i in range(0 if open else 1, steps.size()):
+	for i in range(0 if open or _close_in else 1, steps.size()):
 		var at := steps[i]
 		if World.distance(at, lead) > STOP:
 			break
+		if i == 0 and not open and not _close_step(body, leader, at):
+			continue  # Closing in (TASK 101): his last cell only as one step ahead of her, never a goal two off.
 		if clear.has(at) or shut_cell(at) or Companion._inside_of(at) != Companion._inside_of(leader.tile):
 			continue
 		if fall_only and (i == 0 and World.distance(at, body.tile) > 1
@@ -480,6 +534,7 @@ func _footstep(body: GridEntity, leader: GridEntity, clear: Dictionary) -> Vecto
 		# after a step aside, a cell no nearer. Falling in, never a cell no nearer
 		# that she stepped aside from (on his line and off it again the next step).
 		if World.is_walkable(at) and World.is_free(at) and (World.distance(at, lead) < World.distance(body.tile, lead)
+				or _close_in and i == 0 and _close_step(body, leader, at)
 				or open and World.distance(at, lead) <= World.distance(body.tile, lead) and not (fall_only and at == _her_left)):
 			return at
 	return NONE
