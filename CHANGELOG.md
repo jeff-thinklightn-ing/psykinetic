@@ -9,6 +9,7 @@ notes (decision 324).
 
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+- Every player's tunic is a muted dye of their colour, in the world and in the Character window, your companion's a weathered green-blue, and tunics and trousers fall into shade at the sides, the hem, under the arms and down the inner leg, the shoulders catching the light (243 amended (2)).
 
 ## v0.1.267
 

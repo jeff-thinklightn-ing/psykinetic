@@ -26406,7 +26406,8 @@ static func _make_model(model: Dictionary, puppet: Node3D) -> Node3D:
 		# A person's tunic in their colour; an ally's in its look's, and a monster drawn as a person's
 		# (793, pc-character's side: its sprite's tint is its mass's shade, not its clothes, and drew
 		# every robber and bandit in the same red).
-		var tunic: Color = Color.WHITE if model.has("people") or puppet.get_meta("look_dresses", false) else puppet.get_meta("tint", Color.WHITE)
+		# A join colour's, the companion's, dyed (Main.dye_of, 243 amended (2)): under the light's clip.
+		var tunic: Color = Color.WHITE if model.has("people") or puppet.get_meta("look_dresses", false) else Main.dye_of(puppet.get_meta("tint", Color.WHITE))
 		_dress(scene, tunic)
 		if puppet.has_meta("look"):
 			(puppet.get_meta("look") as PersonLook).apply(scene, tunic)
