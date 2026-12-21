@@ -318,6 +318,9 @@ func _ready() -> void:
 				_walk_route.append([Vector2i(int(part[0]), int(part[1])), part[2].to_float() if part.size() > 2 else 0.0])
 		elif pair.size() == 2 and pair[0] == "hour":
 			_walk_hour = pair[1].to_float()
+		elif pair.size() == 2 and pair[0] == "imp":
+			var imp_xy := pair[1].split(",")
+			_walk_imp = Vector2i(int(imp_xy[0]), int(imp_xy[1]))
 		elif pair.size() == 2 and pair[0] == "beside":
 			_beside = pair[1]
 		elif pair.size() == 2 and pair[0] == "lunge-windup":
@@ -1279,6 +1282,9 @@ var _walk_map := ""
 var _walk_start := NO_CELL
 var _walk_route: Array = []
 var _walk_hour := NAN
+## walkreel on its open floor: --imp=x,y puts the floor's imp (Jeff's goblin) there, standing by (TASK 100: the run shown
+## beside his goblin), else at (38, 1); --route there walks the open floor's legs in place of its own walk.
+var _walk_imp := Vector2i(38, 1)
 
 
 func _walkreel() -> void:
@@ -1295,10 +1301,18 @@ func _walkreel() -> void:
 	var rows: Array[String] = []
 	for y in 30:  # Open floor well past the walk on its south: a side-on camera (--yaw=-45) sees over it.
 		rows.append(".".repeat(40))
-	var markers := {Vector2i(4, 7): "start", Vector2i(38, 1): "monster_imp"}
+	var markers := {Vector2i(4, 7): "start", _walk_imp: "monster_imp"}
 	var config := {"name": "Clip", "outdoor": true,
-		"entities": [{"at": [38, 1], "facing": [-1, 0], "idle": {"mode": "guard"}}]}
+		"entities": [{"at": [_walk_imp.x, _walk_imp.y], "facing": [0, 1] if _walk_imp != Vector2i(38, 1) else [-1, 0], "idle": {"mode": "guard"}}]}
 	Level.register(NAME, Level.image_from_rows(Terrain.expand(rows), markers, config), null, config)
+	if not _walk_route.is_empty():
+		_script = [["wait", 15, "Standing."]]
+		for leg: Array in _walk_route:
+			_script.append(["walk", leg[0], ""])
+			if float(leg[1]) > 0.0:
+				_script.append(["wait", int(roundf(float(leg[1]) * World.TICK_RATE)), ""])
+		_script.append(["wait", 15, "Stopped."])
+		return
 	_script = [
 		["wait", 15, "Standing."],
 		["walk", Vector2i(24, 7), "Walking straight."],
