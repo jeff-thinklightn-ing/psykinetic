@@ -2573,6 +2573,9 @@ static func buildings_from(config: Dictionary, terrain: Dictionary, warnings: Ar
 		# A player's house (737): labelled "Your house" to every viewer.
 		if bool(entry.get("home", false)):
 			building["home"] = true
+		# The trade it houses first (npc's owners, TASK 98: Main._house gives its beds that trade's folk first), kept as given.
+		if entry.has("home_for"):
+			building["home_for"] = str(entry["home_for"])
 		var beds := beds_in(building, terrain)
 		if not beds.is_empty():
 			building["beds"] = beds

@@ -7103,6 +7103,27 @@ func _test_asleep(mara: Resident, home: Rect2i) -> void:
 		{"rect": theirs, "slot": "building.house", "use": "", "home": true, "beds": [{"cells": [theirs.position, theirs.position + Vector2i(1, 0)], "head": Vector2i(-1, 0)}]}]}
 	var made_homes: Array[Rect2i] = _main._homes(made, place)
 	_check(made_homes.size() == 1 and made_homes[0] == hut, "one bed, room for one; the player's house no townsman's (%s)" % [made_homes])
+	# Homes in building kinds (TASK 98): a lived-in kind with no use is a home, its listed beds else
+	# HOME_KIND_ROOM; a ruined one, one with a use, a barn, nobody's; equally near ones by corner.
+	var west := Rect2i(store + Vector2i(-8, -3), Vector2i(6, 8))
+	var east := Rect2i(store + Vector2i(2, -3), Vector2i(6, 8))
+	var kinds := {"buildings": [
+		{"rect": east, "slot": "", "kind": "house", "use": ""},
+		{"rect": west, "slot": "", "kind": "cottage", "use": ""},
+		{"rect": Rect2i(store + Vector2i(-2, 6), Vector2i(5, 5)), "slot": "", "kind": "hut", "use": "", "ruined": true},
+		{"rect": Rect2i(store + Vector2i(-2, -12), Vector2i(8, 10)), "slot": "", "kind": "barn", "use": ""},
+		{"rect": Rect2i(store + Vector2i(10, 6), Vector2i(6, 7)), "slot": "", "kind": "house", "use": "forge"},
+		{"rect": Rect2i(store + Vector2i(-14, 8), Vector2i(12, 5)), "slot": "", "kind": "longhouse", "use": "",
+			"beds": [{"cells": [store + Vector2i(-13, 9), store + Vector2i(-13, 10)], "head": Vector2i(0, -1)}]}]}
+	var kind_homes: Array[Rect2i] = _main._homes(kinds, place)
+	var want: Array[Rect2i] = []
+	for i in Main.HOME_KIND_ROOM["cottage"]:
+		want.append(west)
+	for i in Main.HOME_KIND_ROOM["house"]:
+		want.append(east)
+	want.append(Rect2i(store + Vector2i(-14, 8), Vector2i(12, 5)))
+	_check(kind_homes == want, "homes in kinds: the cottage's and the house's room by kind, equally near by corner (west first), the longhouse its one listed bed; the ruin, the barn, the forge nobody's (%s)" % [kind_homes])
+	_check(_main._homes(kinds, place) == kind_homes, "the same list on a second call")
 	var first: Dictionary = _main._resident_places(made, place, "", made_homes, 0)
 	var second: Dictionary = _main._resident_places(made, place, "", made_homes, 1)
 	_check(first.get("bed") == hut and first.get("bed_at", {}).get("cell") == head_cell and first.get("bed_at", {}).get("head") == Vector2i(0, -1),

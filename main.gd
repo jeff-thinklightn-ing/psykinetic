@@ -131,6 +131,11 @@ const SHEARING_SEASONS: Array[String] = ["spring", "autumn"]
 ## many cells of its store, each with room for so many.
 const HOME_TILES := 24
 const HOME_ROOM := {"building.hut": 2, "building.house": 3}
+## The building kinds (levels/buildings.json) a town's people live in, each with room for so
+## many where its level entry lists no beds (TASK 98: a town's homes give every resident a bed).
+## A kind not here is a home to nobody: a barn, a hall, a forge are never slept in as homes.
+const HOME_KIND_ROOM := {"hut": 2, "round_hut": 2, "cottage": 3, "house": 3, "two_storey": 4, "house_leanto": 4,
+	"house_wing": 4, "l_house": 5, "longhouse": 6}
 ## The level in play (Level.load_level): its entities, spawned by the
 ## server in this order, which is also entity id order (each spec built by
 ## EntityFactory on every peer); the starts, a joining peer's player taking
@@ -18901,22 +18906,44 @@ func _spawn_resident(each: Dictionary) -> Resident:
 ## as many times as it has room: its beds (buildings' building["beds"],
 ## decision 751), else HOME_ROOM: a list of insides (Rect2i). The player's
 ## house ("home": true, 737) is no townsman's (751, npc's side (4)).
+## A building kind lived in (HOME_KIND_ROOM, TASK 98) is a home the same way, its rect its level
+## entry's (the same on every boot: npc's owners key a home by its rect's corner), its room its
+## listed beds else the kind's count; a ruined one is nobody's. Equally near homes go by corner
+## (x, then y), so the list is the same on every call.
 func _homes(area: Dictionary, place: Dictionary) -> Array[Rect2i]:
 	var store: Vector2i = place.get("cell", Vector2i.ZERO)
 	var found: Array[Dictionary] = []
 	for building: Dictionary in area.get("buildings", []):
 		var rect: Rect2i = building["rect"]
-		if str(building.get("use", "")).is_empty() and HOME_ROOM.has(building["slot"]) and not bool(building.get("home", false)) \
+		if str(building.get("use", "")).is_empty() and _home_room(building) > 0 and not bool(building.get("home", false)) \
 				and World.distance(rect.get_center(), store) <= HOME_TILES:
 			found.append(building)
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return World.distance((a["rect"] as Rect2i).get_center(), store) < World.distance((b["rect"] as Rect2i).get_center(), store))
+		var ra: Rect2i = a["rect"]
+		var rb: Rect2i = b["rect"]
+		var da := World.distance(ra.get_center(), store)
+		var db := World.distance(rb.get_center(), store)
+		if da != db:
+			return da < db
+		return ra.position.x < rb.position.x or (ra.position.x == rb.position.x and ra.position.y < rb.position.y))
 	var out: Array[Rect2i] = []
 	for building in found:
 		var beds: Array = building.get("beds", [])
-		for i in beds.size() if not beds.is_empty() else int(HOME_ROOM[building["slot"]]):
+		for i in beds.size() if not beds.is_empty() else _home_room(building):
 			out.append(building["rect"])
 	return out
+
+
+## How many [param building] houses where it lists no beds: HOME_ROOM by its slot, else HOME_KIND_ROOM
+## by its kind (none ruined); 0, a home to nobody.
+static func _home_room(building: Dictionary) -> int:
+	var slot := str(building.get("slot", ""))
+	if HOME_ROOM.has(slot):
+		return int(HOME_ROOM[slot])
+	var kind := str(building.get("kind", ""))
+	if kind.is_empty() or bool(building.get("ruined", false)):
+		return 0
+	return int(HOME_KIND_ROOM.get(kind, 0))
 
 
 ## The [param nth] bed of [param area]'s building whose inside is [param rect]

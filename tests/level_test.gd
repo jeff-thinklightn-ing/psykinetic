@@ -33,6 +33,7 @@ func _ready() -> void:
 	_test_hills()
 	_test_admin_move()
 	_test_solid()
+	_test_home_for()
 	_test_forest()
 	_test_buildings()
 	_test_field()
@@ -2371,6 +2372,21 @@ func _test_admin_move() -> void:
 ## but its door (the front row's middle), in terrain "solid", no inside, no
 ## open edges said; it stops sight and a walker, routes go round; refused
 ## off clear floor like any building; the wilds' mound on the barrow's link.
+## A building entry's "home_for" (TASK 98, npc's owners: the trade its beds go to first) kept as given through the
+## parse, and absent unless given.
+func _test_home_for() -> void:
+	print("\n== a building's home_for kept through the parse ==")
+	var made := Level.source("wilds")
+	var config: Dictionary = (made["config"] as Dictionary).duplicate(true)
+	var plain := Level.parse(made["layout"], made["height"], config, made.get("relief"))
+	_check(not (plain["buildings"] as Array).any(func(b: Dictionary) -> bool: return b.has("home_for")), "no home_for unless given")
+	config["buildings"][0]["home_for"] = "hunter"
+	var given := Level.parse(made["layout"], made["height"], config, made.get("relief"))
+	var code: Variant = config["buildings"][0].get("code")
+	var kept: Array = (given["buildings"] as Array).filter(func(b: Dictionary) -> bool: return b.get("home_for") == "hunter")
+	_check(kept.size() == 1 and kept[0].get("code") == code and (given["warnings"] as Array) == (plain["warnings"] as Array),
+		"a building entry's home_for kept as given, nothing else changed (%s)" % [kept.map(func(b: Dictionary) -> Variant: return b.get("code"))])
+
 func _test_solid() -> void:
 	print("== a solid building: the mound ==")
 	var rows: Array[String] = []
