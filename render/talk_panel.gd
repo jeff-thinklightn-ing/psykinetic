@@ -21,6 +21,12 @@ extends PanelContainer
 ## bottom, each in its track's colour with its words dim after it; pressed
 ## again, the talk.
 
+## The glass the log stands on (ui-design's talklog104 mocks): at rest, after a line comes, a light shade (TalkRest: the Glass's
+## margins and corners, a third of its ground, no rim); pinned (Tab), hovered or typing, the full pane (Glass), with the head's pin mark
+## and its rule, and the typing foot (its rule, the say mark and the field).
+const REST := &"TalkRest"
+const FULL := &"Glass"
+
 ## A line was added: who said it, a chat line, a party line (sound's).
 signal line_added(speaker: String, is_chat: bool, party: bool)
 
@@ -49,6 +55,10 @@ var lines: Array[Array] = []
 
 var _list: VBoxContainer
 var _scroll: ScrollContainer
+var _head: HBoxContainer
+var _pin: PinMark
+var _head_rule: HSeparator
+var _foot_rule: HSeparator
 var _box_row: HBoxContainer
 var _channel: Label
 var _box: LineEdit
@@ -67,12 +77,26 @@ var _gains_list: VBoxContainer
 func _init() -> void:
 	name = "TalkPanel"
 	visible = false
+	theme_type_variation = REST
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	mouse_entered.connect(func() -> void: _hovering = true)
 	mouse_exited.connect(func() -> void: _hovering = false)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", UiTheme.constant("row"))
 	add_child(column)
+	_head = HBoxContainer.new()
+	_head.name = "Head"
+	_head.visible = false
+	column.add_child(_head)
+	_head_rule = HSeparator.new()
+	_head_rule.name = "HeadRule"
+	_head_rule.theme_type_variation = &"HeadRule"
+	_head_rule.visible = false
+	column.add_child(_head_rule)
+	var head_gap := Control.new()
+	head_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_head.add_child(head_gap)
 	_gains_button = Button.new()
 	_gains_button.name = "GainsButton"
 	_gains_button.text = "Gains"  # Voice's (804).
@@ -82,7 +106,11 @@ func _init() -> void:
 	_gains_button.focus_mode = Control.FOCUS_NONE
 	_gains_button.visible = false
 	_gains_button.toggled.connect(show_gains)
-	column.add_child(_gains_button)
+	_head.add_child(_gains_button)
+	_pin = PinMark.new()
+	_pin.name = "PinMark"
+	_pin.visible = false
+	_head.add_child(_pin)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.custom_minimum_size = Vector2(WIDTH, 0)
@@ -108,6 +136,11 @@ func _init() -> void:
 	_gains_list.add_theme_constant_override("separation", 4)
 	_gains_list.visible = false
 	lists.add_child(_gains_list)
+	_foot_rule = HSeparator.new()
+	_foot_rule.name = "FootRule"
+	_foot_rule.theme_type_variation = &"HeadRule"
+	_foot_rule.visible = false
+	column.add_child(_foot_rule)
 	_box_row = HBoxContainer.new()
 	_box_row.add_theme_constant_override("separation", UiTheme.constant("row"))
 	_box_row.visible = false
@@ -124,10 +157,13 @@ func _init() -> void:
 func set_box(box: LineEdit) -> void:
 	_box = box
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.theme_type_variation = &"SayLine"  # The person window's typing line: a field with the say mark inside its left.
+	box.add_child(UiSayMark.new())
 	_box_row.add_child(box)
 	box.text_changed.connect(func(_text: String) -> void: _show_channel())
 	box.visibility_changed.connect(func() -> void:
 		_box_row.visible = box.visible
+		_foot_rule.visible = box.visible
 		if box.visible:
 			visible = true
 			_scroll_to_end()
@@ -266,16 +302,32 @@ func _process(_delta: float) -> void:
 	if _box != null and _box.visible:
 		_show_channel()  # Main may set the text (Tab), which text_changed does not say.
 	_gains_button.visible = gains_of.is_valid() and (pinned or _hovering or showing_gains)
+	_restyle()
 	# As tall as its lines, up to LIST_HEIGHT while pinned (then it scrolls).
 	var shown_list := _gains_list if showing_gains else _list
 	_scroll.custom_minimum_size.y = minf(shown_list.get_combined_minimum_size().y, LIST_HEIGHT)
 	UiCost.add("talk", Time.get_ticks_usec() - began)
 
 
+## The shade at rest, the full pane pinned, hovered or typing; the head (the pin mark, Gains) and its rule only where there is
+## something in it.
+func _restyle() -> void:
+	var typing := _box != null and _box.visible
+	var full := pinned or _hovering or typing
+	var want := FULL if full else REST
+	if theme_type_variation != want:
+		theme_type_variation = want
+	_pin.visible = pinned
+	var head := full and (pinned or _gains_button.visible)
+	_head.visible = head
+	_head_rule.visible = head
+
+
 func _show_channel() -> void:
 	if _box == null:
 		return
 	_channel.text = "party" if _box.text.begins_with("/p") else "say"
+	_channel.visible = _channel.text == "party"  # The say mark is the field's own; only the other channel is named.
 
 
 ## Scrolls to the end on the next frame, once however often it is asked in one
@@ -306,3 +358,17 @@ func _follow_growth() -> void:
 func _note_scrolled(value: float) -> void:
 	var bar := _scroll.get_v_scroll_bar()
 	_at_end = value + bar.page >= bar.max_value - 1.0
+
+
+## The pin at the head's right while pinned (Tab), no words: the theme's "mark" units square, in brass_bright.
+class PinMark extends Control:
+	func _init() -> void:
+		custom_minimum_size = Vector2.ONE * float(UiTheme.constant(&"mark"))
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var side := custom_minimum_size.x
+		var colour := UiTheme.color("brass_bright")
+		draw_circle(Vector2(side * 0.5, side * 0.3), side * 0.26, colour)
+		draw_line(Vector2(side * 0.5, side * 0.5), Vector2(side * 0.5, side * 0.95), colour, side * 0.12, true)

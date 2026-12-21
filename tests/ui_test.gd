@@ -489,8 +489,15 @@ func _test_talk_panel() -> void:
 	talk._shown_until = 0.0
 	await get_tree().process_frame
 	_check(not talk.visible, "and it goes once the line is old (the mouse away, nothing typed)")
+	talk._hovering = false
+	await get_tree().process_frame
+	_check(talk.theme_type_variation == TalkPanel.REST and not talk._pin.visible and not talk._head.visible and not talk._head_rule.visible,
+		"at rest: the light shade, no head, no pin, no rule (ui-design's talklog104)")
 	talk.toggle_pin()
+	await get_tree().process_frame
 	_check(talk.visible and talk.pinned, "Tab pins it")
+	_check(talk.theme_type_variation == TalkPanel.FULL and talk._pin.visible and talk._head_rule.visible and talk._head.visible,
+		"pinned: the full glass, the pin mark and the head's rule")
 	talk.toggle_pin()
 	await get_tree().process_frame
 	_check(not talk.visible, "and again lets it go")
@@ -498,9 +505,13 @@ func _test_talk_panel() -> void:
 	_main._chat_box.visible = true  # As _open_chat does once there is a player.
 	await get_tree().process_frame
 	_check(talk.visible and talk.channel_shown() == "say", "the chat box opens it, speaking aloud")
+	_check(talk.theme_type_variation == TalkPanel.FULL and talk._foot_rule.visible and not talk._channel.visible
+		and _main._chat_box.theme_type_variation == &"SayLine" and _main._chat_box.get_child_count() > 0
+		and _main._chat_box.get_child(0) is UiSayMark, "typing: the full glass, the foot's rule, the field with the say mark, no channel word for say")
 	_main._swap_chat_channel()
 	await get_tree().process_frame
 	_check(_main._chat_box.text.begins_with("/p ") and talk.channel_shown() == "party", "Tab in the box: party")
+	_check(talk._channel.visible, "party is named beside the field")
 	_main._swap_chat_channel()
 	await get_tree().process_frame
 	_check(_main._chat_box.text == "" and talk.channel_shown() == "say", "and back")
