@@ -62308,6 +62308,19 @@ follow greets, says nothing after it, and her record keeps no "greeted"; her pla
 to sample and back, she is not new to them in either and no second greeting comes. Server only; protocol
 unchanged; no new class_name; no line changes; no levels file; no bullet (the coordinator: a fault a player
 should never have met).
+
+929 amended (3) (companions, the script's label; the coordinator's TASK 105, from playtest's newcomer run on
+v0.1.265, C:/dev/review/playtest/t105/README.md F1: "a dark fade-in with 'Umbrage' across it ... Nothing is said
+until 15 s"): her first words come Companion.FIRST_WORDS_S 2 s after her player's view is built (Main's
+view_ready, sent at the arrival card's lift), not 10. The 15 s was the tour's clock, the join at 5.4 s on it: the
+card lifted after 0.4 s held, its name faded in about 1.9 s (ArrivalCard NAME_HOLD 1.5 + NAME_OUT 0.4), and she
+waited 8 s more in full light. The coordinator's look, joined on saturn at this take (remote_shot t105_first_words,
+C:/dev/review/t105_first_words/out, a frame each half second from the join): the card's name over the Mughouse at
+0.8 s and gone by 1.4 s; her line heard at 1.96 s, its bubble in at 2.0 s below where the name stood, never under
+it; the corner's place name "Umbrage" in the same still; her Mughouse offer at 8.0 s. companion_test's greeting
+rows read the constant (her first words FIRST_WORDS_S to FIRST_WORDS_S + 2 s after view_ready). Server only;
+protocol unchanged; no new class_name; no line changes; no levels file; voice's bullet, added at landing:
+"Companions: when you first arrive, your companion greets you as the place's name fades (929 amended (3))".
 ## 928. The bow's draw is one snap pull; the time after it is the aim's (combat; Jeff's report, 2026-11-14)
 
 Jeff, 21:20, as a real player: "drawing shouldnt take a long time, its a fast twitch pull, you dont really

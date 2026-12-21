@@ -617,7 +617,9 @@ const QUIET_TRIGGER := "quiet moment"
 ## quiet moment FIRST_WORDS_S after she appears; then her untold want, the
 ## pond's an offer to lead that a yes takes up (Main._note_lead_offer).
 const FIRST_WORDS := "Well, here we are in %s. I'll walk with you a while, if you'll have me."
-const FIRST_WORDS_S := 10
+## 2 s (929 amended, TASK 105; 10 before): about the arrival card's name held and faded (ArrivalCard NAME_HOLD +
+## NAME_OUT), so her line comes as the dark lifts; at 10 a newcomer stood eight seconds in full light, unspoken to.
+const FIRST_WORDS_S := 2
 ## Her first words' count starts when her player's view is built (viewed,
 ## Main's view_ready; ui-design's joined look: counted from her spawn, a
 ## slow client's 10 s load ate it); never told so, she greets this long
