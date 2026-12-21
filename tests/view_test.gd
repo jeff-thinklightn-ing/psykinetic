@@ -12741,12 +12741,12 @@ func _test_far_landmarks() -> void:
 	var drawn := {Vector2i(castle_at - (wilds_zone["origin"] as Vector2i)): true}
 	_check(Client3D.far_landmarks(plane, "wilds", drawn).all(func(mark: Dictionary) -> bool: return mark["id"] != "castle"),
 			"a landmark on a cell the view draws itself is left to it")
-	var castle_size: Vector2i = WorldMap.build().areas["castle"]["size"]
-	_check(Client3D.far_landmarks(plane, "wilds", {}, {"castle": castle_size}).all(func(mark: Dictionary) -> bool: return mark["id"] != "castle"),
-			"nor one in a level this one links to (the castle from the wilds)")
-	_check(is_equal_approx(Client3D.far_shrink(Vector3(0, 10, 0), Vector3(100, 0, 0), 20.0, 45.0), 1.0)
-			and is_equal_approx(Client3D.far_shrink(Vector3(0, 10, 0), Vector3(100, 0, 0), 20.0, 0.0), 0.5),
-			"far_shrink: whole when it fits under the top, else down to the room there is")
+	var sizes := WorldMap.build().areas
+	var castle_size: Vector2i = sizes["castle"]["size"]
+	_check(Client3D.far_landmarks(plane, "castle", {}, castle_size).all(func(mark: Dictionary) -> bool: return mark["id"] != "castle"),
+			"nor one in this level's own ground (the castle from the castle): it draws it")
+	_check(Client3D.far_landmarks(plane, "foothills", {}, sizes["foothills"]["size"]).any(func(mark: Dictionary) -> bool: return mark["id"] == "castle"),
+			"one in a level this one links to is kept (991: the castle from the foothills)")
 	var low_was := Net.camera_low
 	Net.set_camera_low(true, false)
 	var hills := Level.load_level("hills")
@@ -12757,8 +12757,6 @@ func _test_far_landmarks() -> void:
 	_check(root != null and root.visible and root.get_parent() == _rig._room and ids.has("Far_castle") and ids.has("Far_tower_over_the_mine"),
 			"from the hills, low: the castle and the tower over the mine (%s)" % [ids])
 	var eye: Vector3 = _rig._camera.position
-	var forward: Vector3 = -_rig._camera.global_transform.basis.z
-	var top_edge: float = rad_to_deg(asin(forward.y)) + _rig._camera.fov * 0.5
 	var placed := true
 	var shares := {}
 	for mark: Dictionary in _rig._far_marks:
@@ -12767,18 +12765,13 @@ func _test_far_landmarks() -> void:
 		var distance := eye.distance_to(at)
 		var drawn_at := eye.distance_to(node.position)
 		placed = placed and (node.position - eye).normalized().is_equal_approx((at - eye).normalized())
-		var shrink := Client3D.far_shrink(eye, at, mark["height"], top_edge - Client3D.FAR_TOP_MARGIN)
-		placed = placed and is_equal_approx(drawn_at, minf(distance, Client3D.FAR_DRAW)) and is_equal_approx(node.scale.x, drawn_at / distance * shrink)
-		# Its top no higher than the frame's top edge, less the margin.
-		var top := at + Vector3.UP * float(mark["height"]) * shrink
-		var rise := rad_to_deg(atan2(top.y - eye.y, Vector2(top.x - eye.x, top.z - eye.z).length()))
-		placed = placed and (rise <= top_edge - Client3D.FAR_TOP_MARGIN + 0.01 or is_equal_approx(shrink, Client3D.FAR_SHRINK_MOST))
+		placed = placed and is_equal_approx(drawn_at, minf(distance, Client3D.FAR_DRAW)) and is_equal_approx(node.scale.x, drawn_at / distance)
 		var geometry: GeometryInstance3D = mark["meshes"][0]
 		shares[String(node.name)] = Client3D.far_haze(float(geometry.get_instance_shader_parameter("true_distance")),
 				_rig._environment.fog_depth_begin, _rig._environment.fog_depth_end)
 		placed = placed and is_equal_approx(float(geometry.get_instance_shader_parameter("true_distance")), distance)
 		placed = placed and geometry.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and geometry.material_override == _rig._far_material
-	_check(placed, "each on its true line from the camera, no further than FAR_DRAW and scaled by as much, shrunk to keep its top in frame (top edge %.1f degrees); no shadows" % top_edge)
+	_check(placed, "each on its true line from the camera, no further than FAR_DRAW and scaled by as much: its true size (991); no shadows")
 	# 650 amended (3): each stands on its hill, FAR_FOOT_SINK deep under its
 	# foot and wider than the piece, hazed by the piece's own distance.
 	var feet: Array[String] = []
@@ -12796,21 +12789,71 @@ func _test_far_landmarks() -> void:
 				and foot_box.size.x > piece_box.size.x and foot_box.size.z > piece_box.size.z
 				and float(mark["height"]) > 0.0 and is_equal_approx(float(mark["height"]), piece_box.end.y)):
 			feet.append(String(node.name))
+	# 991: lit as the land is (no unshaded far piece: one flat grey read as
+	# a cut-out), hazed as light of its own; a foot takes the wood's floor
+	# close in.
+	var lit_feet: bool = _rig._far_marks.all(func(mark: Dictionary) -> bool:
+		var foot := (mark["node"] as Node).get_node_or_null("FarFoot") as MeshInstance3D
+		return foot != null and Color(foot.get_instance_shader_parameter("near_body")).is_equal_approx(Color(Client3D.FOREST_FLOOR, 1.0)))
+	_check(not Client3D.FAR_SHADER.code.contains("unshaded") and Client3D.FAR_SHADER.code.contains("EMISSION = haze * share") and Client3D.FAR_SHADER.code.contains("own *= COLOR.rgb") and lit_feet,
+			"the far pieces lit by the scene's sun and ambient, their haze mixed as light of its own, a piece's vertex colour on its body, each foot the wood's floor close in (991)")
+	# 991: the far castle's body is the castle's own wall stone, as its walls
+	# draw it (warm where the stand-in's grey was cool), on every mesh of it.
+	var stone := Client3D.far_body("far.castle")
+	var castle_bodies: bool = _rig._far_marks.filter(func(mark: Dictionary) -> bool: return String((mark["node"] as Node).name) == "Far_castle").all(
+		func(mark: Dictionary) -> bool: return Color((mark["meshes"][0] as GeometryInstance3D).get_instance_shader_parameter("body")).is_equal_approx(stone))
+	_check(castle_bodies and stone.r > stone.b + 0.05 and not stone.is_equal_approx(Client3D.FAR_STAND_INS["far.castle"]["body"]),
+			"the far castle in the castle's own wall stone (%s), the castle a player walks up to the castle he saw (991)" % stone.to_html(false))
 	_check(feet.size() == _rig._far_marks.size() and feet.size() > 0,
 			"each far landmark on its hill, %.0f m deep under its foot, wider than it, in the far material, hazed by its own distance, its height still the piece's (%s)" % [Client3D.FAR_FOOT_SINK, feet])
-	# More sky on screen: nearer true size, with no code change.
+	# 991 (Jeff: "its size jumps are not smooth"): no camera changes its
+	# size. Through the wheel's whole range (the low camera's tilt follows
+	# it), with more sky on screen and with the eye 4 m lower (a roof pulls
+	# the camera in), each is drawn on screen as tall as its true self.
+	var zoom_was: float = _rig.zoom
+	var zoom_to_was: float = _rig._zoom_to
+	var pitch_was: float = _rig.pitch
 	var fov_was: float = _rig._camera.fov
-	var tower: Dictionary = {}
-	for mark: Dictionary in _rig._far_marks:
-		if String((mark["node"] as Node).name) == "Far_tower_over_the_mine":
-			tower = mark
-	var small: float = (tower["node"] as Node3D).scale.x if not tower.is_empty() else 0.0
-	_rig._camera.fov = 100.0
-	_rig._place_far_landmarks()
-	var grown: float = (tower["node"] as Node3D).scale.x if not tower.is_empty() else 0.0
-	_rig._camera.fov = fov_was
-	_rig._place_far_landmarks()
-	_check(not tower.is_empty() and grown > small * 1.5, "with more sky on screen the tower is drawn nearer its true size (%.3f to %.3f)" % [small, grown])
+	var worst := 0.0
+	var tilts: Array[float] = []
+	for case: Array in [[Client3D.LOW_ZOOM_MIN, 0.0, 0.0], [1.0, 0.0, 0.0], [Client3D.ZOOM_MAX, 0.0, 0.0], [1.0, 100.0, 0.0], [1.0, 0.0, -4.0]]:
+		_rig.zoom = case[0]
+		_rig._zoom_to = case[0]
+		_rig.pitch = _rig.normal_pitch()
+		_rig._place_camera()
+		if float(case[1]) > 0.0:
+			_rig._camera.fov = case[1]
+		_rig._camera.position.y += float(case[2])
+		_rig._place_far_landmarks()
+		tilts.append(rad_to_deg(asin(-_rig._camera.global_transform.basis.z.y)))
+		var from: Vector3 = _rig._camera.position
+		for mark: Dictionary in _rig._far_marks:
+			var node: Node3D = mark["node"]
+			var at: Vector3 = mark["at"]
+			var high := float(mark["height"])
+			# Angles up from the eye: the drawn piece's and the true one's.
+			var rise := func(foot: Vector3, top_y: float) -> float:
+				var across := Vector2(foot.x - from.x, foot.z - from.z).length()
+				return atan2(top_y - from.y, across) - atan2(foot.y - from.y, across)
+			var drawn_rise: float = rise.call(node.position, node.position.y + high * node.scale.y)
+			var true_rise: float = rise.call(at, at.y + high)
+			worst = maxf(worst, absf(drawn_rise - true_rise) / maxf(true_rise, 0.0001))
+		_rig._camera.fov = fov_was
+	_rig.zoom = zoom_was
+	_rig._zoom_to = zoom_to_was
+	_rig.pitch = pitch_was
+	_rig._place_camera()
+	_check(worst < 0.001 and tilts.max() - tilts.min() > 5.0,
+			"its true size on screen at every zoom (tilts %s degrees), with more sky and with the eye lower: off by %.4f of its height at most (991)" % [tilts.map(func(t: float) -> String: return "%.1f" % t), worst])
+	# A held neighbour's room (822) stands where its far landmarks would:
+	# they are cut there, the rest kept; shown again when it is let go.
+	_rig.hide_glimpse_to("castle")
+	var cut_ok: bool = _rig._far_marks.all(func(mark: Dictionary) -> bool:
+		return (mark["node"] as Node3D).visible == (str(mark["level"]) != "castle"))
+	_rig.hide_glimpse_to("")
+	var back_ok: bool = _rig._far_marks.all(func(mark: Dictionary) -> bool: return (mark["node"] as Node3D).visible)
+	_check(cut_ok and back_ok and _rig._far_marks.any(func(mark: Dictionary) -> bool: return str(mark["level"]) == "castle"),
+			"the castle's room held beside (822): the far castle cut, the tower kept; let go: shown again (991)")
 	_check(shares.get("Far_tower_over_the_mine", 0.0) > shares.get("Far_castle", 1.0) and shares.get("Far_tower_over_the_mine", 1.0) < 1.0
 			and shares.get("Far_castle", 1.0) < 0.5,
 			"the far tower more hazed than the castle, both seen; the castle reads (%s)" % [shares])
@@ -12841,9 +12884,9 @@ func _test_far_landmarks() -> void:
 	Net.set_camera_low(true, false)
 	# By the live plane and links, not by name (maps' layout steps move both:
 	# 745 has the castle reached through the foothills): the far castle drawn
-	# exactly where the castle isn't this level or one it links to, and then
-	# at its plane spot; the tower far off from each.
-	var world := WorldMap.build()
+	# everywhere but the castle itself (991: kept in a level linked to it, a
+	# glimpse of it not drawing it), and then at its plane spot; the tower
+	# far off from each.
 	var plane_castle: Dictionary = {}
 	for mark: Dictionary in plane["landmarks"]:
 		if mark["id"] == "castle":
@@ -12853,7 +12896,7 @@ func _test_far_landmarks() -> void:
 			continue
 		var level := Level.load_level(level_name)
 		_rig.rebuild(level["terrain"], level["centre"])
-		var by := level_name == "castle" or world.ways_from(level_name).any(func(way: Dictionary) -> bool: return way["to"] == "castle")
+		var by := level_name == "castle"
 		var far_castle: Node3D = _rig._far_root.get_node_or_null("Far_castle") if _rig._far_root != null else null
 		var spot_ok := true
 		if far_castle != null:
@@ -12863,7 +12906,7 @@ func _test_far_landmarks() -> void:
 			spot_ok = _rig._far_marks.any(func(mark: Dictionary) -> bool: return mark["node"] == far_castle and (mark["at"] as Vector3).is_equal_approx(expected))
 		_check(_rig._far_root != null and (far_castle == null) == by and spot_ok and _rig._far_root.get_node_or_null("Far_tower_over_the_mine") != null,
 				"from the %s: the far castle %s; the tower far off" % [level_name,
-				"left to the real one (it is the castle or links to it)" if by else "drawn at its plane spot"])
+				"left to the real one (it is the castle)" if by else "drawn at its plane spot"])
 	var barrow := Level.load_level("barrow")
 	_rig.rebuild(barrow["terrain"], barrow["centre"])
 	_check(_rig._far_root == null, "under stone none")

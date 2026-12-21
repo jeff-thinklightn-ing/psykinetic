@@ -334,6 +334,7 @@ const ROOM: Array[StringName] = [
 	&"_faded",
 	&"_faded_close",
 	&"_fall_feet",
+	&"_far_cut_level",
 	&"_far_marks",
 	&"_far_material",
 	&"_far_root",

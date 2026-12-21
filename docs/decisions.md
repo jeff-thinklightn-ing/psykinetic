@@ -65759,3 +65759,72 @@ TASK 104, the coordinator's ruling (the empty-shelf read): a fresh Umbrage has n
 - A town already founded in a save (`founded` on its record) gets nothing: it is read once, like the founding gold.
 
 The shelf's units are ordinary shelf units, saved with the shop as any other. tests/folk_test (_test_founded): founded, the wilds' shelf holds 3 rations with no maker and the store's food is the first stores less 3; seeded again, no more. tests/larder_test's first-stores row counts the 3 off; tests/stockpile_test's fresh-world check allows the founding shelf's kinds up to their counts and the food they took. Server only: protocol unchanged, no new class_name. `levels/economy.json` is server rules, not drawn.
+## 991. Far landmarks at their true size at their true place, kept in a level linked to their own till its own room draws them (terrain; the coordinator's TASK 99, 2026-12-20)
+
+Jeff on v0.1.265: "the distant castle is still super cartoonishly squared off, its size jumps are not smooth so it
+ruins any sense of immersion". Measured on saturn, joined, a new player's own low camera at 1920x1080, the walk from
+Umbrage's square (194, 211) to the foothills link (128, 20) and across it, at three stands the wheel through its whole
+range and a full turn, the castle's on-screen height logged each frame (tests/tour/tours/castle99.gd, scratch, never
+landed; C:/dev/review/terrain/castle99/): its size followed the camera, not the distance. far_shrink scaled each piece
+down to keep its top FAR_TOP_MARGIN under the frame's top edge, and that edge moves with the low camera's tilt (12 to
+22 degrees with the zoom) and its eye's height: by the link (153 m) the castle drew 394 px at zoom 0.40, 194 at 1.0
+and 152 at 1.10 while its true size stayed 394 to 404 px, 25 to 30 px a wheel notch; from the square to the link its
+true size grew 205 to 549 px and the drawn one wandered 203 to 269, so it never came nearer; where a roof pulled the
+camera in by Umbrage's buildings (its eye 12.5 to 9.1 m in a frame at (193, 211), 12.0 to 8.2 m over 0.1 s at (189,
+197)) it shrank 8.5 px in one frame and 29 px over the tenth of a second while its true size grew. And at the crossing
+it went from 255 px to nothing: the foothills link to the castle, so far_landmarks left it to the glimpse and the
+crossing (650), and the castle's glimpse, a strip of the level at the foothills' north edge behind their rock walls,
+showed nothing from the south.
+
+Now (the coordinator's ruling, (a) and (b) of terrain's design): far_shrink, FAR_TOP_MARGIN and FAR_SHRINK_MOST go,
+and a far piece is drawn at its true size at its true place whatever the camera: _place_far_landmarks pulls one past
+FAR_DRAW in along its line and scales it by as much (650, size-neutral on screen), nothing else; zoom, tilt and the
+eye's height move only the view, and its top may leave the frame. Client3D.far_landmarks leaves out a landmark on a
+cell of the view's own land or in the level's own ground (its size from its origin): that level draws it. One in a
+level this one links to is kept (the castle from the foothills), a glimpse no longer counting as drawing it: a
+glimpse is a strip of that level raised to our relief, not the thing at its place. It is cut where that level's own
+room is drawn on the plane at the same place, a held neighbour's (822): hide_glimpse_to(zone) also hides the far
+pieces whose plane cell lies in zone's ground (Client3D.plane_level_at; _cut_far_in, the room's _far_cut_level kept
+for a set made after), and "" shows them again. With seamless crossings off, as in a released build, the hand-over
+is the crossing into the castle, whose own walls then stand there.
+
+The cost, with today's stand-in (40 x 40 m, a 22 m keep; FAR_STAND_INS): at zoom 1.0 its top leaves the frame from
+about 300 m in, and by the link at zoom 1.0 and 1.1 its top half is cut (C:/dev/review/castle99b/). So this lands
+only with art-kit's far.castle, built to the castle the coordinator ruled ((c): one castle, landmark-sized, the
+castle level grown to it: a curtain of 24 x 16 m on the level's own walls at 8 m, four corner towers 12 m, a
+gatehouse 10 m on the south gate, a keep about 16 m in the north court), package "The castle on the skyline"; at 16 m
+its top stays in frame at zoom 1.0 down to about 200 m and at the nearest zoom to about 90 m. The level's own walls at
+those heights are package "The castle itself", later (a level wall-height key, terrain's; the lay, dungeon's; the
+pieces, art-kit's); until it lands the crossing into the castle still meets the 3 m walls, as before. view_test
+(view_land_test) _test_far_landmarks: none in the level's own ground, the castle kept from the foothills; each scaled
+by its pull alone; on screen as tall as its true self through the wheel's range, with more sky and with the eye 4 m
+lower; the castle's held room cuts the far castle and keeps the tower, and letting it go shows it again; from the
+wilds and the foothills the far castle drawn at its plane spot, from the castle none.
+
+The first look (C:/dev/review/terrain/castle991/, main beside the take) mended the size, but the coordinator ruled the
+piece itself no look to ship: one flat dark grey with no light and no air, a hard cut-out before hills pale with
+haze at the square, and at the foothills' north end (38 m) a slab taking the sky. So far.gdshader is lit now, for
+every far piece: no longer unshaded, the scene's sun and moon (Client3D._sun) and its ambient light it as they light
+the land (environment's word: those as _update_sky leaves them, the low camera's dusk lift and warmth with them; no
+source of its own), its faces differing by the sun's direction, and at night the sky's ambient. FAR_NIGHT_LIGHT and
+the "light" uniform go. The air is mixed as the scene fog mixes the land: the lit body by (1 - share), the haze's
+colour by share as light of its own (EMISSION), the colour still look["fog"] (environment: the hills behind are
+land under that fog, and the sky's horizon colour would put sky on a piece standing before land). The foot (650
+amended (3)) showed pale green between the trunks there, its FAR_FOOT_BODY being the far land's colour as it reads
+far off: inside FAR_HAND_OVER it turns to FOREST_FLOOR by half of it (the instance's near_body), the wood's floor. At 38 m the lit
+piece still read as a model made for a kilometre (C:/dev/review/terrain/castle991b/foot_north_z100.png): art-kit gives
+far.castle courses, ledges, recesses and rubble, and its own vertex colour (COLOR_0) darker in openings and under
+ledges, which far.gdshader multiplies into the body before light and haze; a mesh with none (far.tower, the
+stand-ins, the feet) reads white, its body as it was. Its body was the stand-in's cool grey (6e6b64) where the
+castle level's own walls, seen through the trees at the same spot, are warm tan courses (the coordinator, on the
+sheet): the hand-over (b) is matched in stone too. So an entry of FAR_STAND_INS may name a wall set as its "stone"
+(far.castle: "castle"), and Client3D.far_body gives that set's stone as its walls draw it (_wall_material:
+material.wall.castle's texture, averaged in linear light, about a68a6a), read from the material so a change to the
+castle's stone (package 2 keeps material.wall.castle) carries to the far piece; a slot without one keeps its "body".
+And far.gdshader lights as the walls' StandardMaterial3D does (its default diffuse and specular, roughness 0.9), so at
+the hand-over both take the sun alike. At 38 m its sunward and shaded faces stood 118 and 89 (sRGB, of 255) where the
+church's tower in the square stands 164 and 146: the spread is the sun's already; what read as one slab was the one
+plain tone over plain faces, which the stone and art-kit's courses answer. A view_test row: the shader not unshaded, its haze as
+emission, a piece's vertex colour on its body, each foot's near_body the forest floor; the far castle's body the
+castle's wall stone, warm, not the stand-in's grey. Client only;
+protocol unchanged; no new class_name; no levels/ file.

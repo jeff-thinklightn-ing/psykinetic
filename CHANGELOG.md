@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- The Wilds: the castle on the skyline north of Umbrage is a broken old fortress, its walls, corner towers, gatehouse and tall keep growing steadily as you walk toward it and holding their size as you zoom or turn, and it stays in sight from the Foothills (991).
 - The quest card lists what is still to do first and what is done after, and when there are more than it holds, says how many more (862 amended (2)).
 - Companions: your companion sets off with you as you start walking, unless keeping a distance from you, hanging back or walking apart (485 amended (9)).
 - Every man you meet, and you if you play one, has a face with eyes, a nose, lips, brows and ears, a beard lying along the jaw, and a long beard hanging down onto the chest (910 amended (1)).

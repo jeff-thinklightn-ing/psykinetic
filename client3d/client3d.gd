@@ -696,18 +696,22 @@ const FAR_MEADOW_FADE := 8.0
 ## further than FAR_DRAW (inside LOW_FAR) is drawn at FAR_DRAW along its line
 ## from the camera, scaled by FAR_DRAW over its distance: the same on screen,
 ## and it still shifts against the land as the camera moves. The fog off on
-## it (far.gdshader), its haze by its true distance on the scene's own curve
+## it (far.gdshader), lit by the scene's sun and ambient as the land is
+## (991), its haze by its true distance on the scene's own curve
 ## (623 amended (3)): the low camera's depth fog (low_haze) out to
 ## FAR_HAND_OVER, so a piece handed over to the real thing there can't pop;
 ## past it lighter, landmarks being what is meant to be seen, rising from
 ## there toward FAR_HAZE_MOST (or the fog there, if thicker) as 1 -
 ## exp(-(distance - FAR_HAND_OVER) / FAR_HAZE_SPAN), toward the fog's colour. A
-## landmark on a cell this view draws (its land or a glimpse), or in this
-## level or one it links to (WorldMap.ways_from, read at each build: the
-## glimpse and the crossing show those), is left to them. The low camera
-## shows little sky, so each is scaled down about its foot till its top
-## stands FAR_TOP_MARGIN degrees under the frame's top edge as the live
-## camera has it (its fov and tilt): more sky on screen, nearer true size.
+## landmark on a cell of this view's own land, or in this level's own
+## ground, is left to it: this level draws it. One in a level this one
+## links to stays drawn, a glimpse of that level not counting as drawing
+## it (991: a glimpse is a strip of the level, raised to our relief, not
+## the thing at its place); it is cut where that level's own room is drawn
+## on the plane, a held neighbour's (822; hide_glimpse_to). Always its true
+## size at its true place (991, Jeff: "one thing in the world that keeps its
+## size"): no camera's zoom, tilt or height changes it, and its top may
+## leave the frame.
 ## Until art-kit fills a far.* slot, FAR_STAND_INS: blocks [shape, bottom
 ## centre, size], a "box" (width, height, depth) or a "cone" (bottom radius,
 ## height, top radius), front +z, in a body colour.
@@ -715,18 +719,15 @@ const FAR_DRAW := 270.0
 const FAR_HAZE_SPAN := 450.0
 const FAR_HAZE_MOST := 0.85
 const FAR_HAND_OVER := 120.0
-const FAR_TOP_MARGIN := 0.5
-## The least share of its true size a landmark is shrunk to.
-const FAR_SHRINK_MOST := 0.05
-## Its body's light at night, of the day's (the haze carries the night's dark).
-const FAR_NIGHT_LIGHT := 0.18
 const FAR_SHADER := preload("res://client3d/far.gdshader")
 ## A far landmark's foot (650 amended (3)): its foot stands at its zone's
 ## height, so the castle (11.8 m over the wilds) hung over Umbrage's land
 ## with sky under it. Each stands on a low hill: a FAR_FOOT_SIDES-sided cone
 ## cut flat at its foot, FAR_FOOT_SINK deep, spreading FAR_FOOT_FLARE metres
 ## out for each metre down from the piece's own footprint, in the far
-## material in FAR_FOOT_BODY, hazed by its true distance as the piece is.
+## material in FAR_FOOT_BODY, hazed by its true distance as the piece is;
+## inside FAR_HAND_OVER toward FOREST_FLOOR by half of it (991: at the
+## foothills' north end the hill showed pale green between the trunks).
 ## FAR_FOOT_BODY is the far land's own pale green as it reads at the
 ## castle's 140 m from Umbrage's north edge (the land there 140,163,126; a
 ## darker green stood out as a plinth).
@@ -734,8 +735,11 @@ const FAR_FOOT_SINK := 15.0
 const FAR_FOOT_FLARE := 1.5
 const FAR_FOOT_SIDES := 12
 const FAR_FOOT_BODY := Color("91a880")
+## A far piece whose entry names a "stone" (a wall set) takes that set's own
+## wall stone for its body (far_body; 991: the castle a player walks up to is
+## the castle he saw), its "body" only while the set has no material.
 const FAR_STAND_INS := {
-	"far.castle": {"body": Color("6e6b64"), "blocks": [
+	"far.castle": {"body": Color("6e6b64"), "stone": "castle", "blocks": [
 		["box", Vector3(0, 0, 19), Vector3(40, 9, 2)],
 		["box", Vector3(0, 0, -19), Vector3(40, 9, 2)],
 		["box", Vector3(19, 0, 0), Vector3(2, 9, 40)],
@@ -3714,6 +3718,9 @@ var _glimpse_plans: Array[Dictionary] = []
 var _glimpse_ground: Dictionary[Vector2i, float] = {}
 var _glimpses: Array[Client3D] = []
 var _wooded: Dictionary[Vector2i, bool] = {}
+## The level whose far landmarks this room leaves out (_cut_far_in): a held
+## neighbour's, whose own room stands there; "" for none.
+var _far_cut_level := ""
 var _glimpse := false
 ## This view is a held neighbour's (decision 822): its room built whole,
 ## but no sky, camera or warm-ups of its own.
@@ -4754,7 +4761,6 @@ func _update_sky(delta: float) -> void:
 		# The scene fog's colour (623 amended (3)): far pieces haze into
 		# the land's own haze behind them, one curve and one colour.
 		_far_material.set_shader_parameter("haze", look["fog"])
-		_far_material.set_shader_parameter("light", lerpf(FAR_NIGHT_LIGHT, 1.0, _look_daylight))
 	# Under the low camera the sky shows below the horizon past LOW_FAR, and
 	# the fog never reaches it: the haze's colour there, not the forest floor's
 	# band under the skyline (623, terrain's side). Only that sliver: the ground
@@ -8923,6 +8929,7 @@ func hide_glimpse_to(zone: String) -> void:
 	for view in _glimpses:
 		if is_instance_valid(view):
 			view.visible = zone.is_empty() or str(view.get_meta("to", "")) != zone
+	_cut_far_in(zone)  # And its far landmarks: the room draws them (991).
 
 
 ## This room's place on the world plane (_plane_at), from its terrain's
@@ -14040,31 +14047,35 @@ func _skirt_edge(at: Vector2) -> float:
 ## The far landmarks this view draws (650, terrain's side), from [param
 ## plane] (Level.world_plane) for [param level]: each {id, slot, at (its
 ## true place: the cell from the level's origin, its base less the level's
-## height), turn (radians about up, its front +z toward its facing)}. None
-## for a level with no place on the plane; none on a cell in [param drawn]
-## (the land and glimpses this view draws itself), nor in a level of
-## [param near] ({level: its size}: this one and those it links to).
-static func far_landmarks(plane: Dictionary, level: String, drawn: Dictionary, near := {}) -> Array[Dictionary]:
+## height), turn (radians about up, its front +z toward its facing), plane
+## (its cell on the world plane)}. None for a level with no place on the
+## plane; none on a cell in [param drawn] (this view's own land), nor in
+## this level's own ground ([param size] from its origin): this level draws
+## it. One in a level this one links to is kept (991).
+static func far_landmarks(plane: Dictionary, level: String, drawn: Dictionary, size := Vector2i.ZERO) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var zone: Variant = plane.get("zones", {}).get(level)
 	if zone == null:
 		return out
 	for mark: Dictionary in plane.get("landmarks", []):
 		var cell: Vector2i = (mark["at"] as Vector2i) - (zone["origin"] as Vector2i)
-		if drawn.has(cell):
-			continue
-		var in_near := false
-		for other: String in near:
-			var other_zone: Variant = plane["zones"].get(other)
-			if other_zone != null and Rect2i(other_zone["origin"], near[other]).has_point(mark["at"]):
-				in_near = true
-		if in_near:
+		if drawn.has(cell) or Rect2i(Vector2i.ZERO, size).has_point(cell):
 			continue
 		var facing := Vector2(mark["facing"] as Vector2i)
 		out.append({"id": mark["id"], "slot": mark["slot"],
 			"at": Vector3(cell.x, float(mark["base"]) - float(zone["height"]), cell.y),
-			"turn": atan2(facing.x, facing.y)})
+			"turn": atan2(facing.x, facing.y), "plane": mark["at"]})
 	return out
+
+
+## The level whose ground on the world plane holds plane cell [param cell]
+## ("" for none), from [param world]'s sizes and [param plane]'s origins.
+static func plane_level_at(plane: Dictionary, world: WorldMap, cell: Vector2i) -> String:
+	var zones: Dictionary = plane.get("zones", {})
+	for level: String in zones:
+		if world.areas.has(level) and Rect2i(zones[level]["origin"], world.areas[level]["size"]).has_point(cell):
+			return level
+	return ""
 
 
 ## The far landmarks made (650, terrain's side): each art-kit's far piece
@@ -14088,16 +14099,11 @@ func _add_far_landmarks() -> void:
 	_far_material.set_shader_parameter("hand_over", FAR_HAND_OVER)
 	_far_material.set_shader_parameter("most", FAR_HAZE_MOST)
 	_far_material.set_shader_parameter("span", FAR_HAZE_SPAN)
-	_far_material.set_shader_parameter("light", lerpf(FAR_NIGHT_LIGHT, 1.0, _look_daylight))
 	var level := str(_terrain.get("level", ""))
 	var world := _world_map()
-	var near := {}
-	if world.areas.has(level):
-		near[level] = world.areas[level]["size"]
-		for way: Dictionary in world.ways_from(level):
-			if world.areas.has(way["to"]):
-				near[way["to"]] = world.areas[way["to"]]["size"]
-	for mark: Dictionary in far_landmarks(Level.world_plane(), level, _wooded, near):
+	var plane := Level.world_plane()
+	var size: Vector2i = world.areas[level]["size"] if world.areas.has(level) else Vector2i.ZERO
+	for mark: Dictionary in far_landmarks(plane, level, _land, size):
 		var slot := str(mark["slot"])
 		var node: Node3D
 		if ArtKit.has(slot):
@@ -14115,7 +14121,7 @@ func _add_far_landmarks() -> void:
 				var geometry := found as GeometryInstance3D
 				geometry.material_override = _far_material
 				geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				geometry.set_instance_shader_parameter("body", FAR_STAND_INS.get(slot, FAR_STAND_INS["far.tower"])["body"])
+				geometry.set_instance_shader_parameter("body", far_body(slot))
 				meshes.append(geometry)
 		var top := 0.0
 		var reach := 0.0
@@ -14138,32 +14144,76 @@ func _add_far_landmarks() -> void:
 		foot.material_override = _far_material
 		foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		foot.set_instance_shader_parameter("body", FAR_FOOT_BODY)
+		foot.set_instance_shader_parameter("near_body", Color(FOREST_FLOOR, 1.0))  # Close in, the wood's floor (991).
 		node.add_child(foot)
 		meshes.append(foot)
-		_far_marks.append({"node": node, "meshes": meshes, "at": mark["at"], "height": top})
+		_far_marks.append({"node": node, "meshes": meshes, "at": mark["at"], "height": top,
+				"level": plane_level_at(plane, world, mark["plane"])})
+	_cut_far_in(_far_cut_level)
 	if _camera != null:
 		_place_far_landmarks()
 
 
+## Each far landmark shown but those in [param level] (991): a held
+## neighbour's own room (822) stands there, its real walls drawn on the
+## plane at the same place; "" shows them all.
+func _cut_far_in(level: String) -> void:
+	_far_cut_level = level
+	for mark: Dictionary in _far_marks:
+		var node: Node3D = mark["node"]
+		if is_instance_valid(node):
+			node.visible = level.is_empty() or str(mark["level"]) != level
+
+
 ## Each far landmark where it stands, or pulled in to FAR_DRAW along its
-## line from the camera and scaled by as much, so it looks the same; shrunk
-## about its foot to keep its top in frame (far_shrink, to the live
-## camera's top edge); its haze by its true distance.
+## line from the camera and scaled by as much, so it looks the same: its
+## true size at its true place whatever the camera (991); its haze by its
+## true distance.
 func _place_far_landmarks() -> void:
 	var eye := _camera.position
-	var forward := -_camera.global_transform.basis.z
-	var top_edge := rad_to_deg(asin(clampf(forward.y, -1.0, 1.0))) + _camera.fov * 0.5
 	for mark: Dictionary in _far_marks:
 		var at: Vector3 = mark["at"]
 		var distance := eye.distance_to(at)
 		var pull := minf(1.0, FAR_DRAW / maxf(distance, 0.001))
 		var node: Node3D = mark["node"]
 		node.position = eye + (at - eye) * pull
-		node.scale = Vector3.ONE * pull * far_shrink(eye, at, mark["height"], top_edge - FAR_TOP_MARGIN)
+		node.scale = Vector3.ONE * pull
 		# Its true distance: the shader hazes it on the scene's curve
 		# (far_haze), not by where it is drawn.
 		for geometry: GeometryInstance3D in mark["meshes"]:
 			geometry.set_instance_shader_parameter("true_distance", distance)
+
+
+## [param slot]'s body colour (FAR_STAND_INS; a tower's for a slot it
+## lacks): where it names a "stone", that wall set's own stone as its walls
+## draw it (_wall_material: material.wall.<set>'s texture, else its courses),
+## averaged in linear light (991); else its "body". Made once a slot.
+static var _far_bodies: Dictionary[String, Color] = {}
+
+
+static func far_body(slot: String) -> Color:
+	if _far_bodies.has(slot):
+		return _far_bodies[slot]
+	var entry: Dictionary = FAR_STAND_INS.get(slot, FAR_STAND_INS["far.tower"])
+	var body: Color = entry["body"]
+	if entry.has("stone"):
+		var material := _wall_material(str(entry["stone"]))
+		var image: Image = material.albedo_texture.get_image() if material.albedo_texture != null else null
+		if image != null and not image.is_empty():
+			if image.is_compressed():
+				image.decompress()
+			image.convert(Image.FORMAT_RGB8)
+			image.resize(32, 32, Image.INTERPOLATE_BILINEAR)
+			var sum := Vector3.ZERO
+			for y in 32:
+				for x in 32:
+					var linear := image.get_pixel(x, y).srgb_to_linear()
+					sum += Vector3(linear.r, linear.g, linear.b)
+			sum /= 1024.0
+			var tint := material.albedo_color.srgb_to_linear()
+			body = Color(sum.x * tint.r, sum.y * tint.g, sum.z * tint.b).linear_to_srgb()
+	_far_bodies[slot] = body
+	return body
 
 
 ## A far landmark's haze (623 amended (3); far.gdshader works the same) at
@@ -14177,18 +14227,6 @@ static func far_haze(distance: float, begin: float, end: float) -> float:
 		return fog.call(distance)
 	var at_hand: float = fog.call(FAR_HAND_OVER)
 	return at_hand + (maxf(FAR_HAZE_MOST, at_hand) - at_hand) * (1.0 - exp(-(distance - FAR_HAND_OVER) / FAR_HAZE_SPAN))
-
-
-## The share of its true size a landmark [param height] tall, its foot at
-## [param at], is drawn at, seen from [param eye], so its top stands no
-## higher than [param most] degrees above level: 1 when it fits, never
-## under FAR_SHRINK_MOST.
-static func far_shrink(eye: Vector3, at: Vector3, height: float, most: float) -> float:
-	if height <= 0.0:
-		return 1.0
-	var across := Vector2(at.x - eye.x, at.z - eye.z).length()
-	var room := across * tan(deg_to_rad(clampf(most, -80.0, 80.0))) + eye.y - at.y
-	return clampf(room / height, FAR_SHRINK_MOST, 1.0)
 
 
 ## [param slot]'s stand-in (FAR_STAND_INS; a tower's for a slot it lacks):
