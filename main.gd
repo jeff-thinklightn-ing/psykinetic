@@ -12084,7 +12084,8 @@ func _first_choices(pet: Companion, player: Player, record: PlayerRecord, unaske
 ## while the taverner takes it ("taker", the line's words); none else.
 ## The hut and the temple only while in use (_first_in_use). The rod (945
 ## amended (4)): Rolf's stall, before its counter, while he keeps it
-## (_first_stall). The rod's and the catch's stall while he does not:
+## (_first_stall); the rod's and the catch's walks end with her player
+## within his reach ("meet", Guide._arrival_cell, TASK 105). The rod's and the catch's stall while he does not:
 ## {"closed": true, "night": whether it is outside his hours}.
 func _first_dest(kind: String, pet: Companion, player: Player, record: PlayerRecord) -> Dictionary:
 	var to := {}
@@ -12116,7 +12117,7 @@ func _first_dest(kind: String, pet: Companion, player: Player, record: PlayerRec
 			if not stall["kept"]:
 				return {"closed": true, "night": stall["night"], "key": stall["key"]}
 			to = {"key": stall["key"], "kind": "place", "name": stall["name"], "area": player.zone,
-				"cell": _first_counter_front(player.zone, stall["cell"]), "arrive": 1, "seen": stall["cell"]}
+				"cell": _first_counter_front(player.zone, stall["cell"]), "arrive": 1, "seen": stall["cell"], "meet": stall["cell"]}
 	if to.get("closed") == true:
 		return to
 	if kind in ["healer", "temple", "barrow"] and not to.is_empty():
@@ -12282,7 +12283,8 @@ func _first_taker(player: Player) -> Dictionary:
 			if not kept.is_empty() and not kept["kept"]:
 				return {"closed": true, "night": kept["night"]}  # Rolf abed or off his stall (945 amended (4)): wait for him.
 			return {"key": "%s/%s" % [player.zone, vendor.get("stall", "")], "kind": "place",
-				"name": str(stall["name"]), "area": player.zone, "cell": stall["cell"],
+				"name": str(stall["name"]), "area": player.zone, "cell": _first_counter_front(player.zone, stall["cell"]),
+				"arrive": 1, "seen": stall["cell"], "meet": stall["cell"],  # Before his counter, as the rod's (TASK 105: it ended mid-square).
 				"taker": "%s at the stall" % str(vendor.get("name", "Rolf"))}
 		if not worker.is_empty() and TAVERNER in World.production.worker(worker).get("trades", []):
 			var door := _first_door(player.zone)
@@ -12902,6 +12904,15 @@ func _start_guide(pet: Companion, player: Player, to: Dictionary, asked := true)
 			and str(World.holdings.place(str(to.get("key", ""))).get("kind", "")) == "fishing":
 		to = to.duplicate()
 		to["bank"] = true
+	elif not to.has("meet") and World.holdings != null and to.get("kind") == "place" \
+			and str(World.holdings.place(str(to.get("key", ""))).get("kind", "")) == "stall" and to.get("cell") is Vector2i:
+		# A stall asked by name or from the map (TASK 105): before its counter, her player brought within its keeper's
+		# reach, as her chain's walk to Rolf (945 amended (8)); its place cell is where he stands while he keeps it.
+		to = to.duplicate()
+		to["meet"] = to["cell"]
+		to["cell"] = _first_counter_front(str(to["area"]), to["meet"])
+		to["arrive"] = 1
+		to["seen"] = to["meet"]
 	var leads := _leads_to(record, pet, to) if record != null else pet.bond_at_least("devoted")
 	if not leads:
 		# Only devoted, she takes the lead (decision 621, Jeff's); sullen

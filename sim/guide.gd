@@ -40,7 +40,9 @@ const STOPS := {
 }
 
 ## Where she leads: {key ("area/key" for a place, the area's name for an
-## area), kind ("place" | "area"), name, area, cell}.
+## area), kind ("place" | "area"), name, area, cell}; "meet", where a walk
+## to a person ends with them (TASK 105: Rolf at his stall), the cell they
+## are talked to from (_arrival_cell).
 var goal: Dictionary = {}
 var pet: Companion
 var leader: Player
@@ -538,10 +540,36 @@ func stop(why: String) -> void:
 	wait_cue = 0
 	_pause_until = -1
 	if why == "arrived" and is_instance_valid(leader) and is_instance_valid(pet) and send_route.is_valid():
-		_send_to(Heel.cell(leader, pet))  # There: they come up beside her (708).
+		_send_to(_arrival_cell())  # There: they come up beside her (708), or within a person's reach (TASK 105).
 	elif _ordered != NONE and is_instance_valid(leader) and send_route.is_valid():
 		send_route.call([], self)  # Stopped: their client stops steering it.
 	_ordered = NONE
+
+
+## Where her player comes to at her arrival: beside her (Heel's cell, 708);
+## on a walk to a person (goal "meet", TASK 105: playtest's newcomer ended
+## 4 cells from Rolf, his window's "Step closer to trade."), a cell within
+## World.PERSON_REACH of them: beside her when that is within it, else the
+## free cell within it nearest her walk's own goal (his counter's front),
+## then nearest her player; beside her if none is.
+func _arrival_cell() -> Vector2i:
+	var beside := Heel.cell(leader, pet)
+	if not goal.get("meet") is Vector2i:
+		return beside
+	var meet: Vector2i = goal["meet"]
+	if beside != NONE and World.distance(beside, meet) <= World.PERSON_REACH:
+		return beside
+	var to: Vector2i = goal["cell"]
+	var best := NONE
+	for dy in range(-World.PERSON_REACH, World.PERSON_REACH + 1):
+		for dx in range(-World.PERSON_REACH, World.PERSON_REACH + 1):
+			var at := meet + Vector2i(dx, dy)
+			if at != leader.tile and not (World.is_walkable(at) and World.is_free(at) and not World.is_burning(at)):
+				continue
+			if best == NONE or World.distance(at, to) < World.distance(best, to) \
+					or World.distance(at, to) == World.distance(best, to) and World.distance(at, leader.tile) < World.distance(best, leader.tile):
+				best = at
+	return best if best != NONE else beside
 
 
 ## Taken up again after a stop: going, a fresh route from where she is.

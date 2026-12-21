@@ -199,12 +199,20 @@ func _play(seconds: float, until := Callable(), walk := false) -> bool:
 ## Her walk to [param kind] after a yes on [param path]'s offer, as play has it: the server steps (World.step,
 ## her guide's own step and stop), her player on her heels (the cell she left), till the walk ends. The row
 ## (the coordinator's, 945 amended (3)): it ends on arrival, her arrive.<kind> line said and the
-## "[firststeps] arrived" line logged, and the place reached today.
+## "[firststeps] arrived" line logged, and the place reached today. At its end her player goes where her
+## arrival's route sends them, as their client steers it; a walk to Rolf (the rod's, the catch's) ends with
+## them within World.PERSON_REACH of him and seeing him, his window ready to trade (TASK 105: playtest's
+## newcomer ended 4 cells off, "Step closer to trade.", and the catch's walk mid-square).
 func _led(path: String, kind: String) -> void:
 	var pet := _companion()
 	var player := _player()
 	var walk: Guide = pet.guide if pet != null else null
 	var going := walk != null and walk.going() and str(walk.goal.get("first", "")) == kind
+	var routed: Array = []
+	if going:
+		walk.send_route = func(route: Array, _walk: Guide) -> void:
+			routed.clear()
+			routed.append_array(route)
 	_main.set("first_logged", "")  # (Main.first_logged; absent before 945 amended (3)'s arrival decks: the old-code check.)
 	var from := _said.size()
 	if going:
@@ -215,6 +223,9 @@ func _led(path: String, kind: String) -> void:
 				break
 			if pet.tile != was and player.tile != was:
 				_put(player, _main._nearest_free(was))
+	if going and walk.stopped == "arrived" and not routed.is_empty():
+		var end: Array = routed[-1]
+		_put(player, Vector2i(int(end[0]), int(end[1])))  # Her arrival's route, as their client walks it.
 	# A short walk ends inside her speech floor after her offer (Companion.FLOOR_TICKS): her line is held, said
 	# as it clears (917), as in play.
 	var heard := func() -> bool: return _said.slice(from).any(func(each: String) -> bool: return _in_deck(each, "arrive." + kind, pet))
@@ -225,6 +236,12 @@ func _led(path: String, kind: String) -> void:
 	var logged := str(_main.get("first_logged")).begins_with("arrived ")
 	var seen := kind in ["catch", "rod"] or pet.first_steps.reached_today(kind, Townsfolk.day_of(World.steps))
 	var view := _in_view(walk.goal if walk != null else {}, player.tile, pet.tile)
+	var stall: Dictionary = World.holdings.place(str(walk.goal.get("key", ""))) if walk != null and World.holdings != null else {}
+	if kind in ["rod", "catch"] and stall.get("cell") is Vector2i:
+		var rolf: Vector2i = stall["cell"]  # His post: he stands on his stall's place cell while he keeps it.
+		var near: bool = World.distance(player.tile, rolf) <= World.PERSON_REACH and _main.keeper_sees(player.tile, rolf, player.zone)
+		view = ("in view: within his reach, %d off Rolf" if near else "out of reach: %d off Rolf at %s (or unseen)") % (
+			[World.distance(player.tile, rolf)] if near else [World.distance(player.tile, rolf), rolf])
 	_check(going and said and logged and seen and view.begins_with("in view"), "%s, %s: a yes ends in her arrive line and the [firststeps] arrived line, the place in their view (walk %s, stopped %s; said %s; logged \"%s\"; reached %s; at %s, goal %s; %s)" % [
 		path, kind, going, walk.stopped if walk != null else "none", lines, _main.get("first_logged"), seen, pet.tile,
 		walk.goal.get("cell") if walk != null else null, view])

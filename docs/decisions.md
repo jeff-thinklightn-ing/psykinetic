@@ -63108,6 +63108,26 @@ this take beside v0.1.256 (C:/dev/review/playtest/t52_pond_v256, t52_pond_mend, 
 then she waited; "arrived_own" at the Mughouse's door; "there pond" with no pond offer. Server only; protocol unchanged; no new class_name; no
 levels/ file.
 
+945 amended (8) (companions, the script's label; the coordinator's TASK 105, from playtest's newcomer run on v0.1.265,
+C:/dev/review/playtest/t105/README.md section F): a walk of hers to Rolf, the rod's and the catch's, ends with her
+player within his reach. In run F2 the rod's walk left the player 4 cells from Rolf (his window: "Step closer to
+trade.", World.PERSON_REACH 3), and in F3 the catch's walk ("That's where the catch goes: Rolf at the stall.") ended
+mid-square, 4 off him. Two causes: her arrival is judged by her own cell, and her player is then sent beside her
+(Heel's cell, 708), which can lie past his reach; and the catch's walk went to the stall's place cell (his own cell,
+behind the counter) with the default arrive of 3, where the rod's went to the counter's front with arrive 1 (945
+amended (4)). Now: the catch's walk is the rod's, before his counter (Main._first_counter_front), arrive 1, "seen"
+the stall's cell; both carry "meet", the stall's cell (his post while he keeps it, _first_stall), and at the arrival
+her player is sent (Guide._arrival_cell) beside her when that is within PERSON_REACH of it, else to the free cell
+within it nearest the counter's front, then nearest them. A walk to a stall asked by name or from the map (the "guide"
+command, Guide.destinations' place of kind "stall"; Main._start_guide) goes the same way: before its counter, arrive 1,
+"meet" its place cell (the coordinator's, at the call). A walk with no "meet" ends as before. first_steps_test_base's
+_led: at a walk's end the player goes where her arrival's route sends them, as their client steers it, and the rod's
+and the catch's rows add that they stand within PERSON_REACH of Rolf's stall cell and see him (Main.keeper_sees).
+first_steps_walk_test _test_map_stall: the weapon stall asked from the map (her bond devoted, Main._leads_to), walked
+through the server's ticks, ends within his reach and seeing him. Main's code fails the catch's row and the map's (4 off
+Rolf each) and this passes all three (2 off). Server only; protocol unchanged; no
+new class_name; no levels/ file; no bullet (nothing seen joined yet).
+
 ## 940. A town's people heard idle: a cleared throat, a sniff, a shifted foot
 
 (sound; the label from tools/decision_number.sh; the coordinator's approval 11-15 after sound's look at

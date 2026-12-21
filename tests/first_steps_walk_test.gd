@@ -21,6 +21,7 @@ func _ready() -> void:
 	_test_rod_joins()
 	_test_rod_asked()
 	_test_plea_holds_chain()
+	_test_map_stall()
 	_finish()
 
 
@@ -599,3 +600,58 @@ func _test_rod_joins() -> void:
 	_hear()  # Her body after the joins, heard by the rows after.
 	_restore_run_a(keep, record, [], [])
 	_a_rod(_player())
+
+
+## TASK 105 (the coordinator's row): a walk to Rolf's stall asked from the map (the "guide" command, Main._guide_asked,
+## Guide.destinations' place), not her chain's, through the server's ticks with her player on her heels: it ends before
+## his counter, and her arrival's route brings them within World.PERSON_REACH of his stall and seeing him (on main it
+## went to his own cell with arrive 3, and her player beside her could stand past his reach).
+func _test_map_stall() -> void:
+	print("\n== a stall asked from the map: the walk ends with her player within Rolf's reach ==")
+	var pet := _companion()
+	var player := _player()
+	var record: PlayerRecord = _main._record_of(pet) if pet != null else null
+	if pet == null or player == null or record == null:
+		_check(false, "(a player and their companion)")
+		return
+	var key := "wilds/weapon_stall"
+	var stall := World.holdings.place(key) if World.holdings != null else {}
+	_check(stall.get("cell") is Vector2i and _rolf_keeps(), "his stall laid and kept by day (%s)" % [stall])
+	if not stall.get("cell") is Vector2i:
+		return
+	var roads := Guide.roads_of(record.companion)
+	var had := key in (roads["places"] as Array)
+	if not had:
+		(roads["places"] as Array).append(key)  # She knows the stall, as after a first visit.
+	_lull(pet, player)
+	var step_was := pet.bond_step
+	pet.bond_step = "devoted"  # Only devoted she leads anywhere she knows (621, Main._leads_to).
+	_main._guide_asked(player, key)
+	pet.bond_step = step_was
+	var walk: Guide = pet.guide
+	_check(walk != null and walk.going() and walk.goal.get("meet") == stall["cell"] and int(walk.goal.get("arrive", 3)) == 1,
+		"asked from the map: her walk carries his stall as the one to meet, arrive 1 (%s; %s)" % [walk.goal if walk != null else {}, pet.guide_note])
+	if walk == null or not walk.going():
+		if not had:
+			(roads["places"] as Array).erase(key)
+		return
+	var routed: Array = []
+	walk.send_route = func(route: Array, _walk: Guide) -> void:
+		routed.clear()
+		routed.append_array(route)
+	for i in 150 * World.TICK_RATE:
+		var was := pet.tile
+		World.step()
+		if not walk.going():
+			break
+		if pet.tile != was and player.tile != was:
+			_put(player, _main._nearest_free(was))
+	if walk.stopped == "arrived" and not routed.is_empty():
+		var end: Array = routed[-1]
+		_put(player, Vector2i(int(end[0]), int(end[1])))  # Her arrival's route, as their client walks it.
+	var rolf: Vector2i = stall["cell"]
+	var near: bool = World.distance(player.tile, rolf) <= World.PERSON_REACH and _main.keeper_sees(player.tile, rolf, player.zone)
+	_check(walk.stopped == "arrived" and near, "it ends with them within his reach and seeing him (stopped %s; at %s, %d off Rolf at %s)" % [
+		walk.stopped, player.tile, World.distance(player.tile, rolf), rolf])
+	if not had:
+		(roads["places"] as Array).erase(key)
