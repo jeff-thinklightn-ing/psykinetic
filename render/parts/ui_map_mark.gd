@@ -32,4 +32,5 @@ func _draw() -> void:
 	var stroke := float(get_theme_constant(&"ring_width", &"MapMark"))
 	draw_arc(middle, ring, 0.0, TAU, 32, get_theme_color(&"ring_lit" if lit() else &"ring", &"MapMark"), stroke, true)
 	draw_circle(middle, dot, get_theme_color(&"dot", &"MapMark"))
-	draw_arc(middle, dot, 0.0, TAU, 24, get_theme_color(&"dot_rim", &"MapMark"), 2.0, true)
+	draw_arc(middle, dot, 0.0, TAU, 24, get_theme_color(&"dot_rim", &"MapMark"),
+		float(get_theme_constant(&"dot_rim_width", &"MapMark")), true)

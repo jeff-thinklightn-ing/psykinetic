@@ -884,8 +884,10 @@ func _test_answer() -> void:
 		and answer_style.corner_radius_top_left == glass_style.corner_radius_top_left and answer_style.shadow_size == glass_style.shadow_size,
 		"AnswerGlass: the Glass pane with 34 under its keys")
 	answer_pane.queue_free()
-	# The talk log at rest (TASK 104's talklog104 mock): the Glass pane's margins and corners, its ground at about a
-	# third, no rim and no shadow, so the words stand still as it goes from rest to the full Glass pane.
+	# The talk log at rest (TASK 104's talklog104 mock): the Glass pane's margins and corners, no rim and no shadow,
+	# so the words stand still as it goes from rest to the full Glass pane; its ground under two thirds of the glass's
+	# and over half of it (854 amended (16): a third let the grey line fail over sunlit grass), its grey line a step
+	# lighter than Note's.
 	var rest := PanelContainer.new()
 	rest.theme_type_variation = &"TalkRest"
 	add_child(rest)
@@ -893,8 +895,14 @@ func _test_answer() -> void:
 	_check(rest_style != null and rest_style.content_margin_left == glass_style.content_margin_left
 		and rest_style.content_margin_top == glass_style.content_margin_top and rest_style.content_margin_bottom == glass_style.content_margin_bottom
 		and rest_style.corner_radius_top_left == glass_style.corner_radius_top_left
-		and rest_style.bg_color.a > glass_style.bg_color.a * 0.25 and rest_style.bg_color.a < glass_style.bg_color.a * 0.5 and rest_style.border_width_top == 0 and rest_style.shadow_size == 0,
-		"TalkRest: the Glass pane's margins and corners, a third of its ground, no rim, no shadow")
+		and rest_style.bg_color.a > glass_style.bg_color.a * 0.5 and rest_style.bg_color.a < glass_style.bg_color.a * 2.0 / 3.0 and rest_style.border_width_top == 0 and rest_style.shadow_size == 0,
+		"TalkRest: the Glass pane's margins and corners, its ground under two thirds of the glass's, no rim, no shadow")
+	var rest_dim := theme.get_color(&"font_dim_color", &"TalkRest")
+	var note := theme.get_color(&"font_color", &"Note")
+	_check(rest_dim.get_luminance() > note.get_luminance() and rest_dim.a >= note.a and rest_dim.get_luminance() < UiTheme.color("text").get_luminance(),
+		"TalkRest's grey line at rest: a step lighter than Note's, still under the text's cream")
+	var plain_pane := theme.get_stylebox(&"panel", &"PanelContainer") as StyleBoxFlat
+	_check(plain_pane != null and plain_pane.bg_color.a == 1.0, "the plain panel is whole: no window shows the world through it (804 amended (12))")
 	rest.queue_free()
 	_check(theme.get_type_variation_base(&"WorkingDots") == &"Label" and theme.get_color(&"font_color", &"WorkingDots") == UiTheme.color("brass_bright"),
 		"WorkingDots: a Label in brass_bright")
@@ -996,4 +1004,5 @@ func _test_offer_bar_mark() -> void:
 	_check(mark.get_theme_color(&"ring", &"MapMark") == UiTheme.color("brass") and mark.get_theme_color(&"ring_lit", &"MapMark") == UiTheme.color("brass_bright")
 		and mark.get_theme_color(&"dot", &"MapMark") == UiTheme.color("text"), "MapMark: the place dot ringed in brass, lit brass_bright")
 	_check(mark.focus_mode == Control.FOCUS_NONE and not mark.lit(), "no focus; at rest it is not lit")
+	_check(mark.get_theme_constant(&"dot_rim_width", &"MapMark") == 2, "MapMark: the dot's rim width is the theme's")
 	mark.queue_free()

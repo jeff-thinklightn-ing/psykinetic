@@ -18,13 +18,14 @@ variation_opentype = {
 2003265652: 700.0
 }
 
-; backing #2c2418 at 0.97 (804 amended (12): no window shows the world through it), edge leather #7a6e58: a panel.
+; backing #2c2418, whole (804 amended (12): no window shows the world through it; 854 amended (16): at 0.97 a speech
+; bubble's words still ghosted through the controls list), edge leather #7a6e58: a panel.
 [sub_resource type="StyleBoxFlat" id="panel"]
 content_margin_left = 24.0
 content_margin_top = 24.0
 content_margin_right = 24.0
 content_margin_bottom = 24.0
-bg_color = Color(0.17254901960784313, 0.1411764705882353, 0.09411764705882353, 0.97)
+bg_color = Color(0.17254901960784313, 0.1411764705882353, 0.09411764705882353, 1)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
@@ -740,14 +741,16 @@ shadow_size = 18
 shadow_offset = Vector2(4, 14)
 
 ; The talk log at rest (TASK 104, the approved mock C:/dev/review/ui-design/talklog104): an always-on
-; piece's edge rule, the glass's ground at about a third (0.7 / 3), no rim, no shadow; the Glass pane's
-; margins and corners, so the words stand still as the log goes from rest to the full pane.
+; piece's edge rule, no rim, no shadow; the Glass pane's margins and corners, so the words stand still as the log
+; goes from rest to the full pane. Its ground is 0.45 (854 amended (16); the mock's 0.24, about a third of the
+; glass's 0.7, let the grey line fail over sunlit grass at 720), under two thirds of the glass, so the log at rest
+; stays quieter than a pane. font_dim_color is the grey line's at rest, a step lighter than Note's.
 [sub_resource type="StyleBoxFlat" id="talk_rest"]
 content_margin_left = 40.0
 content_margin_top = 24.0
 content_margin_right = 40.0
 content_margin_bottom = 24.0
-bg_color = Color(0.3686, 0.3059, 0.2314, 0.24)
+bg_color = Color(0.3686, 0.3059, 0.2314, 0.45)
 corner_radius_top_left = 14
 corner_radius_top_right = 14
 corner_radius_bottom_right = 14
@@ -1216,6 +1219,7 @@ KeyGroups/constants/separation = 40
 AnswerGlass/base_type = &"PanelContainer"
 AnswerGlass/styles/panel = SubResource("answer_glass")
 TalkRest/base_type = &"PanelContainer"
+TalkRest/colors/font_dim_color = Color(0.8470588235294118, 0.8156862745098039, 0.7372549019607844, 0.95)
 TalkRest/styles/panel = SubResource("talk_rest")
 OfferChip/base_type = &"PanelContainer"
 OfferChip/styles/panel = SubResource("offer_chip")
@@ -1241,6 +1245,7 @@ MapMark/colors/dot_rim = Color(0.10196078431372549, 0.0784313725490196, 0.062745
 MapMark/colors/ring = Color(0.7803921568627451, 0.6039215686274509, 0.3333333333333333, 1)
 MapMark/colors/ring_lit = Color(1.0, 0.8235294117647058, 0.47843137254901963, 1)
 MapMark/constants/dot = 18
+MapMark/constants/dot_rim_width = 2
 MapMark/constants/ring = 40
 MapMark/constants/ring_width = 3
 MapMark/constants/size = 72
