@@ -51787,6 +51787,19 @@ class_name.
 
 802 amended (15) (ui; builder's panel mock, C:/dev/review/ui-design/builder_panel/, the coordinator's rule that the panel's right home gives way to anything that already lives there, before it is drawn): Main.open_window_rects() -> Array[Rect2] says which windows are open and where: the pack, the store window or the townsperson's (BarterPanel.window_rect, so nothing outside reaches into _box or _store_view), the deal window, the world map, the town sheet, the card page, the options and the find window, and, while the pack, the store, a person's or the deal window is open (barter_panel.is_open() counts a trader's window still waiting for her sheet), the pack's reserved bottom-right rect once (PackPanel.reserved_rect). No window open: an empty list. Read-only, no change to any window. ui_test _test_open_window_rects. Client only; protocol unchanged; no new class_name; no bullet.
 
+802 amended (18) (economy; the coordinator's ruling on playtest's TASK 105 read of Umbrage's four Chest bodies,
+"things go to a person, never a chest"): a player's press on a town store's depot opens nothing. Before, open_other
+had no branch for a depot, so a press, a click or E opened it as a plain 4-slot chest beside the pack, a window where
+every drag was refused (802 amended (3): a player's thing at the depot is refused, the line naming who takes it).
+Main._depot_press: _open_pack and open_other return at once for a depot, so no window opens and the player does not
+walk to it. Nor does it ask to be pressed: opens_on_click is false for a depot, so a left click is a plain click on its cell (a walk toward it, as on any prop that opens nothing); _tap_e passes a depot by (E goes on to the door or note beside); context_hint_for gives it no hint, so with hints on the building's name shows, as with them off (the default). Nothing else offers it: no outline (only a foe, or a drawn bow's mark, is outlined), no hover square outside builder mode, no pointer change. The depot stays the residents' banking cell: their carried loads are banked at the store as before, and a
+player's goods go to a person by barter or Donate. Nothing was paid at the depot, which has refused every player's
+thing since 802 amended (3). Two player lines named the depot, a place a player can no longer use; voice's words name no place: Economy.refuses'
+reason for a gold yield, "gold is given, not sold: donate it to the town" (no item yields gold today, so nobody meets it), and
+Main.DONATE_AWAY, "You can donate only at the town's store." (standing by the depot still counts as at the store, 768). Row:
+economy_test (a press on the depot: no window, no walk; a click opens nothing, E passes it, no hint). Client only; protocol unchanged; no class_name; no levels/
+file; no bullet unless voice says a player would miss it.
+
 ## 803. Her voice, measured: the context asked for, the prompt's size logged, counts in the journal
 
 Wren step 1 (the coordinator's diagnosis, 2026-11-04; Jeff: "the most fun i had was back when

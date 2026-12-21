@@ -2020,6 +2020,22 @@ func _test_person_takes(host: Player) -> void:
 	_check(not World._bank(host, host, slot, chest) and World.stockpile.count(STORE, "wood") == before and host.slots[slot] == "wood_bundle"
 		and told == ["Wood goes to the carpenter."], "a player's wood at the store chest: refused, kept, told who takes it (%s)" % [told])
 	World.slot_refused.disconnect(hear)
+	# 802 amended (18): a player's press on the store's depot opens nothing and walks nowhere (the residents' cell).
+	_main.close_other()
+	_main._open_pack(host, chest)
+	_main.open_other(chest)
+	_check(_main.pack_panel != null and _main.pack_panel.other != chest and _main._pack_wanted == null,
+		"a player's press on the depot: no window opens, no walk to it (%s)" % [_main.pack_panel.other if _main.pack_panel != null else "no pack panel"])
+	# Nor does it ask to be pressed: a click on it is a plain click (no open), E passes it by, and its hint (hints on) is empty.
+	var hints_were := Net.hints
+	Net.hints = true
+	var hint: String = _main.context_hint_for(chest)
+	Net.hints = hints_were
+	_main._e_target = chest
+	_main._tap_e(host)
+	_main._e_target = null
+	_check(not Main.opens_on_click(chest) and hint.is_empty() and _main.pack_panel.other != chest and _main._pack_wanted == null,
+		"the depot asks no press: a click opens nothing, E passes it, no hint (%s, '%s')" % [Main.opens_on_click(chest), hint])
 	chest.free()
 	World.economy.rules["vendor"] = vendor
 

@@ -1771,7 +1771,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_talk_wanted = null
 		_send_at(player, "swing")
 		return
-	# 779: a left click opens what E opens (a chest, a counter, a depot, a
+	# 779: a left click opens what E opens (a chest, a counter, a
 	# cart), walking beside it first; never a move or an attack.
 	if click.button_index == MOUSE_BUTTON_LEFT and opens_on_click(target):
 		_open_pack(player, target)
@@ -2785,9 +2785,9 @@ func _release_e() -> void:
 ## you opens or closes.
 func _tap_e(player: Player) -> void:
 	var target := _e_target
-	if is_instance_valid(target) and target.spawned and not Level.undrawn(target) \
+	if is_instance_valid(target) and target.spawned and not Level.undrawn(target) and not _depot_press(target) \
 			and (target is Chest or target is Cargo or _is_own_companion(target)):
-		_open_pack(player, target)  # (734 amended (7): never one drawn as nothing; its keeper is the way.)
+		_open_pack(player, target)  # (734 amended (7): never one drawn as nothing; its keeper is the way. 802 amended (18): nor a depot.)
 		return
 	if is_instance_valid(target) and target.spawned and (target is Resident or talks_peaceably(target)) \
 			and World.distance(player.tile, talk_cell(target)) <= HEARING_RANGE:
@@ -21239,6 +21239,8 @@ func context_hint_for(thing: Node) -> String:
 	if thing == null or player == null or not Net.hints:
 		return ""  # Jeff (2026-10-22): no control hints over things; settings.cfg hints=on brings them back for a test.
 	if thing is Chest:
+		if _depot_press(thing as Chest):
+			return ""  # 802 amended (18): a depot opens nothing, so its hint offers nothing (the building's name shows instead).
 		if (thing as Chest).locker:
 			return "%s  open your chest" % Keys.name_of("open")  # Decision 722.
 		return "%s  open the shop" % Keys.name_of("open") if (thing as Chest).shop else "E  open"
@@ -23163,7 +23165,7 @@ func _town_display(town: String) -> String:
 
 
 ## Voice's refusal for a Donate away from the store (768).
-const DONATE_AWAY := "You can donate only at the town's store or depot."
+const DONATE_AWAY := "You can donate only at the town's store."
 
 
 # --- Giving to people (804's hand-in, the give path's data) ------------------------
@@ -29965,11 +29967,20 @@ func toggle_pack() -> void:
 		_sound("sfx.pack_open", _local_player())
 
 
+## Whether [param target] is a town store's depot (802 amended (18), the coordinator's ruling on playtest's TASK 105
+## read: "things go to a person, never a chest"): the residents' banking cell, which a player's press opens nothing at
+## and walks nowhere to. What a player brings goes to a person (802 amended (3): the depot refused it, naming who takes it).
+static func _depot_press(target: GridEntity) -> bool:
+	return target is Chest and (target as Chest).depot
+
+
 ## E on a chest or on the player's own companion, a left click on a chest (779), a right click on the companion (779 amended (3)): open it
 ## within reach (World.reaches); from afar, walk to the nearest free cell
 ## beside it, and open on arrival (_update_pack). On the one already open,
 ## it closes.
 func _open_pack(player: Player, target: GridEntity) -> void:
+	if _depot_press(target):
+		return
 	if target is Locker:
 		# 722 (items): your chest is never opened by hand; the locker under it is.
 		var prop := World.get_entity_at(target.tile)
@@ -29997,9 +30008,10 @@ func _open_pack(player: Player, target: GridEntity) -> void:
 
 ## Whether a left click on [param target] opens it (779; Jeff's one click
 ## rule, through the coordinator): what E opens as a pack, a chest (a
-## counter, a depot, a cache, a locker's chest) or a cart.
+## counter, a cache, a locker's chest) or a cart. Not a depot (802 amended (18)): a click
+## on it is a plain click on its cell, as on any prop that opens nothing.
 static func opens_on_click(target: GridEntity) -> bool:
-	return (target is Chest or target is Cargo) and not Level.undrawn(target)  # 734 amended (7): never one drawn as nothing.
+	return (target is Chest or target is Cargo) and not Level.undrawn(target) and not _depot_press(target)  # 734 amended (7): never one drawn as nothing.
 
 
 ## Where a walk to talk to [param friend] from [param from] ends (807 amended (9)): beside them as _beside says, except a
@@ -30450,6 +30462,8 @@ func take_find_all() -> bool:
 ## Opens [param target]'s row (a chest, or a companion's pack), with its sound.
 func open_other(target: GridEntity) -> void:
 	_pack_wanted = null
+	if _depot_press(target):
+		return
 	if target is Chest and (target as Chest).locker:
 		# A town's locker (decision 722): the server stands your own chest
 		# there (Locker), and its opened count shows it (_watch_locker).

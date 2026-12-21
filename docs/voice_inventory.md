@@ -1540,7 +1540,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | given by %s | `sim/economy.gd` give_gold() |
 |  | the town has enough of those for now | `sim/economy.gd` ENOUGH |
 |  | the town has no use for that | `sim/economy.gd` NO_USE |
-|  | gold is given, not sold: put it in the depot | `sim/economy.gd` refuses() |
+|  | gold is given, not sold: donate it to the town | `sim/economy.gd` refuses() |
 |  | not by day | `sim/economy.gd` fence_refuses() |
 |  | won't buy that | `sim/economy.gd` fence_refuses() |
 |  | %s has no use for that | `sim/economy.gd` maker_quote() |
@@ -2738,7 +2738,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s takes %s | `main.gd` _thank_hand_ins() |
 |  | Pays %d gold | `main.gd` PAID_WORDS |
 |  | %s and %s | `main.gd` _and_words() |
-|  | You can donate only at the town's store or depot. | `main.gd` DONATE_AWAY |
+|  | You can donate only at the town's store. | `main.gd` DONATE_AWAY |
 |  | For %s at the stall | `main.gd` taker_line() |
 |  | the new %s | `main.gd` give_outcome() |
 |  | Nobody here takes that. | `main.gd` depot_pointer() |

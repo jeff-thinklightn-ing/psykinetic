@@ -431,7 +431,7 @@ func refuses(town: String, id: String, cat := {}) -> String:
 		return NO_USE
 	var yields: Variant = cat[id].get("yield", {})
 	if yields is Dictionary and yields.has("gold"):
-		return "gold is given, not sold: put it in the depot"
+		return "gold is given, not sold: donate it to the town"
 	if rules.get("maker_only", {}).has(id):
 		return str(rules["maker_only"][id])  # Only its maker buys it (562: the herbs).
 	if _wants_none(id, cat):
