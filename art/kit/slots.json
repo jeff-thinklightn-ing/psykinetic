@@ -494,6 +494,7 @@
 			"uses": "the chapel's back gable window (734): a round oculus, framed as gable.chapel.rose",
 			"grey": [{"at": [0.01, 0.0, 0.0], "size": [0.62, 1.2, 1.2]}]
 		},
+		"gable.wood.window": {"category": "walls", "type": "mesh", "kind": "edge", "materials": 2, "size": [0.257, 0.727, 0.702], "base": -0.39, "middle": [0.054, 0, 0], "budget": 400, "source": {"by": "art-kit, by hand", "tool": "blender", "license": "own", "date": "2026-12-20", "notes": "C:/dev/review/gable_window/make_gable_window.py on wall.wood.window.blend's materials (buildings' brief W1, C:/dev/review/world/plan/buildings.md section 6; the coordinator's TASK 102 ask): an oak frame proud of the gable boards round a 0.38 x 0.42 opening, a sill on two brackets, a drip board over the head; a mullion and transom; two ledged and braced leaves with iron straps, three boards each, baked open 150 degrees, their ledged inside showing; inside, a casing, a stool and the cross again round a pale daylight pane; the object \"glow\" (material glow, as wall.wood.window's lit pane) over a dark pane for the day; 316 tris"}, "uses": "a small shuttered window high in a wood gable end (TASK 102, the Mughouse's attic ends first): its origin the opening's middle on the gable boards' plane, its back flush with them, the outside +x as gable.chapel.rose is laid, the attic's side -x (a casing 7.5 cm deep at most); a hole the opening's size (y -0.21..0.21, z -0.19..0.19) in the gable lets the attic see out; its \"glow\" pane lit as the house is"},
 		"belfry.chapel": {
 			"category": "roofs",
 			"type": "mesh",
