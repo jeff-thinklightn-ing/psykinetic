@@ -4367,6 +4367,30 @@
 			"uses": "a string of one fish carried home in a hand, the thin catch (916, as item.fish_string, its working name too), hung plumb below the fist (\"hangs\")",
 			"grey": [{"at": [-0.017, -0.178, -0.001], "size": [0.105, 0.439, 0.044]}]
 		},
+		"item.rope": {
+			"source": {"by": "art-kit, by hand", "tool": "blender", "license": "own", "date": "2026-12-21", "notes": "C:/dev/review/trades/make_items.py rope (the coordinator's trades set, the pedlar's goods; sheet C:/dev/review/trades/items_sheet.png): a fat coil of hemp rope, five turns laid two across and two deep with the fifth in their groove on top, its laid strands a slanted twist of two hemps at a long pitch, two plain dark wraps binding the coil, its end lying out across the top and over the side; 494 tris"},
+			"category": "items",
+			"type": "mesh",
+			"kind": "held",
+			"size": [0.382, 0.206, 0.35],
+			"base": 0,
+			"budget": 500,
+			"sockets": {"grip": [0, 0, 0]},
+			"uses": "a coil of hemp rope (the re-made town's pedlar's goods): on a stall's counter or in a hand, its origin the middle of its foot; named by no item yet (levels/items.json is items'), so nothing shows it until a row or a stall's wares name it",
+			"grey": [{"at": [-0.017, 0.103, 0.0], "size": [0.382, 0.206, 0.35]}]
+		},
+		"item.pot": {
+			"source": {"by": "art-kit, by hand", "tool": "blender", "license": "own", "date": "2026-12-21", "notes": "C:/dev/review/trades/make_items.py pot (the coordinator's trades set, the pedlar's goods; sheet C:/dev/review/trades/items_sheet.png): an earthenware cooking pot, round-bellied on a small foot, a rolled pale rim, two lug handles, a dark slip band at the shoulder, its belly's foot darker with soot, the inside dark; 380 tris"},
+			"category": "items",
+			"type": "mesh",
+			"kind": "held",
+			"size": [0.322, 0.2, 0.25],
+			"base": 0,
+			"budget": 500,
+			"sockets": {"grip": [0, 0, 0]},
+			"uses": "an earthenware cooking pot (the re-made town's pedlar's goods): on a stall's counter, a hearth or in a hand, its origin the middle of its foot; named by no item yet (levels/items.json is items'), so nothing shows it until a row or a stall's wares name it",
+			"grey": [{"at": [-0.001, 0.1, 0.0], "size": [0.322, 0.2, 0.25]}]
+		},
 		"carry.game": {
 			"source": {"by": "art-kit, by hand", "tool": "blender", "license": "own", "date": "2026-10-24", "notes": "C:/dev/review/tools/make_work.py game: a doe, reworked after the coordinator's read of the first cut (\"a smooth tan crescent across the shoulders, more a horn or a bow than a deer\"): a lumpy body with the withers' hump and the haunch's round, a near-black back over deep fawn flanks (darker after the in-game still read pale pink-orange, the tunic's colour) and a pale belly, her neck and a clear head hanging over the right side (ears hanging down, dark muzzle and eyes), a pale tail over the left, the four dark legs forward to meet before the chest at [0.25, -0.15, -0.2] from the origin, bound there with a cord, dark hooves past it; 716 tris"},
 			"category": "items",
