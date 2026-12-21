@@ -808,7 +808,8 @@ static func _plea_offer(worker_id: String, who: Dictionary, card: Dictionary, to
 				{"other": str(other), "name": name, "law": law}, CARRY), "%s wronged me. The lawspeaker should hear it." % name)
 		return _lined(_offer(worker_id, PLEA, "word:" + str(other), "Carry word to %s" % name,
 			"If you see %s, tell %s the matter between us is forgotten." % [name, _them(theirs.get("card", {}))],
-			{"to": str(other), "name": name}, CARRY), "Tell %s it's forgotten between us." % name)
+			{"to": str(other), "name": name, "place": str(theirs.get("town", "")), "trade": Main._trade_word(_trade_of(theirs))}, CARRY),
+			"Tell %s it's forgotten between us." % name)  # 1001: where she lives and her trade's word, for ui's map mark.
 	return {}
 
 

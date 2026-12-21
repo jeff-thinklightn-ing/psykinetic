@@ -65929,3 +65929,12 @@ the hunter's and farmer's to stand-in sites out along the east and north roads, 
 own steps, cross road cells and none walks a cell off the road between (over ROAD_FROM_REACH from either end): 43, 44
 and 63 steps against the straight path's 43, 44 and 62. Package "the Wilds re-laid"; on with today's map. Server only;
 protocol unchanged; no new class_name; no levels/ file.
+
+## 1001. The carry-word plea names where its one lives and their trade (npc; the coordinator's routing for ui's map mark, TASK 98, 2026-12-21)
+
+ui's "Carry word to Maud" row gains a map mark that opens the map on her place (ui-design's lean, approved). The
+"word:" plea's "what" (`Offers`, 435), {to, name} before, gains "place" (the one the word goes to: their worker's town,
+the place key the world map names) and "trade" (their trade's word as players see it elsewhere, `Main._trade_word`:
+"hauler", "medicine man"). ui reads them when present and draws the old row when absent, so either side lands first.
+offers_test `_test_plea`: the word to Bram names his town and "hauler". Server only; protocol 60 (release: an optional
+key the other side ignores, as 986 amended (1); a note line above PROTOCOL_REVISION); no bullet.

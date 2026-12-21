@@ -236,6 +236,8 @@ func _test_plea() -> void:
 	var mine := _offers()
 	_check(mine.size() == 1 and mine[0]["kind"] == Offers.PLEA and mine[0]["accept"] == Offers.CARRY and mine[0]["what"]["to"] == "o-bram"
 		and mine[0]["title"] == "Carry word to Bram", "a word to carry to Bram: %s" % [mine])
+	_check(mine.size() == 1 and mine[0]["what"].get("place") == str(_work.worker("o-bram").get("town", "")) and not str(mine[0]["what"]["place"]).is_empty()
+		and mine[0]["what"].get("trade") == "hauler", "1001: the word's what names where Bram lives and his trade, for the map mark (%s)" % [mine[0]["what"] if not mine.is_empty() else {}])
 	_line(mine, "Tell Bram it's forgotten between us.", "", "a word for Bram")
 	_work.set_loan("o-mara", 14.0, false)
 	mine = _offers()
