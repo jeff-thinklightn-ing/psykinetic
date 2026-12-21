@@ -5,6 +5,25 @@ extends Node
 ## Claude call and no key, written as the level's own files for a diff.
 ##   godot --headless --path <repo> --scene res://tools/builder_run.tscn -- --level=wilds --calls=<calls.json>
 ##       [--area=x,y,w,h] [--out=<dir>] [--go-on] [--into-repo]
+##       [--blank=W,H [--keep=name,outdoor,legend] [--ground=grass] [--keep-from=<level>]]
+##   ... -- --plan=<C:/dev/review/world/plan/wilds_lay.md> [--calls-out=<calls.json>] [--out ...]
+## --plan reads a plan's tables (tools/plan_calls.gd) in place of --calls:
+## its Level section names the level and whether it is laid from blank,
+## each row is a call, and each TOOL line is said with its row ("ROW
+## Buildings 3 (H1), line 40: TOOL building ok: ..."); a plan that does not
+## read is said line by line and nothing is laid. A cell's trailing
+## "(...)" is a note, said as a NOTE line; a "(Q...)" note marks a row
+## waiting on a word, left out with --skip-q. --dry reads the plan (and
+## writes --calls-out) and lays nothing.
+## --blank lays the calls on a blank level of W x H cells instead of the
+## level as it is (TASK 107, a plan laid whole): every cell the ground, no
+## walls, heights or relief, level.json only the --keep keys of the old
+## one. A file of levels/<level>/ the run's level has none of is said
+## ("GONE levels/wilds/relief.png"), and --into-repo removes it. A --level
+## not under levels/ is a new one, laid from blank only, its kept keys read
+## from --keep-from's level.json (maps' wilds_next, the Wilds re-laid under
+## a working name). The runner's piece lays any building slot by its name
+## (BuilderSession.any_slot); a player's builder never does.
 ## calls.json is a list of {"tool": <a builder tool's name>, "input": {...}}
 ## (the tools' inputs as BuilderSession.tools() gives them). Each is run in
 ## turn and its answer printed ("TOOL <name> ok: ..." or "TOOL <name>
@@ -24,10 +43,18 @@ extends Node
 ## 1 bad arguments, 2 refused (nothing written to the repo).
 
 const TEST_PORTS := preload("res://tests/test_ports.gd")
+## A plan's tables read into calls (--plan, TASK 107).
+const PLAN := preload("res://tools/plan_calls.gd")
 ## The files of a level the runner writes and compares.
 const FILES := ["level.json", "layout.png", "height.png", "relief.png"]
 ## The marker a folder the runner may empty carries.
 const MARK := ".builder_run"
+## --blank's level.json keys kept unless --keep names others.
+const BLANK_KEEP := "name,outdoor,legend"
+## The grounds a blank level may be laid in (--ground).
+const BLANK_GROUNDS: Array[String] = ["grass", "dirt", "stone", "tall_grass"]
+const BLANK_LEAST := 8
+const BLANK_MOST := 512
 
 
 func _ready() -> void:
@@ -42,12 +69,46 @@ static func run(words: PackedStringArray) -> int:
 			args[arg.substr(2, arg.find("=") - 2)] = arg.substr(arg.find("=") + 1)
 		elif arg.begins_with("--"):
 			args[arg.substr(2)] = true
+	var calls: Variant = null
+	if args.has("plan"):
+		if not FileAccess.file_exists(str(args["plan"])):
+			return _bad("--plan=<a plan's <level>_lay.md> (no file %s)" % args["plan"])
+		var plan := PLAN.read(FileAccess.get_file_as_string(str(args["plan"])), args.has("skip-q"))
+		for error: String in plan["errors"]:
+			printerr("PLAN " + error)
+		if not (plan["errors"] as Array).is_empty():
+			return _bad("the plan has %d errors; nothing laid" % (plan["errors"] as Array).size())
+		if args.has("level") and str(args["level"]) != str(plan["level"]):
+			return _bad("--level=%s but the plan lays %s" % [args["level"], plan["level"]])
+		args["level"] = plan["level"]
+		if plan["from"] == "blank":
+			args["blank"] = plan["size"]
+			for key in ["keep", "ground", "keep_from"]:
+				if not str(plan[key]).is_empty():
+					args[key.replace("_", "-")] = plan[key]
+		calls = plan["calls"]
+		print("builder_run: the plan %s, %d calls from its rows" % [args["plan"], (calls as Array).size()])
+		for note: String in plan["notes"]:
+			print("NOTE " + note)
+		if args.has("calls-out"):
+			var file := FileAccess.open(str(args["calls-out"]), FileAccess.WRITE)
+			file.store_string(JSON.stringify(calls, "\t"))
+			file.close()
+	if args.has("dry"):
+		print("builder_run: --dry: the plan read, nothing laid")
+		return 0
 	var level_name := str(args.get("level", ""))
-	if level_name.is_empty() or not ResourceLoader.exists(Level.DIR + level_name + "/layout.png"):
-		return _bad("--level=<a level under levels/> is needed (got \"%s\")" % level_name)
-	var calls: Variant = JSON.parse_string(FileAccess.get_file_as_string(str(args.get("calls", ""))))
+	var new_level := args.has("blank") and not level_name.is_empty() and not ResourceLoader.exists(Level.DIR + level_name + "/layout.png")
+	if new_level and not level_name.is_valid_filename():
+		return _bad("--level=%s is no level name" % level_name)
+	if new_level and not ResourceLoader.exists(Level.DIR + str(args.get("keep-from", "")) + "/layout.png"):
+		return _bad("--level=%s is a new level: --keep-from=<a level under levels/> gives its kept keys" % level_name)
+	if not new_level and (level_name.is_empty() or not ResourceLoader.exists(Level.DIR + level_name + "/layout.png")):
+		return _bad("--level=<a level under levels/> is needed, or --blank with --keep-from for a new one (got \"%s\")" % level_name)
+	if calls == null:
+		calls = JSON.parse_string(FileAccess.get_file_as_string(str(args.get("calls", ""))))
 	if not calls is Array:
-		return _bad("--calls=<a json file holding a list of {\"tool\", \"input\"}> is needed")
+		return _bad("--calls=<a json file holding a list of {\"tool\", \"input\"}> or --plan=<a plan's md> is needed")
 	var out := str(args.get("out", "user://builder_run_%s/" % TEST_PORTS.checkout())).replace("\\", "/")
 	if not out.ends_with("/"):
 		out += "/"
@@ -63,7 +124,18 @@ static func run(words: PackedStringArray) -> int:
 
 
 static func _run_in(level_name: String, calls: Array, args: Dictionary, out: String) -> int:
-	var doc := MapDoc.from_level(level_name)
+	# A new level laid from blank (maps' wilds_next) is read from --keep-from's, for its kept keys, and written under its own name.
+	var new_level := args.has("blank") and not ResourceLoader.exists(Level.DIR + level_name + "/layout.png")
+	var doc := MapDoc.from_level(str(args["keep-from"]) if new_level else level_name)
+	if new_level:
+		doc.folder = Level.overlay_dir + level_name + "/"
+		doc.source_text = ""
+	if args.has("blank"):
+		var why := blank(doc, str(args["blank"]), str(args.get("keep", BLANK_KEEP)), str(args.get("ground", "grass")))
+		if not why.is_empty():
+			return _bad(why)
+		print("builder_run: from blank, %d x %d cells of %s, level.json keeping %s" % [doc.map.size.x, doc.map.size.y,
+			args.get("ground", "grass"), ", ".join(doc.config.keys()) if not doc.config.is_empty() else "nothing"])
 	var area := Rect2i(Vector2i.ZERO, doc.map.size)
 	if args.has("area"):
 		var parts := str(args["area"]).split(",")
@@ -71,6 +143,7 @@ static func _run_in(level_name: String, calls: Array, args: Dictionary, out: Str
 			return _bad("--area=x,y,w,h (got %s)" % args["area"])
 		area = Rect2i(int(parts[0]), int(parts[1]), int(parts[2]), int(parts[3]))
 	var session := BuilderSession.new(doc, area, level_name, null)
+	session.any_slot = true
 	print("builder_run: %s, area %s, %d calls" % [level_name, session.area, calls.size()])
 	var layout_before := BuilderSession.layout_faults(doc)
 	var arrivals_before := session.arrival_faults(doc)
@@ -81,7 +154,7 @@ static func _run_in(level_name: String, calls: Array, args: Dictionary, out: Str
 			return _bad("a call is {\"tool\": <name>, \"input\": {...}} (got %s)" % [call])
 		var answer := session.run_tool(str(call["tool"]), call.get("input", {}))
 		var ok := bool(answer.get("ok", false))
-		print("TOOL %s %s: %s" % [call["tool"], "ok" if ok else "refused", answer.get("text", answer)])
+		print("%sTOOL %s %s: %s" % ["ROW %s: " % call["row"] if call.has("row") else "", call["tool"], "ok" if ok else "refused", answer.get("text", answer)])
 		if not ok and not args.has("go-on"):
 			stopped = true
 			break
@@ -111,13 +184,23 @@ static func _run_in(level_name: String, calls: Array, args: Dictionary, out: Str
 	var changed := changed_files(out + level_name + "/", Level.DIR + level_name + "/")
 	for file in changed:
 		print("CHANGED levels/%s/%s" % [level_name, file])
-	if changed.is_empty():
+	var gone := gone_files(out + level_name + "/", Level.DIR + level_name + "/")
+	for file in gone:
+		print("GONE levels/%s/%s (the run's level has none)" % [level_name, file])
+	if changed.is_empty() and gone.is_empty():
 		print("builder_run: no file differs from levels/%s/" % level_name)
 	if args.has("into-repo"):
 		for file in changed:
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(Level.DIR + level_name))
 			var into := ProjectSettings.globalize_path(Level.DIR + level_name + "/" + file)
 			var copied := DirAccess.copy_absolute(ProjectSettings.globalize_path(out + level_name + "/" + file), into)
 			print("WROTE %s%s" % [into, "" if copied == OK else " FAILED (%s)" % error_string(copied)])
+		for file in gone:
+			for each: String in [file, file + ".import"]:
+				var there := ProjectSettings.globalize_path(Level.DIR + level_name + "/" + each)
+				if FileAccess.file_exists(there):
+					var removed := DirAccess.remove_absolute(there)
+					print("REMOVED %s%s" % [there, "" if removed == OK else " FAILED (%s)" % error_string(removed)])
 	else:
 		print("builder_run: written to %s (--into-repo copies the changed files into levels/%s/)" % [ProjectSettings.globalize_path(out + level_name + "/"), level_name])
 	return 0
@@ -142,6 +225,51 @@ static func changed_files(made: String, from: String) -> Array[String]:
 		elif theirs.get(file) == null or mine.get(file) == null or not _same_pixels(mine[file], theirs[file]):
 			out.append(file)
 	return out
+
+
+## The files of [constant FILES] in [param from] (levels/<level>/) that the
+## run's level [param made] has none of: a level laid from blank has no
+## heights or relief till terrain lays them, and the old ones would not
+## fit its size.
+static func gone_files(made: String, from: String) -> Array[String]:
+	var out: Array[String] = []
+	for file: String in FILES:
+		if FileAccess.file_exists(made + "layout.png") and not FileAccess.file_exists(made + file) and FileAccess.file_exists(from + file):
+			out.append(file)
+	return out
+
+
+## Makes [param doc] a blank level for --blank=W,H (TASK 107, a plan laid
+## whole, maps' "from: blank"): [param size_text] cells, every one
+## [param ground], no walls or doors, no heights or relief, and level.json
+## only the keys named in [param keep_text] (comma-separated) of the level
+## as it was. Why not, or "".
+static func blank(doc: MapDoc, size_text: String, keep_text: String, ground: String) -> String:
+	var parts := size_text.split(",")
+	if parts.size() != 2 or not parts[0].strip_edges().is_valid_int() or not parts[1].strip_edges().is_valid_int():
+		return "--blank=W,H in cells (got %s)" % size_text
+	var size := Vector2i(int(parts[0]), int(parts[1]))
+	if size.x < BLANK_LEAST or size.y < BLANK_LEAST or size.x > BLANK_MOST or size.y > BLANK_MOST:
+		return "--blank is %d to %d cells a side (got %s)" % [BLANK_LEAST, BLANK_MOST, size_text]
+	if ground not in BLANK_GROUNDS:
+		return "--ground is one of %s (got %s)" % [", ".join(BLANK_GROUNDS), ground]
+	var kept := {}
+	for key: String in keep_text.split(",", false):
+		if doc.config.has(key.strip_edges()):
+			kept[key.strip_edges()] = (doc.config[key.strip_edges()] as Variant)
+	doc.config = kept.duplicate(true)
+	doc.map = LevelMap.new(size, doc.config)
+	for y in size.y:
+		for x in size.x:
+			doc.map.cells[Vector2i(x, y)] = ground
+	doc.had_heights = false
+	doc.heights_dirty = false
+	doc.relief_dirty = false
+	doc.relief_changed = false
+	doc.config_dirty = true
+	doc.dirty = true
+	doc._read_images = {}
+	return ""
 
 
 ## Level [param folder]'s images as the game reads them, written again by

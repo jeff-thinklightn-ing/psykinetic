@@ -143,6 +143,19 @@ const PIECES_NOT_YET := {
 const STALL_EMPTY := "an empty stall, dressing only: nobody sells there, and no shop comes with it"
 ## The tools that change nothing a walker meets: no cut-off check (844).
 const UNCUT_TOOLS: Array[String] = ["look", "new_area"]
+## The headless runner's (tools/builder_run, TASK 107: a plan laid whole):
+## piece lays any building slot of Level.BUILDINGS by its name (a chopping
+## block, a woodpile, a mound), not only PIECE_WORDS, the kinds a player's
+## request may lay; PIECES_NOT_YET stay refused. Never set in builder mode.
+var any_slot := false
+## The ground a water curve lays on (as Level._lay_curves: floor and water).
+const CURVE_GROUND: Array[String] = ["grass", "dirt", "tall_grass", "stone", "water", "ford"]
+## The cells a road becomes (ground, trees and rock); water and fords (a
+## bridge is laid apart), stairs, slopes, fire and markers stay as they are
+## (a marker's ground is the road's as the level lays it).
+const ROAD_OVER: Array[String] = ["grass", "dirt", "tall_grass", "stone", "rock", "void"]
+## The ground a spawn point or a start stands on.
+const SPAWN_GROUND: Array[String] = ["grass", "dirt", "tall_grass", "stone", "ford", "stair", "slope"]
 ## How many cut-off patches a refusal names (844).
 const CUT_SHOWN := 3
 ## Who keeps a forest camp (maps' fill_forest).
@@ -157,7 +170,7 @@ const ARRIVAL_NEAR := 4.0
 ## The level.json keys a proposal carries to the level on accept: every key
 ## a tool writes (841 amended (1): decor and skylights were left out, so accept
 ## dropped them; builder_test reads the tools for a key missing here).
-const CONFIG_KEYS: Array[String] = ["neighbours", "places", "buildings", "building_codes", "town_walls", "roofs", "legend", "streams", "decor", "skylights", "spots"]
+const CONFIG_KEYS: Array[String] = ["neighbours", "places", "buildings", "building_codes", "town_walls", "roofs", "legend", "streams", "decor", "skylights", "spots", "roads", "waters", "plots", "starts", "spawn_points"]
 ## Dungeon's layout rules (806), checked on accept: see layout_news.
 const LAYOUT_SENSE := preload("res://sim/layout_sense.gd")
 
@@ -948,6 +961,33 @@ const TOOLS := [
 			"ground": {"type": "string", "enum": ["dirt", "stone", "grass"]},
 			"seed": _SEED},
 			"required": ["points"]}},
+	{"name": "road", "description": "A road drawn as a smooth curve through the points in order (level.json's roads, as the game draws them), or straight from each point to the next; its cells become its ground, trees on them cleared, water and fords left as they are.",
+		"input_schema": {"type": "object", "properties": {
+			"points": {"type": "array", "items": _CELL, "minItems": 2},
+			"width": {"type": "number", "minimum": 1, "maximum": 6, "description": "in cells (2 if not given)"},
+			"kind": {"type": "string", "enum": ["dirt", "stone"]},
+			"straight": {"type": "boolean", "description": "straight from each point to the next, not a curve through them"}},
+			"required": ["points"]}},
+	{"name": "water", "description": "A river or stream drawn as a smooth curve through the points from where it rises to where it goes, or a pond or lake whose shore is the closed curve through them (level.json's waters, as the game draws them); its cells become water, fords on it kept.",
+		"input_schema": {"type": "object", "properties": {
+			"points": {"type": "array", "items": _CELL, "minItems": 2},
+			"width": {"type": "number", "minimum": 1, "maximum": 12, "description": "a river's width in cells (2 if not given)"},
+			"widths": {"type": "array", "items": {"type": "number", "minimum": 1, "maximum": 12}, "description": "a river's width at each point instead of one width"},
+			"closed": {"type": "boolean", "description": "a pond or lake: the points (3 or more) go round its shore"}},
+			"required": ["points"]}},
+	{"name": "plot", "description": "Lays a plot: ground the town keeps for a new building, a rectangle with the side its street is on (level.json's plots; a building put up later goes whole within it, its door to the street). Laid again by its key, it moves; remove takes it away. Nothing on the ground changes.",
+		"input_schema": {"type": "object", "properties": {
+			"key": {"type": "string", "description": "lower case letters, digits and _, e.g. \"p1\""},
+			"rect": _RECT,
+			"street": {"type": "string", "enum": ["north", "east", "south", "west"], "description": "the side its street is on (south if not given)"},
+			"remove": {"type": "boolean"}},
+			"required": ["key"]}},
+	{"name": "spawn", "description": "Sets where one arrives: a spawn point a way from another level leads to (its key, e.g. \"from_forest\"), or with key \"start\" a cell where new players start (a level keeps several). Laid again by its key, a spawn point moves; remove takes it (a start by its cell) away.",
+		"input_schema": {"type": "object", "properties": {
+			"key": {"type": "string", "description": "\"start\", or lower case letters, digits and _"},
+			"at": _CELL,
+			"remove": {"type": "boolean"}},
+			"required": ["key"]}},
 	{"name": "pond", "description": "An uneven pond of water in one piece filling the rectangle, with a shore of dirt round it.",
 		"input_schema": {"type": "object", "properties": {"rect": _RECT, "shore": {"type": "integer", "minimum": 0, "maximum": 4}, "seed": _SEED},
 			"required": ["rect"]}},
@@ -997,6 +1037,7 @@ const TOOLS := [
 				"point": _CELL}, "required": ["mode"]},
 			"items": {"type": "array", "items": {"type": "string"}, "maxItems": 4, "description": "a chest's items, by id"},
 			"loot": {"type": "string", "description": "a chest or a monster: a loot table by name (levels/loot.json), rolled as the level is built: a chest's empty slots filled, a monster carrying it and dropping it where it falls"},
+			"hours": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 24}, "minItems": 2, "maxItems": 2, "description": "a monster only, optional: [from, to], the hours of the day it is about ([20, 6] over midnight)"},
 			"use": {"type": "string", "enum": ["depot", "shop"], "description": "a chest only: the town's depot (what is put in is banked) or shop counter (players buy and sell); inside the town's store, and given no items"}},
 			"required": ["at", "thing"]}},
 	{"name": "stamp", "description": "Stamps a prefab with its top-left at a cell, turned 0-3 quarter turns clockwise. Its void cells leave the map as it was.",
@@ -1091,6 +1132,7 @@ const TOOLS := [
 			"pose": {"type": "string", "enum": [], "description": "stand when not given"},
 			"trade": {"type": "string", "description": "a work spot's trade (cook, smith, ...)"},
 			"pair": {"type": "string", "description": "a talk spot's pair: the two spots of a pair share it and face each other"},
+			"order": {"type": "integer", "minimum": 1, "description": "optional: the order spots of one use are filled in (a guard's post 1 before 2)"},
 			"town": {"type": "string", "description": "the town's place key (its store's); the town whose ground holds the cell when not given"},
 			"remove": {"type": "boolean"}},
 			"required": ["at"]}},
@@ -1100,6 +1142,7 @@ const TOOLS := [
 			"kind": {"type": "string", "enum": []},
 			"facing": {"type": "string", "enum": ["north", "east", "south", "west"], "description": "the side its front faces (south if not given)"},
 			"variant": {"type": "integer", "minimum": 1},
+			"yaw": {"type": "number", "description": "optional: a free turn in degrees, drawn over its facing's (its cells as its facing lays them)"},
 			"carved": {"type": "string", "description": "a milestone only, and needed: where its road goes, cut in its face (a level, a town or a named place players can reach), up to 24 letters; a draft until voice has seen it"},
 			"arrow": {"type": "string", "enum": [], "description": "a milestone only, optional: the way the carved arrow points, as one reading its front sees it"},
 			"remove": {"type": "boolean"}},
@@ -1220,6 +1263,12 @@ func _run_tool(tool: String, input: Variant) -> Dictionary:
 				return _no("a path needs two points or more")
 			return _lay(AreaTools.path(working.map, points, int(given.get("seed", 1)), clampi(int(given.get("width", 2)), 1, 6),
 				str(given.get("ground", "dirt"))), "a path through %d points" % points.size())
+		"road", "water":
+			return _curve(tool, given)
+		"plot":
+			return _plot(given)
+		"spawn":
+			return _spawn(given)
 		"pond", "grove", "scatter", "fence":
 			var rect: Variant = _rect(given.get("rect"))
 			if rect == null:
@@ -2334,6 +2383,314 @@ func _roof(given: Dictionary) -> Dictionary:
 		" (replacing %d)" % gone if gone > 0 else "", "; " + "; ".join(new) if not new.is_empty() else ""]}
 
 
+## A road or a water as level.json's curves (decision 559, TASK 107: a plan's
+## roads and rivers laid as the game draws them, not as cells): the entry
+## appended to "roads" or "waters" and its cells painted to match what
+## Level._lay_curves lays on load, so the layout and the curve agree. A road's
+## cells (Curves.cells) its ground, but for water and fords; a straight road
+## a two-point curve from each point to the next. A water's cells
+## (Curves.laid over the ground) water, but for fords; [param given]'s widths
+## one a point, or one width. Things on the cells stay (covers none).
+## What a water curve would lay water under at [param cell], said for its
+## refusal, or "" (the coordinator's ruling on TASK 107's patch 2): a thing (a
+## chest, crate, locker, monster, anything with an entry), a way off the level,
+## a start or an arrival, a townsperson's spot, a place's own cell or bed,
+## seats, hearth, brazier, lamp, den or watch, a building's footprint (its floor
+## and its door) or the cell before its door. The game lays a level's waters on
+## every floor cell under them at each load (Level._lay_curves), so a cell
+## cannot be kept dry under a curve: the curve is refused. With [param road]
+## only a building's footprint counts (a road lays its kind there at load,
+## and a house's floor is no road); a road over a start or a spot changes only
+## its ground.
+func _curve_meets(cell: Vector2i, road: bool) -> String:
+	var built := _built_meets(cell, road)
+	if not built.is_empty() or road:
+		return built
+	if holds_thing(cell):
+		return "%s holds %s" % [cell, held_words(cell)]
+	return _marks_meet(cell)
+
+
+## A building's footprint on [param cell] (its floor and its door), or, unless [param road], the cell
+## before its door, in words; "" if neither (_curve_meets; the spawn tool's, TASK 107 patch 4).
+func _built_meets(cell: Vector2i, road: bool) -> String:
+	for other: Variant in working.config.get("buildings", []) if working.config.get("buildings") is Array else []:
+		var rect: Variant = Level.building_rect(other)
+		if not rect is Rect2i:
+			continue
+		if (rect as Rect2i).has_point(cell):
+			return "the %s stands on %s" % [building_name(other), cell]
+		if road:
+			continue
+		var facing := Level.building_facing(other)
+		var door := solid_door(other) if str(other.get("slot", "")) in Level.SOLID else Level.front_cell(rect, facing) - facing
+		if door != Level.NO_DOOR and cell == door + facing:
+			return "%s is before the door of the %s" % [cell, building_name(other)]
+	return ""
+
+
+## A way off, a start or arrival, a spot or a place's cell on [param cell], in words; "" if none (_curve_meets).
+func _marks_meet(cell: Vector2i) -> String:
+	if not working.link_of(cell).is_empty():
+		return "%s is %s" % [cell, way_words(working.link_of(cell))]
+	if working.map.cell(cell) == "start":
+		return "%s is a start" % [cell]
+	for value: Variant in working.config.get("starts", []) if working.config.get("starts") is Array else []:
+		if Level._tile(value) == cell:
+			return "%s is a start" % [cell]
+	var named: Variant = working.config.get("spawn_points", {})
+	for spawn_name: Variant in named if named is Dictionary else {}:
+		if Level._tile(named[spawn_name]) == cell:
+			return "%s is where folk arrive (%s)" % [cell, spawn_name]
+	for spot: Variant in working.config.get("spots", []) if working.config.get("spots") is Array else []:
+		if spot is Dictionary and Level._tile(spot.get("cell")) == cell:
+			return "%s is a %s spot" % [cell, str(spot.get("use", "townsperson's"))]
+	var places: Variant = working.config.get("places", {})
+	for key: Variant in places if places is Dictionary else {}:
+		var place: Variant = places[key]
+		if not place is Dictionary:
+			continue
+		if Level._tile(place.get("at")) == cell:
+			return "%s is the place %s" % [cell, key]
+		for field: String in MOVED_CELLS:
+			var value: Variant = place.get(field)
+			var listed: Array = value if value is Array and not value.is_empty() and value[0] is Array else [value]
+			for each: Variant in listed:
+				if Level._tile(each) == cell:
+					return "%s is the %s of the place %s" % [cell, field, key]
+	return ""
+
+
+func _curve(tool: String, given: Dictionary) -> Dictionary:
+	var road := tool == "road"
+	var closed := not road and bool(given.get("closed", false))
+	var points := PackedVector2Array()
+	for point: Variant in given.get("points", []):
+		var at: Variant = Level._tile(point)
+		if at == null:
+			return _no("a point is [x, y]")
+		if not area.has_point(at):
+			return _no("%s is outside the area: a %s runs inside it" % [at, tool])
+		points.append(Vector2(at))
+	if points.size() < (3 if closed else 2):
+		return _no("a pond or lake needs three points or more round its shore" if closed else "a %s needs two points or more" % tool)
+	var most := 6.0 if road else 12.0
+	var widths := PackedFloat32Array()
+	var listed: Variant = given.get("widths")
+	if listed is Array and not road and not closed:
+		if (listed as Array).size() != points.size():
+			return _no("widths needs one width a point (%d points, %d widths)" % [points.size(), (listed as Array).size()])
+		for width: Variant in listed:
+			widths.append(clampf(float(width), 1.0, most))
+	else:
+		widths.resize(points.size())
+		widths.fill(0.0 if closed else clampf(float(given.get("width", 2)), 1.0, most))
+	var kind := str(given.get("kind", "dirt"))
+	if road and kind not in ["dirt", "stone"]:
+		return _no("a road is dirt or stone")
+	# A straight road is a curve a stretch: two points make a straight one.
+	var runs: Array[Array] = []
+	if road and bool(given.get("straight", false)):
+		for i in points.size() - 1:
+			runs.append([points.slice(i, i + 2), widths.slice(i, i + 2)])
+	else:
+		runs.append([points, widths])
+	var key := "roads" if road else "waters"
+	var entries: Array = (working.config[key] as Array).duplicate(true) if working.config.get(key) is Array else []
+	var cells: Dictionary[Vector2i, String] = {}
+	for run: Array in runs:
+		var curve := Curves.sample(run[0], run[1], closed)
+		var entry := {"points": Curves.to_json(run[0], run[1])}
+		if road:
+			entry["kind"] = kind
+			for cell: Vector2i in Curves.cells(curve, false):
+				if not area.has_point(cell):
+					continue
+				var meets := _curve_meets(cell, true)
+				if not meets.is_empty():
+					return _no("the road would run through a building: %s; lay it round" % meets)
+				if working.map.cell(cell) in ROAD_OVER:
+					cells[cell] = kind
+		else:
+			if closed:
+				entry["closed"] = true
+			# Where the game lays it on load (Level._lay_curves): its ground, the longest run of an open one.
+			# The ground as the load has it: floor and wet cells, things' cells too.
+			var ground := {}
+			for y in range(area.position.y, area.end.y):
+				for x in range(area.position.x, area.end.x):
+					if working.map.cell(Vector2i(x, y)) not in ["void", "rock"]:
+						ground[Vector2i(x, y)] = true
+			for cell: Vector2i in Curves.laid(curve, closed, ground)["cells"]:
+				if working.map.cell(cell) in ["water", "ford"]:
+					continue
+				var meets := _curve_meets(cell, false)
+				if not meets.is_empty():
+					return _no("the water would cover what stands there: %s; lay it round" % meets)
+				if working.map.cell(cell) in CURVE_GROUND:
+					cells[cell] = "water"
+		entries.append(entry)
+	if cells.is_empty():
+		return _no("the %s lays no cell here: %s" % [tool, "it runs over water only" if road else "it runs over no ground"])
+	# Each key written out, so builder_test's read of the tools finds both (841 amended (1)).
+	var changes := {"cells": cells, "covers": [], "config": {"roads": entries}} if road else {"cells": cells, "covers": [], "config": {"waters": entries}}
+	var made := _lay(changes,
+		"%s %s through %d points, %d cells" % ["a straight" if road and runs.size() > 1 else "a", tool if not closed else "pond", points.size(), cells.size()])
+	return made
+
+
+## A plot of level.json's "plots" (decision 564, written here, TASK 107: a
+## plan's plots laid by the runner): [param given]'s key, rect and street
+## side as {key, rect: [x, y, w, h], facing: [dx, dy]}; laid again by its key
+## it moves, remove takes it out. Whole within the area, on no other plot.
+func _plot(given: Dictionary) -> Dictionary:
+	var key := str(given.get("key", ""))
+	if key.is_empty() or not RegEx.create_from_string("^[a-z0-9_]+$").search(key):
+		return _no("a plot's key is lower case letters, digits and _ (got \"%s\")" % key)
+	var plots: Array = (working.config["plots"] as Array).duplicate(true) if working.config.get("plots") is Array else []
+	var index := -1
+	for i in plots.size():
+		if plots[i] is Dictionary and str(plots[i].get("key", "")) == key:
+			index = i
+	if bool(given.get("remove", false)):
+		if index < 0:
+			return _no("no plot \"%s\" here" % key)
+		var was: Variant = Level.town_wall_rect(plots[index])
+		if was == null or not area.encloses(was):
+			return _no("the plot \"%s\" is not all in the area" % key)
+		plots.remove_at(index)
+		working.apply_changes({"config": {"plots": plots if not plots.is_empty() else null}})
+		return {"ok": true, "text": "took away the plot %s" % key}
+	var rect: Variant = _rect(given.get("rect"))
+	if rect == null:
+		return _no("rect needs x, y, w and h")
+	if not area.encloses(rect):
+		return _no("the plot runs outside the area")
+	var street := str(given.get("street", "south"))
+	if not SIDES.has(street):
+		return _no("street is north, east, south or west")
+	for i in plots.size():
+		var other: Variant = Level.town_wall_rect(plots[i])
+		if i == index or other == null:
+			continue
+		var other_rect: Rect2i = other
+		if other_rect.intersects(rect):
+			return _no("it overlaps the plot %s (%s)" % [plots[i].get("key"), other_rect])
+	# A building put up on a plot (the building tool's stamp) paints over all of it and takes what stands
+	# there with it, so a plot is laid on clear ground only (the coordinator's ruling on TASK 107's patch 3).
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			var cell := Vector2i(x, y)
+			if working.map.cell(cell) in ["water", "ford"]:
+				return _no("the plot holds water at %s: lay it on dry ground" % [cell])
+			var meets := _curve_meets(cell, false)
+			if not meets.is_empty():
+				return _no("a building put up on the plot would cover what stands there: %s; lay it clear" % meets)
+	var facing: Vector2i = SIDES[street]
+	var entry := {"key": key, "rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y], "facing": [facing.x, facing.y]}
+	if index >= 0:
+		plots[index] = entry
+	else:
+		plots.append(entry)
+	working.apply_changes({"config": {"plots": plots}})
+	return {"ok": true, "text": "%s the plot %s at %s, %d x %d, its street to the %s" % ["moved" if index >= 0 else "laid", key,
+		rect.position, rect.size.x, rect.size.y, street]}
+
+
+## A spawn point (level.json's "spawn_points": key -> [x, y]) or, key
+## "start", a start ("starts": [[x, y], ...]) (TASK 107: a plan's arrivals
+## and starts laid by the runner). On standing ground in the area; a spawn
+## point laid again moves; remove takes a spawn point out by its key, a
+## start by its cell.
+func _spawn(given: Dictionary) -> Dictionary:
+	var key := str(given.get("key", ""))
+	if key.is_empty() or not RegEx.create_from_string("^[a-z0-9_]+$").search(key):
+		return _no("a spawn point's key is lower case letters, digits and _, or \"start\" (got \"%s\")" % key)
+	var at: Variant = Level._tile(given.get("at"))
+	var remove := bool(given.get("remove", false))
+	if at == null and (key == "start" or not remove):
+		return _no("at is [x, y]")
+	if at != null and not area.has_point(at):
+		return _no("%s is outside the area" % [at])
+	if key == "start":
+		var starts: Array = (working.config["starts"] as Array).duplicate(true) if working.config.get("starts") is Array else []
+		var found := starts.find_custom(func(start: Variant) -> bool: return Level._tile(start) == at)
+		if remove:
+			if found < 0:
+				return _no("no start at %s" % [at])
+			if _start_count() <= 1:
+				return _no("the start at %s is the level's last: a level keeps one, so lay another first" % [at])
+			starts.remove_at(found)
+			working.apply_changes({"config": {"starts": starts if not starts.is_empty() else null}})
+			return {"ok": true, "text": "took away the start at %s" % [at]}
+		if found >= 0:
+			return _no("a start is at %s already" % [at])
+		var stood := _arrival_meets(at)
+		if not stood.is_empty():
+			return _no("%s: a start stands clear of it" % stood)
+		if working.map.cell(at) not in SPAWN_GROUND:
+			return _no("%s is %s: a start stands on open ground" % [at, working.map.cell(at)])
+		starts.append([at.x, at.y])
+		working.apply_changes({"config": {"starts": starts}})
+		return {"ok": true, "text": "a start at %s (%d in the level)" % [at, starts.size()]}
+	var spawns: Dictionary = (working.config["spawn_points"] as Dictionary).duplicate(true) if working.config.get("spawn_points") is Dictionary else {}
+	var stands: Variant = Level._tile(spawns.get(key))
+	if stands is Vector2i and not area.has_point(stands):
+		return _no("the spawn point %s is at %s, outside the area: %s it from an area holding it" % [key, stands, "take it away" if remove else "move"])
+	if remove:
+		if not spawns.has(key):
+			return _no("no spawn point \"%s\" here" % key)
+		var named_by := _ways_naming(key)
+		if not named_by.is_empty():
+			return _no("the spawn point %s is where %s arrives: move it, or change the way first" % [key, named_by])
+		spawns.erase(key)
+		working.apply_changes({"config": {"spawn_points": spawns if not spawns.is_empty() else null}})
+		return {"ok": true, "text": "took away the spawn point %s" % key}
+	var stood := _arrival_meets(at)
+	if not stood.is_empty():
+		return _no("%s: a spawn point stands clear of it" % stood)
+	if working.map.cell(at) not in SPAWN_GROUND:
+		return _no("%s is %s: a spawn point stands on open ground" % [at, working.map.cell(at)])
+	var was := spawns.has(key)
+	spawns[key] = [at.x, at.y]
+	working.apply_changes({"config": {"spawn_points": spawns}})
+	return {"ok": true, "text": "%s the spawn point %s at %s" % ["moved" if was else "set", key, at]}
+
+
+## What a start or a spawn point may not stand on (the coordinator's patch 4 read): a building's footprint,
+## the cell before its door, a held thing; "" if none.
+func _arrival_meets(cell: Vector2i) -> String:
+	var built := _built_meets(cell, false)
+	if built.is_empty() and holds_thing(cell):
+		built = "%s holds %s" % [cell, held_words(cell)]
+	return built
+
+
+## The level's starts: its start markers and its "starts" (Level.parse lays one, at least, from either).
+func _start_count() -> int:
+	var count := (working.config["starts"] as Array).size() if working.config.get("starts") is Array else 0
+	for y in working.map.size.y:
+		for x in working.map.size.x:
+			if working.map.cell(Vector2i(x, y)) == "start":
+				count += 1
+	return count
+
+
+## The ways that arrive at this level's spawn point [param key], in words ("" if none): this level's own
+## links that lead to itself, and other levels' links to it as the world map has them (when it is set).
+func _ways_naming(key: String) -> String:
+	var named: Array[String] = []
+	for link: Variant in working.config.get("links", []) if working.config.get("links") is Array else []:
+		if link is Dictionary and str(link.get("to_map", "")) == map_name and str(link.get("to_spawn", "")) == key:
+			named.append("the way at %s here" % [Level._tile(link.get("at"))])
+	var world := _world_map()
+	if world != null:
+		for way: Dictionary in world.ways_into(map_name):
+			if way["kind"] == "link" and str(way["to_spawn"]) == key and str(way["from"]) != map_name:
+				named.append("the way from %s at %s" % [way["from"], way["at"]])
+	return ", ".join(named)
+
+
 ## A stream as the editor lays one (lay_stream, maps' 505; decision 510):
 ## water [param given] width wide along Streams.course through its points
 ## (a ford already on the middle stays one), fords where a ford crossing
@@ -2449,13 +2806,27 @@ func _place(given: Dictionary) -> Dictionary:
 				if read.has(key):
 					out[key] = [read[key].x, read[key].y] if key == "point" else read[key].map(func(cell: Vector2i) -> Array: return [cell.x, cell.y])
 			entry["idle"] = out if out.size() > 1 else out["mode"]
+		if given.has("hours"):
+			# The hours of the day it is about, [from, to] (enemy-ai's props.hours; [20, 6] runs over midnight).
+			var hours: Variant = given["hours"]
+			if not (hours is Array and hours.size() == 2 and hours.all(func(hour: Variant) -> bool: return (hour is int or hour is float) and hour >= 0 and hour <= 24)):
+				return _no("hours is [from, to], each 0 to 24")
+			entry["props"] = {"hours": [int(hours[0]), int(hours[1])]}
+	elif given.has("hours"):
+		return _no("hours is for a monster")
 	if given.has("use"):
 		var use := str(given["use"])
-		if meaning != "chest" or use not in ["depot", "shop"]:
-			return _no("use is for a chest only: depot or shop")
+		# The runner also lays the players' locker (TASK 107: a re-laid level's
+		# locker at its new cell, so the save's slots carry); a player's builder
+		# lays a depot or a shop counter only.
+		var uses: Array = ["depot", "shop", "locker"] if any_slot else ["depot", "shop"]
+		if meaning != "chest" or use not in uses:
+			return _no("use is for a chest only: " + " or ".join(uses))
 		if given.has("items") and not (given["items"] as Array).is_empty():
-			return _no("a %s keeps nothing: give it no items" % ("depot" if use == "depot" else "shop counter"))
+			return _no("a %s keeps nothing: give it no items" % {"depot": "depot", "shop": "shop counter", "locker": "locker"}[use])
 		entry["props"] = {use: true}
+		if use == "locker":
+			entry["art"] = "none"   # as the Wilds' locker: no chest drawn
 		entry["facing"] = [0, 1]
 		if FACINGS.has(str(given.get("facing", ""))):
 			var faces: Vector2i = FACINGS[str(given["facing"])]
@@ -2947,6 +3318,11 @@ func _spot(given: Dictionary) -> Dictionary:
 		entry["trade"] = trade
 	if use == "talk" and not pair.is_empty():
 		entry["pair"] = pair
+	if given.has("order"):
+		# The order guards fill their spots in (npc's reader; maps' three road posts, the coordinator's ruling).
+		if not (given["order"] is int or given["order"] is float) or int(given["order"]) < 1:
+			return _no("order is a whole number from 1: the order the spots are filled in")
+		entry["order"] = int(given["order"])
 	# npc's reader: its warning on this spot is the refusal, in its words.
 	var floor := {}
 	for cell: Vector2i in parsed_of(working)["terrain"]["floor"]:
@@ -3693,7 +4069,7 @@ func _piece(given: Dictionary) -> Dictionary:
 	var kind := str(given.get("kind", "")).strip_edges()
 	if PIECES_NOT_YET.has(kind):
 		return _no("%s: %s" % [kind, PIECES_NOT_YET[kind]])
-	if not PIECE_WORDS.has(kind):
+	if not PIECE_WORDS.has(kind) and not (any_slot and Level.BUILDINGS.has("building." + kind)):
 		return _no("kind is one of %s" % ", ".join(PIECE_WORDS.keys()))
 	var facing := str(given.get("facing", "south"))
 	if not SIDES.has(facing):
@@ -3701,6 +4077,11 @@ func _piece(given: Dictionary) -> Dictionary:
 	var entry := {"slot": "building." + kind, "at": [at.x, at.y], "facing": [SIDES[facing].x, SIDES[facing].y]}
 	if given.has("variant"):
 		entry["variant"] = maxi(1, int(given["variant"]))
+	if given.has("yaw"):
+		# A free turn in degrees over its facing's (567): drawn so, its cells as its facing lays them.
+		if not (given["yaw"] is int or given["yaw"] is float):
+			return _no("yaw is a number of degrees")
+		entry["yaw"] = fposmod(float(given["yaw"]), 360.0)
 	var carved := str(given.get("carved", "")).strip_edges()
 	if kind != "milestone" and (not carved.is_empty() or given.has("arrow")):
 		return _no("only a milestone has words cut in it")
@@ -3722,7 +4103,11 @@ func _piece(given: Dictionary) -> Dictionary:
 	var rect: Rect2i = Level.building_rect(entry)
 	if not area.encloses(rect):
 		return _no("a %s facing %s is %d x %d: at %s it does not fit in the area" % [kind, facing, rect.size.x, rect.size.y, at])
+	# A solid piece's door may hold its way already (550: "a link may sit on the door"): a mound laid over the barrow's link.
+	var door := Level.solid_door_of(entry) if "building." + kind in Level.SOLID else Vector2i(-1, -1)
 	for cell in Level.rect_cells(rect):
+		if cell == door and working.map.cell(cell) == "link" and working.entry_of(cell).is_empty():
+			continue
 		if working.map.cell(cell) not in WALKED:
 			return _no("%s is %s: a %s stands on ground" % [cell, working.map.cell(cell), kind])
 		if not working.entry_of(cell).is_empty() or not working.link_of(cell).is_empty():
@@ -3731,7 +4116,7 @@ func _piece(given: Dictionary) -> Dictionary:
 		var taken: Variant = Level.building_rect(other)
 		if taken is Rect2i and (taken as Rect2i).intersects(rect):
 			return _no("the %s at %s stands there already" % [building_name(other), (taken as Rect2i).position])
-	var kept := _kept_clear(rect)
+	var kept := _kept_clear(rect, door, SIDES[facing])
 	if not kept.is_empty():
 		return _no("a %s at %s would stand %s: keep it a cell clear" % [kind, at, kept])
 	var uneven := pad_problem(entry)
@@ -3762,19 +4147,23 @@ func _piece(given: Dictionary) -> Dictionary:
 ## What [param rect] (a piece's cells) stands on or beside (842), in words,
 ## or "": a start or an arrival (spawn point), a way off the level, or a
 ## building's door or the cell before it.
-func _kept_clear(rect: Rect2i) -> String:
+func _kept_clear(rect: Rect2i, own_door := Vector2i(-1, -1), own_facing := Vector2i.ZERO) -> String:
 	var near := rect.grow(1)
+	# A solid piece's own way (550): its link on its door, its arrival just outside.
+	var own: Array[Vector2i] = []
+	if own_door != Vector2i(-1, -1):
+		own.append_array([own_door, own_door + own_facing])
 	var level := parsed_of(working)
 	for start: Vector2i in level.get("starts", []):
 		if near.has_point(start):
 			return "on or beside the start at %s" % [start]
 	var arrivals: Dictionary = level.get("spawn_points", {})
 	for spawn_name: String in arrivals:
-		if near.has_point(arrivals[spawn_name]):
+		if near.has_point(arrivals[spawn_name]) and arrivals[spawn_name] not in own:
 			return "on or beside the arrival %s at %s" % [spawn_name, arrivals[spawn_name]]
 	for link: Variant in working.config.get("links", []) if working.config.get("links") is Array else []:
 		var cell: Variant = Level._tile(link.get("at")) if link is Dictionary else null
-		if cell is Vector2i and near.has_point(cell):
+		if cell is Vector2i and near.has_point(cell) and cell not in own:
 			return "on or beside the way off the level at %s" % [cell]
 	for other: Variant in working.config.get("buildings", []) if working.config.get("buildings") is Array else []:
 		var their: Variant = Level.building_rect(other)

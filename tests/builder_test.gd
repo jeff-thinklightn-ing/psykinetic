@@ -57,6 +57,11 @@ func _ready() -> void:
 	_test_accept_keeps()
 	_test_json_keep()
 	_test_runner()
+	_test_curves()
+	_test_plot_tool()
+	_test_spawn_tool()
+	_test_plan_rows_five()
+	_test_plan_calls()
 	_test_spots()
 	_test_paved_street()
 	_test_named_refusals()
@@ -304,7 +309,7 @@ func _test_prompt() -> void:
 	_check(body["system"][0].has("cache_control") and body["model"] == "claude-opus-5-5" and body["output_config"]["effort"] == "medium",
 			"the request: the system prompt cached, Opus 5.5, effort medium")
 	_check((body["tools"] as Array).map(func(tool: Dictionary) -> String: return tool["name"])
-			== ["paint", "edges", "stream", "path", "pond", "grove", "scatter", "fence", "height", "hill", "stairs", "place", "stamp", "mark_place", "set_building", "building", "move", "link", "skylight", "decor", "spot", "piece", "town_wall", "roof", "look", "new_area"], "and the tools")
+			== ["paint", "edges", "stream", "path", "road", "water", "plot", "spawn", "pond", "grove", "scatter", "fence", "height", "hill", "stairs", "place", "stamp", "mark_place", "set_building", "building", "move", "link", "skylight", "decor", "spot", "piece", "town_wall", "roof", "look", "new_area"], "and the tools")
 
 
 func _test_session() -> void:
@@ -1727,6 +1732,399 @@ func _test_runner() -> void:
 		and runner.run(PackedStringArray(["--level=no_such_level", "--calls=" + calls, "--out=" + out])) == 1, "the shared overlay, the project and an unknown level refused")
 	_check(Level.overlay_dir == kept_overlay and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(Level.OVERLAY + "test_room")) == overlay_had,
 		"the shared overlay neither read nor written: Level.overlay_dir put back, no test_room there")
+	# TASK 107: a plan laid whole on a blank level (maps' "from: blank").
+	write_calls.call([{"tool": "paint", "input": {"ground": "dirt", "rects": [{"x": 4, "y": 4, "w": 3, "h": 2}]}}])
+	code = runner.run(PackedStringArray(["--level=wilds", "--calls=" + calls, "--out=" + out, "--blank=40,30", "--keep=name,outdoor,herds"]))
+	var blank_json: Variant = JSON.parse_string(FileAccess.get_file_as_string(out + "wilds/level.json"))
+	var blank_map := LevelMap.from_image(Image.load_from_file(ProjectSettings.globalize_path(out + "wilds/layout.png")), blank_json if blank_json is Dictionary else {})
+	var wilds_keys: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Level.DIR + "wilds/level.json"))
+	var grounds := {}
+	for cell: Vector2i in blank_map.cells:
+		grounds[blank_map.cells[cell]] = int(grounds.get(blank_map.cells[cell], 0)) + 1
+	_check(code == 0 and blank_map.size == Vector2i(40, 30) and grounds == {"grass": 40 * 30 - 6, "dirt": 6} and blank_map.edges.is_empty()
+		and blank_json is Dictionary and (blank_json as Dictionary).keys() == ["name", "outdoor", "herds"]
+		and blank_json["name"] == wilds_keys["name"] and blank_json["herds"] == wilds_keys["herds"],
+		"from blank: 40 x 30 of grass, the plan's dirt laid, no walls, level.json the kept keys alone (%s, %s, %s)" % [blank_map.size, grounds, (blank_json as Dictionary).keys() if blank_json is Dictionary else blank_json])
+	var blank_changed := runner.changed_files(out + "wilds/", Level.DIR + "wilds/")
+	var blank_gone := runner.gone_files(out + "wilds/", Level.DIR + "wilds/")
+	_check(blank_changed == ["level.json", "layout.png"] and blank_gone == ["relief.png"] and not FileAccess.file_exists(out + "wilds/relief.png"),
+		"its files: level.json and layout.png changed, the Wilds' relief.png said gone, none written (%s; %s)" % [blank_changed, blank_gone])
+	for bad: String in ["--blank=40", "--blank=4,30", "--blank=40,600", "--blank=a,b"]:
+		_check(runner.run(PackedStringArray(["--level=wilds", "--calls=" + calls, "--out=" + out, bad])) == 1, "refused: %s" % bad)
+	_check(runner.run(PackedStringArray(["--level=wilds", "--calls=" + calls, "--out=" + out, "--blank=40,30", "--ground=water"])) == 1, "refused: a blank of water")
+	write_calls.call([{"tool": "paint", "input": {"ground": "dirt", "cells": [[45, 4]]}}])
+	_check(runner.run(PackedStringArray(["--level=wilds", "--calls=" + calls, "--out=" + out, "--blank=40,30"])) == 2,
+		"a call off the blank level's edge refused, nothing written")
+
+
+func _test_curves() -> void:
+	print("\n== road and water: a plan's roads and rivers as level.json's curves (559, TASK 107) ==")
+	var session := BuilderSession.new(_doc(), Rect2i(0, 0, 40, 30), "test_field", StubClaude.new([]))
+	var parse_of := func() -> Dictionary:
+		return Level.parse(session.working.map.to_image(), null, session.working.config, null)
+	var road := session.run_tool("road", {"points": [[2, 10], [12, 14], [24, 10]], "width": 2})
+	var roads: Array = session.working.config.get("roads", [])
+	var laid: Dictionary = parse_of.call()
+	var kinds: Dictionary = laid["terrain"]["kinds"]
+	var curve := Curves.sample(PackedVector2Array([Vector2(2, 10), Vector2(12, 14), Vector2(24, 10)]), PackedFloat32Array([2, 2, 2]))
+	var road_cells := Curves.cells(curve, false).keys().filter(func(cell: Vector2i) -> bool: return Rect2i(0, 0, 40, 30).has_point(cell))
+	_check(road.get("ok", false) and roads.size() == 1 and roads[0] == {"points": [[2.0, 10.0, 2.0], [12.0, 14.0, 2.0], [24.0, 10.0, 2.0]], "kind": "dirt"}
+		and road_cells.all(func(cell: Vector2i) -> bool: return session.working.map.cell(cell) == "dirt" and kinds.get(cell) == "dirt")
+		and session.working.map.cell(Vector2i(12, 20)) == "grass",
+		"a road curved through three points: one roads entry as level.json writes it, its cells dirt in the layout and as the level lays them (%s; %s)" % [road.get("text"), roads])
+	var straight := session.run_tool("road", {"points": [[30, 2], [30, 20], [38, 20]], "width": 1, "kind": "stone", "straight": true})
+	roads = session.working.config["roads"]
+	_check(straight.get("ok", false) and roads.size() == 3 and roads[1]["points"] == [[30.0, 2.0, 1.0], [30.0, 20.0, 1.0]] and roads[2]["kind"] == "stone"
+		and session.working.map.cell(Vector2i(30, 11)) == "stone" and session.working.map.cell(Vector2i(34, 20)) == "stone" and session.working.map.cell(Vector2i(34, 11)) == "grass" and session.working.map.cell(Vector2i(30, 5)) == "monster_brute"
+		and session.working.config["entities"] == [{"at": [30, 5], "idle": "guard"}],
+		"a straight road: a two-point curve a stretch, stone along each, grass off it, the brute on it kept with his settings (%s)" % straight.get("text"))
+	session.run_tool("paint", {"ground": "ford", "cells": [[8, 22]]})
+	var river := session.run_tool("water", {"points": [[0, 22], [8, 22], [16, 24]], "widths": [2, 3, 4]})
+	var waters: Array = session.working.config.get("waters", [])
+	var wet: Dictionary = parse_of.call()
+	_check(river.get("ok", false) and waters.size() == 1 and waters[0]["points"][2] == [16.0, 24.0, 4.0] and not waters[0].has("closed")
+		and session.working.map.cell(Vector2i(4, 22)) == "water" and session.working.map.cell(Vector2i(8, 22)) == "ford"
+		and not (wet["warnings"] as Array).any(func(warning: String) -> bool: return "the layout has dry" in warning),
+		"a river, a width a point: its cells water, the ford on it kept, and the level lays no water the layout has dry (%s; %s)" % [river.get("text"), wet["warnings"]])
+	var pond := session.run_tool("water", {"points": [[18, 2], [26, 3], [25, 8], [17, 7]], "closed": true})
+	waters = session.working.config["waters"]
+	_check(pond.get("ok", false) and waters.size() == 2 and waters[1]["closed"] == true and session.working.map.cell(Vector2i(21, 5)) == "water"
+		and session.working.map.cell(Vector2i(21, 12)) != "water", "a pond: a closed curve round its shore, water inside it (%s)" % pond.get("text"))
+	var across := session.run_tool("road", {"points": [[4, 18], [4, 27]], "width": 1, "straight": true})
+	_check(across.get("ok", false) and session.working.map.cell(Vector2i(4, 22)) == "water" and session.working.map.cell(Vector2i(4, 26)) == "dirt",
+		"a road over the river leaves its water (%s)" % across.get("text"))
+	var refusals := {
+		"needs two points": ["road", {"points": [[2, 2]]}],
+		"outside the area": ["road", {"points": [[2, 2], [45, 2]]}],
+		"one width a point": ["water", {"points": [[2, 2], [9, 2]], "widths": [2]}],
+		"dirt or stone": ["road", {"points": [[2, 2], [9, 2]], "kind": "gravel"}],
+		"three points or more": ["water", {"points": [[2, 2], [9, 2]], "closed": true}],
+	}
+	for words: String in refusals:
+		var out := session.run_tool(refusals[words][0], refusals[words][1])
+		_check(not out.get("ok", true) and words in str(out.get("text")), "refused: %s (%s)" % [words, out.get("text")])
+	_check((session.working.config["roads"] as Array).size() == 4 and (session.working.config["waters"] as Array).size() == 2, "the refusals left the curves as they were")
+	# The coordinator's ruling on patch 2: never water under a thing that holds goods or where a body is placed.
+	# The load lays a water on every floor cell under it (Level._lay_curves), so a cell under a curve cannot be
+	# kept dry: the curve is refused, saying what stands there. Each case in a field of its own.
+	var cases := {
+		"the depot chest (outdoors a chest of goods is a depot or a shop counter)": func(field: BuilderSession) -> Vector2i:
+			field.run_tool("place", {"thing": "chest", "at": [8, 20], "use": "depot"})
+			return Vector2i(8, 20),
+		"a crate": func(field: BuilderSession) -> Vector2i:
+			field.run_tool("place", {"thing": "crate", "at": [8, 20]})
+			return Vector2i(8, 20),
+		"a start": func(field: BuilderSession) -> Vector2i:
+			field.run_tool("spawn", {"key": "start", "at": [8, 20]})
+			return Vector2i(8, 20),
+		"an arrival": func(field: BuilderSession) -> Vector2i:
+			field.run_tool("spawn", {"key": "from_hills", "at": [8, 20]})
+			return Vector2i(8, 20),
+		"a spot": func(field: BuilderSession) -> Vector2i:
+			field.working.apply_changes({"config": {"spots": [{"use": "square", "cell": [8, 20], "face": [9, 20], "pose": "stand", "town": "store"}]}})
+			return Vector2i(8, 20),
+		"a place's bed": func(field: BuilderSession) -> Vector2i:
+			var places: Dictionary = (field.working.config["places"] as Dictionary).duplicate(true) if field.working.config.get("places") is Dictionary else {}
+			places["dry_test"] = {"at": [8, 24], "kind": "camp", "radius": 4, "holder": "goblins", "bed": [8, 20]}
+			field.working.apply_changes({"config": {"places": places}})
+			return Vector2i(8, 20),
+		"a way off the level": func(field: BuilderSession) -> Vector2i:
+			field.run_tool("link", {"at": [8, 20], "to_map": "wilds", "to_spawn": "from_hills"})
+			return Vector2i(8, 20),
+	}
+	for what: String in cases:
+		var field := BuilderSession.new(_doc(), Rect2i(0, 0, 40, 30), "test_field", StubClaude.new([]))
+		var cell: Vector2i = cases[what].call(field)
+		var steps := field.working.undo_steps.size()
+		var soaked := field.run_tool("water", {"points": [[cell.x - 4, cell.y], [cell.x + 4, cell.y]], "width": 1})
+		_check(not soaked.get("ok", true) and "would cover" in str(soaked.get("text")) and str(cell) in str(soaked.get("text"))
+			and field.working.undo_steps.size() == steps and field.working.config.get("waters") == null,
+			"a water over %s: refused, naming it, nothing laid (%s)" % [what, soaked.get("text")])
+	# A building: water over its floor or the cell before its door refused; a road through it refused; a road
+	# over a start lays only its ground (the start stays); a water clear of all of them is laid.
+	var yard := BuilderSession.new(_doc(), Rect2i(0, 0, 40, 30), "test_field", StubClaude.new([]))
+	var hut := yard.run_tool("building", {"kind": "hut", "size": "small", "at": [6, 20], "facing": "south"})
+	var hut_entry: Dictionary = (yard.working.config.get("buildings", [{}]) as Array)[-1]
+	var hut_rect: Rect2i = Level.building_rect(hut_entry)
+	var middle := hut_rect.get_center()
+	var before := Level.front_cell(hut_rect, Level.building_facing(hut_entry))
+	var over_floor := yard.run_tool("water", {"points": [[middle.x - 5, middle.y], [middle.x + 5, middle.y]], "width": 1})
+	var over_door := yard.run_tool("water", {"points": [[before.x - 4, before.y], [before.x + 4, before.y]], "width": 1})
+	var road_in := yard.run_tool("road", {"points": [[middle.x - 6, middle.y], [middle.x + 6, middle.y]], "width": 1})
+	yard.run_tool("spawn", {"key": "start", "at": [30, 24]})
+	var road_start := yard.run_tool("road", {"points": [[26, 24], [34, 24]], "width": 1})
+	var clear := yard.run_tool("water", {"points": [[20, 2], [30, 2]], "width": 1})
+	_check(hut.get("ok", false) and not over_floor.get("ok", true) and "stands on" in str(over_floor.get("text"))
+		and not over_door.get("ok", true) and "before the door" in str(over_door.get("text"))
+		and not road_in.get("ok", true) and "through a building" in str(road_in.get("text"))
+		and road_start.get("ok", false) and yard.working.config.get("starts") == [[30, 24]]
+		and clear.get("ok", false) and (yard.working.config.get("waters") as Array).size() == 1,
+		"a building's floor and the cell before its door: no water; a road through it refused; a road over a start lays its ground, the start kept; a water clear of them laid (%s | %s | %s | %s | %s | %s)"
+		% [hut.get("text"), over_floor.get("text"), over_door.get("text"), road_in.get("text"), road_start.get("text"), clear.get("text")])
+
+
+func _test_plot_tool() -> void:
+	print("\n== plot: a plan's plots written to level.json (564, TASK 107) ==")
+	var session := BuilderSession.new(_doc(), Rect2i(0, 0, 40, 30), "test_field", StubClaude.new([]))
+	var cells_before := session.working.map.cells.duplicate()
+	var laid := session.run_tool("plot", {"key": "p1", "rect": {"x": 4, "y": 4, "w": 6, "h": 5}, "street": "east"})
+	_check(laid.get("ok", false) and session.working.config.get("plots") == [{"key": "p1", "rect": [4, 4, 6, 5], "facing": [1, 0]}]
+		and BuilderSession.plots_from(session.working.config) == [{"key": "p1", "rect": Rect2i(4, 4, 6, 5), "facing": Vector2i(1, 0)}]
+		and session.working.map.cells == cells_before,
+		"a plot laid: 564's entry, read back by plots_from, no cell changed (%s)" % laid.get("text"))
+	var second := session.run_tool("plot", {"key": "p2", "rect": {"x": 12, "y": 4, "w": 6, "h": 5}})
+	var moved := session.run_tool("plot", {"key": "p1", "rect": {"x": 4, "y": 12, "w": 6, "h": 5}, "street": "north"})
+	var plots: Array = session.working.config["plots"]
+	_check(second.get("ok", false) and moved.get("ok", false) and "moved" in str(moved.get("text")) and plots.size() == 2
+		and plots[0] == {"key": "p1", "rect": [4, 12, 6, 5], "facing": [0, -1]} and plots[1]["facing"] == [0, 1],
+		"a second plot, south by default; the first laid again by its key moves (%s)" % [plots])
+	# What a building put up on a plot would cover (the coordinator, patch 3): a start, water, a way, a building.
+	session.run_tool("spawn", {"key": "start", "at": [30, 24]})
+	session.run_tool("paint", {"ground": "water", "rects": [{"x": 34, "y": 14, "w": 1, "h": 1}]})
+	session.run_tool("link", {"at": [25, 26], "to_map": "wilds", "to_spawn": "from_hills"})
+	session.run_tool("building", {"kind": "hut", "size": "small", "at": [2, 22], "facing": "south"})
+	var standing: Variant = Level.building_rect((session.working.config.get("buildings", [{}]) as Array)[-1])
+	var hut_at: Vector2i = (standing as Rect2i).position if standing is Rect2i else Vector2i(-9, -9)
+	var refusals := {
+		"(30, 24) is a start": {"key": "p4", "rect": {"x": 29, "y": 23, "w": 3, "h": 3}},
+		"holds water at (34, 14)": {"key": "p4", "rect": {"x": 33, "y": 13, "w": 3, "h": 3}},
+		"the way to wilds": {"key": "p4", "rect": {"x": 24, "y": 25, "w": 3, "h": 3}},
+		"the hut stands on": {"key": "p4", "rect": {"x": hut_at.x, "y": hut_at.y, "w": 2, "h": 2}},
+		"lower case letters": {"key": "Plot 3", "rect": {"x": 20, "y": 20, "w": 4, "h": 4}},
+		"overlaps the plot p2": {"key": "p3", "rect": {"x": 16, "y": 6, "w": 4, "h": 4}},
+		"outside the area": {"key": "p3", "rect": {"x": 38, "y": 20, "w": 4, "h": 4}},
+		"street is north": {"key": "p3", "rect": {"x": 20, "y": 20, "w": 4, "h": 4}, "street": "up"},
+		"no plot \"p9\"": {"key": "p9", "remove": true},
+	}
+	for words: String in refusals:
+		var out := session.run_tool("plot", refusals[words])
+		_check(not out.get("ok", true) and words in str(out.get("text")), "refused: %s (%s)" % [words, out.get("text")])
+	var gone := session.run_tool("plot", {"key": "p2", "remove": true})
+	_check(gone.get("ok", false) and session.working.config["plots"] == [{"key": "p1", "rect": [4, 12, 6, 5], "facing": [0, -1]}], "p2 taken away (%s)" % gone.get("text"))
+	session.run_tool("plot", {"key": "p1", "remove": true})
+	_check(not session.working.config.has("plots"), "the last plot taken away: no plots key left")
+	session.working.undo()
+	_check((session.working.config.get("plots", []) as Array).size() == 1, "undone: p1 back")
+
+
+func _test_spawn_tool() -> void:
+	print("\n== spawn: a plan's arrivals and starts (TASK 107) ==")
+	var doc := _doc()
+	doc.map.set_cell(Vector2i(6, 6), "water")
+	var session := BuilderSession.new(doc, Rect2i(0, 0, 40, 30), "test_field", StubClaude.new([]))
+	var first := session.run_tool("spawn", {"key": "start", "at": [10, 10]})
+	var second := session.run_tool("spawn", {"key": "start", "at": [12, 10]})
+	var arrival := session.run_tool("spawn", {"key": "from_forest", "at": [1, 15]})
+	_check(first.get("ok", false) and second.get("ok", false) and arrival.get("ok", false)
+		and session.working.config.get("starts") == [[10, 10], [12, 10]] and session.working.config.get("spawn_points") == {"from_forest": [1, 15]},
+		"two starts and a spawn point laid as level.json keeps them (%s; %s)" % [second.get("text"), arrival.get("text")])
+	var moved := session.run_tool("spawn", {"key": "from_forest", "at": [1, 16]})
+	_check(moved.get("ok", false) and "moved" in str(moved.get("text")) and session.working.config["spawn_points"] == {"from_forest": [1, 16]},
+		"a spawn point laid again moves (%s)" % moved.get("text"))
+	var refusals := {
+		"open ground": {"key": "start", "at": [6, 6]},
+		"already": {"key": "start", "at": [10, 10]},
+		"outside the area": {"key": "from_hills", "at": [44, 10]},
+		"lower case letters": {"key": "From Hills", "at": [4, 10]},
+		"no start at": {"key": "start", "at": [20, 20], "remove": true},
+		"no spawn point \"from_hills\"": {"key": "from_hills", "remove": true},
+	}
+	for words: String in refusals:
+		var out := session.run_tool("spawn", refusals[words])
+		_check(not out.get("ok", true) and words in str(out.get("text")), "refused: %s (%s)" % [words, out.get("text")])
+	var gone := session.run_tool("spawn", {"key": "start", "at": [10, 10], "remove": true})
+	var gone_spawn := session.run_tool("spawn", {"key": "from_forest", "remove": true})
+	_check(gone.get("ok", false) and gone_spawn.get("ok", false) and session.working.config["starts"] == [[12, 10]] and not session.working.config.has("spawn_points"),
+		"a start taken away by its cell, the spawn point by its key, no empty spawn_points left (%s)" % gone.get("text"))
+	var parsed := Level.parse(session.working.map.to_image(), null, session.working.config, null)
+	_check(Vector2i(12, 10) in parsed["starts"], "the level reads the start (%s)" % [parsed["starts"]])
+	# The coordinator's four (patch 4): the tool is in a player's builder too.
+	var last := session.run_tool("spawn", {"key": "start", "at": [12, 10], "remove": true})
+	_check(session._start_count() > 1 or (not last.get("ok", true) and "last" in str(last.get("text")) and session.working.config["starts"] == [[12, 10]]),
+		"(2) the level's last start is not taken away (%d starts; %s)" % [session._start_count(), last.get("text")])
+	session.run_tool("spawn", {"key": "from_forest", "at": [1, 15]})
+	session.working.config["links"] = [{"at": [3, 3], "to_map": "test_field", "to_spawn": "from_forest"}]
+	var named := session.run_tool("spawn", {"key": "from_forest", "remove": true})
+	var named_moves := session.run_tool("spawn", {"key": "from_forest", "at": [1, 17]})
+	_check(not named.get("ok", true) and "the way at (3, 3) here" in str(named.get("text")) and named_moves.get("ok", false)
+		and session.working.config["spawn_points"] == {"from_forest": [1, 17]},
+		"(3) a spawn point a way arrives at is not taken away, the way named; it moves (%s | %s)" % [named.get("text"), named_moves.get("text")])
+	session.working.config.erase("links")
+	var far_doc := _doc()
+	far_doc.config["spawn_points"] = {"far": [1, 16]}
+	var half := BuilderSession.new(far_doc, Rect2i(20, 0, 20, 30), "test_field", StubClaude.new([]))
+	var far_gone := half.run_tool("spawn", {"key": "far", "remove": true})
+	var far_moved := half.run_tool("spawn", {"key": "far", "at": [25, 5]})
+	_check(not far_gone.get("ok", true) and "outside the area" in str(far_gone.get("text")) and not far_moved.get("ok", true)
+		and "outside the area" in str(far_moved.get("text")) and half.working.config["spawn_points"] == {"far": [1, 16]},
+		"(1) a spawn point outside the area is neither taken away nor moved in from there (%s | %s)" % [far_gone.get("text"), far_moved.get("text")])
+	var yard := BuilderSession.new(_doc(), Rect2i(0, 0, 40, 30), "test_field", StubClaude.new([]))
+	yard.run_tool("building", {"kind": "hut", "size": "small", "at": [6, 20], "facing": "south"})
+	yard.run_tool("place", {"thing": "crate", "at": [30, 4]})
+	var hut_entry: Dictionary = (yard.working.config.get("buildings", [{}]) as Array)[-1]
+	var hut_rect: Rect2i = Level.building_rect(hut_entry)
+	var before_door := Level.front_cell(hut_rect, Level.building_facing(hut_entry))
+	var onto := {
+		"stands on": {"key": "start", "at": [hut_rect.get_center().x, hut_rect.get_center().y]},
+		"before the door": {"key": "from_yard", "at": [before_door.x, before_door.y]},
+		"holds a crate": {"key": "start", "at": [30, 4]},
+	}
+	for words: String in onto:
+		var out := yard.run_tool("spawn", onto[words])
+		_check(not out.get("ok", true) and words in str(out.get("text")) and "stands clear of it" in str(out.get("text")),
+			"(4) a start or spawn point not laid where it %s (%s)" % [words, out.get("text")])
+
+
+## maps' draft 2 asks (TASK 107 patch 5, the coordinator's): ragged woods, a piece's yaw, a monster's hours,
+## a spot's order, a mound laid over the barrow's link at its door.
+func _test_plan_rows_five() -> void:
+	print("\n== a plan's woods ragged and outlined, a piece's yaw, a monster's hours, a spot's order (TASK 107 patch 5) ==")
+	var plan_calls := preload("res://tools/plan_calls.gd")
+	var square := {"rect": {"x": 10, "y": 10, "w": 12, "h": 12}, "ragged": 3}
+	var once: Array = plan_calls.wood_cells(square)
+	var again: Array = plan_calls.wood_cells(square.duplicate(true))
+	var seeded: Array = plan_calls.wood_cells({"rect": square["rect"], "ragged": 3, "seed": 5})
+	var seeded_again: Array = plan_calls.wood_cells({"rect": square["rect"], "ragged": 3, "seed": 5})
+	var middle_kept := [16, 16] in once and [15, 15] in once
+	_check(once == again and seeded == seeded_again and once.size() < 144 and once.size() > 60 and middle_kept,
+		"a ragged wood: the same row lays the same cells (no seed: its first corner), a seed the same again; its edge eaten, its middle whole (%d and %d of 144)" % [once.size(), seeded.size()])
+	var outlined: Array = plan_calls.wood_cells({"points": [[0, 0], [20, 0], [20, 20], [0, 20]], "holes": [[[5, 5], [10, 5], [10, 10], [5, 10]], [[15, 0], [17, 0], [17, 20], [15, 20]]]})
+	_check([2, 2] in outlined and not [7, 7] in outlined and not [16, 12] in outlined and [19, 12] in outlined and not [21, 2] in outlined,
+		"an outline filled, its clearing and its track's gap left out (%d cells)" % outlined.size())
+	var text := "\n".join(["## Level", "level: wilds", "from: blank", "size: 40,30", "",
+		"## Woods", "| points | holes | ragged | name |", "|---|---|---|---|", "| 0,0;20,0;20,20;0,20 | 5,5;10,5;10,10;5,10 | 2 | the raiders' wood |", "",
+		"## Pieces", "| kind | at | facing | yaw | label |", "|---|---|---|---|---|", "| woodpile | 30,4 | south | 22.5 | |", "",
+		"## Monsters", "| kind | at | hours | label |", "|---|---|---|---|", "| robber | 30,10 | 20-6 | |", "",
+		"## Spots", "| at | use | face | order | label |", "|---|---|---|---|---|", "| 30,14 | guard | 30,15 | 2 | post S |"])
+	var plan: Dictionary = plan_calls.read(text)
+	var by_tool := {}
+	for call: Dictionary in plan["calls"]:
+		by_tool[call["tool"] + ("" if call["tool"] != "paint" else "")] = call["input"]
+	_check(plan["errors"].is_empty() and (by_tool.get("paint", {}).get("cells", []) as Array).size() > 100 and not [7, 7] in by_tool["paint"]["cells"]
+		and by_tool.get("piece", {}).get("yaw") == 22.5 and by_tool.get("place", {}).get("hours") == [20, 6] and by_tool.get("spot", {}).get("order") == 2,
+		"the plan's columns read: the wood's cells, yaw, hours, order (%s; %s)" % [plan["errors"], by_tool.keys()])
+	var bad: Dictionary = plan_calls.read("\n".join(["## Level", "level: wilds", "from: blank", "size: 40,30", "",
+		"## Woods", "| rect | points | ragged |", "|---|---|---|", "| 1,1,4,4 | 0,0;4,0;4,4 | 5 |"]))
+	_check(not bad["errors"].is_empty() and "one of them" in str(bad["errors"]), "a wood with a rect and points refused (%s)" % [bad["errors"]])
+	# The tools: a piece's yaw kept, a monster's hours as props, a spot's order; a mound laid over the barrow's link at its door.
+	var doc := _doc()
+	var session := BuilderSession.new(doc, Rect2i(0, 0, 40, 30), "test_field", StubClaude.new([]))
+	session.any_slot = true
+	var turned := session.run_tool("piece", {"kind": "hunters_blind", "at": [4, 24], "facing": "south", "yaw": 382.5})
+	var turned_entry: Dictionary = (session.working.config.get("buildings", [{}]) as Array)[-1]
+	_check(turned.get("ok", false) and turned_entry.get("yaw") == 22.5, "a piece's yaw kept, in a turn (%s; %s)" % [turned.get("text"), turned_entry.get("yaw")])
+	var night := session.run_tool("place", {"thing": "imp", "at": [30, 10], "hours": [20, 6]})
+	var night_props: Variant = session.working.entry_of(Vector2i(30, 10)).get("props")
+	var bad_hours := session.run_tool("place", {"thing": "imp", "at": [32, 10], "hours": [20, 30]})
+	var crate_hours := session.run_tool("place", {"thing": "crate", "at": [34, 10], "hours": [20, 6]})
+	_check(night.get("ok", false) and night_props is Dictionary and night_props.get("hours") == [20, 6]
+		and not bad_hours.get("ok", true) and not crate_hours.get("ok", true) and "for a monster" in str(crate_hours.get("text")),
+		"a monster's hours as props.hours; out of the day or on a crate refused (%s; %s | %s)" % [night.get("text"), night_props, crate_hours.get("text")])
+	var mound_door := Level.solid_door_of({"slot": "building.mound", "at": [2, 2], "facing": [0, 1]})
+	var mound_link := session.run_tool("link", {"at": [mound_door.x, mound_door.y], "to_map": "wilds", "to_spawn": "from_hills"})
+	var mound := session.run_tool("piece", {"kind": "mound", "at": [2, 2], "facing": "south"})
+	var mound_entry: Dictionary = (session.working.config.get("buildings", [{}]) as Array)[-1]
+	var door := Level.solid_door_of(mound_entry) if mound_entry.get("slot") == "building.mound" else Vector2i(-1, -1)
+	_check(mound_link.get("ok", false) and mound.get("ok", false) and door == mound_door and session.working.map.cell(door) == "link",
+		"a mound laid over the barrow's link at its door (550: a link may sit on the door) (%s | %s, door %s)" % [mound_link.get("text"), mound.get("text"), door])
+	var off_door := session.run_tool("link", {"at": [27, 16], "to_map": "wilds", "to_spawn": "from_hills"})
+	var over_way := session.run_tool("piece", {"kind": "mound", "at": [26, 15], "facing": "south"})
+	_check(off_door.get("ok", false) and not over_way.get("ok", true), "a mound over a way not at its door refused (%s)" % over_way.get("text"))
+
+
+func _test_plan_calls() -> void:
+	print("\n== a plan's tables read into calls and laid (tools/plan_calls, builder_run --plan; TASK 107) ==")
+	var plan_calls := preload("res://tools/plan_calls.gd")
+	var runner := preload("res://tools/builder_run.gd")
+	var ports := preload("res://tests/test_ports.gd")
+	var text := "\n".join([
+		"# Test lay", "Notes the converter leaves alone.", "",
+		"## Level", "level: wilds", "from: blank", "size: 40,30", "keep: name,outdoor", "",
+		"## Spawns", "| key | at |", "|---|---|", "| start | 20,20 |", "| from_forest | 1,15 |", "",
+		"## Waters", "| name | points | width |", "|---|---|---|", "| the river | 0,8;12,8;24,10;39,10 | 2;3;3;4 |", "",
+		"## Ground", "| ground | rects | cells |", "|---|---|---|", "| ford | 11,7,2,3 | |", "| stone | 16,16,6,6 | 30,2 |", "",
+		"## Woods", "| rect | name |", "| --- | --- |", "| 30,20,10,10 | the south-east wood |", "",
+		"## Roads", "| name | ground | width | points | winding |", "|---|---|---|---|---|",
+		"| north spoke | dirt | 2 | 19,19;19,0 | |", "| the old way | dirt | 2 | 0,25;10,22;20,24 | yes |", "",
+		"## Plots", "| key | rect | street |", "|---|---|---|", "| p1 | 22,12,5,4 | west |", "",
+	])
+	var plan: Dictionary = plan_calls.read(text)
+	var tools: Array = (plan["calls"] as Array).map(func(call: Dictionary) -> String: return call["tool"])
+	var calls: Array = plan["calls"]
+	_check(plan["errors"].is_empty() and plan["level"] == "wilds" and plan["from"] == "blank" and plan["size"] == "40,30" and plan["keep"] == "name,outdoor"
+		and tools == ["paint", "paint", "paint", "water", "road", "road", "plot", "spawn", "spawn"],
+		"the plan read: its Level lines, its rows laid woods, ground, waters, roads, plots, spawns whatever order it has them in (%s; %s)" % [tools, plan["errors"]])
+	_check(calls[0]["input"] == {"ground": "void", "rects": [{"x": 30, "y": 20, "w": 10, "h": 10}]} and calls[0]["row"] == "Woods 1 (the south-east wood), line 30"
+		and calls[2]["input"] == {"ground": "stone", "rects": [{"x": 16, "y": 16, "w": 6, "h": 6}], "cells": [[30, 2]]}
+		and calls[3]["input"] == {"points": [[0, 8], [12, 8], [24, 10], [39, 10]], "widths": [2.0, 3.0, 3.0, 4.0]}
+		and calls[4]["input"] == {"points": [[19, 19], [19, 0]], "straight": true, "kind": "dirt", "width": 2.0} and calls[5]["input"]["straight"] == false
+		and calls[6]["input"] == {"key": "p1", "rect": {"x": 22, "y": 12, "w": 5, "h": 4}, "street": "west"} and calls[7]["input"] == {"key": "start", "at": [20, 20]},
+		"each row's call as the tool takes it, with its row and line for the report (%s)" % [calls.slice(0, 5)])
+	var bad: Dictionary = plan_calls.read("\n".join(["## Level", "level: wilds", "from: blank", "", "## Gardens", "| rect |", "## Roads", "| name | points | colour |", "|-|-|-|",
+		"| a | 1,1;x,2 | red |", "## Plots", "| key | street |", "|-|-|", "| p1 | west |", "## Spawns", "| key | at |", "|-|-|", "| start | |"]))
+	var said := "\n".join(bad["errors"])
+	_check(bad["calls"].is_empty() and "no section \"Gardens\"" in said and "line 5" in said and "Roads has no column \"colour\"" in said and "points \"1,1;x,2\" is not a cells" in said
+		and "Plots needs a column \"rect\"" in said and "line 18 (Spawns row 1): no at" in said and "from blank needs a size" in said,
+		"a plan that does not read: each fault named with its line, no calls at all (%s)" % said.c_escape())
+	var file := ports.scratch_path("wilds_lay.md")
+	var written := FileAccess.open(file, FileAccess.WRITE)
+	written.store_string(text)
+	written.close()
+	var out := ports.scratch_path("builder_run_plan") + "/"
+	var calls_out := ports.scratch_path("plan_calls.json")
+	var code: int = runner.run(PackedStringArray(["--plan=" + file, "--out=" + out, "--calls-out=" + calls_out]))
+	var json: Variant = JSON.parse_string(FileAccess.get_file_as_string(out + "wilds/level.json"))
+	var map := LevelMap.from_image(Image.load_from_file(ProjectSettings.globalize_path(out + "wilds/layout.png")), json if json is Dictionary else {})
+	_check(code == 0 and map.size == Vector2i(40, 30) and json is Dictionary and json["starts"] == [[20.0, 20.0]] and json["spawn_points"] == {"from_forest": [1.0, 15.0]}
+		and (json["waters"] as Array).size() == 1 and (json["roads"] as Array).size() == 2 and json["plots"][0]["key"] == "p1" and json["name"] == "The Wilds"
+		and map.cell(Vector2i(19, 5)) == "dirt" and map.cell(Vector2i(4, 8)) == "water" and map.cell(Vector2i(12, 8)) == "ford" and map.cell(Vector2i(35, 25)) == "void"
+		and map.cell(Vector2i(21, 21)) == "stone" and JSON.parse_string(FileAccess.get_file_as_string(calls_out)).size() == 9,
+		"builder_run --plan: the plan laid whole on a blank Wilds, its river kept off the ford, its road through the ford's bank, its wood void (%s; starts %s, spawns %s; cells %s; %d calls)" % [json.keys() if json is Dictionary else json, json.get("starts") if json is Dictionary else null,
+			json.get("spawn_points") if json is Dictionary else null, [map.cell(Vector2i(19, 5)), map.cell(Vector2i(4, 8)), map.cell(Vector2i(12, 8)), map.cell(Vector2i(35, 25)), map.cell(Vector2i(21, 21))],
+			(JSON.parse_string(FileAccess.get_file_as_string(calls_out)) as Array).size()])
+	_check(runner.run(PackedStringArray(["--plan=" + file, "--out=" + out, "--level=hills"])) == 1, "a --level that is not the plan's refused")
+	# Maps' draft: notes in cells, rows waiting on a word (Q), facings as steps, a new level under a working name.
+	var noted := "\n".join(["## Level", "level: wilds_test_next", "from: blank", "size: 40,30", "keep: name, outdoor", "keep_from: wilds", "",
+		"## Places", "| key | kind | at | radius | holder | name |", "|---|---|---|---|---|---|",
+		"| store | stockpile | 20,20 | 3 | town | the town's store (voice to word) |", "",
+		"## Pieces", "| kind | at | facing | label |", "|---|---|---|---|", "| chopping_block | 10,10 | 0,-1 | |", "| anvil (Q: art-kit's slot name) | 12,12 | 1,0 | |", "",
+		"## Things", "| thing | at | facing | label |", "|---|---|---|---|", "| crate | 14,14 | 1,1 | |", "",
+		"## Spawns", "| key | at | label |", "|---|---|---|", "| start | 20,24 | |"])
+	var read_noted: Dictionary = plan_calls.read(noted)
+	var noted_calls: Array = read_noted["calls"]
+	var notes_said := "\n".join(read_noted["notes"])
+	_check(read_noted["errors"].is_empty() and read_noted["keep_from"] == "wilds" and noted_calls.size() == 5
+		and noted_calls[0]["input"]["name"] == "the town's store" and "name: voice to word" in notes_said
+		and noted_calls[1]["tool"] == "spawn" and noted_calls[3]["input"] == {"kind": "chopping_block", "at": [10, 10], "facing": "north"} and noted_calls[4]["input"]["kind"] == "anvil"
+		and noted_calls[4]["input"]["facing"] == "east" and "waits on a word (Q)" in notes_said and "kind: Q: art-kit's slot name" in notes_said
+		and noted_calls[2]["input"] == {"thing": "crate", "at": [14, 14], "facing": "south-east"},
+		"a cell's note taken off its value and said, a Q row said, facings as steps read as sides and compass words (%s; %s)" % [noted_calls.slice(0, 5), notes_said.c_escape()])
+	var skipped: Dictionary = plan_calls.read(noted, true)
+	_check((skipped["calls"] as Array).size() == 4 and "left out" in "\n".join(skipped["notes"]), "--skip-q: the Q row left out")
+	var noted_file := ports.scratch_path("wilds_test_next_lay.md")
+	written = FileAccess.open(noted_file, FileAccess.WRITE)
+	written.store_string(noted)
+	written.close()
+	_check(runner.run(PackedStringArray(["--plan=" + noted_file, "--out=" + out, "--dry", "--calls-out=" + calls_out])) == 0
+		and not FileAccess.file_exists(out + "wilds_test_next/level.json") and JSON.parse_string(FileAccess.get_file_as_string(calls_out)).size() == 5,
+		"--dry: the plan read and its calls written, nothing laid")
+	code = runner.run(PackedStringArray(["--plan=" + noted_file, "--out=" + out, "--skip-q"]))
+	var next_json: Variant = JSON.parse_string(FileAccess.get_file_as_string(out + "wilds_test_next/level.json"))
+	_check(code == 0 and next_json is Dictionary and next_json["name"] == "The Wilds" and next_json["starts"] == [[20.0, 24.0]]
+		and (next_json["buildings"] as Array).any(func(entry: Dictionary) -> bool: return entry.get("slot") == "building.chopping_block" and entry["at"] == [10.0, 10.0])
+		and not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(Level.DIR + "wilds_test_next")),
+		"a new level laid under its working name, keys kept from the Wilds, the runner's piece laying a chopping block, nothing in levels/ (%s)" % [next_json.keys() if next_json is Dictionary else next_json])
+	var player := BuilderSession.new(_doc(), Rect2i(0, 0, 40, 30), "test_field", StubClaude.new([]))
+	_check(not player.run_tool("piece", {"kind": "chopping_block", "at": [10, 10]}).get("ok", true), "a player's builder still lays only its own pieces")
+	# The players' locker: a chest with props locker and no art, laid by the runner only.
+	var runner_session := BuilderSession.new(_doc(), Rect2i(0, 0, 40, 30), "test_field", StubClaude.new([]))
+	runner_session.any_slot = true
+	var locker := runner_session.run_tool("place", {"thing": "chest", "at": [12, 12], "use": "locker", "facing": "east"})
+	var locker_entry := runner_session.working.entry_of(Vector2i(12, 12))
+	_check(locker.get("ok", false) and runner_session.working.map.cell(Vector2i(12, 12)) == "chest" and locker_entry.get("props") == {"locker": true}
+		and locker_entry.get("art") == "none" and locker_entry.get("facing") == [1, 0]
+		and not player.run_tool("place", {"thing": "chest", "at": [12, 12], "use": "locker"}).get("ok", true),
+		"the runner lays the players' locker (a chest, props locker, no art, its facing); a player's builder refuses it (%s; %s)" % [locker, locker_entry])
 
 
 func _test_spots() -> void:
@@ -1759,6 +2157,11 @@ func _test_spots() -> void:
 		_check(not out.get("ok", true) and words in str(out.get("text")), "refused: %s (%s)" % [words, out.get("text")])
 	var fire := wilds.run_tool("spot", {"at": [194, 211], "use": "fire", "face": [194, 210]})
 	_check(not fire.get("ok", true), "on the fire itself: refused (%s)" % fire.get("text"))
+	# A spot's order (TASK 107 patch 5: maps' guard posts, filled 1, 2, 3).
+	var second := wilds.run_tool("spot", {"at": [193, 210], "use": "fire", "face": [192, 209], "pose": "sit", "order": 2})
+	var nought := wilds.run_tool("spot", {"at": [193, 210], "use": "fire", "face": [192, 209], "pose": "sit", "order": 0})
+	_check(second.get("ok", false) and wilds.working.config["spots"][0].get("order") == 2 and not nought.get("ok", true) and "order is" in str(nought.get("text")),
+		"a spot's order kept; 0 refused (%s)" % nought.get("text"))
 	# The keeper behind his counter; who comes (residents.json's settled people, read without a world).
 	var keeper := wilds.run_tool("spot", {"at": [204, 196], "use": "work", "trade": "merchant", "face": [204, 197]})
 	var keeper_text := str(keeper.get("text"))
