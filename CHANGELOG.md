@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Towns: in a town with no cook, the taverner also roasts the hunter's spare meat, and roast meat is sold at the store's counter beside the travel rations (986 amended (2)).
 - The talk log sits faintly over the world, and comes up full when you pin it (Tab), point at it or type in it, with a pin at its head while it is pinned (427 amended (3)).
 - With fists or a blade, a click on a foe in reach swings at it even while it is drawing back for a blow of its own (697 amended (2)).
 - Ask your companion the way and they stay by you as they answer (960).

@@ -1925,8 +1925,10 @@ func _stands_in(shop: Dictionary, entry: Dictionary) -> bool:
 	if worker_ids(town).any(func(id: String) -> bool: return by in _workers[id]["trades"]):
 		return false
 	var from: Dictionary = entry["made"].get("from", {})
+	var keep: Variant = rule.get("keep", {})  # 986 amended (2): the rule's own floor for a raw, else its comfort.
 	for what: String in from:
-		if what in Stockpile.RESOURCES and stockpile.count(town, what) - int(from[what]) < comfort(town, what):
+		var floor_of := int(keep[what]) if keep is Dictionary and (keep as Dictionary).has(what) else comfort(town, what)
+		if what in Stockpile.RESOURCES and stockpile.count(town, what) - int(from[what]) < floor_of:
 			return false
 	return true
 

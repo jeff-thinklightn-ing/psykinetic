@@ -67,6 +67,7 @@ func _ready() -> void:
 	_test_mail_never_made()
 	_test_workshop_makes()
 	_test_stand_in_make()
+	_test_stand_in_roast()
 
 	Level.unregister(TOWN)
 	print("")
@@ -682,6 +683,51 @@ func _test_workshop_makes() -> void:
 	_at(0)
 	_check(_job_at("kitchen").get("recipe") == "meal" and not _work.makes("kitchen", "bandage_roll") and _work.makes("forge", "sword"),
 		"the kitchen makes the meal alone (%s)" % [_job_at("kitchen")])
+
+
+## 986 amended (2) (TASK 98/104, the coordinator's ruling on shelf.md): economy.json's own make_stand_in, with the
+## item catalog's own ration and roast: with no cook, the taverner roasts the hunter's meat first while the store's
+## meat stays at the rule's keep (meat 2) after it, and cooks a ration from food when it does not; a cook in town,
+## neither; a rule with no keep reads the town's comfort as before.
+func _test_stand_in_roast() -> void:
+	print("\n== 986 amended (2): the taverner roasts the store's meat over its keep, else a ration, while the town has no cook ==")
+	var file := Production.read_rules()
+	var stand_in: Dictionary = file["make_stand_in"]["taverner"]
+	_check(Array(stand_in["makes"]) == ["ration", "roast"] and int(stand_in.get("keep", {}).get("meat", -1)) == 2,
+		"economy.json: the taverner stands in for the cook's ration and roast, meat kept at 2 (%s)" % [stand_in])
+	var rules := RULES.duplicate(true)
+	rules["make_stand_in"] = file["make_stand_in"]
+	rules["comfort"]["meat"] = 20
+	var real := Production.items_catalog()
+	var catalog := {"ration": real["ration"], "roast": real["roast"]}
+	var taverner := func() -> void:
+		_work.add_worker("mo", "Mo", ["taverner"], STORE)
+		_work.add_workshop("tap", "taverner", STORE)
+		_work.assign("tap", "mo")
+	_fresh({"gold": 100, "food": 20, "meat": 3}, rules, catalog)
+	_work.remove_worker("cora")
+	taverner.call()
+	_at(0)
+	_check(_job_at("tap").get("recipe") == "roast", "no cook, meat 3 over its keep 2 (comfort 20): the taverner roasts it, before a ration (%s)" % [_job_at("tap")])
+	_at(int(real["roast"]["made"]["steps"]))
+	_at(int(real["roast"]["made"]["steps"]) * 2)
+	_check(_shop_ids().count("roast") == 1 and _stock.count(STORE, "meat") == 2, "one roast to the shop, the meat left at 2 (%s, meat %d)" % [_shop_ids(), _stock.count(STORE, "meat")])
+	_fresh({"gold": 100, "food": 20, "meat": 2}, rules, catalog)
+	_work.remove_worker("cora")
+	taverner.call()
+	_at(0)
+	_check(_job_at("tap").get("recipe") == "ration", "meat 2, at its keep: no roast, a ration from the food as before (%s)" % [_job_at("tap")])
+	var no_keep := rules.duplicate(true)
+	(no_keep["make_stand_in"]["taverner"] as Dictionary).erase("keep")
+	_fresh({"gold": 100, "food": 20, "meat": 3}, no_keep, catalog)
+	_work.remove_worker("cora")
+	taverner.call()
+	_at(0)
+	_check(_job_at("tap").get("recipe") == "ration", "a rule with no keep: meat 3 under comfort 20, no roast, as before (%s)" % [_job_at("tap")])
+	_fresh({"gold": 100, "food": 20, "meat": 3}, rules, catalog)
+	taverner.call()
+	_at(0)
+	_check(_job_at("tap").is_empty() and _job_at("kitchen").get("recipe") == "roast", "a cook in town: the kitchen roasts, the taverner does not (%s, %s)" % [_job_at("tap"), _job_at("kitchen")])
 
 
 ## 986 (TASK 77, Umbrage's shelf): rules' make_stand_in lets the taverner's own bench cook the listed recipe (here the

@@ -65595,6 +65595,29 @@ no new protocol number (release); net/net.gd's note. Rows: economy_test _test_ba
 counter: the barter's points say Rolf, and Rolf's takes have it), ui_test (a barter carrying points: their words for
 a thing the keeper won't take). No new line, no bullet, no class_name; server and client.
 
+986 amended (2) (TASK 98/104, the coordinator's ruling on economy's shelf page, C:/dev/review/world/plan/shelf.md): the
+taverner's stand-in makes the cook's roast too. economy.json's make_stand_in.taverner.makes is ["ration", "roast"]. The
+roast (1 meat, 900 steps) carries "first": true, so while the town has no cook the taverner roasts the hunter's meat
+before cooking a ration. The stand-in rule gains a keep, a raw's own floor in place of the town's comfort:
+{"meat": 2}. Production._stands_in reads a raw's keep where the rule names one, else comfort as before.
+
+Why the keep: a ten-day soak of a fresh wilds, booted as the box boots it, banked about one meat a day from its one
+hunter (meat 3 on day 2.75, 13 on day 9.75). Meat's comfort of 20 would have held the first roast off past day 13.
+Comfort itself is untouched: the counter's prices, Economy's short and spare for caravans and Towns' enough lines read
+it. A cook's own roast takes meat with no guard at all, so the stand-in stays the stricter of the two.
+
+With no meat over the keep, a ration from food as before. With a cook in town, the kitchen roasts and the taverner
+makes neither. The roast goes to Snagfin's shelf as any make.
+
+Rows: production_test _test_stand_in_roast, with economy.json's own rule and the catalog's own ration and roast:
+- the rule lists both, with meat kept at 2;
+- meat 3 makes one roast, and the meat is left at 2;
+- meat 2 makes a ration;
+- a rule with no keep and meat 3 under comfort 20 makes a ration;
+- with a cook in town, the kitchen roasts and the taverner does not.
+
+Bullet from voice. Server rules and sim, so it needs a server deploy; protocol unchanged; no class_name.
+
 ## 987. A shop counter opens with its own sound, wares set down on its wooden top, and shuts with none (sound; the coordinator's TASK 80, 2026-12-18)
 
 ui-design's joined looks of 12-15 found that the store counter's window in Umbrage (live in v0.1.263) opened with a
