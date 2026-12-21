@@ -284,6 +284,20 @@ const DIGGER_KIND := "digger"
 const DIG_STILL_S := 3.0
 ## ... within this of its burrow (Chebyshev).
 const DIG_HOME_CELLS := 3
+## A foe at work at a laid spot (the digger's at_work made general; the
+## coordinator's build order after 807 amended (11): the goblin camp's watch,
+## cook fire, tents and loot, the castle's, the crypt robbers'). Its placing's
+## idle {"mode": "guard", "point": [x, y], "work": one of WORKS} and its
+## "facing": it guards that point (its home), facing its laid way, never
+## glancing aside but a watcher; after a fight it walks back to the point and
+## faces its way again, as any guard does. at_work holds once it has stood on
+## the point WORK_STILL_S at peace; work_of names what it does there, for a
+## client's clip and sound. Level.WORKS is this list.
+const WORKS: Array[String] = ["cook", "drill", "mend", "rummage", "sit", "sleep", "watch"]
+## At work once it has stood on its point this long (at_work).
+const WORK_STILL_S := 1.0
+## The digger's work, as work_of names it.
+const DIG_WORK := "dig"
 ## How far its pick is heard (Chebyshev cells; sound's World.heard halves it
 ## past a wall): sound's pick slot's range and companions' dig_heard both read
 ## this one number.
@@ -1261,6 +1275,8 @@ func _settle_idle() -> void:
 	route_loop = bool(given.get("loop", true))
 	var point: Variant = given.get("point")
 	gather_point = point if point is Vector2i else home
+	if not laid_work(spawn_spec).is_empty():
+		home = work_spot()  # A foe at work guards its spot (WORKS).
 	wander_radius = int(given.get("radius", WANDER_RADIUS))
 	_sits = _idle_rng.randf() < SIT_CHANCE
 	_idle_until = World.tick + _idle_rng.randi_range(0, GLANCE_EVERY_TICKS.y)
@@ -3518,7 +3534,42 @@ func burrow_cell() -> Vector2i:
 	return at if at is Vector2i else NO_TILE
 
 
-## Whether [param creature] is a digger at work (package a first fight; one
+## The work laid on [param spec] (its idle's "work", one of WORKS, on a
+## guard), else "". Read from the spec only, so a client reads it too.
+static func laid_work(spec: Dictionary) -> String:
+	var given: Variant = spec.get("idle", {})
+	if not given is Dictionary or str((given as Dictionary).get("mode", "")) != "guard":
+		return ""
+	var work := str((given as Dictionary).get("work", ""))
+	return work if work in WORKS else ""
+
+
+## What [param creature] does at its work: DIG_WORK for the digger, its laid
+## work (laid_work), else "". Whether it is at it now is at_work.
+static func work_of(creature: Monster) -> String:
+	if not is_instance_valid(creature):
+		return ""
+	if str(creature.spawn_spec.get("kind", "")) == DIGGER_KIND:
+		return DIG_WORK
+	return laid_work(creature.spawn_spec)
+
+
+## Where a foe at work works: its placing's idle point, else its home, else
+## its spawn tile (the burrow's rule, for any body); NO_TILE with none.
+func work_spot() -> Vector2i:
+	var given: Variant = spawn_spec.get("idle", {})
+	var point: Variant = (given as Dictionary).get("point") if given is Dictionary else null
+	if point is Vector2i:
+		return point
+	var at: Variant = spawn_spec.get("home", spawn_spec.get("tile"))
+	return at if at is Vector2i else NO_TILE
+
+
+## Whether [param creature] is at its work (work_of): up, standing, at peace
+## (Alert.IDLE) and still for [param still_s]; a digger DIG_STILL_S within
+## DIG_HOME_CELLS of its burrow (below), any other worker WORK_STILL_S on its
+## spot itself (work_spot). A body with no work never is.
+## The digger's (package a first fight; one
 ## definition for sound's chink on the client and companions' dig_heard on the
 ## server, the coordinator's pass 11-16): up, standing, at peace (Alert.IDLE),
 ## still on one cell for [param still_s] >= DIG_STILL_S, within DIG_HOME_CELLS
@@ -3528,9 +3579,12 @@ func burrow_cell() -> Vector2i:
 static func at_work(creature: Monster, still_s: float) -> bool:
 	if not is_instance_valid(creature) or not creature.spawned or creature.hp <= 0:
 		return false
-	if str(creature.spawn_spec.get("kind", "")) != DIGGER_KIND:
+	var work := work_of(creature)
+	if work.is_empty() or creature.pose != Pose.STAND or creature.alert != Alert.IDLE:
 		return false
-	if creature.pose != Pose.STAND or creature.alert != Alert.IDLE or still_s < DIG_STILL_S:
+	if work != DIG_WORK:
+		return still_s >= WORK_STILL_S and creature.tile == creature.work_spot()
+	if still_s < DIG_STILL_S:
 		return false
 	var burrow := creature.burrow_cell()
 	return burrow != NO_TILE and maxi(absi(creature.tile.x - burrow.x), absi(creature.tile.y - burrow.y)) <= DIG_HOME_CELLS
@@ -4217,6 +4271,13 @@ func _guard() -> void:
 		_glancing = true
 		return
 	if World.tick < _idle_until:
+		return
+	var work := laid_work(spawn_spec)
+	if not work.is_empty() and work != "watch":
+		if facing != home_facing:
+			World.face(self, home_facing)  # At its work: no glance aside.
+		_glancing = false
+		_idle_until = World.tick + GLANCE_EVERY_TICKS.x
 		return
 	if _glancing or facing != home_facing:
 		World.face(self, home_facing)

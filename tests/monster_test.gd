@@ -1909,6 +1909,7 @@ func _test_ambush() -> void:
 	_test_old_wolf_told_bite()
 	_test_digger()
 	_test_fight_endings()
+	_test_at_work()
 	_test_old_wolf_fights()
 	_test_dagger_foes_pace()
 	_test_old_wolf_fights_along()
@@ -8881,6 +8882,97 @@ func _live_digger(at: Vector2i, idle := {}) -> Monster:
 	_room.add_child(digger)
 	World.spawn(digger, at)
 	return digger
+
+
+## A foe at work at a laid spot (Monster.WORKS; the digger's at_work made
+## general, the coordinator's build order after 807 amended (11)): level.json's
+## idle "work" kept on a guard and warned of elsewhere; it walks to its point,
+## faces its laid way and works there with no glance aside (a watcher glances);
+## at_work once still WORK_STILL_S on the point at peace, not a cell off, not
+## fighting, not with no work; after a fight back on its point, facing its way,
+## at work again.
+func _test_at_work() -> void:
+	print("%s== a foe at work at its laid spot ==" % char(10))
+	var was_idling := Monster.idling
+	Monster.idling = true
+	_check(Level.WORKS == Monster.WORKS, "level.json's works are the monster's (%s)" % [Level.WORKS])
+	var config := {"entities": [
+		{"at": [2, 1], "facing": [1, 0], "idle": {"mode": "guard", "point": [3, 1], "work": "cook"}},
+		{"at": [4, 1], "idle": {"mode": "guard", "work": "juggle"}},
+		{"at": [6, 1], "idle": {"mode": "patrol", "work": "cook"}},
+	]}
+	var markers := {Vector2i(2, 1): "monster_brute", Vector2i(4, 1): "monster_imp", Vector2i(6, 1): "monster_imp"}
+	var layout := Level.image_from_rows(["#############", "#.#.#.#.#.#.#", "#############"], markers)
+	Level.register("work_test", layout, null, config)
+	var level := Level.load_level("work_test")
+	Level.unregister("work_test")
+	var specs: Array = level["entities"]
+	var warned: Array = level["warnings"]
+	_check(specs[0].get("idle", {}).get("work") == "cook" and specs[0]["idle"].get("point") == Vector2i(3, 1) and Monster.laid_work(specs[0]) == "cook",
+		"a guard's work kept with its point (%s)" % [specs[0].get("idle")])
+	_check(not specs[1].get("idle", {}).has("work") and warned.any(func(w: String) -> bool: return "unknown work \"juggle\"" in w),
+		"an unknown work warned of and left out (%s)" % [specs[1].get("idle")])
+	_check(not specs[2].get("idle", {}).has("work") and specs[2]["idle"].get("mode") == "patrol" and warned.any(func(w: String) -> bool: return "a work is a guard's" in w),
+		"a work on a patrol warned of and left out, the patrol kept (%s)" % [specs[2].get("idle")])
+	var rows: Array[String] = ["#############", "#...........#", "#.b.........#", "#...........#", "#############"]
+	var spot := Vector2i(4, 2)
+	var e := _build(rows, {"b": {"facing": Vector2i(1, 0), "idle": {"mode": "guard", "point": spot, "work": "cook"}}})
+	var cook: Monster = e["b"][0]
+	_bold(cook)
+	_check(Monster.work_of(cook) == "cook" and cook.work_spot() == spot and cook.home == spot,
+		"its work, its spot, and the spot its home (%s, %s, %s)" % [Monster.work_of(cook), cook.work_spot(), cook.home])
+	var there := -1
+	var turned_aside := false
+	for i in 300:
+		World.step()
+		if there < 0 and cook.tile == spot:
+			there = i
+		if there >= 0 and i > there + 10 and cook.facing != cook.home_facing:
+			turned_aside = true
+	_check(there >= 0 and cook.tile == spot and cook.facing == Vector2i(1, 0) and not turned_aside,
+		"it walks to its spot (%d ticks) and keeps its laid way, no glance aside (%s)" % [there, cook.facing])
+	var working := Monster.at_work(cook, cook.still_s())
+	var short := Monster.at_work(cook, Monster.WORK_STILL_S - 0.1)
+	cook.tile = spot + Vector2i(0, 1)  # Read only: no world move.
+	var off := Monster.at_work(cook, 10.0)
+	cook.tile = spot
+	cook.alert = Monster.Alert.FIGHTING
+	var fighting := Monster.at_work(cook, 10.0)
+	cook.alert = Monster.Alert.IDLE
+	_check(working and not short and not off and not fighting,
+		"at work on its spot, still and at peace; not short of WORK_STILL_S, a cell off, nor fighting (%s)" % [[working, short, off, fighting]])
+	var player := EntityFactory.build(SPECS["P"].merged({"name": "Player1", "tile": Vector2i(9, 2)}))
+	_room.add_child(player)
+	World.spawn(player, Vector2i(9, 2))
+	var left := false
+	for i in 80:
+		World.step()
+		left = left or World.distance(cook.tile, spot) >= 3
+	_check(left and cook.target == player, "it leaves its work for a fight (at %s)" % cook.tile)
+	World.despawn(player)
+	var back_at := -1
+	for i in 300:
+		World.step()
+		if cook.tile == spot and back_at < 0:
+			back_at = i
+	for i in 20:
+		World.step()
+	_check(back_at >= 0 and cook.facing == Vector2i(1, 0) and Monster.at_work(cook, cook.still_s()),
+		"back on its spot after the fight (%d ticks on), facing its way, at work again (%s)" % [back_at, cook.facing])
+	e = _build(rows, {"b": {"facing": Vector2i(1, 0), "idle": {"mode": "guard", "point": spot, "work": "watch"}}})
+	var watcher: Monster = e["b"][0]
+	_bold(watcher)
+	var glanced := false
+	for i in 400:
+		World.step()
+		glanced = glanced or (watcher.tile == spot and watcher.facing != watcher.home_facing)
+	_check(glanced and Monster.work_of(watcher) == "watch", "a watcher at its spot glances aside, as a guard does")
+	e = _build(["#######", "#.b...#", "#######"])
+	var plain: Monster = e["b"][0]
+	plain.alert = Monster.Alert.IDLE
+	plain.pose = Monster.Pose.STAND
+	_check(Monster.work_of(plain).is_empty() and not Monster.at_work(plain, 10.0), "a monster laid at no work is never at work")
+	Monster.idling = was_idling
 
 
 ## The kobold digger (package a first fight, the coordinator's pass 11-16):

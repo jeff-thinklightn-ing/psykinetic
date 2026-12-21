@@ -534,6 +534,8 @@ const UNDRAWN_ART := "none"
 const SEAM_SPEC := {"script": SEAM_SCRIPT, "shape": "cube", "tint": Color(0.72, 0.45, 0.2), "art": "rock.seam", "label": Seam.LABEL}
 ## The idle modes level.json may give a monster (Monster.IDLE_MODES).
 const IDLE_MODES: Array[String] = ["guard", "wander", "patrol", "gather", "none"]
+## The works a guard may be laid at (Monster.WORKS: its idle's "work").
+const WORKS: Array[String] = ["cook", "drill", "mend", "rummage", "sit", "sleep", "watch"]
 ## An entity entry of only these keys leaves the spawn order as it was.
 const ORDERLESS_KEYS: Array[String] = ["at", "facing", "idle", "loot", "wields"]
 ## What a monster can carry from a loot table (_stock), dropped where it falls.
@@ -4989,8 +4991,9 @@ static func facing_from(value: Variant) -> Variant:
 
 ## A monster's idling from level.json: a mode name ("guard", "wander",
 ## "patrol", "gather", "none") or {"mode", "route": [[x, y], ...], "loop",
-## "point": [x, y], "radius"}, as {mode, route (Array of Vector2i), loop,
-## point (Vector2i), radius}; {} with a warning for an unknown mode.
+## "point": [x, y], "radius", "work"}, as {mode, route (Array of Vector2i), loop,
+## point (Vector2i), radius, work}; {} with a warning for an unknown mode. A
+## "work" (one of WORKS) is kept on a guard only, else dropped with a warning.
 static func idle_from(value: Variant, warnings: Array[String], at: Vector2i) -> Dictionary:
 	var given: Dictionary = value if value is Dictionary else {"mode": value}
 	var mode := str(given.get("mode", ""))
@@ -5013,6 +5016,14 @@ static func idle_from(value: Variant, warnings: Array[String], at: Vector2i) -> 
 		idle["point"] = point
 	if given.has("radius"):
 		idle["radius"] = int(given["radius"])
+	if given.has("work"):
+		var work := str(given["work"])
+		if work not in WORKS:
+			warnings.append("the monster at %s has an unknown work \"%s\" (%s)" % [at, work, ", ".join(WORKS)])
+		elif mode != "guard":
+			warnings.append("the monster at %s is laid at work \"%s\" but idles \"%s\": a work is a guard's" % [at, work, mode])
+		else:
+			idle["work"] = work
 	return idle
 
 

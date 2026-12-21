@@ -12865,7 +12865,8 @@ func _dig_heard_tick() -> void:
 	var working: Array[Monster] = []
 	var seen: Dictionary[int, int] = {}
 	for entity in World.get_entities():
-		if entity is Monster and entity.zone == zone and Monster.at_work(entity as Monster, (entity as Monster).still_s()):
+		if entity is Monster and entity.zone == zone and Monster.work_of(entity as Monster) == Monster.DIG_WORK \
+				and Monster.at_work(entity as Monster, (entity as Monster).still_s()):
 			var key := entity.get_instance_id()
 			seen[key] = int(_dig_working.get(key, World.tick))
 			if World.tick - seen[key] >= roundi(FirstSteps.fight_rule("heard_s", 1) * World.TICK_RATE):
