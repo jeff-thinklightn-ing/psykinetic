@@ -208,6 +208,38 @@ check $([ $code = 7 ] && printf '%s' "$out" | grep -q "saturn's disk has"; echo 
 out="$(saturn cap "$headtree" "floor=0;mem=64;cap=1" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 7 ] && printf '%s' "$out" | grep -q "over its cap"; echo $?) "~/jobs over its cap: run here ($code)"
 
+echo "== job folders no job has used in CLEAR_DAYS days (978 amended (8)) =="
+R="$home/psykinetic"
+old_folder() {  # tree [days ago]: a job folder as a job makes it, its user:// beside it
+	git -C "$R" worktree add -q --force --detach "$home/jobs/j-$1" HEAD && mkdir -p "$home/jobs/.data/$1/x"
+	[ -n "${2:-}" ] && touch -d "$2 days ago" "$home/jobs/j-$1"
+	return 0
+}
+sleep 600 & held=$!; bg="$bg $held"
+old_folder old1 10; old_folder old2 9; old_folder oldpid 12; old_folder oldlive 11; old_folder recent; old_folder oldmine 20
+mkdir -p "$home/jobs/.pids" "$home/jobs/.ledger"
+echo "1 1 1" >"$home/jobs/.pids/oldpid"
+echo "run 1.8 $(date +%s) 0 scene" >"$home/jobs/.ledger/0000000000000000001-oldlive-$held"
+out="$(saturn oldmine "$headtree" "floor=0;mem=64;clear=7;clearmost=1" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ] && [ ! -e "$home/jobs/j-old1" ] && [ -d "$home/jobs/j-old2" ] && printf '%s' "$out" | grep -q "remote: cleared ~/jobs/j-old1: no job in 10 days, [0-9]* MB" \
+	&& ! printf '%s' "$out" | grep -q "j-old2"; echo $?) "the oldest unused folder cleared, one at a time at clearmost=1 ($code: $(printf '%s' "$out" | grep cleared))"
+out="$(saturn oldmine "$headtree" "floor=0;mem=64;clear=7" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ] && [ ! -e "$home/jobs/j-old2" ] && [ ! -e "$home/jobs/.data/old1" ] && [ ! -e "$home/jobs/.data/old2" ] \
+	&& ! git -C "$R" worktree list | grep -q "j-old[12]" && [ -z "$(ls "$home/jobs/.clearing" 2>/dev/null)" ]; echo $?) \
+	"the next: the second cleared, both user:// folders and git registrations gone, nothing left aside ($code)"
+check $([ -d "$home/jobs/j-oldpid" ] && [ -d "$home/jobs/j-oldlive" ] && [ -d "$home/jobs/j-recent" ] && [ -d "$home/jobs/.data/oldpid/x" ] \
+	&& ! printf '%s' "$out" | grep -q "j-old\(pid\|live\|mine\)\|j-recent"; echo $?) \
+	"kept: a tree with a pid file, a tree with a live ticket, a folder used today, the asker's own"
+check $([ -n "$(find "$home/jobs" -maxdepth 1 -name j-oldmine -mmin -5)" ]; echo $?) "the asker's folder touched by its job: its time is its last job's"
+check $([ "$(grep -c "cleared ~/jobs/j-old[12]: no job in" "$home/jobs/.clears.log")" = 2 ] && grep -q "(at oldmine's scene)" "$home/jobs/.clears.log"; echo $?) \
+	"each removal in ~/jobs/.clears.log"
+rm -f "$home/jobs/.ledger/"* "$home/jobs/.pids/oldpid"
+touch -d "30 days ago" "$home/jobs/j-recent"
+out="$(saturn same "$headtree" "floor=0;mem=64;cap=1" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && [ ! -e "$home/jobs/j-recent" ] && printf '%s' "$out" | grep -q "cleared ~/jobs/j-recent" && printf '%s' "$out" | grep -q "over its cap"; echo $?) \
+	"cleared before the cap is read; still over it: run here ($code)"
+kill "$held" 2>/dev/null
+
 echo "== the ledger =="
 mkdir -p "$home/land/.busy"; echo "physics 2b928b9f7" >"$home/land/.busy/holder"
 out="$(saturn busy "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?

@@ -113,7 +113,14 @@ ALL_AT_ONCE=3
 ## A picture run's ledger slot (its pid file's name, never a test port's offset): 10 and 11.
 SHOT_SLOT_BASE=10
 DISK_FLOOR_GB=40
-JOBS_CAP_GB=40
+## ~/jobs at most (40 before 978 amended (8)): 60 leaves saturn's disk about 200 GB free when full.
+JOBS_CAP_GB=60
+## A job folder (~/jobs/j-<tree>, about 270 MB) no job has used in CLEAR_DAYS days is removed at a job's
+## start, CLEAR_MOST at a time, oldest first (978 amended (8)): never one whose tree has a pid file or a
+## live ticket, never the asker's own. Its user:// (~/jobs/.data/<tree>) goes with it; a tree's next job
+## makes both again.
+CLEAR_DAYS=7
+CLEAR_MOST=20
 ## A picture run (TASK 70): a Godot drawing on :99, its server and an import beside it at most.
 SHOT_GB=4
 ## A picture run's longest wait in the ledger (TASK 109 B; 15 minutes before, as a scene's): a picture
@@ -200,6 +207,8 @@ for each in $(printf '%s' "$said" | tr ';' ' '); do
 	cap=*) jobs_cap_kb="${each#cap=}" ;;
 	floor=*) DISK_FLOOR_GB="${each#floor=}" ;;
 	shots=*) shots_cap_kb="${each#shots=}" ;;
+	clear=*) CLEAR_DAYS="${each#clear=}" ;;
+	clearmost=*) CLEAR_MOST="${each#clearmost=}" ;;
 	esac
 done
 at_once=$scenes
@@ -284,17 +293,6 @@ stop_leftovers() {
 	return 0
 }
 
-# Saturn's disk: never under 40 GB free, and ~/jobs never over its cap (nothing here is
-# cleared by hand: a raise is perf's, on the coordinator's word).
-free_kb="$(df -Pk "$HOME" | awk 'NR == 2 { print $4 }')"
-[ "${free_kb:-0}" -ge $(( DISK_FLOOR_GB * 1048576 )) ] || here "saturn's disk has $(( ${free_kb:-0} / 1048576 )) GB free, under $DISK_FLOOR_GB"
-used_kb="$(du -sk "$J" 2>/dev/null | cut -f1)"
-[ "${used_kb:-0}" -le "$jobs_cap_kb" ] || here "~/jobs holds $(( ${used_kb:-0} / 1024 )) MB, over its cap of $(( jobs_cap_kb / 1024 )) MB"
-if [ "$verb" = shot ]; then
-	shots_kb="$(du -sk "$HOME/shots" 2>/dev/null | cut -f1)"
-	[ "${shots_kb:-0}" -le "$shots_cap_kb" ] || here "~/shots holds $(( ${shots_kb:-0} / 1024 )) MB, over its cap of $(( shots_cap_kb / 1024 )) MB"
-fi
-
 # The ledger: a ticket a job, "<state> <GB> <since>", named by its arrival (first come)
 # and its shell's pid; a ticket whose shell is gone is dropped.
 lock_ledger() {
@@ -309,6 +307,55 @@ lock_ledger() {
 	done
 }
 unlock_ledger() { rmdir "$LEDGER.lock" 2>/dev/null; }
+# The job folders no job has used in CLEAR_DAYS days (978 amended (8)): picked and moved aside under
+# the ledger's lock (a rename: a tree's job that arrives after it makes its folder again), then
+# removed, each listed here and in ~/jobs/.clears.log. A folder's own time is its last job's (each
+# job touches it). The folder goes by git worktree remove, its registration in ~/psykinetic with it.
+clear_unused() {
+	picked=""; n=0
+	lock_ledger
+	live=" "
+	for each in $(ls "$LEDGER" 2>/dev/null); do
+		rest="${each#*-}"
+		kill -0 "${each##*-}" 2>/dev/null && live="$live${rest%-*} "
+	done
+	for d in $(find "$J" -mindepth 1 -maxdepth 1 -type d -name 'j-*' -mtime +"$CLEAR_DAYS" -printf '%T@ %f\n' 2>/dev/null | sort -n | cut -d' ' -f2); do
+		[ "$n" -lt "$CLEAR_MOST" ] || break
+		t="${d#j-}"
+		{ [ "$t" = "$who" ] || [ "$t" = "$tree" ] || [ -e "$PIDS/$t" ]; } && continue
+		case "$live" in *" $t "*) continue ;; esac
+		days=$(( ( $(date +%s) - $(stat -c %Y "$J/$d") ) / 86400 ))
+		mkdir -p "$J/.clearing"
+		aside="$J/.clearing/$d.$$"
+		git -C "$REPO" worktree move "$J/$d" "$aside" 2>/dev/null || mv "$J/$d" "$aside" 2>/dev/null \
+			|| { echo "remote: ~/jobs/$d not cleared (it would not move aside)"; continue; }
+		[ -d "$J/.data/$t" ] && mv "$J/.data/$t" "$aside.data" 2>/dev/null
+		picked="$picked $d:$days"; n=$(( n + 1 ))
+	done
+	unlock_ledger
+	for each in $picked; do
+		d="${each%%:*}"; aside="$J/.clearing/$d.$$"
+		mb=$(( $(du -sk "$aside" 2>/dev/null | cut -f1) / 1024 ))
+		git -C "$REPO" worktree remove --force "$aside" 2>/dev/null; rm -rf "$aside" "$aside.data"
+		line="cleared ~/jobs/$d: no job in ${each#*:} days, $mb MB"
+		echo "remote: $line"
+		echo "$(date '+%F %T') $line (at $who's $verb)" >>"$J/.clears.log"
+	done
+	return 0
+}
+clear_unused
+
+# Saturn's disk: never under 40 GB free, and ~/jobs never over its cap (nothing here is
+# cleared by hand: a raise is perf's, on the coordinator's word).
+free_kb="$(df -Pk "$HOME" | awk 'NR == 2 { print $4 }')"
+[ "${free_kb:-0}" -ge $(( DISK_FLOOR_GB * 1048576 )) ] || here "saturn's disk has $(( ${free_kb:-0} / 1048576 )) GB free, under $DISK_FLOOR_GB"
+used_kb="$(du -sk "$J" 2>/dev/null | cut -f1)"
+[ "${used_kb:-0}" -le "$jobs_cap_kb" ] || here "~/jobs holds $(( ${used_kb:-0} / 1024 )) MB, over its cap of $(( jobs_cap_kb / 1024 )) MB"
+if [ "$verb" = shot ]; then
+	shots_kb="$(du -sk "$HOME/shots" 2>/dev/null | cut -f1)"
+	[ "${shots_kb:-0}" -le "$shots_cap_kb" ] || here "~/shots holds $(( ${shots_kb:-0} / 1024 )) MB, over its cap of $(( shots_cap_kb / 1024 )) MB"
+fi
+
 available_gb() {
 	if [ -n "$test_mem" ]; then echo "$test_mem"; return; fi
 	awk '/^MemAvailable:/ { printf "%.1f", $2 / 1048576 }' /proc/meminfo
@@ -461,6 +508,8 @@ else
 	git -C "$REPO" worktree add -q --force --detach "$W" "$sha" || { echo "remote: could not make $W"; exit 1; }
 fi
 cd "$W" || exit 1
+# Its last job, for clear_unused (978 amended (8)).
+touch "$W"
 [ "$(git rev-parse HEAD)" = "$sha" ] || { echo "remote: $W is at $(git rev-parse HEAD), not $sha"; exit 1; }
 
 # The files over HEAD, laid on, and the tree they make checked against the snapshot's, in
