@@ -22,3 +22,4 @@ art/audio/kenney_impact-sounds/
 art/audio/external/
 # Python's bytecode caches (a test importing tools/*.py; decision 539 amended).
 __pycache__/
+*.blend1
