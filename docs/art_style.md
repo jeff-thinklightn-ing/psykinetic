@@ -8,12 +8,25 @@ these rules are in `docs/art_slots_review.md`.
 
 ## The look
 
-- **Flat-shaded, faceted low-poly**, like the goblin. Shapes read from the game camera
-  (orthographic, looking down at about 50°, a room on screen), not up close. Big planes,
-  chamfers where light should catch, no detail smaller than about 5 cm. Silhouette first.
-  Flat shading: faces stay faceted, no smoothing across them.
+- **Low-poly, finished to look satisfying.** The goblin is the bar for finish, not for facets
+  (Jeff, 2026-12-20: "the game doesn't need sharp polys just for style sake, make it look
+  satisfying"; of the new head the same day: "a good upgrade, still odd looking but ship it").
+  Shapes read from the game camera (the low camera at the playing zoom 1.0 and the nearest
+  0.4), not up close. Big forms, chamfers where light should catch, no detail smaller than
+  about 5 cm. Silhouette first.
+- **Smooth where it grew, edges where it was made.** Grown and living surfaces shade smooth
+  across their faces: turf and banks, leaves and hedges, hide and fur, hair, horn and antler,
+  bone, faces and bodies, cloth and rope. Made surfaces keep their edges: cut and dressed
+  timber, dressed stone and brick, slate and shingle, metal, pottery, and every cut face
+  (a log's sawn end, a cutting's earth face, a broken edge). Where the two meet the edge
+  stays sharp (a smooth bank against its timber set). A piece marks its smooth faces in
+  Blender (Shade Smooth on those faces only); everything else stays flat.
+- **Turf on a made piece is the ground's own.** A made mound's or bank's grown faces (a barrow's
+  dome, a dug bank) carry the material "turf" and are drawn by the ground's own grass (decision
+  1009), never the palette's green: the turf reads as the ground risen. They shade smooth too.
 - **Flat colours from one shared palette, no painted textures** (for now). Every face takes
-  one swatch of the palette atlas (below). No gradients, normal maps or photo textures.
+  one swatch of the palette atlas (below), turf faces aside (above). No gradients, normal
+  maps or photo textures.
 - **Muted and earthy**: stone, wood, moss, leather. **A few saturated accents** for
   torchlight, banners and magic, and nothing else.
 - **Light does the drama.** Interiors are dark and lit by torches and lanterns; outdoors a
