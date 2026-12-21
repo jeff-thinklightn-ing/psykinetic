@@ -126,12 +126,12 @@
 			"bank_boar.driven_off": {
 				"default": [
 					"We saw that off between us. I'm glad it was you beside me.",
-					"Sent running, and the two of us still standing. Good to have you with me.",
+					"Sent packing, and the two of us still standing. Good to have you with me.",
 					"That's that seen off. I liked standing with you there."
 				],
-				"quick and wary": ["Sent running. My heart's still going. I'm glad it was you there."],
+				"quick and wary": ["Seen off. My heart's still going. I'm glad it was you there."],
 				"warm and talkative": ["We saw that off, the two of us! I'm so glad we were in it together."],
-				"quiet and patient": ["Sent running. Good to have you there."],
+				"quiet and patient": ["Sent on its way. Good to have you there."],
 				"blunt and fearless": ["Seen off. We stand well together."],
 				"cheerful under pressure": ["Well, that livened things up. Glad you were there."]
 			},

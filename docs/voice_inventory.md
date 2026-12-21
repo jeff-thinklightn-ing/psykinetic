@@ -3488,11 +3488,11 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | Something's coming. Get ready. | `first_fight.decks.bank_boar.heard.blunt and fearless[0]` |
 |  | Company coming, by the sound of it. Look up. | `first_fight.decks.bank_boar.heard.cheerful under pressure[0]` |
 |  | We saw that off between us. I'm glad it was you beside me. | `first_fight.decks.bank_boar.driven_off.default[0]` |
-|  | Sent running, and the two of us still standing. Good to have you with me. | `first_fight.decks.bank_boar.driven_off.default[1]` |
+|  | Sent packing, and the two of us still standing. Good to have you with me. | `first_fight.decks.bank_boar.driven_off.default[1]` |
 |  | That's that seen off. I liked standing with you there. | `first_fight.decks.bank_boar.driven_off.default[2]` |
-|  | Sent running. My heart's still going. I'm glad it was you there. | `first_fight.decks.bank_boar.driven_off.quick and wary[0]` |
+|  | Seen off. My heart's still going. I'm glad it was you there. | `first_fight.decks.bank_boar.driven_off.quick and wary[0]` |
 |  | We saw that off, the two of us! I'm so glad we were in it together. | `first_fight.decks.bank_boar.driven_off.warm and talkative[0]` |
-|  | Sent running. Good to have you there. | `first_fight.decks.bank_boar.driven_off.quiet and patient[0]` |
+|  | Sent on its way. Good to have you there. | `first_fight.decks.bank_boar.driven_off.quiet and patient[0]` |
 |  | Seen off. We stand well together. | `first_fight.decks.bank_boar.driven_off.blunt and fearless[0]` |
 |  | Well, that livened things up. Glad you were there. | `first_fight.decks.bank_boar.driven_off.cheerful under pressure[0]` |
 |  | Done. We held our ground together, you and I. | `first_fight.decks.bank_boar.brought_down.default[0]` |

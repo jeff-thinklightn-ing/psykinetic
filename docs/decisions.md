@@ -65252,6 +65252,13 @@ her line, her brought-down line and her bond fed once (fails on main: her driven
 ended so, her driven-off line; beaten after her line is said, nothing more. Server only; protocol unchanged; no new
 class_name; no levels/ file; no bullet (the shipped line says "see it off together", still true).
 
+983 amended (3) (companions, the script's label; voice's words, on the coordinator's word after 989 amended (1)): the
+bank boar driven off now turns and walks off the way it came, so three of bank_boar.driven_off's lines that said "Sent
+running" no longer match what a player sees: default[1] "Sent packing, and the two of us still standing. Good to have
+you with me.", quick and wary "Seen off. My heart's still going. I'm glad it was you there.", quiet and patient "Sent on
+its way. Good to have you there." The rest claim no running and stand. companion_traits.json only; voice inventory
+regenerated; server only; protocol unchanged; no new class_name; no level file; no bullet.
+
 ## 984. A crossing's card builds the ground the player arrives to, and the ground not built yet reads as meadow (perf; the coordinator's TASK 54, 2026-12-13)
 
 Through every door out of the Mughouse, every travel and every link into the wilds, a player saw the ground come in
