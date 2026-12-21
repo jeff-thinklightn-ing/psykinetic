@@ -17,6 +17,13 @@ const NICHE := "rs_town/niche"  # The refuge of the sought's test (613).
 ## The shed (decision 391): its inside, and its door's pixel in the layout.
 const SHED := Rect2i(13, 1, 2, 3)
 const SHED_DOOR_PIXEL := Vector2i(26, 7)
+## The keep-moving row's picks (TASK 108's mend): KEEP_IDS fixed ids, 24 picks each at Gar's 81 ticks; their cells in
+## all at least KEEP_CELLS, each id's at least KEEP_EACH. The square there has 9 open cells with room (853 amended (7));
+## over ids 1 to 60 one id's 24 picks fell on 6 to 9 of them (6 once, 7 five times), so 5 each and 8 in all: a rule
+## keeping to two or three cells fails, no single id's draw does.
+const KEEP_IDS: Array[int] = [7, 19, 42, 101, 256, 777, 1009, 4096]
+const KEEP_CELLS := 8
+const KEEP_EACH := 5
 
 var _failures := 0
 var _main: Node
@@ -5764,25 +5771,42 @@ func _test_keep_moving() -> void:
 	# Gar's case on v0.1.210: a pick every 81 ticks in a 9 x 9 fell on one cell, back and forth.
 	mara.places = {"square": square, "work": square, "home": was["places"].get("home", square)}
 	mara.doing = Resident.Doing.WORK
+	# The picks for several fixed ids (TASK 108's mend): a pick's start is a hash of the body's id (Resident._free_cell),
+	# and World's one id counter gives Gar whatever id the entities made before him leave (maps' take, two diggers fewer:
+	# an id two lower, its 24 picks on 7 cells). So KEEP_IDS ids, 24 picks each, and no single draw decides the row.
+	var own_id := mara.id
+	var runs: Array = []
 	var goals: Array[Vector2i] = []
 	var back := 0
 	var stayed := 0
-	for i in 24:
-		World.tick += 81
-		var before := mara.tile
-		var left := mara._left
-		mara._pick_goal()
-		stayed += 1 if mara._goal == before else 0
-		back += 1 if mara._goal == left else 0
-		goals.append(mara._goal)
-		World._relocate(mara, mara._goal)
-	var distinct := {}
-	for cell: Vector2i in goals:
-		distinct[cell] = true
-	# At least 8 cells (12 before 853 amended (7): picks keep to open cells with room, 9 of them in this
-	# square with the town's folk standing in it).
-	_check(stayed == 0 and back == 0 and distinct.size() >= 8 and goals.all(func(cell: Vector2i) -> bool: return square.has_point(cell)),
-		"24 picks at Gar's 81 ticks: never the cell it stands on nor the one it left, %d cells of the square (%d stayed, %d back)" % [distinct.size(), stayed, back])
+	for each_id: int in KEEP_IDS:
+		mara.id = each_id
+		var run: Array[Vector2i] = []
+		for i in 24:
+			World.tick += 81
+			var before := mara.tile
+			var left := mara._left
+			mara._pick_goal()
+			stayed += 1 if mara._goal == before else 0
+			back += 1 if mara._goal == left else 0
+			run.append(mara._goal)
+			World._relocate(mara, mara._goal)
+		runs.append(run)
+		goals.append_array(run)
+	mara.id = own_id
+	var spread := _keep_spread(runs)
+	_check(stayed == 0 and back == 0 and bool(spread["ok"]) and goals.all(func(cell: Vector2i) -> bool: return square.has_point(cell)),
+		"24 picks at Gar's 81 ticks, for each of %d ids: never the cell it stands on nor the one it left; %d cells of the square in all (%d at least), each id's picks on %d at least (%d) (%d stayed, %d back)" % [
+			KEEP_IDS.size(), spread["union"], KEEP_CELLS, spread["least"], KEEP_EACH, stayed, back])
+	# A pick rule that collapses (Gar's on v0.1.210: one cell, back and forth) fails it: every id on the same three cells,
+	# or each id on three of its own (the cells in all would pass; the fewest per id does not).
+	var same: Array = []
+	var own: Array = []
+	for k in KEEP_IDS.size():
+		same.append(range(24).map(func(i: int) -> Vector2i: return square.position + Vector2i(i % 3, 0)))
+		own.append(range(24).map(func(i: int) -> Vector2i: return square.position + Vector2i(i % 3, k % square.size.y)))
+	_check(not bool(_keep_spread(same)["ok"]) and not bool(_keep_spread(own)["ok"]),
+		"and picks that keep to three cells fail it: every id on the same three (%s), each on three of its own (%s)" % [_keep_spread(same), _keep_spread(own)])
 	_test_room(mara, square)
 	# Every idle doing strolls; not with a task, not abed.
 	mara._goal = mara.tile
@@ -5871,6 +5895,19 @@ func _test_keep_moving() -> void:
 	Resident.keep_moving = false
 
 
+## The keep-moving row's spread over its runs (one Array[Vector2i] of picks for each id): the cells in all, the fewest
+## of any one run, and whether both clear the bars.
+func _keep_spread(runs: Array) -> Dictionary:
+	var union := {}
+	var least := -1
+	for run: Array in runs:
+		var cells := {}
+		for cell: Vector2i in run:
+			cells[cell] = true
+			union[cell] = true
+		least = cells.size() if least < 0 else mini(least, cells.size())
+	return {"ok": union.size() >= KEEP_CELLS and least >= KEEP_EACH, "union": union.size(), "least": least}
+
 ## 853 amended (16) (maps' Mughouse day run: Pell stood beside the well's lean spot Nix had taken, both having
 ## picked it while it was free, facing the well for good): beside its goal, a body waits while the one on it is
 ## passing through, and chooses again (762 amended (3)'s path, 4 to 6 s) when that one chose the cell too and stays.
@@ -5924,18 +5961,19 @@ func _test_spot_taken(mara: Resident, square: Rect2i, home: Rect2i) -> void:
 	mara._route.clear()
 	mara._retry_at = -1
 	mara._rise_until = -1  # No get-up left from the rows before.
+	mara.next_move_tick = World.tick  # Nor a step's wait (TASK 108's mend): the row times the retry alone.
 	_check(not mara._far(), "(the two near a player: the steps' walk)")
 	var start := World.tick
 	var limit := Resident.PATH_RETRY_TICKS + Resident.PATH_RETRY_SPREAD + Resident.LOOK_EVERY + 20
 	for i in limit:  # Its own ticks alone (Main's sync would let go a spot its places don't list, 197 amended (1)).
-		if mara._goal != spot and mara._goal != mara.tile:
-			break
+		if mara._goal != spot and (mara._goal != mara.tile or mara.tile != beside):
+			break  # Chosen again: a new goal, or one a step away reached in the same tick (TASK 108's mend).
 		World.tick += 1
 		mara._sim_tick()
 	var took := World.tick - start
-	_check(other.tile == spot and mara._goal != spot and mara._goal != mara.tile and took <= Resident.PATH_RETRY_TICKS + Resident.PATH_RETRY_SPREAD + Resident.LOOK_EVERY,
+	_check(other.tile == spot and mara._goal != spot and (mara._goal != mara.tile or mara.tile != beside) and took <= Resident.PATH_RETRY_TICKS + Resident.PATH_RETRY_SPREAD + Resident.LOOK_EVERY,
 		"its spot taken by one who chose it too and stays: within 6 s it has chosen again (goal %s, %d ticks; the other still on %s)" % [mara._goal, took, other.tile])
-	var from := mara.tile
+	var from := beside
 	for i in 40:
 		if mara.tile != from:
 			break
