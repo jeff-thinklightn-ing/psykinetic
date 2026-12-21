@@ -2648,8 +2648,8 @@
 			"type": "mesh",
 			"kind": "cell",
 			"category": "buildings",
-			"size": "3.11 x 7.06 x 3.03",
-			"budget": 2000
+			"size": "3.27 x 6.54 x 3.52",
+			"budget": 4000
 		},
 		{
 			"slot": "building.turf_house",

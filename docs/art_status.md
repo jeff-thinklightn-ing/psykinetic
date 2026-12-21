@@ -88,7 +88,7 @@ Drawn as a grey box (a texture slot: terrain's procedural colour).
 | `building.tavern_table` | 2 | art-kit, by hand | own | 2026-11-05 |
 | `building.temple_altar` | 1 | art-kit, by hand | own | 2026-11-10 |
 | `building.throne` | 1 | art-kit, by hand | own | 2026-10-23 |
-| `building.tower_ruin` | 1 | art-kit, by hand | own | 2026-10-22 |
+| `building.tower_ruin` | 1 | art-kit, by hand | own | 2026-12-21 |
 | `building.turf_house` | 2 | art-kit, by hand | own | 2026-10-27 |
 | `building.wayside_shrine` | 1 | art-kit, by hand | own | 2026-11-03 |
 | `building.waystone` | 3 | art-kit, by hand | own | 2026-10-21 |
