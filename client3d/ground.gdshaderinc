@@ -1,7 +1,10 @@
 // The ground's whole shader, included by ground.gdshader (drawn every frame:
 // no discard, so the GPU keeps its early depth test) and by
 // ground_sight.gdshader (SIGHT defined: the sight-line cut-out, decision 549
-// amended), which Client3D swaps in only while the cut is in.
+// amended), which Client3D swaps in only while the cut is in, and by
+// ground_turf.gdshader (TURF defined, decision 1009): a kit piece's turf
+// faces, all grass, with none of the cells' masks (kinds, roads, wear,
+// floors, water, shore, the forest's floor) and no light baked in CUSTOM0.
 // The ground, one mesh per chunk (Client3D._build_ground): a vertex at every
 // cell corner, its light and heat in CUSTOM0 (r: brightness, g: warmth, the
 // cells around the corner averaged), so both fade smoothly from cell to cell;
@@ -273,6 +276,42 @@ vec3 tiled(sampler2D tex, vec2 at, float tile, vec2 dx, vec2 dy, float salt) {
 	return textureGrad(tex, at / tile, dx / tile, dy / tile).rgb * (0.86 + 0.28 * fbm(at * 0.18 + salt));
 }
 
+#ifdef TURF
+// A turf face's grass (decision 1009): grass_tex in world metres as the
+// ground lays it, from above on a gentle face; from the side past about 55
+// degrees (TURF_STEEP, the up of the face's normal), where the top's lay
+// would streak down it; blended across TURF_BLEND, and between the two
+// sides by the way the face looks, so no seam shows. All three read on every
+// pixel, their rates of change worked out before any choice.
+const float TURF_STEEP = 0.57;
+const float TURF_BLEND = 0.1;
+// The open ground's floor light with no lamp by it (Client3D.FLOOR_DARKEST,
+// floor_brightness(0): what its CUSTOM0 holds there), so the turf keeps the
+// ground's floor at dusk and by night rather than the sky's alone.
+const float TURF_FLOOR = 0.3;
+// The relief light on a turf face (525 amended's hillshade): a share of the
+// ground's strength and held nearer the flat's light. The ground's
+// slope_shade reaches SLOPE_DARKEST at about 6 degrees from the light, right
+// for walked slopes; a mound's faces are steeper and the sun already shades
+// them, so at the ground's own strength the whole near side of a barrow (the
+// side the camera sees, the light being the screen's upper left) was one
+// block at half the ground's light (the coordinator's look, 12-21, dusk).
+const float TURF_HILL = 0.3;
+const float TURF_DARKEST = 0.78;
+vec3 turf_grass(vec3 p, vec3 n, float tile) {
+	vec3 on = p + plane_origin.xyz;
+	vec2 top_at = on.xz;
+	vec2 x_at = vec2(on.z, on.y);
+	vec2 z_at = vec2(on.x, on.y);
+	vec3 top = tiled(grass_tex, top_at, tile, dFdx(top_at), dFdy(top_at), 0.0);
+	vec3 side_x = tiled(grass_tex, x_at, tile, dFdx(x_at), dFdy(x_at), 0.0);
+	vec3 side_z = tiled(grass_tex, z_at, tile, dFdx(z_at), dFdy(z_at), 0.0);
+	float toward_x = smoothstep(0.3, 0.7, abs(n.x) / max(abs(n.x) + abs(n.z), 0.0001));
+	float side = 1.0 - smoothstep(TURF_STEEP - TURF_BLEND, TURF_STEEP + TURF_BLEND, abs(n.y));
+	return mix(top, mix(side_z, side_x, toward_x), side);
+}
+#endif
+
 vec3 floor_look(int floor_set, vec2 at, float fine, vec2 pixel) {
 	if (floor_set == 1) {
 		if (floor_wood_own) {
@@ -325,8 +364,15 @@ vec3 floor_look(int floor_set, vec2 at, float fine, vec2 pixel) {
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
+#ifdef TURF
+	// A kit piece has no CUSTOM0: the turf takes the light of the ground
+	// with no lamp by it (TURF_FLOOR, no warmth) and no ledge's foot or top.
+	shade = vec2(TURF_FLOOR, 0.0);
+	relief = vec2(0.0);
+#else
 	shade = CUSTOM0.rg;
 	relief = CUSTOM0.ba;
+#endif
 	slope_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
@@ -401,6 +447,12 @@ void fragment() {
 #endif
 	// On the plane (822): the kinds' origin and far_centre are set on it too.
 	vec2 at = world.xz + plane_origin.xz;
+#ifdef TURF
+	// A kit piece's turf (1009): grass alone, none of the cells' masks.
+	vec4 weights = vec4(1.0, 0.0, 0.0, 0.0);
+	vec4 wear_here = vec4(0.0);
+	float beaten = 0.0;
+#else
 	// Where the kinds are read: pushed about at two scales, a slow drift of
 	// up to a cell and a half (about 3 m across) and a quicker wobble (about
 	// 0.7 m), so a border wanders and frays and never follows the cells.
@@ -462,6 +514,7 @@ void fragment() {
 		weights = mix(weights, vec4(0.0, 0.0, 1.0, 0.0), loose);
 		beaten *= 1.0 - loose;
 	}
+#endif
 
 	// Each kind's look, worked out only where it shows.
 	float fine = noise(at * 7.0);
@@ -469,8 +522,13 @@ void fragment() {
 	vec2 dy = dFdy(at);
 	vec3 colour = vec3(0.0);
 	if (weights.r > 0.0) {
+#ifdef TURF
+		vec3 here = grass_own ? turf_grass(world, slope_normal, kind_tiles.r)
+				: grass * (0.82 + 0.36 * fbm(at * 0.18)) * (0.92 + 0.16 * fine);
+#else
 		vec3 here = grass_own ? tiled(grass_tex, at, kind_tiles.r, dx, dy, 0.0)
 				: grass * (0.82 + 0.36 * fbm(at * 0.18)) * (0.92 + 0.16 * fine);
+#endif
 		if (far_meadow > 0.0) {
 			float far_share = far_meadow * smoothstep(far_from - far_fade * 0.5, far_from + far_fade * 0.5, distance(at, far_centre));
 			float meadow_patch = fbm(at * 0.07 + 120.0);
@@ -513,6 +571,10 @@ void fragment() {
 				* (0.96 + 0.08 * noise(vec2(at.x * 1.5 + at.y * 0.4, at.y * 6.0))) * weights.a;
 	}
 
+#ifdef TURF
+	int floor_set = 0;
+	bool open_cell = true;
+#else
 	ivec2 cell = ivec2(floor(at - kinds_origin + 0.5));
 	int floor_set = int(round(texelFetch(floors, clamp(cell, ivec2(0), ivec2(kinds_size) - 1), 0).r * 255.0));
 	bool open_cell = floor_set == 0;
@@ -529,6 +591,7 @@ void fragment() {
 	} else if (floor_set > 0) {
 		colour = floor_look(floor_set, at, fine, abs(dx) + abs(dy));
 	}
+#endif
 
 	if (floor_set == 0) {
 		// Beaten earth darker and duller than a road's; a wall's foot damp.
@@ -542,8 +605,17 @@ void fragment() {
 	// sun lights everything as before, over this).
 	if (slope_shade > 0.0) {
 		float facing = dot(slope_normal, relief_light) - relief_light.y;
+#ifdef TURF
+		colour *= clamp(1.0 + slope_shade * TURF_HILL * facing, TURF_DARKEST, SLOPE_LIGHTEST);
+#else
 		colour *= clamp(1.0 + slope_shade * facing, SLOPE_DARKEST, SLOPE_LIGHTEST);
+#endif
 	}
+#ifdef TURF
+	float wet = 0.0;
+	float forest = 0.0;
+	float roof = 0.0;
+#else
 	float shore_r = texture(shore, (at - kinds_origin + 0.5) / kinds_size).r;
 	// A pond's bank (Client3D.POND_BANK): a bare, muddy rim, its width wandering,
 	// broken by noise; the wet band over it.
@@ -564,16 +636,23 @@ void fragment() {
 	if (floor_set == 0) {
 		forest = max(forest, smoothstep(0.45, 0.75, roof + (noise(at * 1.3 + 70.0) - 0.5) * 0.3) * weights.r);
 	}
+#endif
 	float wet_rough = 0.0;
 	if (ground_wet > 0.0 && open_cell) {
+#ifdef TURF
+		float wet_here = ground_wet;
+#else
 		float wet_here = ground_wet * (1.0 - 0.7 * roof) * dry_edge(at - kinds_origin + 0.5, cell);
+#endif
 		float hard = clamp(weights.g + weights.b + weights.a, 0.0, 1.0);
 		colour *= 1.0 - wet_here * mix(WET_GRASS, WET_DARK, hard) * mix(WET_NIGHT, 1.0, look_day);
 		wet_rough = wet_here * hard * (1.0 - forest);
 	}
+#ifndef TURF
 	vec3 under_trees = needles_own ? textureGrad(needles_tex, at / needles_tile, dx / needles_tile, dy / needles_tile).rgb * needles_shade
 			: forest_floor * (0.8 + 0.4 * fbm(at * 0.4 + 50.0));
 	colour = mix(colour, under_trees, forest);
+#endif
 	if (floor_set == 0) {
 		// Less snow lies under the roof: a third under full cover.
 		float drift = (0.85 + 0.3 * fbm(at * 0.7 + 80.0)) * (1.0 - 0.7 * roof);

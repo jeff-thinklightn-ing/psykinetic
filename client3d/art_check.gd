@@ -109,14 +109,16 @@ static func check_node(slot: String, node: Node3D) -> Array[String]:
 	var budget := int(entry.get("budget", 0))
 	if budget > 0 and counts.triangles > budget:
 		out.append("error: %d triangles, the slot's budget is %d: simplify it (Decimate, or fewer bevel segments)" % [counts.triangles, budget])
-	var allowed := int(entry.get("materials", MATERIALS))
+	# Turf faces (1009) draw in the ground's own grass, shared as the palette
+	# is: never counted as a material of the piece's own.
+	var allowed := int(entry.get("materials", MATERIALS)) + (1 if ArtKit.TURF_NAME in counts.names else 0)
 	if counts.materials > allowed:
 		out.append("error: %d materials, at most %d: use the shared \"palette\" material (the template has it)%s" % [
 			counts.materials, allowed, ", and one more for the glowing or glass part" if allowed > 1 else ""])
 	# A body drawn in a material of the game's own (a humanoid's "human":
 	# Client3D's HUMAN_MATERIAL, its tints per person) names it: accepted.
 	var accepted := str(entry.get("body_material", ""))
-	var foreign: Array = counts.names.filter(func(name: String) -> bool: return name != "" and name != ArtKit.PALETTE_NAME and name != ArtKit.WALL_SET_NAME and name != accepted)
+	var foreign: Array = counts.names.filter(func(name: String) -> bool: return name != "" and name != ArtKit.PALETTE_NAME and name != ArtKit.WALL_SET_NAME and name != ArtKit.TURF_NAME and name != accepted)
 	# The palette's name with a Blender suffix ("palette.001": a second
 	# "palette" made in a file that already held one) is never swapped for
 	# the shared palette, so the piece draws in plain grey-white (896

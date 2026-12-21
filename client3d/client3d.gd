@@ -4078,6 +4078,7 @@ func _process(delta: float) -> void:
 	_ease_yaw(delta)
 	_ease_peek(delta)
 	_update_indoors()
+	_sync_turf()
 	_ease_tilt(delta)
 	_ease_zoom(delta)
 	_ease_reach_pull(delta)
@@ -5563,6 +5564,26 @@ func hidden_by_ground(at: Vector3, pitch_degrees: float) -> bool:
 			return true
 		d += 0.25
 	return false
+
+
+## The ground's uniforms a kit piece's turf (decision 1009, ArtKit.turf)
+## draws by: its grass, the meadow's fade far off, the relief light and the
+## sky's light on the floor. The turf reads no cell's mask.
+const TURF_UNIFORMS: Array[StringName] = [&"grass", &"grass_tex", &"grass_own", &"kind_tiles", &"noise_tex",
+	&"far_meadow", &"far_centre", &"far_from", &"far_fade", &"relief_light", &"slope_shade",
+	&"sky_floor", &"sky_floor_roof", &"sky_floor_base", &"sky_floor_roof_base", &"night_sky_light", &"warm"]
+
+
+## The turf's material (ArtKit.turf, 1009) kept the ground's in TURF_UNIFORMS,
+## each frame, a value set only where it changed: one material for every
+## piece's turf, told by the view the player is in (a neighbour's view never).
+func _sync_turf() -> void:
+	if _neighbour or ArtKit.turf == null or _ground_look == null:
+		return
+	for uniform: StringName in TURF_UNIFORMS:
+		var value: Variant = _ground_look.get_shader_parameter(uniform)
+		if ArtKit.turf.get_shader_parameter(uniform) != value:
+			ArtKit.turf.set_shader_parameter(uniform, value)
 
 
 ## The ground's relief light set for the camera's yaw, when it turned.

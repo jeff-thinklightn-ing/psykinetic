@@ -46,6 +46,16 @@ const PALETTE_NAME := "palette"
 ## A wall piece's faces that are its wall (881): drawn in the wall's own
 ## set material (Client3D._wall_faces), their UVs in metres, not the palette.
 const WALL_SET_NAME := "wall_set"
+## A piece's turf faces, grown ground on a made bank or mound (decision
+## 1009): drawn in one material of the ground's own grass (TURF_SHADER, the
+## ground's TURF variant), whose uniforms Client3D keeps the ground's
+## (Client3D._sync_turf), so the turf reads as the ground risen and not a
+## lump of the palette's green.
+const TURF_NAME := "turf"
+const TURF_SHADER := "res://client3d/ground_turf.gdshader"
+## That one material, shared by every piece's turf (made at the first turf
+## surface read; null until then).
+static var turf: ShaderMaterial
 ## Where a creature's blow lands in its clip when the slot's clip names no
 ## "contact": this far through it (CreatureView strikes it so; ArtCheck
 ## checks a named one).
@@ -729,7 +739,8 @@ static func _scene(path: String) -> PackedScene:
 
 
 ## [param scene]'s surfaces drawn in a material named PALETTE_NAME take the
-## shared PALETTE instead (set on the meshes, which every instance shares).
+## shared PALETTE instead, and those named TURF_NAME the shared turf (1009)
+## (set on the meshes, which every instance shares).
 static func _share_palette(scene: PackedScene) -> void:
 	var shared := load(PALETTE) as Material
 	for node: Array in _scene_nodes(scene):
@@ -740,6 +751,17 @@ static func _share_palette(scene: PackedScene) -> void:
 			var own := mesh.surface_get_material(surface)
 			if own != null and own != shared and own.resource_name == PALETTE_NAME:
 				mesh.surface_set_material(surface, shared)
+			elif own != null and own != turf and own.resource_name == TURF_NAME:
+				mesh.surface_set_material(surface, turf_material())
+
+
+## The turf's one material (1009), made at its first call.
+static func turf_material() -> ShaderMaterial:
+	if turf == null:
+		turf = ShaderMaterial.new()
+		turf.resource_name = TURF_NAME
+		turf.shader = load(TURF_SHADER) as Shader
+	return turf
 
 
 ## [param scene]'s nodes read from its state, none made (decision 296: in

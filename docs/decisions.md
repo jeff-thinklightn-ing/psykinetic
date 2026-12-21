@@ -66006,3 +66006,25 @@ option built, landing unused by any reachable level (package "the Wilds re-laid"
   without it; the rect's middle spreads over 2.5 times the rest's and over 1.5 m; every step walked; no step
   across the rect's edge over the slope cap.
 No protocol change, no new class_name, no levels/ file.
+
+## 1009. A kit piece's turf drawn by the ground's grass (terrain; the coordinator's ruling on art-kit's olive banks, 2026-12-21)
+
+Every kit piece with turf on it (art-kit's shaft mouth bank, building.barrow, the mound, a hedge bank) sat on the game's
+grass as an olive lump: the palette's flat green where the ground is textured, a colour edge at its foot. The mound can't
+be relief (one height a cell, and a step over `Relief.WALK_RISE` is a cliff: a 3-cell bank 1.5 m high would be a mesa),
+so the turf faces are drawn by the ground. A glb's surface whose material is named "turf" (`ArtKit.TURF_NAME`; art-kit's
+export_slot.py writes it as it writes "glow") takes one shared material at load (`ArtKit._share_palette`, beside the
+palette's swap; `ArtKit.turf_material()`), of `client3d/ground_turf.gdshader`: ground.gdshaderinc with TURF defined, as
+ground_sight.gdshader defines SIGHT. Under TURF the kind is grass and none of the cells' masks is read (kinds, roads, wear,
+floors, water, shore, bank, the forest's edge and canopy), no CUSTOM0 (a kit mesh has none: TURF_FLOOR, the open
+ground's floor light with no lamp by it, `Client3D.FLOOR_DARKEST`, no warmth, no ledge's foot or top), the relief light
+(525 amended's hillshade) at TURF_HILL (0.3) of the ground's strength and no darker than TURF_DARKEST (0.78) (at the
+ground's own, which reaches SLOPE_DARKEST about 6 degrees from the light, a barrow's whole near side read at half the
+ground's light), and the grass texture is laid in world metres from above, from the side past about 55 degrees
+(`turf_grass`, TURF_STEEP, all three projections read on every turf pixel). The season, snow on the faces that look up,
+rain's wet (`ground_wet`), the relief light on slopes and the low camera's far meadow fade are the ground's own, so the
+bank fades with the ground under it. `Client3D._sync_turf` keeps that material's `TURF_UNIFORMS` the main view's ground's
+each frame, setting only a value that changed. ArtCheck counts "turf" as no material of the piece's own. No tufts grow on
+a piece (the scatter stands at the ground's corners); the foot keeps the ground's. view_test `_test_kit_turf`. Client
+only; protocol unchanged; no level file; no class_name. It changes nothing a player sees until a glb names "turf": each
+re-exported piece is art-kit's own landing after, with its own look; no bullet.

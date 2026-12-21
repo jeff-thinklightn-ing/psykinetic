@@ -166,6 +166,7 @@ func _ready() -> void:
 		await _test_warm_ups()
 		_test_seasons()
 		_test_heights()
+		_test_kit_turf()
 		_test_damp_look()
 		_test_night_look_2()
 		_test_dusk_floor()
@@ -11600,6 +11601,58 @@ func _test_hills() -> void:
 	_check(not on_hills.is_empty() and on_hills.all(func(s: int) -> bool: return s == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 			and not on_wilds.is_empty() and on_wilds.all(func(s: int) -> bool: return s == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF),
 			"the hills' ground casts its shadow (%d chunks), the castle's (no relief) doesn't (%d)" % [on_hills.size(), on_wilds.size()])
+
+
+func _test_kit_turf() -> void:
+	print("\n== a kit piece's turf (1009): drawn in the ground's grass, its uniforms the ground's ==")
+	# A piece of two surfaces, the palette's and the turf's, as export_slot.py writes them.
+	var mesh := ArrayMesh.new()
+	for name: String in [ArtKit.PALETTE_NAME, ArtKit.TURF_NAME]:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.FORWARD])
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var own := StandardMaterial3D.new()
+		own.resource_name = name
+		mesh.surface_set_material(mesh.get_surface_count() - 1, own)
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	var scene := PackedScene.new()
+	scene.pack(piece)
+	piece.free()
+	ArtKit._share_palette(scene)
+	var drawn := (scene.instantiate() as MeshInstance3D)
+	var turf := drawn.mesh.surface_get_material(1) as ShaderMaterial
+	_check(drawn.mesh.surface_get_material(0) == load(ArtKit.PALETTE) and turf != null and turf == ArtKit.turf
+			and turf.shader.resource_path == ArtKit.TURF_SHADER,
+			"the palette's surface takes the palette, the turf's the one turf material of ground_turf.gdshader")
+	drawn.free()
+	var include := FileAccess.get_file_as_string("res://client3d/ground.gdshaderinc")
+	_check(FileAccess.get_file_as_string(ArtKit.TURF_SHADER).contains("#define TURF") and include.contains("#ifdef TURF")
+			and include.contains("turf_grass(world, slope_normal, kind_tiles.r)")
+			and include.contains("const float TURF_FLOOR = %s;" % Client3D.FLOOR_DARKEST) and Client3D.floor_brightness(0.0) == Client3D.FLOOR_DARKEST,
+			"the turf is the ground's own shader, TURF defined: its grass laid in world metres, from the side on a steep face, its floor light the open ground's with no lamp by it")
+	# The live room's ground: the turf told its uniforms, and again after one changes.
+	_rig._sync_turf()
+	var same := _turf_same(_rig._ground_look, turf)
+	var before: Variant = _rig._ground_look.get_shader_parameter(&"far_from")
+	_rig._ground_look.set_shader_parameter(&"far_from", 123.0)
+	_rig._sync_turf()
+	var followed: Variant = turf.get_shader_parameter(&"far_from")
+	_rig._ground_look.set_shader_parameter(&"far_from", before)
+	_rig._sync_turf()
+	_check(same and is_equal_approx(float(followed), 123.0), "the turf's uniforms are the ground's, a change followed")
+	_check(_rig._ground_look.get_shader_parameter(&"grass_tex") == turf.get_shader_parameter(&"grass_tex")
+			and _rig._ground_look.get_shader_parameter(&"sky_floor") == turf.get_shader_parameter(&"sky_floor"),
+			"its grass texture and the sky's light on the floor are the ground's")
+
+
+## Whether [param turf] holds [param ground]'s value of every Client3D.TURF_UNIFORMS.
+func _turf_same(ground: ShaderMaterial, turf: ShaderMaterial) -> bool:
+	for uniform: StringName in Client3D.TURF_UNIFORMS:
+		if ground.get_shader_parameter(uniform) != turf.get_shader_parameter(uniform):
+			return false
+	return true
 
 
 func _test_heights() -> void:
