@@ -32299,6 +32299,9 @@ func admin_command(line: String, caller: Player = null) -> String:
 		"foes":
 			if hp_verb_allowed(not Net.test_foe.is_empty(), Array(OS.get_cmdline_args() + OS.get_cmdline_user_args())):
 				return _foes_command(words)
+		"wanderer":  # 989 amended (1), test-only: never in the help, unknown without --test-hp beside --run-marker.
+			if hp_verb_allowed(Net.test_hp, Array(OS.get_cmdline_args() + OS.get_cmdline_user_args())):
+				return _wanderer_command(words)
 		"damage":  # 566 amended (8), test-only: never in the help, unknown without --test-hp beside --run-marker.
 			if hp_verb_allowed(Net.test_hp, Array(OS.get_cmdline_args() + OS.get_cmdline_user_args())):
 				return damage_command(words)
@@ -34460,6 +34463,30 @@ func _foes_command(words: PackedStringArray) -> String:
 	_lay_test_foes(found[0], plan)
 	print("[test] foes: %d laid round %s at tick %d" % [(plan["kinds"] as Array).size(), found[0].name, World.tick])
 	return "foes: %d round %s at tick %d" % [(plan["kinds"] as Array).size(), found[0].name, World.tick]
+
+
+## wanderer <player> [kind] (989 amended (1), test-only: a joined look of a
+## bank boar's fight to its end): a pond wanderer sent to that online player
+## where they stand, as economy's wanderer_due sends one to a fisher
+## (Wanderers.come; its kind the boar unless named).
+func _wanderer_command(words: PackedStringArray) -> String:
+	if words.size() < 2:
+		return "wanderer <player> [kind]: the player by name as \"players\" lists them"
+	var found: Array[int] = []
+	for peer: int in _players:
+		var player: Player = _players[peer]
+		if not is_instance_valid(player) or not player.spawned:
+			continue
+		var record: PlayerRecord = _records.get(_peer_ids.get(peer, ""))
+		if player.name == words[1] or record != null and record.name == words[1]:
+			found.append(peer)
+	if found.size() != 1:
+		return "wanderer: %d players online are called %s; none sent" % [found.size(), words[1]]
+	var body: Player = _players[found[0]]
+	var kind := words[2] if words.size() > 2 else "boar"
+	var id := World.wanderers.come("test_bank", str(_peer_ids.get(found[0], "")), kind, body.tile)
+	print("[test] wanderer: %s %s at tick %d" % [kind, "sent" if not id.is_empty() else "not sent", World.tick])
+	return "wanderer: %s %s (%s) at tick %d" % [kind, "sent" if not id.is_empty() else "not sent", id, World.tick]
 
 
 ## The nearest opposite pair of cells round [param at] that [param free]

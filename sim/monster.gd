@@ -91,6 +91,23 @@ const BAND_MIN := 3
 const FLEE_TICKS := 60
 const FLEE_TILES := 6
 const FLEE_NEAR_TILES := 4
+## How a fight ends (989 amended, combat's design, the coordinator's call
+## after playtest's newcomer run: five fights, no foe died, each left sight
+## at 1 to 2 hp). (a) A foe flees only toward a place it has: its burrow (the
+## digger), its band (806 amended (9)'s call run), indoors its way out (702,
+## Jeff: "they should run to the entrance"), and a kind at home in its level
+## its lair (its post, 702 amended); with none it fights on to the death
+## (_flee_to_place). A pack member runs from nobody while its pack lives, and
+## the last of it only to a place (824). (b) At its place it turns at bay: a
+## digger at its burrow with its foe within AT_BAY_REACH fights there, with
+## none so near it goes to ground (gone, the fight over); at its lair it
+## turns on the foe it sees. At bay it never runs again that fight, nor gives
+## a foe up for its leash. (c) Running, it is caught by a foe beside it
+## CAUGHT_TICKS, or by a blow: it turns at bay on them. An animal's flight
+## is its own (Animal; (d), the wanderer's going, is there); (e) a lone
+## coward breaks on the odds only once hurt (_should_flee).
+const AT_BAY_REACH := 2
+const CAUGHT_TICKS := 10
 ## A routed one indoors (decision 702; Jeff: "they should run to the
 ## entrance") runs for a way out its path search finds looking at no more
 ## than this many cells (a whole barrow), one whose path never brings it
@@ -593,6 +610,14 @@ var tells := ""
 var idle_pause := PATROL_PAUSE_TICKS
 ## It has run to its burrow this fight (_burrow_break): next time it fights on.
 var _ran_to_burrow := false
+## At bay (989 amended (b), (c)): it runs no more this fight.
+var _at_bay := false
+## Its lair it runs to (_flee_to_place), else NO_TILE.
+var _place := NO_TILE
+## The way out chosen for its next _flee (_flee_to_place), else NO_TILE.
+var _chosen_way := NO_TILE
+## Ticks a foe has stood beside it as it runs (_caught).
+var _caught_ticks := 0
 var _rally: GridEntity = null
 var _call_to := NO_TILE
 ## FLANK's lean checked by its path (806 amended (9)): [from, to, ok].
@@ -1320,7 +1345,7 @@ func _sim_tick() -> void:
 		seen = _pack_target()  # Its pack's fight is its own (824).
 		by_pack = seen != null
 	World.senses_usec += Time.get_ticks_usec() - looked  # Its own part, "senses" (784).
-	if seen != null and _wary and _beyond_leash():
+	if seen != null and _wary and not _at_bay and _beyond_leash():
 		_give_up(seen)
 		seen = null
 	if seen != target:
@@ -1333,6 +1358,7 @@ func _sim_tick() -> void:
 				_returning = idle != Idle.NONE
 				_ran_to_call = false  # The fight over: next time it may run to call again.
 				_ran_to_burrow = false  # And to its burrow (the digger).
+				_at_bay = false  # And it may run again, to a place (989 amended).
 				if alert == Alert.FIGHTING:
 					alert = Alert.IDLE
 			_idle_goal = NO_TILE
@@ -1378,9 +1404,8 @@ func _sim_tick() -> void:
 			_cry(&"whistle", 0)  # The first of its pack: heard by players, never by monsters (824).
 		var alive := _pack_alive()
 		_pack_seen = maxi(_pack_seen if not took_up else 0, alive)
-		if _pack_seen > 0 and alive == 0:
-			_flee(target.tile)  # The last of its pack (824): away, and out of the fight.
-			return
+		if _pack_seen > 0 and alive == 0 and _flee_to_place(target.tile):
+			return  # The last of its pack (824): to its place, and out of the fight; with none it fights on (989 amended).
 	if _wary:
 		if took_up and temper != Temper.BOLD and pack_id == "":
 			_call_for_help()
@@ -2175,11 +2200,14 @@ func _nearest_mate() -> Monster:
 ## to call its band, once a fight, toward its nearest mate, and comes back
 ## (_flee_tick); with no mate left, or once run, it fights on.
 func _breaks() -> bool:
+	if _at_bay:
+		return false
 	if burrow_cell() != NO_TILE:
 		return _burrow_break()
 	if not band_fights:
-		_flee(target.tile)
-		return true
+		if pack_id != "" and not self is Animal and _pack_alive() > 0:
+			return false  # Its pack about it is its place (989 amended (a)): it runs from nobody.
+		return _flee_to_place(target.tile)
 	if _ran_to_call:
 		return false
 	var mate := _nearest_mate()
@@ -3269,7 +3297,7 @@ static func _marks(kind: String) -> Dictionary:
 ## that its band (band_min strong) no longer outnumbers, or alone against
 ## them with fewer, a dread holder counted as two).
 func _should_flee() -> bool:
-	if fearless:
+	if fearless or _at_bay:
 		return false
 	var dreaded := _dreads_target()
 	var below := float(flee_below.get(temper, FLEE_BELOW[temper]))
@@ -3284,6 +3312,8 @@ func _should_flee() -> bool:
 		return false
 	if odds.x >= band_min:
 		return odds.x <= odds.y
+	if hp >= max_hp:
+		return false  # 989 amended (e): a lone coward runs from a fight it is losing, not from the sight of a newcomer.
 	# Fewer than a band: alone within COWARD_ODDS_TILES, as before 698.
 	for dy in range(-COWARD_ODDS_TILES, COWARD_ODDS_TILES + 1):
 		for dx in range(-COWARD_ODDS_TILES, COWARD_ODDS_TILES + 1):
@@ -3339,6 +3369,8 @@ func _flee(threat: Vector2i, routs := true) -> void:
 	_flee_from = threat
 	_rally = null
 	_call_to = NO_TILE
+	_place = NO_TILE
+	_caught_ticks = 0
 	_alert_until = World.tick + flee_ticks
 	target = null
 	slot = NO_TILE
@@ -3347,10 +3379,81 @@ func _flee(threat: Vector2i, routs := true) -> void:
 	_lead = NO_TILE
 	move_ticks = _pace
 	_way_out = NO_TILE
-	if not World.outdoor and not bound and _wary and not self is Animal and not at_home():
+	if _chosen_way != NO_TILE:
+		_way_out = _chosen_way  # Chosen already (_flee_to_place).
+		_chosen_way = NO_TILE
+	elif not World.outdoor and not bound and _wary and not self is Animal and not at_home():
 		_way_out = _pick_way_out(_foe_cell(threat))
 	if routs:
 		_cry(&"rout", Senses.NOISE_ROUT)
+
+
+## It breaks toward a place it has (989 amended (a)): indoors its way out
+## (702), a kind at home its lair (its post, unless that is by the foe); an
+## animal as ever. True if it runs; with no place it is at bay and fights on.
+func _flee_to_place(threat: Vector2i, routs := true) -> bool:
+	if _at_bay:
+		return false
+	if self is Animal:
+		_flee(threat, routs)
+		return true
+	var lair := NO_TILE
+	var way := NO_TILE
+	if at_home():
+		if _post != NO_TILE and _post != tile and World.distance(_post, threat) > AT_BAY_REACH:
+			lair = _post
+	elif not World.outdoor and not bound:
+		way = _pick_way_out(_foe_cell(threat))
+	if lair == NO_TILE and way == NO_TILE:
+		_at_bay = true
+		print("[monster] %s has nowhere to run and fights on, step %d" % [name, World.tick])
+		return false
+	_chosen_way = way
+	_flee(threat, routs)
+	_place = lair
+	return true
+
+
+## It turns at bay on [param foe] (989 amended (b), (c)): fighting them, and
+## running no more this fight.
+func _turn_at_bay(foe: GridEntity, why: String) -> void:
+	_at_bay = true
+	_caught_ticks = 0
+	_way_out = NO_TILE
+	_place = NO_TILE
+	_rally = null
+	_call_to = NO_TILE
+	alert = Alert.FIGHTING
+	target = foe
+	move_ticks = _pace
+	pose = Pose.STAND
+	print("[monster] %s turns at bay (%s), step %d" % [name, why, World.tick])
+
+
+## The nearest foe it seeks within [param reach], else null.
+func _foe_within(reach: int) -> GridEntity:
+	var best: GridEntity = null
+	var best_d := reach + 1
+	for entity in World.sought():
+		var d := World.distance(tile, entity.tile)
+		if d < best_d:
+			best = entity
+			best_d = d
+	return best
+
+
+## Running, caught (989 amended (c)): a foe beside it CAUGHT_TICKS running.
+## True once it turns at bay.
+func _caught() -> bool:
+	var near := _foe_within(1)
+	if near == null:
+		_caught_ticks = 0
+		return false
+	_caught_ticks += 1
+	if _caught_ticks < CAUGHT_TICKS:
+		return false
+	_turn_at_bay(near, "caught")
+	return true
 
 
 ## Whether its level is its home (702 amended; playtest's Hollowfell tour:
@@ -3363,20 +3466,24 @@ func at_home() -> bool:
 
 
 ## A burrower hurt to its flee_below (_breaks; the digger, package a first
-## fight, the coordinator's pass 11-16): to its burrow's mouth, a while there
-## (BURROW_HIDE_TICKS past its walk), and back at the one it ran from, once a
-## fight; once run it fights on to the end. True if it runs.
+## fight, the coordinator's pass 11-16): to its burrow's mouth, once a fight;
+## there it turns at bay on a foe within AT_BAY_REACH, else goes to ground
+## (989 amended (b); before, it hid BURROW_HIDE_TICKS and came back). At its
+## burrow already, or its foe by it, it fights on. True if it runs.
 func _burrow_break() -> bool:
 	var burrow := burrow_cell()
 	if _ran_to_burrow or burrow == NO_TILE or not is_instance_valid(target):
 		return false
+	if World.distance(tile, burrow) <= 1 or World.distance(burrow, target.tile) <= AT_BAY_REACH:
+		_at_bay = true  # At its burrow already, or its foe there (989 amended (b)): it fights on.
+		print("[monster] %s stands at bay at its burrow, step %d" % [name, World.tick])
+		return false
 	var back := target
 	_ran_to_burrow = true
 	_flee(back.tile, false)
-	_way_out = NO_TILE  # Not out of the level: to its burrow, and back.
-	_rally = back
+	_way_out = NO_TILE  # Not out of the level: to its burrow.
 	_call_to = burrow
-	_alert_until = World.tick + World.distance(tile, burrow) * ceili(move_ticks) + BURROW_HIDE_TICKS
+	_alert_until = World.tick + World.distance(tile, burrow) * ceili(move_ticks) * 2 + BURROW_HIDE_TICKS
 	print("[monster] %s runs to its burrow at %s, step %d" % [name, burrow, World.tick])
 	return true
 
@@ -3440,8 +3547,28 @@ static func drawn_kind(kind: String) -> String:
 ## away from it; recovering (SUSPICIOUS, then back) once nobody has been
 ## near for FLEE_TICKS.
 func _flee_tick() -> void:
+	if not self is Animal and _caught():
+		return  # 989 amended (c).
 	if _way_out != NO_TILE:
 		_escape_tick()
+		return
+	if not self is Animal and _ran_to_burrow and _call_to != NO_TILE and World.distance(tile, _call_to) <= 1:
+		var by := _foe_within(AT_BAY_REACH)
+		if by != null:
+			_turn_at_bay(by, "at its burrow")  # 989 amended (b).
+		else:
+			print("[monster] %s goes to ground at %s, step %d" % [name, _call_to, World.tick])
+			World.despawn(self)  # The fight over: gone as one who got away, its spawn back after its time.
+		return
+	if not self is Animal and _place != NO_TILE and tile == _place:
+		_place = NO_TILE
+		_at_bay = true  # At its lair (989 amended (b)): it runs no more this fight.
+		var foe := _foe_within(sight_range)
+		if foe != null:
+			_turn_at_bay(foe, "at its lair")
+			return
+		alert = Alert.SUSPICIOUS
+		_follow(tile, Alert.SUSPICIOUS, SUSPICIOUS_TICKS / 2)  # Nobody in sight: a look about, then on as before.
 		return
 	for entity in World.sought():
 		if _rally == null and World.distance(tile, entity.tile) <= flee_near_tiles:
@@ -3534,8 +3661,10 @@ func _pick_way_out(foe: Vector2i) -> Vector2i:
 ## Where it runs to: its post if that is farther from the threat than it
 ## is, else the farthest walkable tile of a few straight away from it.
 func _flee_goal() -> Vector2i:
-	if _ran_to_burrow and _rally != null and _call_to != NO_TILE:
-		return _call_to  # To its burrow's mouth, and it waits there (_burrow_break).
+	if _place != NO_TILE:
+		return _place  # To its lair (989 amended (a)).
+	if _ran_to_burrow and _call_to != NO_TILE:
+		return _call_to  # To its burrow's mouth (_burrow_break).
 	if _call_to != NO_TILE and _call_to != tile \
 			and World.distance(_call_to, _flee_from) >= World.distance(tile, _flee_from):
 		return _call_to  # Running to call its band (806 amended (9)): to its mate.
@@ -3607,8 +3736,7 @@ func _heard_rout() -> bool:
 		if temper == Temper.COWARDLY or (max_hp > 0 and hp < max_hp * rout_hurt):
 			if _band_holds():
 				return false  # Its band still outnumbers them: it stands.
-			_flee(noise["at"], false)
-			return true
+			return _flee_to_place(noise["at"], false)  # Only to a place it has (989 amended (a)).
 	return false
 
 
@@ -3889,6 +4017,8 @@ func note_struck(by: GridEntity) -> void:
 		return
 	struck_by = by
 	struck_tick = World.tick
+	if alert == Alert.FLEEING and not self is Animal and not _at_bay and (by is Player or by is Companion) and hp > 0:
+		_turn_at_bay(by, "struck as it ran")  # 989 amended (c).
 	if by is Player:
 		_struck_by_players[by.get_instance_id()] = true
 	_given_up.erase(by.get_instance_id())

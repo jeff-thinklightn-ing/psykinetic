@@ -226,11 +226,12 @@ func _sim_tick() -> void:
 		return
 	if role == Role.PREDATOR:
 		if drawn and hp * 2 < max_hp:
-			drawn = false  # Driven off (805): it runs, and is gone out of sight.
+			drawn = false  # Driven off (805): it goes, and is gone out of sight.
 			_bold_tick = -1
-			_flee(_struck_by().tile if _struck_by() != null else (target.tile if is_instance_valid(target) else tile - facing))
 			if turned_away():
-				_stand_down()  # 983 amended (1): no blow after it is told overcome.
+				_go_off()  # 989 amended (d): its going is the ending.
+				return
+			_flee(_struck_by().tile if _struck_by() != null else (target.tile if is_instance_valid(target) else tile - facing))
 			return
 		if turned_away():
 			_stand_down()
@@ -256,11 +257,13 @@ func _sim_tick() -> void:
 	if role == Role.GAME and escort_lead != null and _sounder_tick():
 		return  # A boar of an apex's sounder (780 amended (16)).
 	if role == Role.GAME and drawn and hp * 2 < max_hp:
-		# Driven off (805): it runs, and is gone out of sight. Looked at
+		# Driven off (805): it goes, and is gone out of sight. Looked at
 		# before its running (805 amended (12)): a boar broken by its kind's
 		# own flee rule in its charge ran on drawn and came back for the
 		# cast once its run was over.
 		drawn = false
+		if turned_away():
+			_go_off()  # 989 amended (d): no run first; its going is the ending.
 	if turned_away():
 		# 983 amended (1): told overcome as it turned, its charge at him ran on
 		# its 90 ticks and bit him twice more (playtest, joined): it ends
@@ -271,6 +274,15 @@ func _sim_tick() -> void:
 	if alert == Alert.FLEEING and not (role == Role.GAME and _struck_by() != null):
 		pose = Pose.STAND
 		_flee_tick()
+		return
+	if turned_away():
+		# 989 amended (d): a wanderer driven off goes by its way back
+		# (Wanderers' march to the cell it came in at) and runs from nobody:
+		# playtest's bank boar ran 20 cells, came back past him and ran again.
+		_stand_down()
+		alert = Alert.IDLE
+		pose = Pose.STAND
+		_idle_tick()
 		return
 	if senses.last_tick > _rout_tick and _heard_rout():
 		return
@@ -314,6 +326,15 @@ func _sim_tick() -> void:
 ## after, struck or not: it runs, or goes back the way it came.
 func turned_away() -> bool:
 	return Wanderers.BANK_BOAR and not wanderer.is_empty() and not drawn
+
+
+## A wanderer driven off (989 amended (d)): its fight ended and its run
+## dropped, so Wanderers marches it back the way it came at once.
+func _go_off() -> void:
+	_stand_down()
+	if alert == Alert.FLEEING:
+		alert = Alert.IDLE
+	_returning = false
 
 
 ## Its fight ended (983 amended (1)): no foe, no charge, no target, and a blow

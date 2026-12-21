@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- A foe with nowhere to run fights to the death, and a boar driven off the bank leaves by the way it came (989 amended (1)).
 - The broken towers in Held and in the hills are weathered stone, moss on their broken tops and ivy up their walls (art-kit).
 - Towns: by day Rolf's stall in Umbrage's square sets out the kinds of goods it sells, blades, arrows and a folded cloak on the counter, with a buckler, a pick, a rod, a spear, a bow and an axe hung or stood about it; at night they are taken in (995).
 - The Wilds: the castle on the skyline north of Umbrage is a broken old fortress, its walls, corner towers, gatehouse and tall keep growing steadily as you walk toward it and holding their size as you zoom or turn, and it stays in sight from the Foothills (991).

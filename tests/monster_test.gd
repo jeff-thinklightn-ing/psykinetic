@@ -395,7 +395,10 @@ func _test_dread() -> void:
 	sword = World.items.mint("sword", "built", "test")
 	World.put_item(player, player, Player.RIGHT_HAND, sword)
 	World.items.set_name(sword, {"form": "holder_possessive", "holder": "Ash", "made_step": 0, "text": "Ash's sword"}, "dread")
-	_check(imp._should_flee(), "against a dread holder it runs")
+	var whole_dread := imp._should_flee()
+	imp.hp = imp.max_hp - 1
+	_check(not whole_dread and imp._should_flee(), "against a dread holder it breaks once hurt, not at the sight (989 amended (e)) (whole %s)" % whole_dread)
+	imp.hp = imp.max_hp
 	var wolf := Animal.new()
 	wolf.temper = Monster.Temper.CAUTIOUS
 	wolf.target = player
@@ -1557,7 +1560,23 @@ func _test_flee() -> void:
 	imp.reaction_ticks = 0
 	imp.hp = 6  # Under 60% of 12.
 	World.step()
-	_check(imp.alert == Monster.Alert.FLEEING and imp.target == null, "a coward at half hp sees them and breaks (%s)" % Monster.Alert.keys()[imp.alert])
+	_check(imp.alert != Monster.Alert.FLEEING and imp._at_bay, "a coward at half hp with no place to run stands at bay (989 amended (a)) (%s)" % Monster.Alert.keys()[imp.alert])
+	# With a lair (702 amended: its level its home): it breaks for it.
+	Level.register("mt_lair", Level.image_from_rows(["..."]), null, {"home_kinds": ["imp"]})
+	e = _build(["##############", "#............#", "#..P.i.......#", "#............#", "##############"],
+			{"i": {"temperament": "cowardly", "facing": Vector2i(-1, 0)}})
+	var was_name := World.zone.name
+	World.zone.name = "mt_lair"
+	imp = e["i"][0]
+	player = e["P"][0]
+	imp.sight_range = 7
+	imp.reaction_ticks = 0
+	imp.hp = 6
+	imp.alert = Monster.Alert.SUSPICIOUS  # Its post not where it stands: its lair across the room.
+	imp._post = Vector2i(12, 2)
+	World.step()
+	_check(imp.alert == Monster.Alert.FLEEING and imp.target == null and imp._place == Vector2i(12, 2),
+		"with a lair, a coward at half hp sees them and breaks for it (%s, %s)" % [Monster.Alert.keys()[imp.alert], imp._place])
 	var hits_before := _damage_log.size()
 	for i in 30:
 		World.step()
@@ -1567,6 +1586,8 @@ func _test_flee() -> void:
 	for i in Monster.FLEE_TICKS + 10:
 		World.step()
 	_check(imp.alert != Monster.Alert.FLEEING, "with nobody near it recovers (%s)" % Monster.Alert.keys()[imp.alert])
+	World.zone.name = was_name
+	Level.unregister("mt_lair")
 	e = _build(["##########", "#..P.b...#", "##########"], {"b": {"temperament": "bold", "facing": Vector2i(-1, 0)}})
 	var brute: Monster = e["b"][0]
 	brute.sight_range = 7
@@ -1606,7 +1627,7 @@ func _test_call_and_rout() -> void:
 	breaking.cried.connect(func(kind: StringName) -> void: routs.append(kind))
 	breaking._flee(e["P"][0].tile)
 	World.step()
-	_check(coward.alert == Monster.Alert.FLEEING, "one breaking: a coward who hears it breaks too")
+	_check(coward.alert != Monster.Alert.FLEEING and coward._at_bay, "one breaking: a coward who hears it, with no place to run, stands at bay (989 amended (a))")
 	_check(routs == [&"rout"], "the one breaking cries out (%s)" % [routs])
 	_check(bold.alert != Monster.Alert.FLEEING, "a bold one does not")
 	bold._world_tick(1.0)
@@ -1887,6 +1908,7 @@ func _test_ambush() -> void:
 	_test_old_wolf_lunge_line()
 	_test_old_wolf_told_bite()
 	_test_digger()
+	_test_fight_endings()
 	_test_old_wolf_fights()
 	_test_dagger_foes_pace()
 	_test_old_wolf_fights_along()
@@ -2310,7 +2332,7 @@ func _test_sneak_pack() -> void:
 	for i in 10:
 		World.step()
 		fled = fled or last.alert == Monster.Alert.FLEEING
-	_check(fled, "the last of its pack flees")
+	_check(not fled and last._at_bay, "the last of its pack, with no place to run, fights on (989 amended (a))")
 
 
 ## 790 amended (4): the crypt robbers' told lunge, from in front or
@@ -8976,27 +8998,190 @@ func _test_digger() -> void:
 	runner.temper = Monster.Temper.CAUTIOUS
 	runner.hp = 8  # Under a third of its 28.
 	var burrow := runner.burrow_cell()
-	var at_burrow := -1
 	var fled := -1
-	var back := -1
+	var last_at := runner.tile
+	var gone := -1
 	for i in 200:
 		World.step()
 		if fled < 0 and runner.alert == Monster.Alert.FLEEING:
 			fled = i
-		if fled >= 0 and at_burrow < 0 and runner.tile == burrow:
-			at_burrow = i
-		if at_burrow >= 0 and back < 0 and runner.alert != Monster.Alert.FLEEING and World.distance(runner.tile, player.tile) <= 2:
-			back = i
+		if not runner.spawned:
+			gone = i
 			break
-	_check(fled >= 0 and at_burrow > fled and back > at_burrow, "hurt, it runs to its burrow (fled at %d, there at %d) and comes back at her (%d)" % [fled, at_burrow, back])
-	runner.hp = 3
-	var fled_again := false
-	for i in 60:
-		World.step()
-		fled_again = fled_again or runner.alert == Monster.Alert.FLEEING
-	_check(not fled_again and runner.hp > 0, "hurt again the same fight, it fights on (fled again: %s)" % fled_again)
+		last_at = runner.tile
+	_check(fled >= 0 and gone > fled and World.distance(last_at, burrow) <= 1,
+		"hurt, it runs to its burrow (fled at %d) and, she out of reach, goes to ground there (gone at %d, last at %s; 989 amended (b))" % [fled, gone, last_at])
 	DayNight.reset()
 	Monster.idling = true
+
+
+## How a fight ends (989 amended; combat's design (a) to (e), the
+## coordinator's call): (a) a foe with no place to run fights on to the
+## death; a pack member runs from nobody while its pack lives; (b) a digger
+## at its burrow turns at bay on a foe within reach of it, and at its burrow
+## already never runs; (c) caught as it runs, by a blow or a foe beside it
+## CAUGHT_TICKS, it turns at bay; (d) a wanderer driven off runs from nobody
+## and strikes nobody; (e) a lone coward does not break at the sight of two
+## foes until hurt; and a fight to the death at one tent leaves a camp member
+## beyond the call's reach asleep (the coordinator's bound, Jeff's "spread
+## out as so not to aggro the entire camp").
+func _test_fight_endings() -> void:
+	print("%s== how a fight ends (989 amended): a place to run to, at bay, caught, driven off, the lone coward ==" % char(10))
+	var was_idling := Monster.idling
+	Monster.idling = false
+	DayNight.set_hour(12.0)
+	var rows: Array[String] = ["#".repeat(30)]
+	for y in 11:
+		rows.append("#" + ".".repeat(28) + "#")
+	rows.append("#".repeat(30))
+	rows[5] = rows[5].substr(0, 12) + "P" + rows[5].substr(13)
+	var fresh := func() -> Player:
+		var e := _build(rows)
+		World.outdoor = true
+		var her: Player = e["P"][0]
+		her.protected = false
+		her.max_hp = 1000
+		her.hp = 1000
+		return her
+	var newcomer := func(name: String, at: Vector2i) -> Player:
+		var body := EntityFactory.build(SPECS["P"].merged({"name": name, "tile": at})) as Player
+		_room.add_child(body)
+		World.spawn(body, at)
+		body.protected = false
+		body.max_hp = 1000
+		body.hp = 1000
+		return body
+	var monster := func(letter: String, name: String, at: Vector2i) -> Monster:
+		var body := EntityFactory.build(SPECS[letter].merged({"name": name, "tile": at})) as Monster
+		_room.add_child(body)
+		World.spawn(body, at)
+		return body
+	var fled_in := func(body: Monster, ticks: int) -> bool:
+		var fled := false
+		for i in ticks:
+			World.step()
+			fled = fled or (body.spawned and body.alert == Monster.Alert.FLEEING)
+		return fled
+	# (a) Out of doors, with no place: hurt beside her, it fights on.
+	var player: Player = fresh.call()
+	var imp: Monster = monster.call("i", "Imp989a", Vector2i(11, 5))
+	imp.temper = Monster.Temper.CAUTIOUS
+	imp.hp = 2
+	var ran: bool = fled_in.call(imp, 60)
+	_check(not ran and imp._at_bay and (not imp.spawned or imp.target == player or imp.hp > 0),
+		"(a) no place to run: hurt under its flee_below beside her, it fights on (ran: %s, at bay: %s)" % [ran, imp._at_bay])
+	# (a) A pack member runs from nobody while its pack lives.
+	player = fresh.call()
+	var first: Monster = monster.call("i", "Imp989p1", Vector2i(11, 5))
+	var second: Monster = monster.call("i", "Imp989p2", Vector2i(11, 7))
+	for body: Monster in [first, second]:
+		body.pack_id = "t989"
+		body.temper = Monster.Temper.CAUTIOUS
+	first.hp = 2
+	first.target = player
+	_check(first._pack_alive() > 0 and not first._breaks(), "(a) a pack member hurt with its pack alive does not run (its pack is its place)")
+	# (b) A digger whose burrow is its own cell, hurt beside her: at its place, it never runs.
+	player = fresh.call()
+	var home_digger := _live_digger(Vector2i(11, 5))
+	home_digger.temper = Monster.Temper.CAUTIOUS
+	home_digger.hp = 8
+	ran = fled_in.call(home_digger, 60)
+	_check(not ran and home_digger._at_bay, "(b) its burrow its own cell: hurt beside her it turns at bay there, never hides (ran: %s; combat's look)" % ran)
+	# (b) A newcomer within reach of its burrow as it gets there: it turns at bay on him and runs no more.
+	player = fresh.call()
+	var runner := _live_digger(Vector2i(11, 5), {"mode": "patrol", "point": Vector2i(5, 5)})
+	runner.temper = Monster.Temper.CAUTIOUS
+	runner.hp = 8
+	var by_burrow: Player = null
+	var at_bay_on: GridEntity = null
+	for i in 200:
+		World.step()
+		if by_burrow == null and runner.alert == Monster.Alert.FLEEING:
+			by_burrow = newcomer.call("Player989b", Vector2i(5, 7))
+		if by_burrow != null and runner._at_bay and runner.alert == Monster.Alert.FIGHTING:
+			at_bay_on = runner.target
+			break
+	ran = fled_in.call(runner, 60)
+	_check(by_burrow != null and at_bay_on == by_burrow and runner.spawned and not ran and World.distance(runner.tile, Vector2i(5, 5)) <= 3,
+		"(b) at its burrow with a foe within reach it turns at bay on him and runs no more (at bay on %s, at %s, ran after: %s)" % [at_bay_on, runner.tile, ran])
+	# (c) Struck as it runs: it turns on who struck it.
+	player = fresh.call()
+	var struck := _live_digger(Vector2i(11, 5), {"mode": "patrol", "point": Vector2i(2, 10)})
+	struck.temper = Monster.Temper.CAUTIOUS
+	struck.hp = 8
+	for i in 40:
+		World.step()
+		if struck.alert == Monster.Alert.FLEEING:
+			break
+	var was_fleeing := struck.alert == Monster.Alert.FLEEING
+	World.damage(struck, 1, player, &"attack")
+	_check(was_fleeing and struck.alert == Monster.Alert.FIGHTING and struck.target == player and struck._at_bay,
+		"(c) struck as it runs, it turns at bay on the one who struck it (fleeing: %s, now %s)" % [was_fleeing, Monster.Alert.keys()[struck.alert]])
+	# (c) A foe beside it CAUGHT_TICKS as it runs: caught.
+	player = fresh.call()
+	var chased := _live_digger(Vector2i(11, 5), {"mode": "patrol", "point": Vector2i(2, 10)})
+	chased.temper = Monster.Temper.CAUTIOUS
+	chased.hp = 8
+	for i in 40:
+		World.step()
+		if chased.alert == Monster.Alert.FLEEING:
+			break
+	newcomer.call("Player989c", chased.tile + Vector2i(0, 1) if World.is_free(chased.tile + Vector2i(0, 1)) else chased.tile + Vector2i(0, -1))
+	var caught_at := -1
+	for i in Monster.CAUGHT_TICKS + 2:
+		if chased._caught():
+			caught_at = i + 1
+			break
+	_check(caught_at == Monster.CAUGHT_TICKS and chased.target != null and World.distance(chased.tile, chased.target.tile) <= 1 and chased.alert == Monster.Alert.FIGHTING,
+		"(c) a foe beside it %d ticks as it runs: it turns at bay on him (caught at %d)" % [Monster.CAUGHT_TICKS, caught_at])
+	# (d) A wanderer driven off runs from nobody and strikes nobody.
+	var bank_was := Wanderers.BANK_BOAR
+	Wanderers.BANK_BOAR = true
+	player = fresh.call()
+	var boar := EntityFactory.build(SPECS["o"].merged({"name": "Boar989", "tile": Vector2i(11, 5)})) as Animal
+	_room.add_child(boar)
+	World.spawn(boar, Vector2i(11, 5))
+	boar.wanderer = "t989"
+	boar.drawn = true
+	boar.drawn_to = player
+	boar.hp = maxi(1, boar.max_hp / 2 - 1)
+	var hp_before := player.hp
+	var boar_ran := false
+	var boar_targets := false
+	for i in 80:
+		World.step()
+		boar_ran = boar_ran or boar.alert == Monster.Alert.FLEEING
+		boar_targets = boar_targets or boar.target != null
+	_check(not boar.drawn and boar.turned_away() and not boar_ran and not boar_targets and player.hp == hp_before,
+		"(d) a wanderer driven off goes: it runs from nobody and strikes nobody (ran: %s, a target: %s, her hp %d of %d)" % [boar_ran, boar_targets, player.hp, hp_before])
+	Wanderers.BANK_BOAR = bank_was
+	# (e) A lone coward at the sight of two: it stands till it is hurt.
+	player = fresh.call()
+	var second_player: Player = newcomer.call("Player989e", Vector2i(13, 7))
+	var coward: Monster = monster.call("i", "Imp989e", Vector2i(9, 5))
+	coward.temper = Monster.Temper.COWARDLY
+	coward.flee_below = {}
+	coward.hp = coward.max_hp
+	coward.target = player
+	var whole := coward._should_flee()
+	coward.hp = coward.max_hp - 1
+	var hurt := coward._should_flee()
+	_check(not whole and hurt, "(e) a lone coward does not break at the sight of two foes; once hurt it does (whole %s, hurt %s)" % [whole, hurt])
+	# The camp's bound: a fight to the death at one tent; a mate beyond the call's reach stays asleep.
+	player = fresh.call()
+	var fighter: Monster = monster.call("i", "Imp989t1", Vector2i(11, 5))
+	var sleeper: Monster = monster.call("i", "Imp989t2", Vector2i(27, 10))
+	fighter.temper = Monster.Temper.CAUTIOUS
+	fighter.hp = 3
+	sleeper.sight_range = 0
+	var woke := false
+	for i in 80:
+		World.step()
+		woke = woke or sleeper.alert != Monster.Alert.IDLE
+	_check(World.distance(fighter.tile, sleeper.tile) > Senses.NOISE_CALL and not woke and fighter._at_bay,
+		"a fight to the death at one tent leaves a mate %d cells off, beyond the call's %d, asleep (woke: %s)" % [World.distance(Vector2i(11, 5), sleeper.tile), Senses.NOISE_CALL, woke])
+	Monster.idling = was_idling
+	DayNight.reset()
 
 
 ## His lunge strikes only who its told line shows (780 amended (23), the
@@ -10436,7 +10621,7 @@ func _test_boss_stand() -> void:
 			_check(brand.alert == Monster.Alert.FIGHTING and player.hp < hurt and World.distance(brand.tile, ground) <= 2,
 				"come at there, he fights on his ground (%s, the player %d of %d)" % [Monster.Alert.keys()[brand.alert], player.hp, hurt])
 		else:
-			_check(fled, "the stand off: low, he flees as any robber (%s)" % [brand.tile])
+			_check(not fled and brand._at_bay, "the stand off: low, with no place to run he fights on as any robber (989 amended (a)) (%s)" % [brand.tile])
 	Monster.idling = true
 
 
