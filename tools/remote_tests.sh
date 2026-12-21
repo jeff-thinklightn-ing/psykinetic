@@ -137,14 +137,15 @@ mine() { [ "$(holder)" = "$tree $sha" ]; }
 # live holder refuses the slot at once (is_live): a landing runs only under the
 # land lock, so a live holder beside this take is a fault to requeue past,
 # never ten minutes' wait.
-said_live=""; said_mine=""; said_wait=600; said_any=""
+said_live=""; said_mine=""; said_wait=600; said_any=""; said_keep=""; said_keep_any=""
 case "${part:-}" in
-live=*|wait=*)
+live=*|wait=*|keep=*)
 	for each in $(printf '%s' "$part" | tr ';' ' '); do
 		case "$each" in
 		live=*) said_live=",${each#live=},"; said_any=1 ;;
 		mine=*) said_mine="${each#mine=}" ;;
 		wait=*) said_wait="${each#wait=}" ;;
+		keep=*) said_keep=",${each#keep=},"; said_keep_any=1 ;;
 		esac
 	done
 	;;
@@ -209,6 +210,49 @@ seed_durations() {
 	fi
 	from="${newest#"$HOME/land/"}"
 	mkdir -p "$W/.godot" && cp "$newest" "$W/.godot/test_durations.txt" && echo "durations: seeded from ${from%%/*}"
+}
+
+# 878 amended (7): a landing's own clearing at its finish, inside its slot (the coordinator's approval of 12-21: ~/land
+# held 339 checkouts of about 290 MB, 295 of them unused 7 days): the checkouts of trees with no landing
+# here in CLEAR_DAYS (their last prepare, ~/land/.logs/<tree>, which prepare removes and makes anew each
+# time, so its time is that prepare's; the checkout folder's own time with none), oldest
+# first, CLEAR_MOST at most and CLEAR_SECONDS at most, each removed with git worktree remove. Never this
+# landing's own, never one the PC names as holding or waiting on the land lock (keep=, from finish; with
+# no keep= said, nothing is cleared), never one with a process standing in it. Each said and in
+# ~/land/.clears.log. A cleared tree's next landing makes its checkout afresh, as a new tree's first.
+CLEAR_DAYS=14
+CLEAR_MOST=20
+CLEAR_SECONDS=60
+clear_unused() {
+	[ -n "$said_keep_any" ] || return 0
+	mine || return 0
+	local now t0 cut n each t last age mb
+	now=$(date +%s); t0=$now; cut=$(( now - CLEAR_DAYS * 86400 )); n=0
+	for each in $(for d in "$HOME"/land/*/; do
+			d="${d%/}"; t="${d##*/}"
+			# A name outside a tree name's letters would split in this list: never cleared.
+			case "$t" in ''|*[!A-Za-z0-9_.-]*) continue ;; esac
+			[ -e "$d/.git" ] || continue
+			last="$HOME/land/.logs/$t"; [ -d "$last" ] || last="$d"
+			echo "$(stat -c %Y "$last" 2>/dev/null || echo "$now") $t"
+		done | sort -n | awk -v c="$cut" '$1 < c { print $1 ":" $2 }'); do
+		[ "$n" -ge "$CLEAR_MOST" ] && break
+		[ $(( $(date +%s) - t0 )) -ge "$CLEAR_SECONDS" ] && break
+		t="${each#*:}"; age=$(( (now - ${each%%:*}) / 86400 ))
+		[ "$t" = "$tree" ] && continue
+		case "$said_keep" in *",$t,"*) continue ;; esac
+		[ -z "$(running_in "$HOME/land/$t")" ] || continue
+		mb="$(du -sm "$HOME/land/$t" 2>/dev/null | cut -f1)"
+		s0=$(date +%s%N)
+		if git -C "$REPO" worktree remove --force "$HOME/land/$t" 2>/dev/null; then
+			rm -rf "$HOME/land/.logs/$t"
+			n=$(( n + 1 ))
+			took="$(awk -v n="$(( $(date +%s%N) - s0 ))" 'BEGIN { printf "%.1f", n / 1e9 }')"
+			echo "$(date '+%Y-%m-%d %H:%M:%S') cleared ~/land/$t by $tree $sha: no landing in $age days, ${mb:-?} MB, ${took} s" >>"$HOME/land/.clears.log"
+			echo "remote: cleared ~/land/$t: no landing in $age days, ${mb:-?} MB, ${took} s (its next landing makes its checkout afresh)"
+		fi
+	done
+	return 0
 }
 
 case "$verb" in
@@ -306,6 +350,7 @@ part)
 	exit "$code"
 	;;
 finish)
+	clear_unused
 	if mine; then rm -rf "$BUSY"; fi
 	;;
 *)
@@ -340,6 +385,25 @@ with gate.StateLock():
 " 2>/dev/null)" || return 1
 	case "$owner,$gate" in *[!A-Za-z0-9_.,-]*) return 1 ;; esac
 	echo "live=$owner,$gate;mine=$mine"
+}
+# What finish tells saturn's clearing: every tree holding or waiting on the land lock (its holder, its
+# waiters, every landing's gate take or queued row). Nothing printed when any of it can't be read:
+# saturn then clears nothing.
+keep_here() {
+	lock="${PSYKINETIC_LAND_LOCK:-/c/dev/land.lock}"
+	owner=""
+	[ -d "$lock" ] && owner="$(cat "$lock/owner" 2>/dev/null)"
+	waiters="$(ls "$lock.waiters" 2>/dev/null | sed -n 's/\.json$//p' | tr '\n' ',')"
+	gate="$(python -B -c "
+import sys
+sys.path.insert(0, 'tools')
+import heavy_job as gate
+with gate.StateLock():
+    print(','.join(sorted({each['tree'] for folder in ('running', 'queue') for each in gate._entries(folder)
+        if each.get('kind') in ('suite', 'suite_remote', 'suite_saturn') or each.get('asked') in ('suite', 'suite_remote', 'suite_saturn')})))
+" 2>/dev/null)" || return 0
+	case "$owner,$waiters$gate" in *[!A-Za-z0-9_.,-]*) return 0 ;; esac
+	echo "keep=$owner,$waiters$gate"
 }
 # What prepare tells saturn's slot: the live list, and a test's own wait (tests/remote_slot_test.sh;
 # a landing never sets PSYKINETIC_REMOTE_SLOT_WAIT, so its prepare waits the 10 minutes).
@@ -432,7 +496,7 @@ part)
 	exit 1
 	;;
 finish)
-	remote finish "$tree" "$sha" "$JOBS"
+	remote finish "$tree" "$sha" "$JOBS" "$(keep_here)"
 	;;
 script)
 	# tests/remote_slot_test.sh's: what runs on saturn, printed (878 amended (2)), so the

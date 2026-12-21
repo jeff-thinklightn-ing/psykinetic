@@ -226,6 +226,62 @@ check $([ "$after" = "physics 2b928b9f7" ]; echo $?) "the holder another landing
 wait "$lost" 2>/dev/null
 held2
 
+echo "== a landing's finish clears checkouts unused CLEAR_DAYS (878 amended (7); the coordinator's approval, 12-21) =="
+# Other trees' checkouts as prepare makes them, each's last prepare (~/land/.logs/<tree>) set back.
+old_land() {  # tree days [nologs]
+	git -C "$home2/psykinetic" worktree add -q --force --detach "$home2/land/$1" HEAD
+	if [ -n "${3:-}" ]; then
+		touch -d "$2 days ago" "$home2/land/$1"
+	else
+		mkdir -p "$home2/land/.logs/$1" && touch -d "$2 days ago" "$home2/land/.logs/$1"
+	fi
+}
+old_land olda 20; old_land oldb 30; old_land nologs 25 nologs; old_land kept 40; old_land recent 3
+touch -d "50 days ago" "$home2/land/.logs/slottest"
+rm -f "$home2/land/.clears.log"
+noclear="$tmp/noclear.sh"
+(cd "$mini" && bash tools/remote_tests.sh script) >"$noclear"
+held2 "slottest $minisha" 5
+out="$(HOME="$home2" bash "$noclear" finish slottest "$minisha" 0 2>&1)"; code=$?
+check $([ $code = 0 ] && [ -d "$home2/land/olda" ] && [ -d "$home2/land/oldb" ] && [ ! -e "$home2/land/.clears.log" ] && [ ! -d "$home2/land/.busy" ]; echo $?) \
+	"nothing said of who holds or waits on the land lock: nothing cleared, the slot given back ($code)"
+held2 "slottest $minisha" 5; lock_by slottest 5; take_by slottest
+mkdir -p "$lock.waiters" && echo '{}' >"$lock.waiters/kept.json"
+out="$(cd "$mini" && PSYKINETIC_REMOTE_HERE="$home2" timeout 120 bash tools/remote_tests.sh finish 2>&1)"; code=$?
+gone_all=0; for t in olda oldb nologs; do [ -e "$home2/land/$t" ] && gone_all=1; git -C "$home2/psykinetic" worktree list | grep -q "/land/$t " && gone_all=1; done
+check $([ $code = 0 ] && [ "$gone_all" = 0 ] && [ ! -e "$home2/land/.logs/olda" ]; echo $?) \
+	"its finish: the three over 14 days gone, worktrees and their logs ($code: $(printf '%s' "$out" | tr '\n' '|'))"
+check $([ -d "$home2/land/kept" ] && [ -d "$home2/land/recent" ] && [ -d "$home2/land/slottest" ]; echo $?) \
+	"kept: a tree waiting on the land lock (40 days), one used 3 days ago, the landing's own (50 days)"
+check $([ "$(grep -c '' "$home2/land/.clears.log")" = 3 ] && head -1 "$home2/land/.clears.log" | grep -q "cleared ~/land/oldb by slottest $minisha: no landing in 30 days" \
+	&& printf '%s' "$out" | grep -q "^remote: cleared ~/land/olda: no landing in 20 days, .* MB, .* s (its next landing makes its checkout afresh)"; echo $?) \
+	"oldest first, each in ~/land/.clears.log and said on the landing's lines ($(head -1 "$home2/land/.clears.log"))"
+check $([ ! -d "$home2/land/.busy" ]; echo $?) "the slot given back after"
+rm -rf "$lock.waiters"
+# A tree prepared today whose log files are 40 days old by name: prepare makes its log folder anew, so kept.
+old_land daily 40
+touch -d "40 days ago" "$home2/land/.logs/daily"/* 2>/dev/null; : >"$home2/land/.logs/daily/import1.log"; touch -d "40 days ago" "$home2/land/.logs/daily/import1.log" "$home2/land/.logs/daily"
+held2; lock_by daily 5; take_by daily
+out="$(cd "$mini" && PSYKINETIC_TREE=daily PSYKINETIC_REMOTE_HERE="$home2" timeout 120 bash tools/remote_tests.sh prepare 2>&1)"; code=$?
+fresh=$(( $(date +%s) - $(stat -c %Y "$home2/land/.logs/daily") ))
+(cd "$mini" && PSYKINETIC_TREE=daily PSYKINETIC_REMOTE_HERE="$home2" timeout 60 bash tools/remote_tests.sh finish >/dev/null 2>&1)
+held2 "slottest $minisha" 5; lock_by slottest 5; take_by slottest
+out="$(cd "$mini" && PSYKINETIC_REMOTE_HERE="$home2" timeout 120 bash tools/remote_tests.sh finish 2>&1)"; code2=$?
+check $([ $code = 0 ] && [ "$fresh" -lt 120 ] && [ -d "$home2/land/daily" ] && ! grep -q "land/daily " "$home2/land/.clears.log"; echo $?) \
+	"a tree prepared today, its log files 40 days old by name: its log folder made anew ($fresh s old), kept by the next finish ($code $code2)"
+# A checkout whose name a tree could not have (a space): never cleared, and never read as another name.
+git -C "$home2/psykinetic" worktree add -q --force --detach "$home2/land/bad name" HEAD && touch -d "60 days ago" "$home2/land/bad name"
+old_land bad 2
+held2 "slottest $minisha" 5
+out="$(cd "$mini" && PSYKINETIC_REMOTE_HERE="$home2" timeout 120 bash tools/remote_tests.sh finish 2>&1)"; code=$?
+check $([ -d "$home2/land/bad name" ] && [ -d "$home2/land/bad" ] && ! grep -q "land/bad" "$home2/land/.clears.log"; echo $?) \
+	"a checkout named with a space: never cleared, and 'bad' (2 days) not cleared in its place ($code)"
+check $(grep -qE "MB, [0-9]+\.[0-9] s$" "$home2/land/.clears.log"; echo $?) "each clearing logs its seconds ($(tail -1 "$home2/land/.clears.log"))"
+held2 "physics 2b928b9f7" 5; old_land olda 20
+out="$(cd "$mini" && PSYKINETIC_REMOTE_HERE="$home2" timeout 120 bash tools/remote_tests.sh finish 2>&1)"; code=$?
+check $([ -d "$home2/land/olda" ] && [ "$(cat "$home2/land/.busy/holder")" = "physics 2b928b9f7" ]; echo $?) "a finish whose slot is another's clears nothing and leaves it"
+held2
+
 echo "== a fresh checkout's scene times (90 amended (2)) =="
 mine_file="$home/land/slottest/.godot/test_durations.txt"
 rm -rf "$home/land/slottest/.godot" "$home/land/physics/.godot"
