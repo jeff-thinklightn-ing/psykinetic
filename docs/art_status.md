@@ -327,7 +327,7 @@ Drawn as a grey box (a texture slot: terrain's procedural colour).
 | `prop.game_laid` | 1 | art-kit, by hand | own | 2026-12-20 |
 | `prop.game_rack` | 2 | art-kit, by hand | own | 2026-12-21 |
 | `prop.goblin_marker` | 1 | art-kit, by hand | own | 2026-11-06 |
-| `prop.grave` | 3 | art-gen, fitted by art-kit | own | 2026-10-18 |
+| `prop.grave` | 3 | art-kit, by hand | own | 2026-10-18 |
 | `prop.grave_fence` | 3 | art-kit, by hand | own | 2026-10-24 |
 | `prop.hay_rotten` | 2 | art-kit, by hand | own | 2026-11-09 |
 | `prop.heap_charcoal` | 1 | art-kit, by hand | own | 2026-11-06 |
