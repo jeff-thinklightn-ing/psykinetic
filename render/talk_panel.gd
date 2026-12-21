@@ -33,7 +33,8 @@ signal line_added(speaker: String, is_chat: bool, party: bool)
 const MAX_LINES := 20
 ## How long a new line keeps the panel shown, unpinned.
 const FADE_AFTER := 8.0
-const WIDTH := 900.0
+## The lines' width: the mock's 900-unit pane (450 px at 1080, as wide as today's box) less the glass's two 40-unit margins.
+const WIDTH := 820.0
 const LIST_HEIGHT := 520.0
 ## The colours, the theme's.
 static var CHAT: Color = UiTheme.color("aloud")
