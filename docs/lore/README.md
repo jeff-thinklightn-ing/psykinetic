@@ -47,13 +47,19 @@ Each file is `{"_about": "...", "entries": [...]}`.
   `region` names, and a key of `levels/climates.json` (environment owns it and its
   weather numbers; a region that isn't `asked` needs a key there).
 - `type`: world, faction, people, region, place, material, creature, person, weapon, event.
-- `status`: `agreed` (Jeff said it, word for word, or it is already in the game;
+- `status`: `agreed` (Jeff said it, word for word, or it is already in the game, or a
+  lean of lore's on his words that he let stand: `source` below;
   Dire plays and tests, and his ideas go to Jeff, who decides: Jeff, 2026-10-17),
   `draft` (written from what is decided but not yet confirmed), `asked` (an open
   question; `ask` names its code, e.g. `"A2"`). Code uses only `agreed`.
 - `source`: who it comes from: `Jeff`, `Dire`, `roadmap`, `game` (already true in
   play), `lore` (written here), `proposal` (suggested in a session with Jeff, not
   yet taken up). A fact can carry its own `source`, which wins over its entry's.
+  A `lore` fact may be `agreed` since 2026-12-20: a lean of lore's resting on Jeff's own
+  words, which he let stand as the working answer (Jeff to the coordinator: "a lot of these
+  questions dont really require my input - lore figured it out themselves"), his to
+  overrule. The words each rests on are in `C:/dev/review/world/plan/facts.md`. It is never
+  `Jeff`, so the companion's guide (which takes only his words) leaves it out.
   Where a fact's text is Jeff's, its knowledge level may still be lore's choice
   until confirmed.
 - `summary`: one true sentence, never a line for anyone to say.

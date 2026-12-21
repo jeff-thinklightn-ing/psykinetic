@@ -4512,6 +4512,31 @@ it and its entry are both agreed, so drafts and open questions can sit in the
 files without reaching a prompt. How a companion's prompt takes the facts is
 the companions tree's business.
 
+258 amended (1) (lore, 2026-12-20; the coordinator's TASK 98 asks, on Jeff's words of the same
+evening; label from tools/decision_number.sh): a lean of lore's resting on Jeff's own words may be
+agreed, with source "lore" (never "Jeff"). Jeff, told six questions would come to him: "a lot of
+these questions dont really require my input - lore figured it out themselves". A lean that rests on
+his words is then the working answer, his to overrule. Only what his words do not reach goes to him.
+The words each lean rests on are in C:/dev/review/world/plan/facts.md, and docs/lore/README.md says
+so under status and source. The companion's guide takes only "Jeff" facts (guide_facts), so it leaves
+these out.
+In the same commit, levels/lore/factions.json:
+- kobolds.packs: Jeff's own words, agreed. "kobolds are small they would run in packs and they
+  wouldn't seek to be outside a human settlement by themselves" (after the lone digger near Umbrage,
+  12-20). Text: "Kobolds are small and run in packs; one would not go near a town on its own." Tags
+  digger and sneak, so a companion with either kind in sight has it.
+- kobolds.sneak loses "one at its digging keeps by its burrow and stands and fights" (979's lone
+  digger, out of the wilds with maps' TASK 108) and its digger tag. A digger fact comes back with the
+  diggers' switch-on at the hills mine.
+- town.fears and town.founded: lore's leans, agreed. town.fears is the raiders. town.founded is
+  settlers from Theus's homeland a few generations ago, no founder remembered.
+- town.adventurers (a newcomer comes for the crypt's gold) and town.no_wall (posts where the roads
+  leave town, no wall): leans, draft. They go agreed with first-five's newcomer line and with the
+  re-made town that lays those posts.
+docs/lore primer and blood_rot carry the pack fact with his words. lore_budget on the patch: a
+resident asked nothing hands the same facts as on main. Lore and data only; protocol unchanged; no
+new class_name; no bullet.
+
 ## 267. Every sound is a named slot, played from its takes, a fill, a fallback or a blip
 
 Jeff's sound brief asks for sound slots like art's: everything the game

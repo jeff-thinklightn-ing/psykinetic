@@ -138,7 +138,8 @@ Three kinds are in the game today, and everyone in the land knows them (Jeff,
 Blood Rot: the region is dominated by Blood Rot goblins. Orcs and kobolds are
 peoples allied to the Blood Rot. The imp is small and darts in and out. The orc is
 big and heavy, and it stands guard. The kobold patrols and comes at its prey from
-the side.
+the side. Kobolds are small and run in packs, and one would not go near a town on
+its own (Jeff, 2026-12-20).
 
 The allies do not worship the fallen star. They are with the Blood Rot for what it
 gets them, so the alliance can break, and one of them can be turned. Kobolds dig

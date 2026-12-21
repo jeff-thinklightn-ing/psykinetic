@@ -81,6 +81,58 @@
 					"weight": 2
 				},
 				{
+					"id": "town.fears",
+					"text": "What the town fears most is the Blood Rot's raiders, who carry people off.",
+					"known": "common",
+					"where": [
+						"town_lands"
+					],
+					"tags": [
+						"danger",
+						"dangerous"
+					],
+					"source": "lore",
+					"status": "agreed"
+				},
+				{
+					"id": "town.founded",
+					"text": "The town's first folk came from Theus's homeland a few generations ago, and no one now remembers who led them.",
+					"known": "common",
+					"where": [
+						"town_lands"
+					],
+					"tags": [
+						"history"
+					],
+					"source": "lore",
+					"status": "agreed"
+				},
+				{
+					"id": "town.adventurers",
+					"text": "Adventurers come to Umbrage for the gold in the crypt under its temple.",
+					"known": "rumour",
+					"true": true,
+					"where": [
+						"town_lands"
+					],
+					"source": "lore",
+					"status": "draft"
+				},
+				{
+					"id": "town.no_wall",
+					"text": "Umbrage has no wall; its guards keep posts where its roads leave the town.",
+					"known": "common",
+					"where": [
+						"town_lands"
+					],
+					"tags": [
+						"danger",
+						"safe"
+					],
+					"source": "lore",
+					"status": "draft"
+				},
+				{
 					"id": "town.stockpile",
 					"text": "Everything brought home goes into the town's shared stockpile.",
 					"known": "common",
@@ -307,7 +359,20 @@
 			"facts": [
 				{
 					"id": "kobolds.sneak",
-					"text": "The kobold patrols and comes at its prey from the side when others of its kind are with it; one at its digging keeps by its burrow and stands and fights.",
+					"text": "The kobold patrols and comes at its prey from the side when others of its kind are with it.",
+					"known": "common",
+					"where": [],
+					"tags": [
+						"fighting",
+						"monsters",
+						"sneak"
+					],
+					"source": "game",
+					"status": "agreed"
+				},
+				{
+					"id": "kobolds.packs",
+					"text": "Kobolds are small and run in packs; one would not go near a town on its own.",
 					"known": "common",
 					"where": [],
 					"tags": [
@@ -316,7 +381,7 @@
 						"digger",
 						"sneak"
 					],
-					"source": "game",
+					"source": "Jeff",
 					"status": "agreed"
 				},
 				{

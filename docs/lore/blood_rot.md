@@ -69,6 +69,10 @@ are stated plainly and found as aftermath, not depicted.
   what it gets them, so an alliance can break, and one can be turned.
 - **[proposal]** Kobolds dig. They could be the ones who work the shafts for the
   Blood Rot, or who dug toward the star in the first place.
+- **[Jeff, 2026-12-20]** "i agree kobold doesn't fit near town. kobolds are small they would run
+  in packs and they wouldn't seek to be outside a human settlement by themselves" (after a lone
+  kobold digger near Umbrage, his playtest of 12-20; `kobolds.packs`). The diggers belong at the
+  mine in the hills, not by the town.
 - **[proposal]** Orcs are paid muscle, paid in a share of what the raids bring in.
 - **[proposal]** Open: are the allies touched by the rot? If they live near the mine
   they would be changed too; if they keep to the edges, they stay as they are.

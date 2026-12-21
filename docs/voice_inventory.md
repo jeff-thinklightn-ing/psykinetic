@@ -3383,7 +3383,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1238)
+## Lines in the data (1243)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -4405,7 +4405,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The boar king lives in the boar's lair in the forest. | `entries[12].facts[0].text` |
 |  | Left alone a while, the boar king ventures out into the forest. | `entries[12].facts[1].text` |
 
-### levels/lore/factions.json (43)
+### levels/lore/factions.json (48)
 
 | | Line | Key |
 |---|---|---|
@@ -4414,9 +4414,13 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | Umbrage is cursed because of the grave robbers, and because its economy runs off the crypt's gold. | `entries[0].facts[2].text` |
 |  | The town lies in the Blood Rot's region, at a distance from their mine. | `entries[0].facts[3].text` |
 |  | The town and the whole region live under constant threat from Blood Rot raiders. | `entries[0].facts[4].text` |
-|  | Everything brought home goes into the town's shared stockpile. | `entries[0].facts[5].text` |
-| L | People rescued from captivity come to live in the town and work their trade. | `entries[0].facts[6].text` |
-| L | Who rules or speaks for the town. | `entries[0].facts[7].text` |
+|  | What the town fears most is the Blood Rot's raiders, who carry people off. | `entries[0].facts[5].text` |
+|  | The town's first folk came from Theus's homeland a few generations ago, and no one now remembers who led them. | `entries[0].facts[6].text` |
+|  | Adventurers come to Umbrage for the gold in the crypt under its temple. | `entries[0].facts[7].text` |
+|  | Umbrage has no wall; its guards keep posts where its roads leave the town. | `entries[0].facts[8].text` |
+|  | Everything brought home goes into the town's shared stockpile. | `entries[0].facts[9].text` |
+| L | People rescued from captivity come to live in the town and work their trade. | `entries[0].facts[10].text` |
+| L | Who rules or speaks for the town. | `entries[0].facts[11].text` |
 |  | The Blood Rot's goblins, the imps, with their allies the orcs and the kobolds, as met in the land today. | `entries[1].summary` |
 |  | Imps are goblins; orcs and kobolds are peoples allied to the Blood Rot. | `entries[1].facts[0].text` |
 |  | Every goblin in the Blood Rot's land is of the Blood Rot. | `entries[1].facts[1].text` |
@@ -4432,8 +4436,9 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 | L | The orc is big and heavy, and it stands guard. | `entries[2].facts[0].text` |
 |  | Orcs fight for the Blood Rot for a share of what the raids bring in. | `entries[2].facts[1].text` |
 |  | The kobolds met in the land, allied to the Blood Rot, who dig for them. | `entries[3].summary` |
-|  | The kobold patrols and comes at its prey from the side when others of its kind are with it; one at its digging keeps by its burrow and stands and fights. | `entries[3].facts[0].text` |
-| L | Kobolds dig the mine's shafts for the Blood Rot. | `entries[3].facts[1].text` |
+|  | The kobold patrols and comes at its prey from the side when others of its kind are with it. | `entries[3].facts[0].text` |
+|  | Kobolds are small and run in packs; one would not go near a town on its own. | `entries[3].facts[1].text` |
+| L | Kobolds dig the mine's shafts for the Blood Rot. | `entries[3].facts[2].text` |
 |  | A band of goblins born changed, who live in and around an old mine over a fallen star, worship it, and raid the region for food and people. | `entries[4].summary` |
 | L | The Blood Rot are a band of goblins who live in and around an old mine. | `entries[4].facts[0].text` |
 |  | The Blood Rot's children are born changed; that is why they are called the Blood Rot. | `entries[4].facts[1].text` |
