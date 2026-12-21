@@ -7,6 +7,11 @@ notes (decision 324).
 
 ## Unreleased
 
+- Ask your companion the way and they stay by you as they answer (960).
+- A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
+
+## v0.1.266
+
 - A foe with nowhere to run fights to the death, and a boar driven off the bank leaves by the way it came (989 amended (1)).
 - The broken towers in Held and in the hills are weathered stone, moss on their broken tops and ivy up their walls (art-kit).
 - Towns: by day Rolf's stall in Umbrage's square sets out the kinds of goods it sells, blades, arrows and a folded cloak on the counter, with a buckler, a pick, a rod, a spear, a bow and an axe hung or stood about it; at night they are taken in (995).
@@ -26,8 +31,6 @@ notes (decision 324).
 - Towns: in Umbrage, the hunter works by the cook shed's woodpile through the day, kneeling there now and then to dress game, and you hear the knife at work (853 amended (24)).
 - The Wilds: as you lift the loose floorboard at the old farmstead, you hear it creak (988 amended (1)).
 - At the cairn in the hills, as you shift the stones heaped against it, you hear them grind (988 amended (1)).
-- Ask your companion the way and they stay by you as they answer (960).
-- A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 - The Wilds: the pack at the old camp lies in plain view as you come up the trail (807 amended (10)).
 
 ## v0.1.265
