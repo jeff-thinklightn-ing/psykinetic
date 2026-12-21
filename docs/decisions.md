@@ -63212,6 +63212,39 @@ through the server's ticks, ends within his reach and seeing him. Main's code fa
 Rolf each) and this passes all three (2 off). Server only; protocol unchanged; no
 new class_name; no levels/ file; no bullet (nothing seen joined yet).
 
+945 amended (9) (companions, the script's label; the coordinator's TASK 105 fault 2, from playtest's newcomer run on
+v0.1.265, C:/dev/review/playtest/t105/README.md: after the catch she offered nothing of the world beyond the square; the
+design C:/dev/review/companions/task105/design.md, approved with its bounds): her directions out after her chain, the
+sale ending it, behind their own switch (companion_traits.json "first_steps" "out" "on", inside the package's; off at
+landing, switched on with a joined run of the whole chain to the sale and her first two offers). Off is off (the
+coordinator's read): FirstSteps.out_rows() is empty while off, so no hills goal, no wider arrival and the barrow's
+goal as before, and OUT_WORDS ("hills", "hollowfell", "iron", "ore") are read beside PLACE_WORDS only while on. While on: her chain's
+catch step ends at the sale, not at her walk's arrival. By Rolf's counter (the taker's "meet"; the taverner's door as
+before) she says arrive.catch_sell, the step left open (FirstSteps.sell, live); fewer fish in the pack than she
+brought, the step passes ("sold catch"); her player beyond her sight of the counter with them, it passes unsold;
+still there sell_s (60) on, sell.again once. Her chain_end line then opens her directions (her card's "out", the
+rows offered): the first after_s (30) on, then one a lull every_s (90) at least, in town (Companion.stands_in_town),
+not fishing nor in a fight, a no's quiet and two lapses holding them as any unasked offer; the nearest row left
+(Main._first_out_left: one she can lead to, its gate open, none their record has found or she reached with them,
+each offered once), in out.<row>'s words with %s the compass word from her player to the row's cell (World.compass,
+so no row carries a direction); a yes leads there as any offer (out. is an offer prefix: Y arms for it). Two noes in a
+game day stop them till the next (the rule "noes"). Her at-a-loss go.* offers wait while rows are left. Asked "where
+now?" after her chain, her two choices are the rows' two nearest, in choice.<row>_out's clause where there is one
+(the barrow's names its danger), else choice.<row>. The rows name keys only: barrow (the town level's from_barrow,
+area "barrow"), hills (from_hills, area "hills", "while": "ore_short": only while her player's town is short of ore,
+Main._ore_short; nothing for a newcomer up there otherwise), healer (the healers_hut place, while in use); a re-laid
+Wilds (TASK 98) re-points them in its switch commit. The bound (the coordinator): a row toward a place that can kill
+a newcomer says so in voice's words on lore's facts, never a bare "shall we": the barrow's door opens on the grave
+robbers (the crypt's first layer), the angry dead deeper (lore, 12-21: never the draugr at the door); Hollowfell is
+held by something that kills ("something holds it now"); the road is "the road to the hills" from the town (lore's
+"hills road" starts at the Wilds' border). No row for the raiders' camp while first_fight is off. first_steps_out_test
+(a new scene, port 18015): the sale's lines and step, walked off unsold, the rows nearest first and each once with the
+compass word, Y and the walk, two noes, the hills' gate both ways, "where now?", and off (her catch's arrival and
+end as before; "the hills", "ore" and "Hollowfell" said to her: no goal, line or row, her words main's, laid beside a
+probe of main's own code: "Hm?" on both, no walk, no offer). Server side, with the client's offer_said ("out." decks arm Y); protocol unchanged; no new
+class_name; no levels file but companion_traits.json; package "first steps" (on), this piece off by its own switch;
+no bullet while off (the switching commit carries voice's).
+
 ## 940. A town's people heard idle: a cleared throat, a sniff, a shifted foot
 
 (sound; the label from tools/decision_number.sh; the coordinator's approval 11-15 after sound's look at

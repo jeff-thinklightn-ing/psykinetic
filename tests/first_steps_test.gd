@@ -60,7 +60,7 @@ func _test_y_arms() -> void:
 	for key: String in decks:
 		if key.begins_with("choice."):
 			continue
-		var offer := key.begins_with("offer.") or key.begins_with("go.") or key in ["hurt", "bed", "sit", "asked", "asked_one"]
+		var offer := key.begins_with("offer.") or key.begins_with("go.") or key.begins_with("out.") or key in ["hurt", "bed", "sit", "asked", "asked_one"]
 		var deck: Variant = decks[key]
 		var all: Array = []
 		if deck is Dictionary:

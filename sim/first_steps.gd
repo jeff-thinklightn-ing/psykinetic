@@ -30,6 +30,8 @@ const PLACES: Array[String] = ["mughouse", "pond", "healer", "temple", "barrow"]
 const PLACE_WORDS := {"mughouse": ["mughouse", "inn", "tavern", "ale", "fire"], "pond": ["pond", "fish", "fishing", "pool"],
 	"healer": ["healer", "healer's", "medicine man", "hut", "remedies"], "temple": ["temple", "priest"],
 	"barrow": ["barrow", "mound", "door"], "rod": ["rod", "rods", "stall", "rolf"]}
+## Her directions' places' words (TASK 105 fault 2), read beside PLACE_WORDS only while they are on (words_of).
+const OUT_WORDS := {"hills": ["hills", "hollowfell", "iron", "ore"]}
 ## The chain's steps whose offer, left to lapse, is made once more at her next
 ## lull before the step passes (945 amended (4): one missed bubble never loses
 ## a new player the rest of the chain).
@@ -93,6 +95,11 @@ var rise: Dictionary = {}
 var lost_at := -1
 var guide_unfound: Array[String] = []
 var guide_at := -100000
+## Her directions out (TASK 105 fault 2, out_on): when her next may come (-1: not set, after_s from now at her next
+## look), and the sale of her player's catch she waits on by the stall ({tick, fish, area, cell, again}; {} for none).
+## Both live: a join sets them afresh (the catch's step offered again if its fish are still in the pack).
+var out_next := -1
+var sell: Dictionary = {}
 
 
 static func table() -> Dictionary:
@@ -144,11 +151,85 @@ static func ticks(key: String, otherwise: float) -> int:
 	return roundi(rule(key, otherwise) * World.TICK_RATE)
 
 
+## TASK 105 fault 2 (the coordinator's design, from playtest's t105 newcomer run: after the catch she offered
+## nothing of the world beyond the square): her directions out after her chain, the sale ending the chain
+## (companion_traits.json "first_steps" "out": its own switch, rules and rows). Tests: 1 on, 0 off, -1 the JSON's.
+static var out_forced := -1
+
+
+static func out_table() -> Dictionary:
+	var t: Variant = table().get("out", {})
+	return t if t is Dictionary else {}
+
+
+## Whether her directions out are on: the package's switch and their own.
+static func out_on() -> bool:
+	return on() and (out_forced == 1 if out_forced >= 0 else out_table().get("on", false) == true)
+
+
+static func out_ticks(key: String, otherwise: float) -> int:
+	var rules: Variant = out_table().get("rules", {})
+	return roundi(float((rules as Dictionary).get(key, otherwise) if rules is Dictionary else otherwise) * World.TICK_RATE)
+
+
+## The rows, in the table's order ({row, spawn, area, name} or {row, kind}; "while" a gate); none while her directions
+## are off, so nothing of them reaches her dests, her arrivals or her words (the coordinator's read of fdbe71067).
+static func out_rows() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not out_on():
+		return out
+	var rows: Variant = out_table().get("rows", [])
+	for each: Variant in rows if rows is Array else []:
+		if each is Dictionary and not str(each.get("row", "")).is_empty():
+			out.append(each)
+	return out
+
+
+## Row [param row] ({} for none).
+static func out_row(row: String) -> Dictionary:
+	for each: Dictionary in out_rows():
+		if str(each["row"]) == row:
+			return each
+	return {}
+
+
+## Whether her directions out are open on her card: set when her chain's end is told while they are on.
+func out_open() -> bool:
+	return card.get("out") is Array
+
+
+## Whether row [param row] was offered (each once).
+func out_offered(row: String) -> bool:
+	return out_open() and row in (card["out"] as Array)
+
+
+func mark_out(row: String) -> void:
+	if out_open() and not row in (card["out"] as Array):
+		(card["out"] as Array).append(row)
+
+
+## Whether the noes to her directions stopped them for game day [param day] (the rule "noes", 2).
+func out_stopped(day: int) -> bool:
+	var noes: Variant = card.get("out_noes", {})
+	var rules: Variant = out_table().get("rules", {})
+	var most := int((rules as Dictionary).get("noes", 2)) if rules is Dictionary else 2
+	return noes is Dictionary and int(noes.get("day", -1)) == day and int(noes.get("n", 0)) >= most
+
+
+## A no to one of her directions on game day [param day].
+func out_no(day: int) -> void:
+	var noes: Variant = card.get("out_noes", {})
+	if not noes is Dictionary or int(noes.get("day", -1)) != day:
+		noes = {"day": day, "n": 0}
+	noes["n"] = int(noes["n"]) + 1
+	card["out_noes"] = noes
+
+
 ## The decks a yes answers (945 amended (3), the coordinator's terms): her chain's offers, her unasked
 ## ones, and her answer to "where to?" (joined from the choice.* clauses). Arrive, no, stray, chain_end
 ## and risen lines offer nothing.
 const OFFER_DECKS: Array[String] = ["hurt", "bed", "sit"]
-const OFFER_PREFIXES: Array[String] = ["offer.", "go."]
+const OFFER_PREFIXES: Array[String] = ["offer.", "go.", "out."]
 const ASKED_DECKS: Array[String] = ["asked", "asked_one"]
 ## The compiled pattern of offer_said, built once from the decks.
 static var _offer_pattern: RegEx = null
@@ -331,10 +412,20 @@ func reached_today(place: String, day: int) -> bool:
 	return day in days_at(place)
 
 
-## Whether [param text] names place [param kind] (PLACE_WORDS).
+## The words that name place [param kind]: PLACE_WORDS', and OUT_WORDS' while her directions are on.
+static func words_of(kind: String) -> Array:
+	return PLACE_WORDS.get(kind, OUT_WORDS.get(kind, []) if out_on() else [])
+
+
+## The kinds of place her player's words can name (words_of's).
+static func word_kinds() -> Array:
+	return PLACE_WORDS.keys() + (OUT_WORDS.keys() if out_on() else [])
+
+
+## Whether [param text] names place [param kind] (words_of).
 static func names(text: String, kind: String) -> bool:
 	var said := " %s " % Guide._plain(text)
-	for word: String in PLACE_WORDS.get(kind, []):
+	for word: String in words_of(kind):
 		if " %s " % Guide._plain(word) in said:
 			return true
 	return false

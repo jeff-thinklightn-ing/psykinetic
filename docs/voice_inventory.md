@@ -2475,6 +2475,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | stood with you at the water | `main.gd` BANK_BOAR_BOND_WHY |
 |  | dropped heard %s t%d | `main.gd` _bank_boar_heard() |
 |  | there pond %s t%d | `main.gd` _first_chain() |
+|  | %s catch %s t%d | `main.gd` _first_sell() |
 |  | the old mound | `main.gd` _first_dest() |
 |  | %s at the stall | `main.gd` _first_taker() |
 |  | %s %s %s t%d | `main.gd` _first_say() |
@@ -3401,7 +3402,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1253)
+## Lines in the data (1302)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -3439,7 +3440,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | took the dark elves' gift with you | `dark_gift.bond_why` |
 |  | fight: the first magic | `dark_gift.gates[0]` |
 
-### levels/companion_traits.json (377)
+### levels/companion_traits.json (426)
 
 | | Line | Key |
 |---|---|---|
@@ -3506,6 +3507,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | We did it, together! Oh, I'm glad it was you with me. | `first_fight.decks.bank_boar.brought_down.warm and talkative[0]` |
 |  | Down. We make a fair pair, you and I. | `first_fight.decks.bank_boar.brought_down.blunt and fearless[0]` |
 |  | Not what I expected at the water. Glad we faced it together. | `first_fight.decks.bank_boar.brought_down.cheerful under pressure[0]` |
+|  | the road to the hills | `first_steps.out.rows[1].name` |
 |  | Shall we try the Mughouse? A hearth and a cup of ale would do us both good. | `first_steps.decks.offer.mughouse.default[0]` |
 |  | I could do with a sit by a fire. Shall we try the Mughouse? | `first_steps.decks.offer.mughouse.default[1]` |
 |  | Shall we look in at the Mughouse first? There's a hearth, and ale at the counter. | `first_steps.decks.offer.mughouse.default[2]` |
@@ -3564,6 +3566,54 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | Not a bad day's work! Shall we take it to %s? | `first_steps.decks.offer.catch.cheerful under pressure[0]` |
 |  | Here we are. The fish go to %s. | `first_steps.decks.arrive.catch[0]` |
 |  | That's where the catch goes: %s. | `first_steps.decks.arrive.catch[1]` |
+|  | Here we are. Hand the fish over to %s and see what they fetch. | `first_steps.decks.arrive.catch_sell.default[0]` |
+|  | This is the place. Give the catch to %s, and you'll be paid for it. | `first_steps.decks.arrive.catch_sell.default[1]` |
+|  | Here we are! Hand the fish over to %s. I want to see what they fetch. | `first_steps.decks.arrive.catch_sell.warm and talkative[0]` |
+|  | Hand the fish to %s. Get paid. | `first_steps.decks.arrive.catch_sell.blunt and fearless[0]` |
+|  | Give the fish to %s. | `first_steps.decks.arrive.catch_sell.quiet and patient[0]` |
+|  | The fish won't keep for ever. Hand them over and take the coin. | `first_steps.decks.sell.again.default[0]` |
+|  | Go on, hand the catch over. That's what we came for. | `first_steps.decks.sell.again.default[1]` |
+|  | Go on, hand the fish over! I want to see what they fetch. | `first_steps.decks.sell.again.warm and talkative[0]` |
+|  | Sell the fish. That's why we're here. | `first_steps.decks.sell.again.blunt and fearless[0]` |
+|  | The fish. Hand them over. | `first_steps.decks.sell.again.quiet and patient[0]` |
+|  | There's an old burial mound off to the %s, with spears planted round it. Grave robbers are at work inside, and they'd kill us as soon as look at us. Shall we go and look at its door? | `first_steps.decks.out.barrow.default[0]` |
+|  | Shall we walk out to the old mound, %s of here? Only to look, mind. There are grave robbers in there, and they'd kill us. | `first_steps.decks.out.barrow.default[1]` |
+|  | The old mound's off to the %s. They say robbers broke into it and dug down to the dead below. Step inside and they'll try to kill us. Shall we see it from outside? | `first_steps.decks.out.barrow.default[2]` |
+|  | Oh, there's an old mound off to the %s, spears all round it! Grave robbers are in it, though, and they'd kill us. Shall we go and look at it all the same? | `first_steps.decks.out.barrow.warm and talkative[0]` |
+|  | I keep thinking about that old mound to the %s. There are grave robbers inside, and deeper down the dead are angry, they say. Shall we see it from outside? | `first_steps.decks.out.barrow.warm and talkative[1]` |
+|  | Shall we go and see the old mound, %s of here? Just the door, mind. The robbers inside would be the death of us. | `first_steps.decks.out.barrow.warm and talkative[2]` |
+|  | Old mound, %s of here. Grave robbers inside, and they'd kill us. Want a look anyway? | `first_steps.decks.out.barrow.blunt and fearless[0]` |
+|  | There's a barrow to the %s. Robbers in it. Go in and they'll kill you. Shall we see the door? | `first_steps.decks.out.barrow.blunt and fearless[1]` |
+|  | The mound to the %s. Robbers inside, and angry dead below, they say. Worth a look from the door. Shall we? | `first_steps.decks.out.barrow.blunt and fearless[2]` |
+|  | There's an old mound to the %s. Robbers inside. They'd kill us. Shall we look? | `first_steps.decks.out.barrow.quiet and patient[0]` |
+|  | The mound to the %s. Grave robbers in it, and they kill. Shall we see it from outside? | `first_steps.decks.out.barrow.quiet and patient[1]` |
+|  | An old barrow, to the %s. Robbers inside, and worse below. Shall we look at the door? | `first_steps.decks.out.barrow.quiet and patient[2]` |
+|  | The town's short of ore. Its first folk dug iron at Hollowfell, up in the hills, but something holds the place now, and it would kill us. The road to the hills is off to the %s. Shall we go as far as that? | `first_steps.decks.out.hills.default[0]` |
+|  | Shall we look at the road to the hills, %s of here? The town needs ore, and there's iron at Hollowfell. Something holds it now, mind, and it won't give it up without a fight we could lose. | `first_steps.decks.out.hills.default[1]` |
+|  | The town's crying out for ore. There's iron up at Hollowfell, in the hills, and whatever holds it now would be the death of us. The road there's to the %s. Shall we go and see it? | `first_steps.decks.out.hills.default[2]` |
+|  | The town's short of ore, and there's iron at Hollowfell, up in the hills! Something holds it now, though, something that could kill us both. Shall we go and see the road there? It's off to the %s. | `first_steps.decks.out.hills.warm and talkative[0]` |
+|  | Shall we look at the road to the hills, %s of here? There's iron up there the town badly needs. Mind, whatever holds Hollowfell now would be the death of us. | `first_steps.decks.out.hills.warm and talkative[1]` |
+|  | I'd love to see the hills. The road's to the %s, and the town needs Hollowfell's iron. Only something holds the place now, and it kills. Shall we go as far as the road? | `first_steps.decks.out.hills.warm and talkative[2]` |
+|  | Town needs ore. Hollowfell has iron, up in the hills. Something holds it, and it kills. The road's to the %s. Shall we? | `first_steps.decks.out.hills.blunt and fearless[0]` |
+|  | Road to the hills, %s of here. Iron at Hollowfell, and something there that would kill us. Want to see the road? | `first_steps.decks.out.hills.blunt and fearless[1]` |
+|  | The store's short of ore. Hollowfell's got iron, and something deadly sitting on it. The road to the hills is to the %s. Shall we look? | `first_steps.decks.out.hills.blunt and fearless[2]` |
+|  | The town needs ore. There's iron at Hollowfell, up in the hills. Something holds it. It kills. The road's to the %s. Shall we see it? | `first_steps.decks.out.hills.quiet and patient[0]` |
+|  | The road to the hills is to the %s. Iron at Hollowfell, and something there that kills. Shall we? | `first_steps.decks.out.hills.quiet and patient[1]` |
+|  | Hollowfell has iron the town needs. Something deadly holds it. The road there's %s of here. Shall we look? | `first_steps.decks.out.hills.quiet and patient[2]` |
+|  | The medicine man's hut is off to the %s. He makes remedies. Shall we find it, so we know the way? | `first_steps.decks.out.healer.default[0]` |
+|  | Shall we walk out to the medicine man's hut, %s of here? Better to know where the remedies are before we need one. | `first_steps.decks.out.healer.default[1]` |
+|  | There's a medicine man to the %s who makes remedies. Shall we go and find his hut? | `first_steps.decks.out.healer.default[2]` |
+|  | Shall we find the medicine man's hut? It's off to the %s, and I'd feel better knowing where the remedies are. | `first_steps.decks.out.healer.warm and talkative[0]` |
+|  | Oh, there's a medicine man to the %s who makes remedies! Shall we go and see his hut? | `first_steps.decks.out.healer.warm and talkative[1]` |
+|  | Shall we walk out to the medicine man's, %s of here? Someone who mends folk is worth knowing. | `first_steps.decks.out.healer.warm and talkative[2]` |
+|  | Medicine man's hut, %s of here. Remedies. Worth knowing the way. Shall we? | `first_steps.decks.out.healer.blunt and fearless[0]` |
+|  | We'll get hurt sooner or later. The medicine man's to the %s. Shall we find him? | `first_steps.decks.out.healer.blunt and fearless[1]` |
+|  | The medicine man's hut is to the %s. Shall we find it? | `first_steps.decks.out.healer.quiet and patient[0]` |
+|  | There's a medicine man to the %s. Remedies. Shall we go? | `first_steps.decks.out.healer.quiet and patient[1]` |
+|  | the road to the hills, for Hollowfell's iron, though whatever holds it now would kill us | `first_steps.decks.choice.hills` |
+|  | the old mound outside town, for a look at its door, though the grave robbers inside would kill us | `first_steps.decks.choice.barrow_out` |
+|  | This is the road to the hills. Hollowfell's up there, and whatever holds it. We go on only when we're ready. | `first_steps.decks.arrive.hills[0]` |
+|  | Here's the road to the hills. The iron's up at Hollowfell, and so is the thing that holds it. | `first_steps.decks.arrive.hills[1]` |
 |  | This is the medicine man's hut. He makes remedies, if we ever need one. | `first_steps.decks.arrive.healer[0]` |
 |  | Here's the medicine man's hut. We'll know where to come for a remedy. | `first_steps.decks.arrive.healer[1]` |
 |  | Here's the temple. It's the priest here who brings the fallen back. | `first_steps.decks.arrive.temple[0]` |

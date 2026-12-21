@@ -11931,6 +11931,11 @@ func _first_steps_tend(pet: Companion, player: Player, record: PlayerRecord) -> 
 	if not fs.card.is_empty() and not fs.end_told() and fs.card.has("done"):
 		fs.card["told"] = true
 		_first_say(pet, "chain_end", "chain_end", "", player.tile, Companion.Weight.NEEDED)
+		if FirstSteps.out_on():
+			fs.card["out"] = []  # Her directions out from here (TASK 105 fault 2), the first after_s on.
+			fs.out_next = now + FirstSteps.out_ticks("after_s", 30)
+		return
+	if FirstSteps.out_on() and fs.out_open() and _first_out(pet, player, record):
 		return
 	_first_unasked(pet, player, record)
 
@@ -12011,6 +12016,9 @@ func _first_chain(pet: Companion, player: Player, record: PlayerRecord) -> bool:
 			if water.get("want") == "pond":
 				pet.want_told = true  # Her wish, said as the chain's step (929's).
 		"catch":
+			if not fs.sell.is_empty():
+				_first_sell(pet, player)
+				return false
 			var near_pond: bool = not fs.pond.is_empty() and player.zone == str(fs.pond.get("area", "")) \
 				and World.distance(player.tile, fs.pond["cell"]) <= Companion.SIGHT_RANGE * 3
 			if World.count_of(player, "fish") <= 0:
@@ -12060,6 +12068,8 @@ func _first_unasked(pet: Companion, player: Player, record: PlayerRecord) -> voi
 		if not rest.is_empty() and not fs.reached_today("mughouse", day) and _first_may(fs, "mughouse", player):
 			_first_offer(pet, player, "mughouse", "sit", rest, false, "", why_now)
 		return
+	if FirstSteps.out_on() and fs.out_open() and not fs.out_stopped(day) and not _first_out_left(pet, player, record, true).is_empty():
+		return  # Her directions out offer the world (TASK 105 fault 2): her at-a-loss places wait till they are spent.
 	for each: Dictionary in _first_choices(pet, player, record, true):
 		_first_offer(pet, player, str(each["first"]), "go." + str(each["first"]), each, false, "", why_now)
 		return
@@ -12149,6 +12159,80 @@ func _first_unfound(pet: Companion, player: Player, record: PlayerRecord) -> Arr
 	return out
 
 
+## TASK 105 fault 2 (the coordinator's design, from playtest's t105 newcomer run: after the catch nothing of the world
+## beyond the square was offered): her directions out, one a lull after her chain's end is told. The first after_s from
+## it (or from a join), then every_s at least; in town, not fishing nor in a fight; a no's quiet and two lapses hold
+## them as any unasked offer; two noes in a game day stop them till the next. The nearest row not yet offered
+## (_first_out_left), in its out.<row> words, %s its compass word from her player. True when she made one.
+func _first_out(pet: Companion, player: Player, record: PlayerRecord) -> bool:
+	var fs := pet.first_steps
+	var now := World.tick
+	if fs.out_next < 0:
+		fs.out_next = now + FirstSteps.out_ticks("after_s", 30)
+		return false
+	if now < fs.out_next or now < fs.quiet_until or fs.lapses >= 2 or fs.out_stopped(Townsfolk.day_of(World.steps)) \
+			or not pet.stands_in_town() or World._fishing.has(player) or pet.in_fight():
+		return false
+	var rows := _first_out_left(pet, player, record, true)
+	if rows.is_empty():
+		return false
+	var to: Dictionary = rows[0]
+	var row := str(to["first"])
+	_first_offer(pet, player, row, "out." + row, to, false, World.compass(Vector2(Vector2i(to["cell"]) - player.tile)), "out")
+	if str(fs.offer.get("kind", "")) != row or int(fs.offer.get("tick", -1)) != now:
+		return false  # Not said (her deck empty, her voice held): the row waits.
+	fs.mark_out(row)
+	fs.out_next = now + FirstSteps.out_ticks("every_s", 90)
+	return true
+
+
+## Her directions' rows as walk goals, nearest her player first (TASK 105 fault 2): each one she can lead to here
+## (_first_dest: the barrow's and the hills' spawn points, the healer's hut while in use), its gate open ("while":
+## "ore_short", her player's town short of ore), none their record has found or she reached with them, none where
+## they stand; for an unasked one ([param unasked]) none offered before.
+func _first_out_left(pet: Companion, player: Player, record: PlayerRecord, unasked: bool) -> Array[Dictionary]:
+	var fs := pet.first_steps
+	var near: Array[Array] = []
+	var order := 0
+	for row: Dictionary in FirstSteps.out_rows():
+		order += 1
+		var kind := str(row["row"])
+		if unasked and fs.out_offered(kind) or not fs.days_at(kind).is_empty():
+			continue
+		if str(row.get("while", "")) == "ore_short" and not _ore_short(_ore_place_in(player.zone)):
+			continue  # Nothing for a newcomer up there today.
+		var to := _first_dest(kind, pet, player, record)
+		if to.is_empty() or to.get("closed") == true or not to.get("cell") is Vector2i or str(to.get("area", "")) != player.zone \
+				or World.distance(player.tile, to["cell"]) <= FIRST_NEAR:
+			continue
+		var key := str(to.get("key", ""))
+		if key in record.known_places or key in record.explored_places or key in record.known_areas:
+			continue
+		near.append([World.distance(player.tile, to["cell"]), order, to])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or a[0] == b[0] and a[1] < b[1])
+	var out: Array[Dictionary] = []
+	for each: Array in near:
+		out.append(each[2])
+	return out
+
+
+## Her player's catch by Rolf's counter (TASK 105 fault 2): sold (fewer fish than when she brought them), or walked
+## off unsold (beyond her sight of the counter), the catch's step passes and her chain's end is next; still there
+## unsold sell_s on, sell.again once.
+func _first_sell(pet: Companion, player: Player) -> void:
+	var fs := pet.first_steps
+	var now := World.tick
+	var sold := World.count_of(player, "fish") < int(fs.sell["fish"])
+	if sold or player.zone != str(fs.sell["area"]) or World.distance(player.tile, fs.sell["cell"]) > Companion.SIGHT_RANGE:
+		fs.pass_step("catch")
+		fs.sell = {}
+		_first_log("%s catch %s t%d" % ["sold" if sold else "unsold", str(player.tile), now])
+		return
+	if fs.sell.get("again") != true and now - int(fs.sell["tick"]) >= FirstSteps.out_ticks("sell_s", 60) \
+			and _first_say(pet, "sell.again", "sell_again", "catch", player.tile, Companion.Weight.NEEDED, str(fs.sell.get("taker", ""))):
+		fs.sell["again"] = true
+
+
 ## Whether her player's trail is circling (945): circle_steps or more over
 ## circle_s, all within circle_cells across.
 func _first_circling(fs: FirstSteps) -> bool:
@@ -12234,10 +12318,14 @@ func _first_dest(kind: String, pet: Companion, player: Player, record: PlayerRec
 				if str(place.get("kind", "")) == want and _first_in_use(id, place):
 					to = {"key": id, "kind": "place", "name": str(place["name"]), "area": str(place["area"]), "cell": place["cell"]}
 					break
-		"barrow":
-			var at: Variant = _guide_level(player.zone)["spawn_points"].get("from_barrow")
-			if at is Vector2i:
-				to = {"key": "barrow", "kind": "area", "name": "the old mound", "area": player.zone, "cell": at}
+		"barrow", "hills":
+			# The row's spawn point in her player's town level (TASK 105 fault 2: a row names its key only; the barrow's
+			# as it was when the rows are off).
+			var row := FirstSteps.out_row(kind)
+			var at: Variant = _guide_level(player.zone)["spawn_points"].get(str(row.get("spawn", "from_" + kind)))
+			if at is Vector2i and (kind == "barrow" or not row.is_empty()):
+				to = {"key": str(row.get("area", kind)), "kind": "area", "name": str(row.get("name", "the old mound")), "area": player.zone,
+					"cell": at}
 		"catch":
 			to = _first_taker(player)
 		"rod":
@@ -12250,7 +12338,7 @@ func _first_dest(kind: String, pet: Companion, player: Player, record: PlayerRec
 				"cell": _first_counter_front(player.zone, stall["cell"]), "arrive": 1, "seen": stall["cell"], "meet": stall["cell"]}
 	if to.get("closed") == true:
 		return to
-	if kind in ["healer", "temple", "barrow"] and not to.is_empty():
+	if kind in ["healer", "temple", "barrow", "hills"] and not to.is_empty():
 		to = _first_sight(to)
 	if not to.is_empty():
 		to["first"] = kind
@@ -12579,6 +12667,8 @@ func _first_steps_said(player: Player, pet: Companion, line: String) -> bool:
 				fs.end_chain()  # A no to the stall, the pond or the catch ends the chain (no rod: no pond nor catch).
 			return true
 		fs.add_no(kind)
+		if FirstSteps.out_on() and fs.out_offered(kind):
+			fs.out_no(Townsfolk.day_of(World.steps))  # Two a day stop her directions out for it (TASK 105 fault 2).
 		fs.no_where[kind] = _first_where(player)
 		fs.quiet_until = World.tick + FirstSteps.ticks("quiet_after_no_s", 600)
 		return true
@@ -12618,7 +12708,7 @@ func _names_other(player: Player, pet: Companion, line: String, to: Dictionary) 
 		var named := Guide.named_in(line, Guide.destinations(record.companion, World.holdings, _world_map))
 		if not named.is_empty() and str(named.get("key", "")) != str(to.get("key", "")):
 			return true
-	for other: String in FirstSteps.PLACE_WORDS:
+	for other: String in FirstSteps.word_kinds():
 		if other != kind and FirstSteps.names(line, other) and (kind.is_empty() or not FirstSteps.names(line, kind)):
 			return true
 	return false
@@ -12633,6 +12723,11 @@ func _names_other(player: Player, pet: Companion, line: String, to: Dictionary) 
 func _first_answer(pet: Companion, player: Player, record: PlayerRecord) -> void:
 	var fs := pet.first_steps
 	var choices := _first_choices(pet, player, record, false)
+	var out := FirstSteps.out_on() and not fs.chain_running()
+	if out:
+		var rows := _first_out_left(pet, player, record, false)
+		if not rows.is_empty():
+			choices = rows  # After her chain, her directions' rows, the two nearest (TASK 105 fault 2).
 	if fs.chain_running() and not choices.is_empty():
 		var step := fs.next_step()
 		var first := choices.filter(func(each: Dictionary) -> bool: return each["first"] == ("pond" if step == "catch" else step))
@@ -12644,7 +12739,9 @@ func _first_answer(pet: Companion, player: Player, record: PlayerRecord) -> void
 	var temperament := str(pet.traits.get("temperament", ""))
 	var clauses: Array[String] = []
 	for each: Dictionary in choices.slice(0, 2):
-		var clause := fs.line("choice." + str(each["first"]), temperament, 0)
+		var clause := fs.line("choice.%s_out" % str(each["first"]), temperament, 0) if out else ""
+		if clause.is_empty():
+			clause = fs.line("choice." + str(each["first"]), temperament, 0)
 		clauses.append(clause if not clause.is_empty() else str(each["name"]))
 	var joiner := fs.line("asked" if clauses.size() > 1 else "asked_one", temperament, World.tick)
 	if joiner.is_empty():
@@ -12706,10 +12803,18 @@ func _first_arrived(pet: Companion, player: Player, goal: Dictionary, how: Strin
 	var at: Vector2i = goal["cell"]
 	var place := str(goal.get("key", kind))
 	var near := is_instance_valid(player) and player.zone == pet.zone and World.distance(player.tile, pet.tile) <= FIRST_HEARD
-	if not near or not _first_say(pet, "arrive." + kind, how, place, at, Companion.Weight.NEEDED, str(goal.get("taker", ""))):
+	# TASK 105 fault 2: by Rolf's counter ("meet") with the catch, her chain ends at the sale, not at her arrival.
+	var sell := kind == "catch" and FirstSteps.out_on() and fs.next_step() == "catch" and goal.has("meet") and is_instance_valid(player) \
+		and World.count_of(player, "fish") > 0
+	var deck := "arrive.catch_sell" if sell else "arrive." + kind
+	if not near or not _first_say(pet, deck, how, place, at, Companion.Weight.NEEDED, str(goal.get("taker", ""))):
 		_first_log("%s_unsaid %s %s t%d" % [how, place, str(at), World.tick])  # Held (a fight, her quiet, away): logged, the step passed.
-	if kind in FirstSteps.PLACES and near:
+	if (kind in FirstSteps.PLACES or not FirstSteps.out_row(kind).is_empty()) and near:
 		fs.reached(kind, Townsfolk.day_of(World.steps))  # Brought there with her: seen (945 amended (3)), the Mughouse's door too.
+	if sell:
+		fs.sell = {"tick": World.tick, "fish": World.count_of(player, "fish"), "area": str(goal.get("area", player.zone)), "cell": goal["meet"],
+			"taker": str(goal.get("taker", ""))}
+		return
 	if fs.next_step() == kind:
 		fs.pass_step(kind)
 		fs.next_chain_tick = World.tick + FirstSteps.ticks("next_offer_s", 30)
