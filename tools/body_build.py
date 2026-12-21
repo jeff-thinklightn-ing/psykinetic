@@ -442,20 +442,32 @@ def dress(obj, region: list, refs: dict) -> None:
 	# The exporter takes the render colour: a mesh that came with colours of its own
 	# (Quaternius's) would otherwise export those.
 	mesh.color_attributes.render_color_index = mesh.color_attributes.find("parts")
+	shade = mesh.uv_layers.get("hairline")
 	for poly, name in zip(mesh.polygons, region):
+		name, value = GARMENT_VALUES.get(name, (name, 1.0))
 		at = swatches[name][1] if name in swatches else swatches[next(iter(swatches))][1]
 		mask = [1.0 if TINTED.index(name) == i else 0.0 for i in range(4)] if name in TINTED else [0.0] * 4
 		poly.material_index = 0
 		for li in poly.loop_indices:
 			uv[li].uv = at
 			parts.data[li].color = mask
+			if value != 1.0 and shade is not None:
+				shade.data[li].uv = (value - 1.0, shade.data[li].uv[1])
 	# The body's own colours, as the concept has them: the game's defaults
 	# for each tinted part (the node's extras, its metadata in Godot).
 	for name in TINTED:
 		c = refs[name]
 		obj[name.lower()] = "#%02x%02x%02x" % tuple(round(max(0.0, min(1.0, v)) * 255) for v in (c.x, c.y, c.z))
 	print("  faces: %s" % {n: region.count(n) for n in REGIONS})
+	print("  garment values: %s" % {n: region.count(n) for n in GARMENT_VALUES if n in region})
 	print("  palette: %s" % {n: swatches[n][0] for n in swatches})
+
+
+## body_gen's garment classes (GARMENT_CLASSES there, TASK 103): each a tinted region and its tint's multiplier,
+## written into the face's UV2 u (1 + u, human_body.gdshader) on the "hairline" layer, whose u is read only on a
+## hair cap (v 1 in the game); every other face keeps u 0, its tint as picked.
+GARMENT_VALUES = {"Tunic_band": ("Tunic", 0.32), "Tunic_seam": ("Tunic", 0.17), "Tunic_lit": ("Tunic", 1.28),
+	"Trousers_band": ("Trousers", 0.32), "Trousers_seam": ("Trousers", 0.17)}
 
 
 ## A body built of named parts (tools/body_gen.py): each face's region is its
@@ -467,7 +479,8 @@ PART_COLOURS = {"Skin": "c49075", "Hair": "564135", "Tunic": "838065", "Trousers
 
 def colour_parts(obj) -> None:
 	names = [m.name.split(".")[0] if m else "" for m in obj.data.materials]
-	region = [names[p.material_index] if names[p.material_index] in REGIONS else "Tunic" for p in obj.data.polygons]
+	region = [names[p.material_index] if names[p.material_index] in REGIONS or names[p.material_index] in GARMENT_VALUES
+		else "Tunic" for p in obj.data.polygons]
 	refs = {k: Vector([int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]) for k, h in PART_COLOURS.items()}
 	dress(obj, region, refs)
 	print("  parts: %s" % {n: region.count(n) for n in REGIONS})

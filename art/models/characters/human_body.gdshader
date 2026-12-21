@@ -50,7 +50,11 @@ void fragment() {
 	float spared = smoothstep(ROOT_FULL_TO, ROOT_NONE_FROM, near_face);
 	float by_day = clamp((max(hair_root_day, hair_root_full) - ROOT_DAY_NONE) / (ROOT_DAY_FULL - ROOT_DAY_NONE), 0.0, 1.0);
 	vec3 hair_seen = hair.rgb * mix(1.0, ROOT_DARK, root * (1.0 - spared) * by_day);
-	vec3 own = skin.rgb * part.r + hair_seen * part.g + tunic.rgb * part.b + trousers.rgb * part.a;
+	// The clothes' values (TASK 103, tools/body_gen.py's GARMENT_CLASSES): off a hair cap UV2.x is the tint's
+	// multiplier less 1 (0 on every face but a garment's band, seam and lit yoke); a lit one never past white.
+	float shade = UV2.y > 0.5 ? 1.0 : 1.0 + UV2.x;
+	vec3 clothes = min((tunic.rgb * part.b + trousers.rgb * part.a) * shade, vec3(1.0));
+	vec3 own = skin.rgb * part.r + hair_seen * part.g + clothes;
 	float tinted = clamp(part.r + part.g + part.b + part.a, 0.0, 1.0);
 	ALBEDO = mix(mix(texture(palette, UV).rgb, own, tinted), dye.rgb, dye.a);
 	ROUGHNESS = 0.9;

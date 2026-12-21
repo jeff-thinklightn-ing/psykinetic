@@ -2854,6 +2854,81 @@ def kobold_bands(body, J: dict) -> None:
 			poly.material_index = dark  # The shins' fronts.
 
 
+## The clothes in two or three values with seams (TASK 103; art-kit's values from the goblin's paint, 12-21,
+## C:/dev/review/t103_heads/garment_values.md): each Tunic and Trousers face of a human body a value of its tint by
+## where it is and which way it faces, as kobold_bands does the scales. GARMENT_CLASSES names each class's region
+## and its tint's multiplier (linear: art-kit's sRGB 0.6 band, 0.45 seam, 1.12 lit); tools/body_build.py writes
+## the multiplier into the face's UV2 (its "hairline" layer's u, unread off a hair cap) and human_body.gdshader
+## multiplies the tint by it. The folds are left to the form and the light.
+GARMENT_CLASSES = {"Tunic_band": ("Tunic", 0.32), "Tunic_seam": ("Tunic", 0.17), "Tunic_lit": ("Tunic", 1.28),
+	"Trousers_band": ("Trousers", 0.32), "Trousers_seam": ("Trousers", 0.17)}
+## The seams: a ring this far either side of the armhole (the upperarm's joint) and this far in from the cuff
+## and up from the hem; a torso or trouser face turned out to the side past SEAM_SIDE is the side seam.
+SEAM_HALF = 0.012
+SEAM_EDGE = 0.035
+SEAM_SIDE = 0.93
+## The darker band: under the sleeve (its normal down past BAND_UNDER), the torso's sides (out past BAND_SIDE),
+## the trousers' inner leg (in past BAND_SIDE's 0.5), the crotch and the back of the knee.
+BAND_UNDER = -0.35
+BAND_SIDE = 0.7
+## The lit yoke: the shoulders' tops (up past LIT_UP) within YOKE_DROP under the neck, and the sleeve's top
+## within YOKE_SLEEVE of the armhole.
+LIT_UP = 0.3
+YOKE_DROP = 0.07
+YOKE_SLEEVE = 0.10
+
+
+def garment_values(body, J: dict) -> None:
+	def material(name):
+		if name not in _materials:
+			_materials[name] = bpy.data.materials.new(name)
+		mats = [m.name.split(".")[0] for m in body.data.materials]
+		if name not in mats:
+			body.data.materials.append(_materials[name])
+			mats.append(name)
+		return mats.index(name)
+
+	names = [m.name.split(".")[0] for m in body.data.materials]
+	mw = body.matrix_world
+	turn = mw.to_3x3()
+	shoulder, hand = abs(J["upperarm_l"].x), abs(J["hand_l"].x)
+	neck_z, thigh_z, knee_z = J["neck_01"].z, J["thigh_l"].z, J["calf_l"].z
+	region = [names[p.material_index] if p.material_index < len(names) else "" for p in body.data.polygons]
+	torso = [(mw @ p.center).z for p, r in zip(body.data.polygons, region) if r == "Tunic" and abs((mw @ p.center).x) < shoulder - 0.02]
+	if not torso:
+		return
+	hem = min(torso)
+	index = {k: material(k) for k in GARMENT_CLASSES}
+	for poly, r in zip(body.data.polygons, region):
+		c, n = mw @ poly.center, (turn @ poly.normal).normalized()
+		x = abs(c.x)
+		side = n.x * (1.0 if c.x >= 0.0 else -1.0)  # Out to the body's own side +, in toward its middle -.
+		k = ""
+		if r == "Tunic" and x > shoulder - 0.02:  # A sleeve.
+			if x > hand - SEAM_EDGE or abs(x - shoulder) < SEAM_HALF:
+				k = "Tunic_seam"
+			elif n.z < BAND_UNDER:
+				k = "Tunic_band"
+			elif n.z > 0.55 and x < shoulder + YOKE_SLEEVE:
+				k = "Tunic_lit"
+		elif r == "Tunic":
+			if c.z < hem + SEAM_EDGE * 0.6:
+				k = "Tunic_seam"
+			elif c.z > neck_z - YOKE_DROP and n.z > LIT_UP:
+				k = "Tunic_lit"
+			elif abs(n.x) > SEAM_SIDE and c.z < neck_z - YOKE_DROP:
+				k = "Tunic_seam"
+			elif abs(n.x) > BAND_SIDE:
+				k = "Tunic_band"
+		elif r == "Trousers":
+			if side > SEAM_SIDE:
+				k = "Trousers_seam"
+			elif side < -0.5 or (c.z > thigh_z - 0.10 and n.z < BAND_UNDER) or (abs(c.z - knee_z) < 0.06 and n.y > 0.55):
+				k = "Trousers_band"
+		if k:
+			poly.material_index = index[k]
+
+
 def assemble(J: dict, which: str = "Body"):
 	"""The body (which "Body") or a WEARABLES part, by MORPH, as meshes on their bones,
 	joined into one object named [which], a material a region. What moves with the head (the
@@ -2905,6 +2980,8 @@ def assemble(J: dict, which: str = "Body"):
 	bm.free()
 	if which == "Body" and PEOPLE == "kobold":
 		kobold_bands(body, J)  # Once its faces look outward.
+	if which == "Body" and PEOPLE == "human":
+		garment_values(body, J)  # Once its faces look outward.
 	if PEOPLE == "human":
 		# Smooth-shaded, edges sharper than SHARP_ANGLE kept sharp (419 amended: flat facets each took
 		# one value from the sun and broke a face or a chest into light and dark patches in the game's
