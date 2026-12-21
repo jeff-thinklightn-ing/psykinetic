@@ -4816,6 +4816,41 @@ func _test_gains() -> void:
 	clear.call()
 	gains.add({"track": "bond", "amount": 1, "of": "Rhea"})
 	_check(gains.float_text(gains.floats[0]) == "Rhea (Bond +1)", "her bond reads Bond (%s)" % gains.float_text(gains.floats[0]))
+	# TASK 104 (the coordinator's limits): her first need float names her card's key once; never to one who has opened it; a second float, none;
+	# Wayfaring's first names the world map; it waits for a free top line and is dropped after half a minute.
+	var main: Main = _main
+	var me_hint: Player = main._local_player()
+	main._gain_hint_seen.clear()
+	main._gain_opened.clear()
+	main._gain_hint_wait.clear()
+	if main._talk_hint != null:
+		main._talk_hint.visible = false
+	main._gain_hint_wanted("wonder")
+	main._gain_hint_wanted("adventure")
+	_check(main._gain_hint_wait.size() == 1 and main._gain_hint_wait[0]["words"] == "%s  your companion's card" % Keys.name_of("card"),
+		"her first need float queues her card's key once, a second float none (%s)" % [main._gain_hint_wait])
+	main._gain_hint_tick(me_hint)
+	_check(main._talk_hint != null and main._talk_hint.visible and main._talk_hint.text == "%s  your companion's card" % Keys.name_of("card") and main._gain_hint_wait.is_empty(),
+		"the line shows at the top once the line is free")
+	main._gain_hint_wanted("explore")
+	main._gain_hint_tick(me_hint)
+	_check(main._gain_hint_wait.size() == 1 and main._talk_hint.text.ends_with("your companion's card"), "the top line still up: Wayfaring's waits")
+	main._talk_hint.visible = false
+	main._gain_hint_wait[0]["since"] = float(main._gain_hint_wait[0]["since"]) - Main.GAIN_HINT_PATIENCE - 1.0
+	main._gain_hint_tick(me_hint)
+	_check(main._gain_hint_wait.is_empty() and not main._talk_hint.visible, "waiting more than half a minute: dropped, nothing shown")
+	main._gain_hint_seen.clear()
+	main._gain_opened["card"] = true
+	main._gain_hint_wanted("wonder")
+	_check(main._gain_hint_wait.is_empty(), "a player who has opened the card is told nothing")
+	main._gain_hint_seen.clear()
+	main._gain_opened.clear()
+	main._gain_hint_wanted("explore")
+	main._gain_opened["map"] = true
+	main._gain_hint_tick(me_hint)
+	_check(main._gain_hint_wait.is_empty() and not main._talk_hint.visible, "the map opened while it waited: dropped")
+	main._gain_hint_seen.clear()
+	main._gain_opened.clear()
 	# 804 amended (17): each track its own cue; sound's slot exists and plays (its own takes, else a fallback).
 	for track: String in ["deed", "regard", "bond", "practice", "item"]:
 		clear.call()

@@ -723,6 +723,14 @@ var _bond_seen: Dictionary = {}
 var _bond_hint := ""
 var _bond_hint_until := 0.0
 var _talk_hint_until := 0.0
+## The first need float and the first Wayfaring gain of a session each name their window once (TASK 104, ui-design's sell104; the
+## coordinator's limits): "card" (her card) and "map" (the world map) as seen, as opened by the player this session, and the lines
+## waiting for a free moment ({key, words, since}).
+var _gain_hint_seen: Dictionary = {}
+var _gain_opened: Dictionary = {}
+var _gain_hint_wait: Array[Dictionary] = []
+## A hint that arrives late explains nothing: one still waiting after this long is dropped.
+const GAIN_HINT_PATIENCE := 30.0
 ## A town's read-out ("party" lines from "Town": the dole, 353) by the area
 ## the player was in when it came: shown on the big map's area box, not in
 ## the talk log (Jeff's castle F12, 2026-10-22).
@@ -22081,6 +22089,7 @@ func _on_message(kind: String, data: Dictionary) -> void:
 		if data.has("trade") and barter_panel != null:
 			barter_panel.trade_words(str(data.get("words", "")), str(data["trade"]))  # 852: the foot says it once.
 		_explored_gained(data)
+		_gain_hint_wanted(str(data.get("track", "")))
 		return
 	if kind == "arts":
 		_practice_gained(data)  # 804: a peak risen is a Practice gain.
@@ -29482,6 +29491,7 @@ func _on_world_ticked(tick: int) -> void:
 	if world_map_panel != null and world_map_panel.visible:
 		_refresh_world_map()
 	_first_talk_hint(player)
+	_gain_hint_tick(player)
 
 
 ## The controls for the HUD's list, a line each, "key\twhat it does".
@@ -33297,6 +33307,39 @@ func _first_talk_hint(player: Player) -> void:
 			_show_top_hint("Click a townsperson to interact, or press %s" % Keys.name_of("open"))  # 560: interact.
 			Net.set_hinted_talk(true)
 			return
+
+
+## A gain of [param track] names the window it is told in, once a session each: her needs, her card ("C  your companion's card");
+## Wayfaring, the world map ("J  world map"), in the controls list's own words. Never to a player who has opened that window this
+## session; it waits for a free moment (_gain_hint_tick).
+func _gain_hint_wanted(track: String) -> void:
+	var key := "card" if track in Gains.NEEDS else ("map" if track == "explore" else "")
+	if key.is_empty() or _gain_hint_seen.has(key):
+		return
+	_gain_hint_seen[key] = true
+	if _gain_opened.has(key):
+		return
+	var words := "%s  your companion's card" % Keys.name_of("card") if key == "card" else "%s  world map" % Keys.name_of("world_map")
+	_gain_hint_wait.append({"key": key, "words": words, "since": Time.get_ticks_msec() / 1000.0})
+
+
+## Every HUD tick: the windows opened this session noted, and the first waiting line shown when the top of the screen is free and no
+## foe is fighting the player; one dropped after GAIN_HINT_PATIENCE or once its window has been opened.
+func _gain_hint_tick(player: Player) -> void:
+	if card_page != null and card_page.visible:
+		_gain_opened["card"] = true
+	if world_map_panel != null and world_map_panel.visible:
+		_gain_opened["map"] = true
+	if _gain_hint_wait.is_empty():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	_gain_hint_wait = _gain_hint_wait.filter(func(each: Dictionary) -> bool:
+		return not _gain_opened.has(each["key"]) and now - float(each["since"]) <= GAIN_HINT_PATIENCE)
+	if _gain_hint_wait.is_empty() or player == null:
+		return
+	if (_talk_hint != null and _talk_hint.visible) or _in_fight():
+		return
+	_show_top_hint(str(_gain_hint_wait.pop_front()["words"]))
 
 
 ## One line at the top of the screen for a few seconds (the first-time
