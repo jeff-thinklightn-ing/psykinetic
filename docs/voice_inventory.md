@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3246)
+## Lines in the code (3247)
 
 ### companions (Pip, Wren, Nix) (756)
 
@@ -1246,7 +1246,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | [smooth] by body: %s; swaps %d | `net/smooth_meter.gd` bodies_report() |
 |  | [state] restored: %d keys; %s | `net/snapshot.gd` restored_line() |
 
-### other (render) (221)
+### other (render) (222)
 
 | | Line | Where |
 |---|---|---|
@@ -1379,6 +1379,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s %s kg: %s (+%d%%) | `render/pack_panel.gd` part_words() |
 |  | charges %d of %d | `render/pack_panel.gd` charges_words() |
 |  | Return to %s. | `render/quest_panel.gd` RETURN_WORDS |
+|  | and %d more | `render/quest_panel.gd` MORE_WORDS |
 |  | %s %s %s | `render/remake_section.gd` shown() |
 |  | Shop: nothing for sale | `render/shop_panel.gd` _rebuild() |
 |  | %s %d gold | `render/shop_panel.gd` _rebuild() |
