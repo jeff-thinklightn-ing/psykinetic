@@ -49,6 +49,7 @@ func _ready() -> void:
 	_test_message()
 	_test_sample()
 	_test_lay()
+	_test_rolls()
 	_test_escarpment()
 	_test_soften()
 	_test_curves()
@@ -377,6 +378,52 @@ func _test_lay() -> void:
 	var ring: Array = padded["relief"].keys()
 	_check(ring.size() == 25 and Relief.flat(PackedFloat32Array(padded["relief"].values()), Vector2i(25, 1),
 		range(25).map(func(i: int) -> Vector2i: return Vector2i(i, 0)), 0.0), "Relief.pad levels a footprint and its apron (%d cells)" % ring.size())
+
+
+## Rolls (1000): a roll of its own over a rect, the land outside it as without
+## it, more rolling inside it, eased in at its border, walked everywhere.
+func _test_rolls() -> void:
+	print("== Relief.lay rolls ==")
+	var map := LevelMap.new(Vector2i(80, 40))
+	for y in 40:
+		for x in 80:
+			map.set_cell(Vector2i(x, y), "grass")
+	var options := {"base": 10.0, "amplitude": 0.6, "scale": 30.0, "slope": 0.25, "streams": 0}
+	var rect := Rect2i(40, 0, 40, 40)
+	var plain := Relief.lay(map, Rect2i(0, 0, 80, 40), 5, options)
+	var rolled := Relief.lay(map, Rect2i(0, 0, 80, 40), 5, options.merged({"rolls": [{"rect": rect, "amplitude": 4.0, "scale": 16.0, "ease": 8.0}]}))
+	_check(Relief.lay(map, Rect2i(0, 0, 80, 40), 5, options.merged({"rolls": []}))["relief"] == plain["relief"], "no rolls: the land as before")
+	var from_json := Relief.lay(map, Rect2i(0, 0, 80, 40), 5, options.merged({"rolls": [{"rect": [40, 0, 40, 40], "amplitude": 4.0, "scale": 16.0, "ease": 8.0}]}))
+	_check(from_json["relief"] == rolled["relief"], "a rect written [x, y, w, h], as a JSON row writes it, rolls the same as the Rect2i")
+	# Outside the rect and beyond the slope limit's reach from it, the land as without the roll.
+	var same := true
+	for at: Vector2i in plain["relief"]:
+		if at.x < 24 and not is_equal_approx(float(plain["relief"][at]), float(rolled["relief"][at])):
+			same = false
+	_check(same, "west of the rect (beyond the slope's reach of it) the land as without the roll")
+	var spread := func(laid: Dictionary, x0: int, x1: int) -> float:
+		var low := INF
+		var high := -INF
+		for at: Vector2i in laid["relief"]:
+			if at.x >= x0 and at.x < x1 and at.y >= 8 and at.y < 32:
+				low = minf(low, float(laid["relief"][at]))
+				high = maxf(high, float(laid["relief"][at]))
+		return high - low
+	var inside: float = spread.call(rolled, 52, 72)
+	var outside: float = spread.call(rolled, 4, 24)
+	_check(inside > 2.5 * outside and inside > 1.5, "the rect rolls more than the rest (%.2f m inside, %.2f m outside)" % [inside, outside])
+	var stray := 0
+	var border := 0.0
+	for at: Vector2i in rolled["relief"]:
+		for step: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+			if rolled["relief"].has(at + step):
+				var rise := absf(float(rolled["relief"][at + step]) - float(rolled["relief"][at]))
+				if Relief.cliff_between(0.0, rise):
+					stray += 1
+				if at.x == 39 and step == Vector2i(1, 0):
+					border = maxf(border, rise)
+	_check(stray == 0, "walked everywhere (%d cliffs)" % stray)
+	_check(border <= 0.25 + 0.001, "no seam at the rect's edge (the most a step rises across it: %.3f m)" % border)
 
 
 ## An escarpment (525 amended (2)): a face down its line, its long back

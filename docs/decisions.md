@@ -65983,3 +65983,21 @@ Client3D draws a kind's inner walls in its own wall set and to its eaves, as its
 first joined look drew the vestry's wall in the zone's brick. A view_test row (view_world_test's half): the
 vestry's three inner edges in the temple's set, its eaves high, its door a doorway.
 Protocol unchanged; no new class_name; levels/buildings.json changed (two sizes no level lays yet).
+## 1000. Relief.lay "rolls": the land rolling more in one part of a level than the rest (terrain; the coordinator's ruling on maps' TASK 98 list, 2026-12-21)
+
+The Wilds re-laid (maps, TASK 98) wants the east rolling while the north climbs, the river lies in its valley and
+the south falls to the pond. Relief.lay's roll was one amplitude and scale for the whole area it lays, so a part
+could roll more only by a second lay over its rect, which meets the rest at a seam. The coordinator ruled the
+option built, landing unused by any reachable level (package "the Wilds re-laid").
+- Relief.lay's options take "rolls": [{rect, amplitude, scale, octaves, ease}], rect a Rect2i or [x, y, w, h]
+  as a plan's or a level's JSON row writes it (Relief._roll_rect). Each is a roll of its
+  own (FBM simplex, the lay's seed + 1 + its index; scale and octaves the lay's if not given) added to the lay's
+  roll over its rect, weighted by smoothstep from nothing at the rect's edge to full ease cells in (ROLL_EASE,
+  8). Everything after the sum (ridges, valleys, plateaus, escarpments, pads, the slope cap, rivers) works on it
+  as on the lay's own roll, so it is walked like the rest.
+- No "rolls" lays the same ground as before for the same seed; nothing passes it yet. maps' runner and
+  tools/make_wilds_marks.gd take it as a row when the Wilds are laid again.
+- relief_test (_test_rolls): no rolls is the ground as before; west of a rolled east half the ground is as
+  without it; the rect's middle spreads over 2.5 times the rest's and over 1.5 m; every step walked; no step
+  across the rect's edge over the slope cap.
+No protocol change, no new class_name, no levels/ file.

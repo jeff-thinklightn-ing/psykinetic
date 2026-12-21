@@ -310,6 +310,54 @@ const CREST_REACH := 3
 const KIND_WANDER := 0.04
 
 
+## Relief.lay's "rolls" (1000): how far in from a roll's rect's edges it is
+## at its full amplitude, if its ease is not given.
+const ROLL_EASE := 8.0
+
+
+## Relief.lay's "rolls" made ready: each {rect, amplitude, ease, noise}.
+static func _rolls(options: Dictionary, lay_seed: int, octaves: int, scale: float) -> Array:
+	var out: Array = []
+	var given: Array = options.get("rolls", [])
+	for k in given.size():
+		var entry: Dictionary = given[k]
+		var noise := FastNoiseLite.new()
+		noise.seed = lay_seed + 1 + k
+		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+		noise.fractal_octaves = clampi(int(entry.get("octaves", octaves)), 1, 6)
+		noise.frequency = 1.0 / maxf(4.0, float(entry.get("scale", scale)))
+		out.append({"rect": _roll_rect(entry["rect"]), "amplitude": float(entry.get("amplitude", 0.0)),
+			"ease": maxf(0.0, float(entry.get("ease", ROLL_EASE))), "noise": noise})
+	return out
+
+
+## A roll's rect as given: a Rect2i, or [x, y, w, h] as a plan's or a level's
+## JSON row writes it.
+static func _roll_rect(given: Variant) -> Rect2i:
+	if given is Rect2i:
+		return given
+	if given is Array and (given as Array).size() == 4:
+		var a: Array = given
+		return Rect2i(int(a[0]), int(a[1]), int(a[2]), int(a[3]))
+	push_warning("Relief.lay rolls: a rect is a Rect2i or [x, y, w, h], not %s" % str(given))
+	return Rect2i()
+
+
+## The rolls' height at [param at]: each its noise times its amplitude, eased
+## from nothing at its rect's edge to full ease cells in.
+static func _rolled(rolls: Array, at: Vector2i) -> float:
+	var height := 0.0
+	for roll: Dictionary in rolls:
+		var rect: Rect2i = roll["rect"]
+		if not rect.has_point(at):
+			continue
+		var inside := float(mini(mini(at.x - rect.position.x, rect.end.x - 1 - at.x), mini(at.y - rect.position.y, rect.end.y - 1 - at.y)))
+		var weight := 1.0 if float(roll["ease"]) <= 0.0 else smoothstep(0.0, float(roll["ease"]), inside)
+		height += weight * float(roll["amplitude"]) * (roll["noise"] as FastNoiseLite).get_noise_2d(at.x, at.y)
+	return height
+
+
 ## Hills, valleys and ridges laid over [param rect] of [param map] (a
 ## LevelMap), for the editor's "relief" area fill and the level tools.
 ## [param options]:
@@ -317,6 +365,12 @@ const KIND_WANDER := 0.04
 ## - amplitude (4): how far the roll goes either way of it;
 ## - scale (36): the roll's width in cells;
 ## - octaves (3): the roll's detail (fewer, smoother);
+## - rolls: [{rect: Rect2i or [x, y, w, h], amplitude, scale (the lay's), octaves (the lay's), ease
+##   (ROLL_EASE)}] (1000): a roll of its own over rect added to the lay's, its
+##   own noise (the lay's seed + 1 + its index), full ease cells in from rect's
+##   edges and eased to nothing at them, so the land rolls more in one part of a
+##   level than the rest and meets the rest without a seam; the slope limit
+##   keeps it walked like the rest;
 ## - ridges: [[Vector2i, ...], ...], polylines a ridge runs along, ridge_height
 ##   (amplitude * 1.5) over the roll at its crest, ridge_width (10 cells) out;
 ##   an entry may be {line, height, width} of its own (a knoll: one point);
@@ -417,9 +471,10 @@ static func lay(map: LevelMap, rect: Rect2i, lay_seed: int, options := {}) -> Di
 	var valley_fall := float(options.get("valley_fall", 0.0))
 	var tilt: Vector2 = options.get("tilt", Vector2.ZERO)
 	var middle := Vector2(area.get_center())
+	var rolls := _rolls(options, lay_seed, roll.fractal_octaves, 1.0 / roll.frequency)
 	var heights := {}
 	for at: Vector2i in ground:
-		var height := base + amplitude * roll.get_noise_2d(at.x, at.y) + tilt.dot(Vector2(at) - middle)
+		var height := base + amplitude * roll.get_noise_2d(at.x, at.y) + tilt.dot(Vector2(at) - middle) + _rolled(rolls, at)
 		var crest := 0.0
 		for ridge: Variant in ridges:
 			var line: Array = ridge["line"] if ridge is Dictionary else ridge
