@@ -153,6 +153,17 @@ const PLAYER_TINTS: Array[Color] = [
 	Color(0.35, 0.65, 1.0), Color(0.4, 0.9, 0.45), Color(1.0, 0.85, 0.3), Color(0.95, 0.5, 0.9),
 	Color(0.4, 0.9, 0.9), Color(1.0, 0.6, 0.3), Color(0.75, 0.75, 0.8), Color(0.7, 0.55, 1.0),
 ]
+## The cloth each join colour is dyed (243 amended (2), TASK 103): the tunic of a player whose colour is PLAYER_TINTS[i]
+## is PLAYER_DYES[i], a dye a dyer could make in that colour's family: woad blue, a green, weld yellow, madder red, a
+## deep teal, a russet, undyed linen, a violet-grey; the companion's, COMPANION_DYE, a weathered green-blue. The light
+## clips hard at 1.0 (environment: a face in full noon sun reaches it at about 0.8 sRGB), so no channel of a dye stands
+## over DYE_CAP: the join colours themselves (0.9 to 1.0) drew a tunic as a flat sheet with no form on it. The join
+## colours stay the players' marks (the minimap, the sprite) and what the record keeps; only the cloth is dyed (dye_of).
+const DYE_CAP := 0.8
+const PLAYER_DYES: Array[Color] = [
+	Color(0.30, 0.42, 0.62), Color(0.38, 0.54, 0.30), Color(0.78, 0.66, 0.28), Color(0.64, 0.24, 0.26),
+	Color(0.20, 0.40, 0.42), Color(0.64, 0.42, 0.22), Color(0.76, 0.72, 0.62), Color(0.48, 0.42, 0.58),
+]
 
 ## World pixels the cursor must travel with the right button held before a
 ## shove becomes an aimed toss.
@@ -162,6 +173,25 @@ const TOSS_AIM_LENGTH := 26.0
 ## many tiles of the click point (Euclidean on the ground plane), or nowhere.
 const SNAP_RANGE := 3.0
 const COMPANION_TINT := Color(0.45, 0.95, 0.85)
+const COMPANION_DYE := Color(0.33, 0.56, 0.53)
+
+
+## The cloth a body in [param tint] wears (243 amended (2)): a join colour's dye, the companion's, any other tint (an ally's,
+## a monster drawn as a person) as it is. A tint comes over the wire as 8-bit html, so it is matched within DYE_MATCH.
+static func dye_of(tint: Color) -> Color:
+	if _tint_is(tint, COMPANION_TINT):
+		return COMPANION_DYE
+	for i in PLAYER_TINTS.size():
+		if _tint_is(tint, PLAYER_TINTS[i]):
+			return PLAYER_DYES[i]
+	return tint
+
+
+const DYE_MATCH := 0.01
+
+
+static func _tint_is(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) <= DYE_MATCH and absf(a.g - b.g) <= DYE_MATCH and absf(a.b - b.b) <= DYE_MATCH
 ## What a companion says as she falls.
 const COMPANION_DEATH_LINES: Array[String] = ["Go on... without me.", "I'm sorry.", "Tell them I tried.", "Keep... going."]
 ## Ticks between a player dying and reappearing at a start tile.
@@ -20802,14 +20832,14 @@ func _build_talk() -> void:
 	options_panel.name = "Options"
 	options_panel.visible = false
 	options_panel.dev_keys = func() -> bool: return is_admin or Net.mode == Net.Mode.HOST  # The Testing keys.
-	# The Character preview's tunic: this player's join colour, read where Client3D reads it for the body (the
-	# Sprite's modulate, PLAYER_TINTS by join index); null before a join (or a body freed), the look's own tunic.
+	# The Character preview's tunic: this player's join colour's dye, read where Client3D reads it for the body (the
+	# Sprite's modulate, PLAYER_TINTS by join index, dye_of); null before a join (or a body freed), the look's own tunic.
 	options_panel.own_tunic = func() -> Variant:
 		var me := _local_player()
 		if me == null or not is_instance_valid(me):
 			return null
 		var sprite := me.get_node_or_null("Sprite") as Sprite2D
-		return sprite.modulate if sprite != null and is_instance_valid(sprite) else null
+		return dye_of(sprite.modulate) if sprite != null and is_instance_valid(sprite) else null  # Its cloth (243 amended (2)).
 	options_panel.hints_changed.connect(func(shown: bool) -> void:
 		if hint_panel != null:
 			hint_panel.visible = shown)

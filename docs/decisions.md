@@ -10471,6 +10471,37 @@ view_test: each body, its scene, animated, standing in Idle, upright (head
 over hips over feet), its feet on the ground, its toes where it faces, belt
 and boots on the palette, the tunic in the player's colour; a puppet made
 again when its body changes. Client only; no protocol change of its own.
+
+243 amended (2) (TASK 103, the coordinator's ruling of 2026-12-21 on Jeff's "bad claymation place holders"
+of 11-11 and art_style's "muted and earthy, a few saturated accents"): the clothes show their form, and a
+player's and a companion's cloth is dyed under the light's clip. The light is albedo times light with a hard
+clip at 1.0 (environment: tonemap Linear, exposure 1.0; a face in full noon sun reaches it at about 0.8
+sRGB), and the tunic took the player's join colour itself (`Main.PLAYER_TINTS`, 0.9 to 1.0 in a channel;
+the companion's `COMPANION_TINT`, mint): in Umbrage at noon half the player's tunic stood at full value
+(the median 1.00 from the front, 0.98 three-quarter), a flat sheet on which no shape could show.
+`Main.PLAYER_DYES` gives each join colour a dye a dyer could make in its family (woad blue, a green, weld
+yellow, madder red, a deep teal, a russet, undyed linen, a violet-grey), `COMPANION_DYE` a weathered
+green-blue, every channel at or under `DYE_CAP` (0.8); `Main.dye_of(tint)` is the cloth a tint wears
+(matched within 0.01, since a tint comes over the wire as 8-bit html; any other tint, an ally's or a monster
+drawn as a person, as it is), read by `Client3D._make_model` and the Character window's own tunic. The
+join colours stay what they were everywhere else: the record keeps them, the minimap's marks and the
+sprite show them, and a record saved before needs nothing. With the dyes the clip went from half the tunic
+to none (the scratch read, C:/dev/review/t103_heads/garments_dyes_d1.png); the eight on a body in a row
+in Umbrage at noon, none of any dye's tunic at full value at 0.4 (its medians 0.41 to 0.77), each its own
+hue at 1.0, and at dusk and by lantern at night each still its colour, the russet and the green darkest,
+not mud (C:/dev/review/t103_heads/dyes_e1.png, with Rhea beside the player and the Character window). The shade: `body_build.py`'s
+`cloth_shades` gives each point of the Body's tunic and trousers a multiplier of its tint from its rest
+normal and place (a side's fall, the hem, under the arm, the inner leg, the crotch and the back of the knee
+darker; the shoulders' and the yoke's tops lit; 0.32 to 1.28, linear: art-kit's band 0.6 and lit 1.12 as
+seen), smooth across the faces, in the hairline layer's u (UV2.x, read off a hair cap only; v stays 0 there,
+no root), and `human_body.gdshader` multiplies the tunic and trousers by it, never past white. Flat values
+per face (art-kit's first spec, a band, a seam and a lit yoke) drew dark rectangles on the coarse ring mesh,
+a whole flank one face; crisp seams would need their own face strips in body_gen's rings, not cut. Worn
+pieces in the tunic's tint (a hood, a cloak, armour) are as they were. human_m and human_f rebuilt.
+view_test: the Body carries the shade within its range, no other part anything; every dye a body's cloth
+can take (the players', the companion's, the residents' tunics and trousers, the worn cloth items) at or
+under the cap, so another cannot bring the clip back; each join colour off the wire dresses its dye. Client
+only: protocol unchanged, the server untouched (the tint it sends is the join colour as before).
 ## 389. The sky in words, in one call: DayNight.describe
 
 Voices (companions, residents, the coming npc tree) say the hour, the
