@@ -540,7 +540,7 @@ func _ready() -> void:
 		Net.set_camera_low("--low" in OS.get_cmdline_user_args(), false)
 		if _main._client3d != null:
 			_main._client3d._zoom_to = _main._client3d.LOW_ZOOM_MIN if Net.camera_low else _main._client3d.ZOOM_MIN
-	if scenario in ["drawbacks", "boarking", "boarback", "boarcircle", "hillcat", "shieldcut"]:
+	if scenario in ["drawbacks", "boarking", "boarback", "boarcircle", "hillcat", "shieldcut"] or scenario == "boar" and _walk_cam == "near":
 		# The near low camera, so a blow's gather reads (the coordinator's ask for the reels).
 		if scenario == "drawbacks" and _lunge_windup > 0 and _monster is Monster and not (_monster as Monster).lunge.is_empty():
 			(_monster as Monster).lunge["windup"] = _lunge_windup  # --lunge-windup=<ticks>: a tell not yet on the branch.
@@ -611,6 +611,12 @@ func _process(delta: float) -> void:
 			if other is Companion:
 				_walk_log(view, other as GridEntity, "wren")
 		return
+	if scenario == "boar" and view != null and _walk_cam == "near":
+		# boar --cam=near (the coordinator, 12-20, on playtest's t105 boar): the low camera held at its nearest and,
+		# with --yaw, at that bearing (side on to the boar's run), so its gait reads.
+		if not is_nan(_walk_yaw):
+			view.yaw = _walk_yaw
+		view._zoom_to = view.LOW_ZOOM_MIN
 	if view == null or _player == null or not is_instance_valid(_monster):
 		return
 	var at: Node3D = view._puppets.get(_player.get_instance_id())
@@ -2164,6 +2170,7 @@ func _wild() -> void:
 
 ## A boar in its art (creature.boar, decision 359): grazing, shot from
 ## afar, it turns and charges the hunter, then runs.
+## --cam=near (--yaw=315: side on): the low camera at its nearest, so its gait reads.
 func _boar() -> void:
 	var rows: Array[String] = ["##############################"]
 	for y in 11:
