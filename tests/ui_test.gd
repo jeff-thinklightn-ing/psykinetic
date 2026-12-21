@@ -648,13 +648,16 @@ func _test_context_and_place() -> void:
 		"each line under its group (Moving has LMB and crouch, Fighting the swing, Windows and more reset the room and hide these)")
 	var caps := 0
 	var mice := 0
+	var one_grid := true
 	for column in hints._columns:
-		for box in column.get_children():
-			for kid in (box.get_child(1) as GridContainer).get_children():
-				if kid is UiKeyCap:
-					caps += 1
-					mice += 1 if (kid as UiKeyCap).is_mouse() else 0
+		one_grid = one_grid and column.columns == 2
+		for kid in column.get_children():
+			if kid is UiKeyCap:
+				caps += 1
+				mice += 1 if (kid as UiKeyCap).is_mouse() else 0
 	_check(caps == hints.lines().size() and mice > 0, "a key cap for every line (%d), the mouse's buttons drawn as the mouse (%d)" % [caps, mice])
+	_check(one_grid and hints.theme_type_variation == &"",
+		"each column one grid of two columns (every cap in it one width), the pane the theme's plain one (no variation, no glass)")
 
 
 func _test_talk_no_panel() -> void:
