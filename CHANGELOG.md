@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- With fists or a blade, a click on a foe in reach swings at it even while it is drawing back for a blow of its own (697 amended (2)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 
