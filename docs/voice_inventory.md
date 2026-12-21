@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3243)
+## Lines in the code (3244)
 
 ### companions (Pip, Wren, Nix) (756)
 
@@ -1246,7 +1246,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | [smooth] by body: %s; swaps %d | `net/smooth_meter.gd` bodies_report() |
 |  | [state] restored: %d keys; %s | `net/snapshot.gd` restored_line() |
 
-### other (render) (220)
+### other (render) (221)
 
 | | Line | Where |
 |---|---|---|
@@ -1264,6 +1264,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | regenerate now %s | `render/admin_panel.gd` _regenerate_this() |
 |  | The temple's counter | `render/barter_panel.gd` COUNTER_TITLES |
 |  | The smith's counter | `render/barter_panel.gd` COUNTER_TITLES |
+|  | Nothing you carry can be blessed here. | `render/barter_panel.gd` TEMPLE_BARE_LINE |
 |  | Step closer to trade. | `render/barter_panel.gd` STEP_CLOSER |
 |  | Bought %s for %d gold. | `render/barter_panel.gd` BOUGHT_LINE |
 |  | Sold %s for %d gold. | `render/barter_panel.gd` SOLD_LINE |
