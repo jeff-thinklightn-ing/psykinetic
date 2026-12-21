@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3255)
+## Lines in the code (3257)
 
 ### companions (Pip, Wren, Nix) (756)
 
@@ -827,11 +827,13 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s %s%s. | `sim/companion_card.gd` plain_card() |
 |  | How they met: %s | `sim/companion_card.gd` facts() |
 
-### companions (facts) (7)
+### companions (facts) (9)
 
 | | Line | Where |
 |---|---|---|
 |  | (?i)\\b(does not\|doesn't\|did not\|didn't\|has not\|hasn't\|have not\|haven't\|had not\|cannot\|can't) (know\|knew\|seen\|see\|saw\|met\|meet\|heard of\|recogni[sz]e\\w*\|remember\\w*)\\b\|\\bnever (met\|heard of\|knew)\\b\|\\bunfamiliar\\b\|\\bnot familiar\\b\|\\bnew to her\\b\|\\bwonders? (who\|what)\\b\|\\bwho (that\|he\|she\|they) (is\|was\|are\|were)\\b\|\\bunknown to her\\b | `sim/companion_facts.gd` NOT_KNOWING |
+|  | first saw a you have seen here. | `sim/companion_facts.gd` GARBLED_FIRST_SAW |
+|  | first saw a time in | `sim/companion_facts.gd` GARBLED_FIRST_SAW |
 |  | Also true of you: %s | `sim/companion_facts.gd` prompt_words() |
 |  | You believe, though it may not be so: %s | `sim/companion_facts.gd` prompt_words() |
 |  | True of the world, as she knows it (nothing may go against it): %s | `sim/companion_facts.gd` extract_prompt() |
