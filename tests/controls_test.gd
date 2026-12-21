@@ -72,6 +72,7 @@ func _ready() -> void:
 	_test_free_chase_thrown()  # After it: its throws step World some 250 ticks (an earlier row's downed companion is brought back in them).
 	_test_free_chase_wind_up()  # Last too, for the same reason.
 	_test_free_chase_bent()  # Last too.
+	_test_free_chase_told()  # Last too.
 	_test_free_hitch_arrival()  # Last too: its 75 walks step World (the chase rows' imp came on to him in them).
 
 	print("")
@@ -2760,6 +2761,68 @@ func _test_free_chase_bent() -> void:
 		player.action_order = GridEntity.Order.NONE
 		player.free_view = null
 		_wait_free(player)
+
+
+## 697 amended (2): armed in reach with her order dropped unseen, under a foe's tells laid on her cell 10
+## ticks of every 14 (the digger's stab, combat's fight-endings probe): with fists, a blow 942 never holds,
+## the order goes again after FREE_CHASE_KEEP_TICKS and strikes once. Before, every tell put the resend off
+## FREE_CHASE_GRACE_TICKS more, and no blow came while the tells went on.
+func _test_free_chase_told() -> void:
+	print("\n== 697 amended (2): a dropped order under a foe's steady tells is sent again, with fists ==")
+	var player := _place_player(Vector2i(4, 3))
+	_main._own_wind["until"] = 0
+	_free_start(player)
+	for cell: Vector2i in [Vector2i(5, 3), Vector2i(6, 3), Vector2i(5, 2), Vector2i(5, 4)]:
+		var occupant := World.get_entity_at(cell)
+		if occupant != null and occupant != player:
+			World.despawn(occupant)
+	var imp := _main._spawn({"script": "res://sim/monster.gd", "shape": "capsule", "name": "ToldImp", "tile": Vector2i(5, 3),
+		"props": {"mass": 400.0}}) as Monster
+	imp.sight_range = 0
+	player.hp = player.max_hp
+	player.stamina = player.max_stamina
+	player.stunned_until_tick = 0
+	player.free_halt_until = 0
+	player.next_attack_tick = 0
+	var swings := [0]
+	var on_swung := func(_d: Vector2i) -> void:
+		swings[0] += 1
+	player.swung.connect(on_swung)
+	_free_frames(player, 2)
+	World.command_attack(player, imp)
+	_main._free_chase_start(player, imp)
+	player._clear_action()  # Dropped unseen (as her keys' last step or a bent route's drops it on the server).
+	var start := World.tick
+	var told_at := -100
+	var tells := 0
+	var on_her := 0
+	var struck := -1
+	for frame in 720:
+		if frame % 6 == 0 and World.tick - told_at >= 14:
+			told_at = World.tick
+			if World.telegraph(imp, "stab", Telegraph.line(imp.tile, Vector2(-1, 0), 2.0), 10) > 0:
+				tells += 1
+		_free_frames(player, 1)
+		if frame % 6 == 5:
+			World.step()
+			if _main.told_cells().has(World.struck_cell(player)):
+				on_her += 1
+		if struck < 0 and swings[0] > 0:
+			struck = World.tick
+		if struck >= 0 and World.tick > struck + 20:
+			break
+	player.swung.disconnect(on_swung)
+	_check(tells >= 3 and on_her >= 20 and struck >= 0 and struck - start <= Main.FREE_CHASE_KEEP_TICKS + Main.FREE_CHASE_GRACE_TICKS + 4
+			and swings[0] == 1 and _main._free["chase"] == null,
+			"armed in reach, her order dropped, %d tells on her cell (%d ticks told of %d): struck at %d ticks (%d swing), the chase over" % [
+			tells, on_her, World.tick - start, struck - start if struck >= 0 else -1, swings[0]])
+	if is_instance_valid(imp) and imp.spawned:
+		World.despawn(imp)
+	_main._free["chase"] = null
+	_main._free["path"] = []
+	player.action_order = GridEntity.Order.NONE
+	player.free_view = null
+	_wait_free(player)
 
 
 ## A chase with the axe on a heavy foe at (6, 3), in reach after a step; [param ready_in] ticks

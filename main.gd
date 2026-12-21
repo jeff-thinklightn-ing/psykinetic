@@ -4414,10 +4414,15 @@ func _free_chase(player: Player, at: Vector2) -> void:
 		# either ends (the server lets the blow go on the tick it ends; its swing or wind-up must have
 		# reached here first). Then at once if her wind-up was given up (owed), else after
 		# FREE_CHASE_KEEP_TICKS: one dropped unseen (the Lenovo's try 5 on v0.1.244).
+		# 697 amended (2): the told cell holds a resend only where 942 can hold her order, a wind-up
+		# (World.red_holds_order); an ordinary blow the server never holds under a tell, and a digger
+		# telling 10 ticks of every 14 kept a dropped order from ever being sent again (combat's probe:
+		# 7 s in reach, five stabs taken, no blow).
 		_free["chase_armed"] = true
 		_free["chase_tile"] = NONE
 		_free["path"] = []
-		if winding or held or told_cells().has(World.struck_cell(player)):
+		var red := told_cells().has(World.struck_cell(player)) and World.blow_of(player, GridEntity.Order.ATTACK, target) == &"wind_up"
+		if winding or held or red:
 			_free["chase_quiet_until"] = World.tick + 1 + FREE_CHASE_GRACE_TICKS  # Counted from the first tick it is over.
 			return
 		if World.tick >= int(_free.get("chase_quiet_until", 0)) and (_free.get("chase_owed", false) or kept >= FREE_CHASE_KEEP_TICKS):
