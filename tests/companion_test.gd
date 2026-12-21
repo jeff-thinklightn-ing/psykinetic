@@ -1334,10 +1334,17 @@ func _test_quiet_after_minor() -> void:
 	_check(not "The fight is over, and you have said nothing since." in mind.triggers("voice"), "and nothing after it")
 	mind.clear()
 	pet._kinds_seen.erase("imp")
+	pet.grown.facts = pet.grown.facts.filter(func(entry: Dictionary) -> bool: return not "first saw" in str(entry["text"]))
 	imp = _spawn_imp(Vector2i(4, 1))
 	World.step()
 	_check(mind.triggers("voice").size() == 1 and "The imp came into sight, the first you have seen here." in mind.triggers("voice")[0],
 			"a kind she has not seen this run: her voice, as she refers to it (voice, 112 amended (1)) (%s)" % [mind.triggers("voice")])
+	# 294 amended (2), from the coordinator's town-words look: her "first saw" fact by the kind's word; on main it read
+	# "<her name> first saw a you have seen here. in <place>." (the sentence cut at "the first ... you have").
+	var saw: Array = pet.grown.facts.filter(func(entry: Dictionary) -> bool: return "first saw" in str(entry["text"])).map(
+		func(entry: Dictionary) -> String: return str(entry["text"]))
+	_check(saw.size() == 1 and "%s first saw an imp in " % Companion._name_of(pet) in str(saw[0]) and not "you have seen" in str(saw[0]),
+		"its fact: first saw an imp, by the kind's word (%s)" % [saw])
 	mind.clear()
 	pet._kinds_seen.erase("imp")
 	World.despawn(imp)
@@ -1347,6 +1354,15 @@ func _test_quiet_after_minor() -> void:
 	World.step()
 	_check(mind.triggers("voice").size() == 1 and "Nib came into sight, the first imp you have seen here." in mind.triggers("voice")[0],
 			"one with a given name: by it and its kind (%s)" % [mind.triggers("voice")])
+	# A record that carries the old parse's facts: those two forms dropped at its load, a real one kept, a count only.
+	var was_dropped := CompanionFacts.garbled_dropped
+	var loaded := CompanionFacts.from_record([
+		{"id": "f1", "text": "Wren first saw a you have seen here. in The Wilds.", "from": "event"},
+		{"id": "f2", "text": "Wren first saw a time in The Wilds.", "from": "event"},
+		{"id": "f3", "text": "Wren first saw an imp in The Wilds.", "from": "event"}], [])
+	_check(loaded.facts.size() == 1 and str(loaded.facts[0]["text"]) == "Wren first saw an imp in The Wilds."
+		and CompanionFacts.garbled_dropped == was_dropped + 2, "the old parse's two forms dropped at a record's load, the real one kept (%s; dropped %d)" % [
+		loaded.facts, CompanionFacts.garbled_dropped - was_dropped])
 	World.despawn(imp)
 	pet.mind = ScriptedMind.new()
 	_settle(pet)

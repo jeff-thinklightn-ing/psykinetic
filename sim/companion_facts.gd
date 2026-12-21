@@ -33,6 +33,11 @@ nothing else: {"facts": ["<the history>"]}."""
 ## lore, and "she does not know what a stag is" a belief): dropped when
 ## proposed in talk and when her record loads (talk entries only).
 const NOT_KNOWING := "(?i)\\b(does not|doesn't|did not|didn't|has not|hasn't|have not|haven't|had not|cannot|can't) (know|knew|seen|see|saw|met|meet|heard of|recogni[sz]e\\w*|remember\\w*)\\b|\\bnever (met|heard of|knew)\\b|\\bunfamiliar\\b|\\bnot familiar\\b|\\bnew to her\\b|\\bwonders? (who|what)\\b|\\bwho (that|he|she|they) (is|was|are|were)\\b|\\bunknown to her\\b"
+## Her "first saw" facts as the old parse wrote them (294 amended (2)): the unnamed form's "first saw a you have
+## seen here." and the one-of-a-kind form's "first saw a time in"; dropped when her record loads (event entries only).
+const GARBLED_FIRST_SAW: Array[String] = ["first saw a you have seen here.", "first saw a time in "]
+## How many such entries the loads of this run dropped (a count, never who).
+static var garbled_dropped := 0
 ## Most a call may add, and the longest an entry is.
 const PER_CALL := 4
 const ENTRY_MAX := 200
@@ -68,6 +73,10 @@ static func _entries(saved: Variant) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if saved is Array:
 		for entry: Variant in saved:
+			if entry is Dictionary and str(entry.get("from", "talk")) == "event" and GARBLED_FIRST_SAW.any(func(form: String) -> bool:
+					return form in str(entry.get("text", ""))):
+				garbled_dropped += 1
+				continue
 			if entry is Dictionary and str(entry.get("text", "")) != "" and not (str(entry.get("from", "talk")) == "talk" and not_knowing(str(entry["text"]))):
 				out.append({"id": str(entry.get("id", "")), "text": str(entry["text"]), "from": str(entry.get("from", "talk")),
 					"when": int(entry.get("when", 0)), "player": str(entry.get("player", ""))})

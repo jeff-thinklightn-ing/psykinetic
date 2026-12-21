@@ -4014,6 +4014,7 @@ func _watch() -> void:
 	if fight:
 		_fight_note_foes()
 	var new_kind := ""
+	var new_word := ""  # Its kind's word, for her "first saw" fact (never parsed back out of new_kind's sentence).
 	var threats: Array[String] = []
 	var arrivals: Array[String] = []
 	var danger := ""
@@ -4031,6 +4032,7 @@ func _watch() -> void:
 				# into sight, the first time you have seen it here"), else as she
 				# refers to it ("An orc came into sight, the first you have seen here").
 				var word := World.kind_word(kind_of(entity))
+				new_word = word
 				if word.begins_with("the "):
 					new_kind = "%s came into sight, the first time you have seen it here." % refer(entity, true)
 				elif not (entity as Monster).given_name.is_empty():
@@ -4087,9 +4089,10 @@ func _watch() -> void:
 	elif not new_kind.is_empty() and not lapsing and _lapsed_from.is_empty() and stalking() == null:
 		_ask_voice(new_kind)
 	if not new_kind.is_empty():
-		var kind := new_kind.get_slice("the first ", 1).get_slice(" you have", 0)
-		if not grown.facts.any(func(entry: Dictionary) -> bool: return ("first saw %s" % _a(kind)) in str(entry["text"])):
-			note_fact("%s first saw %s in %s." % [_name_of(self), _a(kind), _place_words()])
+		# 294 amended (2): the kind's word, not new_kind cut at "the first ... you have" (only the given-name form has a
+		# kind there: "An imp came into sight, the first you have seen here." gave "first saw a you have seen here.").
+		if not new_word.is_empty() and not grown.facts.any(func(entry: Dictionary) -> bool: return ("first saw %s" % _a(new_word)) in str(entry["text"])):
+			note_fact("%s first saw %s in %s." % [_name_of(self), _a(new_word), _place_words()])
 	elif had_deaths and deaths.is_empty():
 		_log({"kind": "voice", "companion": _name_of(self), "trigger": " ".join(dead_names),
 			"outcome": "not asked", "note": "nothing new: a monster's death, not big, not the first of its kind, not the last"})
