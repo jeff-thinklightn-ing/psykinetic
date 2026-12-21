@@ -928,6 +928,11 @@ func _shader_const(code: String, name: String) -> float:
 	return float(found.get_string(1)) if found != null else NAN
 
 
+## The clothes' values (TASK 103): off a hair cap the Body's UV2 u is its tint's multiplier less 1, one of body_build.py's
+## GARMENT_VALUES (band 0.32, seam 0.17, lit 1.28), and v 0 (no root); every other face (0, 0).
+const GARMENT_SHADES: Array[float] = [-0.68, -0.83, 0.28]
+
+
 func _test_hair_root() -> void:
 	print("
 == the hair's darker root: the hairline in UV2 on the hair caps alone (419 amended (12)) ==")
@@ -939,6 +944,7 @@ func _test_hair_root() -> void:
 		var skeleton := body.get_parent() as Skeleton3D
 		var head := skeleton.get_bone_global_rest(skeleton.find_bone("Head")).origin
 		var others: Array = []
+		var garb := {}
 		for node in model.find_children("*", "MeshInstance3D", true, false):
 			var mi := node as MeshInstance3D
 			var on := 0
@@ -965,6 +971,8 @@ func _test_hair_root() -> void:
 							brow_line += 1
 					elif at.is_zero_approx():
 						off += 1
+					elif String(mi.name) == "Body" and is_zero_approx(at.y) and GARMENT_SHADES.any(func(v: float) -> bool: return is_equal_approx(at.x, v)):
+						garb[at.x] = int(garb.get(at.x, 0)) + 1
 					else:
 						bad += 1
 			if String(mi.name) in ["Hair_Cropped", "Hair_Bound"]:
@@ -978,6 +986,8 @@ func _test_hair_root() -> void:
 			elif on > 0 or bad > 0:
 				others.append("%s %d/%d" % [mi.name, on, bad])
 		_check(others.is_empty(), "%s: no root on any other part (a beard, the bun, the tail, a hood, a hat, the body) %s" % [build[0], others])
+		_check(GARMENT_SHADES.all(func(v: float) -> bool: return garb.keys().any(func(k: float) -> bool: return is_equal_approx(k, v))),
+			"%s: the Body's clothes carry their values in UV2 u off the caps, band, seam and lit (%s)" % [build[0], garb])
 		model.free()
 
 
