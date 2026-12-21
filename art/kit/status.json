@@ -2868,8 +2868,8 @@
 			"type": "mesh",
 			"kind": "cell",
 			"category": "far",
-			"size": "30.2 x 20.39 x 21.22",
-			"budget": 2200
+			"size": "32.36 x 20.34 x 23.9",
+			"budget": 10000
 		},
 		{
 			"slot": "far.tower",

@@ -30,7 +30,12 @@ for mat in list(bpy.data.materials):
         else:
             print("export_slot: material %s folded onto palette" % mat.name)
             mat.user_remap(palette)
+# A slot whose scene says "vertex_colour" (far.castle: its tone for the far material, TASK 99) exports its active
+# colour attribute as COLOR_0; the exporter's default (the material's) writes a white COLOR_0 and the tone as
+# COLOR_1, which Godot does not read as COLOR. Every other slot exports as before.
+colours = {"export_vertex_color": "ACTIVE"} if bpy.context.scene.get("vertex_colour") else {}
 bpy.ops.export_scene.gltf(
+    **colours,
     filepath=out,
     export_format="GLB",
     export_yup=True,
