@@ -231,6 +231,9 @@ echo "wait 1.8 0" >"$L/0000000000000000003-early-$alive"
 out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 7 ] && printf '%s' "$out" | grep -q "behind early's job"; echo $?) "a job waiting ahead: first come ($code)"
 rm -f "$L/0000000000000000003-early-$alive"
+# Its start owed only in its first minute: the rows above can take more than that on a busy PC (12-20: 24 minutes a run).
+now=$(date +%s)
+echo "run 1.8 $now" >"$L/0000000000000000001-other-$alive"
 out="$(saturn mine "$headtree" "floor=0;mem=11;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 7 ] && printf '%s' "$out" | grep -q "11 GB free less 1.8 owed is under 1.8 + 8"; echo $?) "short of memory, a start's estimate owed: waits ($code: $(printf '%s' "$out" | grep waits))"
 rm -f "$L/"*
@@ -424,6 +427,21 @@ echo "run 4 $now" >"$L/0000000000000000001-shot-$alive"
 out="$(shot pic "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
 check $([ $code = 7 ] && printf '%s' "$out" | grep -q "shot's own other job runs" && ! printf '%s' "$out" | grep -q "ran in"; echo $?) \
 	"another picture run runs: waits, one at a time ($code)"
+# TASK 109 A: a picture run waiting on another picture run holds nobody behind it, and keeps its place.
+echo "wait 4 0" >"$L/0000000000000000002-shot-$alive"
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ] && ! printf '%s' "$out" | grep -q "behind shot's job" && [ -f "$L/0000000000000000002-shot-$alive" ]; echo $?) \
+	"a picture run waiting on a picture run: the scene behind it passes it ($code: $(printf '%s' "$out" | grep waits))"
+out="$(shot pic "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "shot's own other job runs" && ! printf '%s' "$out" | grep -q "ran in"; echo $?) \
+	"a second picture run behind it still waits, one at a time ($code)"
+rm -f "$L/0000000000000000001-shot-$alive"
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "behind shot's job"; echo $?) \
+	"no picture run running: the waiting one keeps its place, first come ($code)"
+rm -f "$L/0000000000000000002-shot-$alive"
+now=$(date +%s)
+echo "run 4 $now" >"$L/0000000000000000001-shot-$alive"
 echo "run 1.8 $now" >"$L/0000000000000000002-other-$alive"
 out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 7 ] && printf '%s' "$out" | grep -q "2 jobs run, 2 at most"; echo $?) "a picture run counts in the two at once: a scene waits ($code)"

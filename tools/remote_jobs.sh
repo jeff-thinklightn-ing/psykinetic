@@ -39,6 +39,7 @@
 # time, as one job a tree), SHOT_GB its estimate, counted in the two at once; it never starts
 # while a landing holds ~/land/.busy, and its 15 minutes waited out it is refused (exit 7: a
 # picture has no "here"). It runs in this job's own session, so a lost connection stops it whole.
+# A picture run waiting while another runs is passed by the jobs behind it, keeping its place.
 set -u
 
 HOST="${PSYKINETIC_REMOTE_HOST:-jequig@saturn}"
@@ -299,20 +300,30 @@ available_gb() {
 # Admits this job (its ticket to "run") or prints why it waits.
 admit() {
 	lock_ledger
-	first=""; running=0; owed=0; same=""; used=" "; now=$(date +%s)
+	first=""; running=0; owed=0; same=""; used=" "; now=$(date +%s); waiting=""; shot_runs=""
 	for each in $(ls "$LEDGER" 2>/dev/null | sort); do
 		pid="${each##*-}"
 		if ! kill -0 "$pid" 2>/dev/null; then rm -f "$LEDGER/$each"; continue; fi
 		read -r state gb since slot <"$LEDGER/$each" 2>/dev/null || continue
+		rest="${each#*-}"
 		if [ "$state" = run ]; then
 			running=$(( running + 1 ))
 			used="$used${slot:-} "
-			rest="${each#*-}"
 			[ "${rest%-*}" = "$tree" ] && same=1
+			[ "${rest%-*}" = shot ] && shot_runs=1
 			[ $(( now - since )) -lt 60 ] && owed="$(awk -v a="$owed" -v b="$gb" 'BEGIN { print a + b }')"
-		elif [ -z "$first" ]; then
-			first="$each"
+		else
+			waiting="$waiting $each"
 		fi
+	done
+	# First come; but a picture run waiting while another picture run runs cannot start whatever
+	# else stands, so the jobs behind it pass it and it keeps its place (TASK 109 A: three scenes
+	# sat behind a waiting picture run, 12-20, a slot and 23 GB free).
+	for each in $waiting; do
+		rest="${each#*-}"
+		[ -n "$shot_runs" ] && [ "${rest%-*}" = shot ] && [ "$LEDGER/$each" != "$ticket" ] && continue
+		first="$each"
+		break
 	done
 	why=""
 	if [ -d "$HOME/land/.busy" ]; then
