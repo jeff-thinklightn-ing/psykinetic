@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Towns: by day Rolf's stall in Umbrage's square sets out the kinds of goods it sells, blades, arrows and a folded cloak on the counter, with a buckler, a pick, a rod, a spear, a bow and an axe hung or stood about it; at night they are taken in (995).
 - The Wilds: the castle on the skyline north of Umbrage is a broken old fortress, its walls, corner towers, gatehouse and tall keep growing steadily as you walk toward it and holding their size as you zoom or turn, and it stays in sight from the Foothills (991).
 - The quest card lists what is still to do first and what is done after, and when there are more than it holds, says how many more (862 amended (2)).
 - Companions: your companion sets off with you as you start walking, unless keeping a distance from you, hanging back or walking apart (485 amended (9)).

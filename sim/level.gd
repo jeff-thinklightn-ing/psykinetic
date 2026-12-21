@@ -492,6 +492,8 @@ const STOREY := 3.0
 ## The sides a kind's door names, in its own frame (front +y).
 const DOOR_SIDES := {"N": Vector2i(0, -1), "S": Vector2i(0, 1), "E": Vector2i(1, 0), "W": Vector2i(-1, 0)}
 static var _kinds := {}
+## levels/buildings.json's "stall_wares" (995), read once.
+static var _stall_wares := {}
 ## A building's facing (the side its front is on) when level.json gives none.
 const BUILDING_FACING := Vector2i(0, 1)
 ## The region of a level that names none (region_of).
@@ -4199,6 +4201,30 @@ static func building_rect(entry: Variant) -> Variant:
 	if at == null or size == null:
 		return null
 	return Rect2i(at, size if building_facing(entry).x == 0 else Vector2i(size.y, size.x))
+
+
+## levels/buildings.json's "stall_wares" (995): set name -> [{item, at: Vector3 (the stall's own frame), lay ("flat" or
+## "upright"), turn, tilt (degrees)}], what a market stall's keeper lays on its counter (its "_" says the form); a piece
+## with no item or no three-number at is said and left out, a lay of neither as "upright".
+static func stall_wares() -> Dictionary:
+	if _stall_wares.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(KINDS_FILE))
+		var given: Variant = parsed.get("stall_wares", {}) if parsed is Dictionary else {}
+		for set_name: String in (given as Dictionary if given is Dictionary else {}):
+			if set_name == "_" or not given[set_name] is Array:
+				continue
+			var pieces: Array[Dictionary] = []
+			for piece: Variant in given[set_name]:
+				var at: Variant = piece.get("at") if piece is Dictionary else null
+				if not piece is Dictionary or str(piece.get("item", "")).is_empty() or not at is Array or (at as Array).size() != 3 \
+						or not (at as Array).all(func(n: Variant) -> bool: return n is float or n is int):
+					push_error("Level: stall_wares %s's piece %s has no item or no [x, y, z] at: left out" % [set_name, piece])
+					continue
+				pieces.append({"item": str(piece["item"]), "at": Vector3(float(at[0]), float(at[1]), float(at[2])),
+					"lay": "flat" if str(piece.get("lay", "")) == "flat" else "upright", "turn": float(piece.get("turn", 0.0)),
+					"tilt": float(piece.get("tilt", 0.0))})
+			_stall_wares[set_name] = pieces
+	return _stall_wares
 
 
 ## levels/buildings.json's kinds (decision 488), read once.

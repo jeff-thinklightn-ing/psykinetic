@@ -69,5 +69,22 @@
 			"large": {"blocks": [[0, 0, 8, 8, "main"]], "doors": [], "open": [[0, 7, "S"], [1, 7, "S"], [2, 7, "S"], [3, 7, "S"], [4, 7, "S"], [5, 7, "S"], [6, 7, "S"], [7, 7, "S"], [0, 0, "W"], [0, 1, "W"], [0, 2, "W"], [0, 3, "W"], [0, 4, "W"], [0, 5, "W"], [0, 6, "W"], [0, 7, "W"], [7, 0, "E"], [7, 1, "E"], [7, 2, "E"], [7, 3, "E"], [7, 4, "E"], [7, 5, "E"], [7, 6, "E"], [7, 7, "E"], [0, 0, "N"], [1, 0, "N"], [2, 0, "N"], [3, 0, "N"], [4, 0, "N"], [5, 0, "N"], [6, 0, "N"], [7, 0, "N"]]}}},
 		"tower_room": {"stage": "set", "plot": "S", "words": "the old tower's last roofed room", "wall_set": "castle", "floor_set": "stone", "sizes": {
 			"small": {"blocks": [[0, 0, 6, 6, "main"]], "doors": [[2, 5, "S"]]}}}
+	},
+	"stall_wares": {
+		"_": "995: what a market stall's keeper lays on its counter by day (Client3D.set_stall_wares, Main.stall_keepers), by set name: \"vendor\" the starter vendor's (economy.json vendor.stall). The kinds the keeper sells, not live stock. Each piece an item's own model (its \"art\", else item.<id>), drawn only (no pick, no solid). at: [x, y, z] in building.market_stall's own frame (x along the counter, -0.9..0.9; +z its front, the counter -0.5..0.5; y the floor 0, the counter's top 0.88), where the piece's box sits: its middle over x, z and its foot at y. lay: flat (its length along the counter, as art-kit's ware sockets of 2026-11-12) or upright (as it is drawn); turn: degrees about up, anticlockwise from above; tilt: degrees its top leans back (-z), after the turn. The long pieces stand at the front posts and the ends, to read from the playing zoom; the flat ones lie inside the counter's top.",
+		"vendor": [
+			{"item": "fishing_rod", "at": [-0.95, 0.0, 0.45], "lay": "upright", "tilt": -4},
+			{"item": "spear", "at": [0.95, 0.0, 0.45], "lay": "upright", "tilt": -4},
+			{"item": "bow", "at": [-0.97, 0.0, 0.0], "lay": "upright", "turn": 90, "tilt": -6},
+			{"item": "battle_axe", "at": [0.97, 0.0, 0.0], "lay": "upright", "turn": -90, "tilt": -6},
+			{"item": "pick", "at": [-0.6, 0.0, 0.71], "lay": "upright", "tilt": 7},
+			{"item": "buckler", "at": [0.0, 0.3, 0.6], "lay": "upright", "tilt": -6},
+			{"item": "sword", "at": [-0.42, 0.88, 0.33], "lay": "flat", "turn": 3},
+			{"item": "arrows", "at": [0.45, 0.88, 0.33], "lay": "flat", "turn": -4},
+			{"item": "hammer", "at": [-0.5, 0.88, -0.05], "lay": "flat", "turn": -6},
+			{"item": "dagger", "at": [0.02, 0.88, -0.05], "lay": "flat", "turn": 8},
+			{"item": "knife", "at": [0.28, 0.88, -0.05], "lay": "flat", "turn": -5},
+			{"item": "cloak", "at": [0.66, 0.88, -0.1], "lay": "upright", "turn": 10}
+		]
 	}
 }

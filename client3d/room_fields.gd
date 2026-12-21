@@ -476,6 +476,8 @@ const ROOM: Array[StringName] = [
 	&"_skylights",
 	&"_solid_cells",
 	&"_stall_lamps",
+	&"_stall_wares",
+	&"_stalls",
 	&"_stand_at",
 	&"_state_walls",
 	&"_stone_opaque",

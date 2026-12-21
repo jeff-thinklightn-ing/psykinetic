@@ -34,6 +34,7 @@ func _ready() -> void:
 	_test_admin_move()
 	_test_solid()
 	_test_home_for()
+	_test_stall_wares()
 	_test_forest()
 	_test_buildings()
 	_test_field()
@@ -2366,6 +2367,35 @@ func _test_admin_move() -> void:
 	_check(_main._walkable_near(far, Vector2i(0, 0)) == World.NO_CELL and _main._walkable_near(far, Vector2i(14, 15)) == Vector2i(20, 20),
 		"nothing walkable within %d: none (refused); within it, the nearest floor" % _main.MOVE_REACH)
 	_main.load_map("test_room")
+
+
+## A market stall's wares (995): buildings.json's "vendor" set read whole, every ware an item with its own art, the flat
+## ones on the counter's top inside it, the rest within the stall's cell or a hand beyond; the wilds' keepers the starter
+## vendor's stall alone (the pedlar's bare), a place's own "wares" its set, no stall place none.
+func _test_stall_wares() -> void:
+	print("\n== a market stall's wares by its keeper (995) ==")
+	var pieces: Array = Level.stall_wares().get("vendor", [])
+	var bad: Array = []
+	for piece: Dictionary in pieces:
+		var at: Vector3 = piece["at"]
+		var art := str(Items.def(str(piece["item"])).get("art", "item." + str(piece["item"])))
+		var on_top: bool = piece["lay"] != "flat" or (is_equal_approx(at.y, 0.88) and absf(at.x) <= 0.9 and absf(at.z) <= 0.5)
+		if Items.def(str(piece["item"])).is_empty() or not ArtKit.has(art) or not on_top or absf(at.x) > 1.0 or absf(at.z) > 0.75:
+			bad.append(piece)
+	_check(pieces.size() == 12 and bad.is_empty() and not Level.stall_wares().has("_")
+		and pieces.slice(0, 4).all(func(p: Dictionary) -> bool: return p["lay"] == "upright" and is_zero_approx((p["at"] as Vector3).y)),
+		"the vendor's set: 12 wares, each an item with its art, the flat ones on the counter's top, the long ones first on the floor (bad %s)" % [bad])
+	var sold: Array = (Production.read_rules(Economy.PATH).get("vendor", {}).get("wares", []) as Array).map(func(w: Dictionary) -> String: return str(w.get("item", "")))
+	var unsold := pieces.filter(func(p: Dictionary) -> bool: return not sold.has(str(p["item"])))
+	_check(not pieces.is_empty() and unsold.is_empty(), "every ware of the vendor's set a thing the vendor sells (economy.json's vendor.wares; not sold %s)" % [unsold.map(func(p: Dictionary) -> String: return str(p["item"]))])
+	var wilds := Level.load_level("wilds")
+	var vendor: Dictionary = Production.read_rules(Economy.PATH).get("vendor", {})
+	var keepers := Main.stall_keepers(wilds["places"], "wilds", vendor)
+	var stall_cell: Vector2i = wilds["places"][str(vendor.get("stall", ""))]["cell"]
+	_check(keepers == {stall_cell: "vendor"}, "the wilds' keepers: the starter vendor's stall alone, the pedlar's bare (%s)" % [keepers])
+	_check(Main.stall_keepers(wilds["places"], "hills", vendor).is_empty(), "no vendor's set in a level not one of the vendor's towns")
+	var named := {"a": {"kind": "stall", "cell": Vector2i(4, 5), "wares": "vendor"}, "b": {"kind": "post", "cell": Vector2i(6, 6), "wares": "vendor"}}
+	_check(Main.stall_keepers(named, "x", {}) == {Vector2i(4, 5): "vendor"}, "a stall place's own wares its set; no stall place none")
 
 
 ## A solid building (decision 550): building.mound's footprint is no floor

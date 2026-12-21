@@ -1075,6 +1075,9 @@ const STALL_SLOT := "building.market_stall"
 const STALL_LAMP_HOOK := Vector3(0.245, 1.96, 0.5)
 const STALL_LAMP_ENERGY := 0.8
 const STALL_LAMP_RANGE := 3.5
+## A ware laid flat on a stall's counter (995; art-kit's ware sockets of 2026-11-12): its length (its own +y) along
+## the counter (+x), its own -z up.
+const WARE_FLAT := Basis(Vector3(0.0, 0.0, -1.0), Vector3(1.0, 0.0, 0.0), Vector3(0.0, -1.0, 0.0))
 ## A terrain lantern's light, up from its cell's ground: inside the low
 ## post's lantern (0.79 to 1.015 m) as it was over the code stake.
 const LANTERN_LIGHT_UP := 0.95
@@ -3446,6 +3449,10 @@ var _door_lamps: Dictionary[Vector2i, Node3D] = {}
 ## The stalls' lanterns (782 amended (3)): [its building, its light, its own
 ## pane or null, the piece, its flicker's phase] each.
 var _stall_lamps: Array[Array] = []
+## The market stalls drawn (995): [their building, their node], for their wares.
+var _stalls: Array[Array] = []
+## The stalls' wares (995): [the stall's building, its wares' piece in the room].
+var _stall_wares: Array[Array] = []
 var _night_posts: Array = []
 var _night_stores: Array = []
 ## The tavern hearths' cells (868), burning always.
@@ -9885,6 +9892,8 @@ func _phase_sets() -> void:
 	add_child(_room)
 	_door_lamps.clear()  # Hung again in the new room (782).
 	_stall_lamps.clear()  # And the stalls' (782 amended (3)), freed with the old room.
+	_stalls.clear()  # Their wares (995) with them, laid again by set_stall_wares.
+	_stall_wares.clear()
 	_wall_lamps.clear()  # And the mine's (769 amended (6)).
 	_house_lights.clear()  # And the houses' (489 amended (3)), freed with the old room.
 	_house_seats.clear()  # Their pieces too (489 amended (4)).
@@ -11847,6 +11856,7 @@ func _add_buildings() -> void:
 		_room.add_child(node)
 		if slot == STALL_SLOT:
 			_add_stall_lamp(node, building)
+			_stalls.append([building, node])
 		add_beds(node, building, _elevation(rect.position))
 		if slot == Main.ALTAR_SLOT and int(building.get("variant", 1)) == 1:
 			_add_bier_remains(node, slot)
@@ -13334,6 +13344,13 @@ static func stall_lamp_lit(_stall: Dictionary, hour: float, sun: float) -> bool:
 	return lamp_lit({}, "", hour, sun)
 
 
+## Whether a stall's wares (995) stand out at [param sun] (DayNight's sun, as the lamps take it): while it is up, as its
+## keeper's day at it (residents.json's "vendor", 6 to 18); taken in from sunset the night through, after the lamp is out
+## too (it goes out at LAMP_OUT, the wares stay in).
+static func stall_wares_out(sun: float) -> bool:
+	return sun > 0.0
+
+
 ## A market stall's lantern (782 amended (3)): a piece in the room on the
 ## stall's own frame (not under the stall, whose see-through fade would take
 ## its pane), the posts' lantern under its front rail, its own pane, and its
@@ -13368,11 +13385,88 @@ func _add_stall_lamp(stall: Node3D, building: Dictionary) -> void:
 ## its pane as the town's lanterns' while lit, its art's dull horn out.
 func _light_stall_lamps(hour: float, sun: float) -> void:
 	_stall_lamps = _stall_lamps.filter(func(row: Array) -> bool: return is_instance_valid(row[3]))
+	# The wares (995) out while the sun is up, in the night through (stall_wares_out).
+	_stall_wares = _stall_wares.filter(func(row: Array) -> bool: return is_instance_valid(row[1]))
+	for row: Array in _stall_wares:
+		(row[1] as Node3D).visible = stall_wares_out(sun)
 	for row: Array in _stall_lamps:
 		var lit := stall_lamp_lit(row[0], hour, sun)
 		(row[1] as OmniLight3D).visible = lit
 		if row[2] != null:
 			shade_pane(row[2], pane_energy(LANTERN_ENERGY, day_share(DayNight.light), _outdoor) if lit else 0.0)
+
+
+## The market stalls' wares (995), laid afresh: each stall beside a keeper's place in [param keepers] (Main.stall_keepers:
+## its cell -> a set of Level.stall_wares()) gets that set on its counter, a piece in the room on the stall's own frame
+## (as its lantern, outside the house fade), each ware the item's own model seated by its box (Level.stall_wares' at);
+## a stall with no keeper none. Drawn only: no pick or body under them, so a click across the counter is the keeper's.
+## Out while the sun is up, in the night through (stall_wares_out).
+func set_stall_wares(keepers: Dictionary) -> void:
+	for row: Array in _stall_wares:
+		if is_instance_valid(row[1]):
+			(row[1] as Node3D).queue_free()
+	_stall_wares.clear()
+	for row: Array in _stalls:
+		var building: Dictionary = row[0]
+		var stall := row[1] as Node3D
+		if not is_instance_valid(stall):
+			continue
+		var set_name := ""
+		for cell: Vector2i in keepers:
+			if (building["rect"] as Rect2i).grow(1).has_point(cell):
+				set_name = str(keepers[cell])
+		var pieces: Array = Level.stall_wares().get(set_name, [])
+		if pieces.is_empty():
+			continue
+		var rect: Rect2i = building["rect"]
+		var holder := Node3D.new()
+		holder.name = "StallWares_%d_%d" % [rect.position.x, rect.position.y]
+		holder.transform = stall.transform
+		_room.add_child(holder)
+		for piece: Dictionary in pieces:
+			var ware := ware_piece(piece)
+			if ware != null:
+				holder.add_child(ware)
+		var now := DayNight.now()
+		holder.visible = not stall_lamp_lit(building, DayNight.hour(now), DayNight.elevation(now))
+		_stall_wares.append([building, holder])
+
+
+## One of a stall's wares (995): [param piece] (Level.stall_wares') as the item's own model, laid and turned, its box's
+## middle over at's x and z and its foot at at's y, in the stall's frame; null for an item with no art.
+static func ware_piece(piece: Dictionary) -> Node3D:
+	var item := str(piece["item"])
+	var art := str(Items.def(item).get("art", "item." + item))
+	if not ArtKit.has(art):
+		return null
+	var model := ArtKit.instance(art)
+	var ware := Node3D.new()
+	ware.name = "Ware_" + item
+	ware.add_child(model)
+	model.basis = Basis(Vector3.UP, deg_to_rad(float(piece["turn"]))) * Basis(Vector3.RIGHT, -deg_to_rad(float(piece["tilt"]))) \
+		* (WARE_FLAT if piece["lay"] == "flat" else Basis.IDENTITY)
+	var box := _box_in(model, Transform3D(model.basis, Vector3.ZERO))
+	var at: Vector3 = piece["at"]
+	model.position = Vector3(at.x - box.get_center().x, at.y - box.position.y, at.z - box.get_center().z)
+	return ware
+
+
+## [param node]'s drawn meshes' box, in the frame [param to] puts [param node] in (995's wares; not yet in the tree).
+static func _box_in(node: Node, to: Transform3D) -> AABB:
+	var box := AABB()
+	var first := true
+	var stack: Array = [[node, to]]
+	while not stack.is_empty():
+		var top: Array = stack.pop_back()
+		var each: Node = top[0]
+		var at: Transform3D = top[1]
+		if each is VisualInstance3D:
+			var part: AABB = at * (each as VisualInstance3D).get_aabb()
+			box = part if first else box.merge(part)
+			first = false
+		for child: Node in each.get_children():
+			stack.append([child, at * (child as Node3D).transform if child is Node3D else at])
+	return box
 
 
 ## The stalls' lit lanterns flickered as a lantern (782 amended (3)).

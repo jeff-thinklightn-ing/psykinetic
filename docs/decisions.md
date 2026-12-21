@@ -65853,3 +65853,16 @@ unchanged); with ten more come after, the first sync's owners keep their houses 
 newcomer. Tests: resident_test's `_test_laid_square` and `_test_home_owners`; its `_sync` helper frees the away's beds
 first and the threat section deals the town's beds afresh. Server only: a save key `home_owners` added; protocol
 unchanged; no new class_name; no levels/ file.
+## 995. A market stall's wares on its counter, by its keeper
+
+TASK 98, the coordinator's ruling of 2026-12-20, after playtest's newcomer run on v0.1.265 (S5: "striped awnings over bare counters") and Jeff's "buildings don't have purposes". A stall now shows what its keeper sells. `levels/buildings.json` gains "stall_wares": sets by name, each a list of items with a place on `building.market_stall`'s own frame (`Level.stall_wares`). The places come from art-kit's ware sockets of 2026-11-12, which never reached the exported model, plus the long pieces (the rod, the spear, the bow and the battle axe) standing at the stall's ends by its posts, since those are what read at the playing zoom. Each ware is the item's own model, the one hands and the ground draw, so no new art is needed. It is seated by its own box: flat on the counter's top at 0.88 m, or standing on the floor.
+
+Which stall gets which set is `Main.stall_keepers`: the starter vendor's stall (`economy.json` vendor.stall, in one of its towns) takes "vendor", and a stall place's own "wares" names its set. Every other stall stays bare. That includes the pedlar's: a client cannot tell a pedlar's body from a passer's (a visitor carries no trade), and a dressed stall with nobody to sell from it is worse than a bare one. A presence flag can ride with some later protocol change.
+
+`Client3D.set_stall_wares` lays the wares as one piece in the room on the stall's frame, as its lantern is, outside the house fade. They are drawn only: no pick, no body and no solid cell, so a click across the counter is still the keeper's. They are out while the sun is up, as the keeper's day at the stall (residents.json's "vendor": 6 to 18), and taken in from sunset the night through, after the stall's lamp goes out at `LAMP_OUT` too (`Client3D.stall_wares_out`). The set shows the kinds the keeper sells, not live stock; thinning the counter when a kind runs out is later, with economy's shelf. Main sends the keepers with the night places, on each load and after each rebuild.
+
+Tests:
+- tests/level_test: the set read whole, every ware an item with its art and the flat ones on the counter's top; the wilds' keepers are the vendor's stall alone; a place's own "wares".
+- tests/view_world_test: on the vendor's stall alone, in the room on its frame, the flat ones' feet on the top, no body among them and a ray across the counter meeting none, out by day and in at 19:00.
+
+Client only: protocol unchanged, no level file changed, no new class_name.

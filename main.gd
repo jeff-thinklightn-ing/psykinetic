@@ -5730,6 +5730,25 @@ static func night_places(places: Dictionary) -> Array:
 	return [posts, stores, hearths, rooms]
 
 
+## The market stalls' keepers (995), by the "stall" place each keeps: its cell -> a set of Level.stall_wares(). The
+## starter vendor's stall ([param vendor], economy.json's "vendor": its "stall" key in one of its "towns", this level
+## [param level_name]'s) "vendor"; a stall place's own "wares" names its set. Any other none: the pedlar's stall stays
+## bare, as a client cannot tell a pedlar's body from a passer's (a visitor carries no trade) and a dressed stall with
+## nobody to sell from it is worse than a bare one (the coordinator's ruling, 2026-12-20).
+static func stall_keepers(places: Dictionary, level_name: String, vendor: Dictionary) -> Dictionary:
+	var out := {}
+	for key: String in places:
+		var place: Dictionary = places[key]
+		if str(place.get("kind", "")) != "stall":
+			continue
+		var cell := _place_cell(place, "")
+		if place.has("wares"):
+			out[cell] = str(place["wares"])
+		elif key == str(vendor.get("stall", "")) and "%s/%s" % [level_name, place.get("town", "")] in vendor.get("towns", []):
+			out[cell] = "vendor"
+	return out
+
+
 ## [param place]'s cell named [param field] ([x, y] or a Vector2i), else
 ## its rect's middle, else its cell.
 static func _place_cell(place: Dictionary, field: String) -> Vector2i:
@@ -5772,6 +5791,8 @@ func _show_night_places() -> void:
 		var night := night_places(level.get("places", {}))
 		_client3d.fire_places = fire_places(level.get("places", {}))
 		_client3d.set_night_places(night[0], night[1], night[2], night[3])
+		_client3d.set_stall_wares(stall_keepers(level.get("places", {}), str(level.get("name", "")),
+			Production.read_rules(Economy.PATH).get("vendor", {})))
 
 
 ## Draws the terrain afresh in both views (a map loaded live). A

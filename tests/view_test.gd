@@ -6122,6 +6122,7 @@ func _test_tavern_inside() -> void:
 	_check(tall_rows > 0 and house_rows > 0 and tall_bad.is_empty(),
 			"each lancet's patch the tall shape (%d), every other pane's the house's (%d, the Mughouse's two-storey windows among them; bad %s)" % [tall_rows, house_rows, tall_bad])
 	_test_stall_lamps()
+	_test_stall_wares()
 	var lamp_spot := Client3D.house_lamp_at([[Vector2i(3, 8), Vector2i(0, 1)], [Vector2i(4, 8), Vector2i(0, 1)]],
 		[Vector3(3.0, 0.0, 8.5), Vector3(4.0, 0.0, 8.5)], true)
 	_check(lamp_spot.is_equal_approx(Vector3(3.0 - Client3D.DOOR_LAMP_ASIDE, 0.0, 8.5 + Client3D.DOOR_LAMP_STONE)),
@@ -6850,6 +6851,60 @@ func _test_stall_lamps() -> void:
 	_rig._update_lamps()
 	_check(answers == [true, true, false, false, false, false] and shown == [true, true],
 			"a stall's lantern lit at 19:00 and out at 22:00, by stall_lamp_lit alone, its pane with it; out by day, after LAMP_OUT and before the sun sets (%s; applied %s)" % [answers, shown])
+
+
+## A market stall's wares (995), the wilds built: on the starter vendor's stall alone (the pedlar's bare), a piece in the
+## room on the stall's own frame (never under the stall), each ware of buildings.json's set its item's model, the flat
+## ones' feet on the counter's top; no pick or body among them, so a ray across the counter to the keeper meets none of
+## them; shown by day, taken in at 19:00 with the lamp lit and kept in after it is out (23:00, 03:00).
+func _test_stall_wares() -> void:
+	# The rig draws the wilds while this test's Main holds its own room: the wilds' keepers as Main finds them on entering it.
+	var stalls_keeper := Main.stall_keepers(Level.load_level("wilds")["places"], "wilds", Production.read_rules(Economy.PATH).get("vendor", {}))
+	_rig.set_stall_wares(stalls_keeper)
+	var rows: Array = _rig._stall_wares
+	var holder: Node3D = rows[0][1] if rows.size() == 1 else null
+	var stall: Node3D = null
+	for row: Array in _rig._stalls:
+		if rows.size() == 1 and row[0] == rows[0][0]:
+			stall = row[1]
+	var want: Array = Level.stall_wares().get("vendor", [])
+	var feet_bad: Array = []
+	if holder != null:
+		for i in mini(want.size(), holder.get_child_count()):
+			var ware := holder.get_child(i) as Node3D
+			var box := Client3D._box_in(ware.get_child(0), ware.get_child(0).transform)
+			if want[i]["lay"] == "flat" and (not is_equal_approx(snappedf(box.position.y, 0.001), 0.88) or absf(box.position.x) > 0.9
+					or absf(box.end.x) > 0.9 or absf(box.position.z) > 0.5 or absf(box.end.z) > 0.5):
+				feet_bad.append([ware.name, box.position.y])
+	_check(holder != null and stall != null and holder.get_parent() == _rig._room and not stall.is_ancestor_of(holder)
+		and holder.transform.is_equal_approx(stall.transform) and holder.get_child_count() == want.size() and feet_bad.is_empty()
+		and stalls_keeper.size() == 1 and _rig._stalls.size() == 2,
+		"the wilds' wares on the vendor's stall alone (of %d stalls), in the room on its frame, %d wares, the flat ones on the counter's top and inside it (rows %d; bad %s; keepers %s)"
+		% [_rig._stalls.size(), want.size(), rows.size(), feet_bad, stalls_keeper])
+	if holder == null:
+		return
+	var bodies := holder.find_children("*", "CollisionObject3D", true, false)
+	# A ray across the counter, as a click from the square on its keeper behind it: through the sword's middle, level, front to back.
+	var sword := holder.get_child(6) as Node3D
+	var through := (sword.get_child(0) as Node3D).global_transform * Client3D._box_in(sword.get_child(0), Transform3D.IDENTITY).get_center()
+	var back := holder.global_basis.z.normalized()
+	var query := PhysicsRayQueryParameters3D.create(through + back * 3.0, through - back * 3.0)
+	query.collide_with_areas = true
+	var hit := _rig.get_world_3d().direct_space_state.intersect_ray(query)
+	var hit_ware: bool = not hit.is_empty() and hit["collider"] is Node and holder.is_ancestor_of(hit["collider"])
+	_check(bodies.is_empty() and not hit_ware, "no pick or body among the wares: a ray across the counter meets none of them (%s; hit %s)" % [bodies, hit.get("collider")])
+	var phase_was := DayNight.phase
+	var anchor_was := DayNight.anchor
+	var shown: Array = []
+	for hour: float in [12.0, 19.0, 23.0, 3.0]:
+		DayNight.set_hour(hour)
+		_rig._update_lamps()
+		shown.append(holder.visible)
+	DayNight.phase = phase_was
+	DayNight.anchor = anchor_was
+	DayNight.update()
+	_rig._update_lamps()
+	_check(shown == [true, false, false, false], "the wares out by day, taken in at 19:00 with the stall's lamp lit, still in at 23:00 and 03:00 with it out (%s)" % [shown])
 
 
 ## The plinth (decision 489 amended): a kind's wood walls on a stone band
