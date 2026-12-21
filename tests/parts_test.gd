@@ -20,6 +20,7 @@ func _ready() -> void:
 	await _test_key_cap()
 	_test_name_plates()
 	await _test_answer()
+	_test_offer_bar_mark()
 	print("RESULT: %s (%d failed)" % ["PASS" if _failures == 0 else "FAIL", _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -934,3 +935,65 @@ func _test_answer() -> void:
 	var style := block.get_theme_stylebox(&"panel") as StyleBoxFlat
 	_check(style != null and style.border_width_left > style.border_width_top, "a fault block has its broad left edge")
 	block.queue_free()
+
+
+## TASK 104's theme take (854 amended (15)): the offer chip (sell104), UiBar and UiMapMark (buttons104).
+func _test_offer_bar_mark() -> void:
+	var theme := UiTheme.theme()
+	var chip := UiPrice.new()
+	add_child(chip)
+	chip.set_offer(3)
+	var offer_style := chip.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var price_style := theme.get_stylebox(&"panel", &"PriceChip") as StyleBoxFlat
+	_check(chip.theme_type_variation == &"OfferChip" and chip.mode == "offer" and chip.shown() == "+3"
+		and chip.get_child(0).theme_type_variation == &"ChipOffer", "an offer: the OfferChip pill, ChipOffer's \"+3\"")
+	_check(offer_style != null and price_style != null and offer_style.content_margin_left == price_style.content_margin_left
+		and offer_style.corner_radius_top_left == price_style.corner_radius_top_left
+		and offer_style.bg_color.is_equal_approx(Color(UiTheme.color("brass"), offer_style.bg_color.a)) and offer_style.bg_color.a > 0.9,
+		"OfferChip: the price chip's margins and corners on a brass fill")
+	var ink := theme.get_color(&"font_color", &"ChipOffer")
+	_check(theme.get_type_variation_base(&"ChipOffer") == &"Label" and ink.get_luminance() < 0.15
+		and theme.get_font_size(&"font_size", &"ChipOffer") == theme.get_font_size(&"font_size", &"ChipPrice"),
+		"ChipOffer: ink words at ChipPrice's size")
+	_check(theme.get_type_variation_base(&"PurseOffer") == &"Label" and theme.get_color(&"font_color", &"PurseOffer") == UiTheme.color("brass_bright"),
+		"PurseOffer: a Label in brass_bright")
+	chip.set_gold(3)
+	_check(chip.theme_type_variation == &"PriceChip" and chip.mode == "gold" and chip.shown() == "3", "and back to a price")
+	chip.queue_free()
+
+	var bar := UiBar.new()
+	add_child(bar)
+	_check(bar.get_combined_minimum_size() == Vector2(360, 20), "UiBar: 360 by 20 (180 by 10 at 1080), not stretched")
+	bar.value = 1.4
+	_check(bar.value == 1.0, "a share past the whole is the whole")
+	bar.value = 0.3
+	bar.more = 0.25
+	_check(is_equal_approx(bar.shown_more(), 0.25), "the press's share after the fill")
+	bar.value = 0.9
+	_check(is_equal_approx(bar.shown_more(), 0.1), "the press's share no further than the bar's end")
+	var track := bar.get_theme_stylebox(&"track", &"Bar") as StyleBoxFlat
+	var fill := bar.get_theme_stylebox(&"fill", &"Bar") as StyleBoxFlat
+	var lit := bar.get_theme_stylebox(&"more", &"Bar") as StyleBoxFlat
+	_check(track != null and fill != null and lit != null and fill.bg_color == UiTheme.color("brass") and lit.bg_color == UiTheme.color("brass_bright")
+		and track.bg_color.get_luminance() < 0.1 and fill.corner_radius_top_left * 2 == bar.get_theme_constant(&"height", &"Bar"),
+		"Bar: a dark track, the brass fill, the brass_bright share, round ends")
+	_check(bar.get_theme_color(&"split", &"Bar") == UiTheme.color("outline") and bar.get_theme_constant(&"split", &"Bar") >= 4,
+		"Bar: the split between the fill and the share in the outline colour, 4 or more wide (it reads at 720)")
+	bar.queue_free()
+
+	var mark := UiMapMark.new()
+	add_child(mark)
+	var close_side := theme.get_constant(&"size", &"Close")
+	_check(mark.theme_type_variation == &"MapMark" and mark.get_combined_minimum_size().x >= close_side
+		and mark.get_combined_minimum_size().y >= close_side, "UiMapMark: a press target no smaller than a window's close")
+	var rest := mark.get_theme_stylebox(&"normal") as StyleBoxFlat
+	var hover := mark.get_theme_stylebox(&"hover") as StyleBoxFlat
+	var pressed := mark.get_theme_stylebox(&"pressed") as StyleBoxFlat
+	_check(rest != null and price_style != null and rest.bg_color == price_style.bg_color and rest.border_color == price_style.border_color
+		and rest.corner_radius_top_left * 2 >= close_side, "MapMark at rest: the price chip's ink and rim, round")
+	_check(hover != null and pressed != null and hover.border_color == UiTheme.color("brass_bright") and hover.border_width_top > rest.border_width_top
+		and pressed.border_color == hover.border_color, "MapMark under the pointer or pressed: a brass_bright rim")
+	_check(mark.get_theme_color(&"ring", &"MapMark") == UiTheme.color("brass") and mark.get_theme_color(&"ring_lit", &"MapMark") == UiTheme.color("brass_bright")
+		and mark.get_theme_color(&"dot", &"MapMark") == UiTheme.color("text"), "MapMark: the place dot ringed in brass, lit brass_bright")
+	_check(mark.focus_mode == Control.FOCUS_NONE and not mark.lit(), "no focus; at rest it is not lit")
+	mark.queue_free()

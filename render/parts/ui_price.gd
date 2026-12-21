@@ -8,7 +8,7 @@ extends PanelContainer
 ## rust, never dimmed. Material (what a work spends besides gold) is a kind
 ## chip; where it sits is the square's (UiSlot).
 
-## What the chip shows now: "gold", "kind", "time" or "words".
+## What the chip shows now: "gold", "offer", "kind", "time" or "words".
 var mode := "gold"
 ## Gold or a count; -1 for a time chip.
 var amount := -1
@@ -29,6 +29,12 @@ func _init() -> void:
 ## A price in gold: [param gold], in rust when [param can_not_pay].
 func set_gold(gold: int, can_not_pay := false) -> void:
 	_show("gold", gold, can_not_pay, null, str(gold))
+
+
+## An offer (854 amended (15), TASK 104's sell104 mock): what a keeper pays you for a thing of yours, the coin
+## and "+[param gold]" on the OfferChip's brass pill in ChipOffer's ink, so it reads apart from his prices.
+func set_offer(gold: int) -> void:
+	_show("offer", gold, false, null, "+%d" % gold)
 
 
 ## A price in kind: [param count] of the thing [param picture] shows.
@@ -56,8 +62,8 @@ func _show(new_mode: String, n: int, can_not_pay: bool, picture: Texture2D, word
 	amount = n
 	short = can_not_pay
 	kind_picture = picture
-	theme_type_variation = &"TimeChip" if mode in ["time", "words"] else &"PriceChip"
-	_label.theme_type_variation = &"ChipPriceShort" if short else &"ChipPrice"
+	theme_type_variation = &"TimeChip" if mode in ["time", "words"] else &"OfferChip" if mode == "offer" else &"PriceChip"
+	_label.theme_type_variation = &"ChipOffer" if mode == "offer" else &"ChipPriceShort" if short else &"ChipPrice"
 	_label.text = words
 	reset_size()
 	queue_redraw()

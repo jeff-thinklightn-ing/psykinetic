@@ -14,7 +14,9 @@ extends RefCounted
 ## row (865 amended (3)): HpBar (fill_high, fill_mid, fill_low, track; gap, height, per_hp, least, most, hold; panel);
 ## a person window's typing line: SayLine (a LineEdit, room at its left for UiSayMark) and SayMark (mark, mark_idle;
 ## width, height, tail, radius, inset); the talk log at rest: TalkRest (a PanelContainer, the Glass pane's margins,
-## a third of its ground, no rim; pinned, hovered or typing it is the Glass pane);
+## a third of its ground, no rim; pinned, hovered or typing it is the Glass pane); an offer (UiPrice.set_offer, 854
+## amended (15)): OfferChip, ChipOffer, and the purse's preview PurseOffer; a share as a bar (UiBar): Bar (track, fill,
+## more; split; width, height); a map mark on a row (UiMapMark): MapMark (ring, ring_lit, dot, dot_rim; size, ring, dot);
 ## its containers Stack,
 ## Strip (separation row), Halves (half_gap), Squares (square_gap); and the constants
 ## square, square_gap, half_gap) and set no fonts, sizes or colours of
@@ -33,7 +35,7 @@ const PATH := "res://render/ui_theme.tres"
 const TYPE := &"Psykinetic"
 ## The theme types whose font sizes the text scale multiplies (decision 453).
 const SIZED_TYPES: Array[StringName] = [&"Title", &"Heading", &"Hud", &"Caption", &"Small", &"Display", &"TooltipLabel",
-	&"Subhead", &"Tab", &"ChipPrice", &"ChipPriceShort", &"SquareCount", &"FootLine", &"FootLineRefused",
+	&"Subhead", &"Tab", &"ChipPrice", &"ChipPriceShort", &"ChipOffer", &"PurseOffer", &"SquareCount", &"FootLine", &"FootLineRefused",
 	&"RowWords", &"RowLine", &"QuestLine", &"QuestDone", &"QuestMore", &"QuestReturn",
 	&"KeyText", &"KeyJoin", &"HintWords", &"HintFoot", &"HintGroup", &"NameText",
 	&"Body", &"Note", &"FaultHead", &"FoldLink", &"WordsRefused", &"LineBullet", &"WorkingDots"]

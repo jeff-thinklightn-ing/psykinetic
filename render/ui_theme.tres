@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=57 format=3]
+[gd_resource type="Theme" load_steps=63 format=3]
 
 ; The shared look of every screen (docs/ui_style.md): the project theme
 ; (project.godot gui/theme/custom), read by code through UiTheme. Every
@@ -753,6 +753,78 @@ corner_radius_top_right = 14
 corner_radius_bottom_right = 14
 corner_radius_bottom_left = 14
 
+; An offer (a thing the keeper buys from you, TASK 104's sell104 mock): the price chip's pill on a brass
+; fill (the purse's colour), the outline's dark rim; its words are ChipOffer's ink.
+[sub_resource type="StyleBoxFlat" id="offer_chip"]
+content_margin_left = 48.0
+content_margin_top = 2.0
+content_margin_right = 20.0
+content_margin_bottom = 2.0
+bg_color = Color(0.7803921568627451, 0.6039215686274509, 0.3333333333333333, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.102, 0.0784, 0.0627, 0.86)
+corner_radius_top_left = 25
+corner_radius_top_right = 25
+corner_radius_bottom_right = 25
+corner_radius_bottom_left = 25
+
+; UiBar (TASK 104's buttons104 mock): the track a dark pill with a faint rim, the fill brass, a press's
+; share brass_bright; round ends (the radius half the Bar's height).
+[sub_resource type="StyleBoxFlat" id="bar_track"]
+bg_color = Color(0.0627, 0.0471, 0.0314, 0.63)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.9569, 0.9373, 0.902, 0.24)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="bar_fill"]
+bg_color = Color(0.7803921568627451, 0.6039215686274509, 0.3333333333333333, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="bar_more"]
+bg_color = Color(1.0, 0.8235294117647058, 0.47843137254901963, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+; UiMapMark (TASK 104's buttons104 mock): a round chip, the price chip's ink and rim; under the pointer or
+; pressed its rim is brass_bright and wider, as a row's hover is.
+[sub_resource type="StyleBoxFlat" id="map_mark"]
+bg_color = Color(0.102, 0.0784, 0.0627, 0.84)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.9569, 0.9373, 0.902, 0.27)
+corner_radius_top_left = 36
+corner_radius_top_right = 36
+corner_radius_bottom_right = 36
+corner_radius_bottom_left = 36
+
+[sub_resource type="StyleBoxFlat" id="map_mark_lit"]
+bg_color = Color(0.102, 0.0784, 0.0627, 0.84)
+border_width_left = 5
+border_width_top = 5
+border_width_right = 5
+border_width_bottom = 5
+border_color = Color(1.0, 0.8235294117647058, 0.47843137254901963, 1)
+corner_radius_top_left = 36
+corner_radius_top_right = 36
+corner_radius_bottom_right = 36
+corner_radius_bottom_left = 36
+
 [resource]
 default_font = ExtResource("sans")
 default_font_size = 38
@@ -1145,6 +1217,39 @@ AnswerGlass/base_type = &"PanelContainer"
 AnswerGlass/styles/panel = SubResource("answer_glass")
 TalkRest/base_type = &"PanelContainer"
 TalkRest/styles/panel = SubResource("talk_rest")
+OfferChip/base_type = &"PanelContainer"
+OfferChip/styles/panel = SubResource("offer_chip")
+ChipOffer/base_type = &"Label"
+ChipOffer/colors/font_color = Color(0.10196078431372549, 0.0784313725490196, 0.06274509803921569, 1)
+ChipOffer/font_sizes/font_size = 40
+ChipOffer/fonts/font = ExtResource("sans_bold")
+PurseOffer/base_type = &"Label"
+PurseOffer/colors/font_color = Color(1.0, 0.8235294117647058, 0.47843137254901963, 1)
+PurseOffer/font_sizes/font_size = 48
+PurseOffer/fonts/font = ExtResource("sans_bold")
+Bar/base_type = &"Control"
+Bar/colors/split = Color(0.10196078431372549, 0.0784313725490196, 0.06274509803921569, 0.9)
+Bar/constants/height = 20
+Bar/constants/split = 4
+Bar/constants/width = 360
+Bar/styles/fill = SubResource("bar_fill")
+Bar/styles/more = SubResource("bar_more")
+Bar/styles/track = SubResource("bar_track")
+MapMark/base_type = &"Button"
+MapMark/colors/dot = Color(0.9568627450980393, 0.9372549019607843, 0.9019607843137255, 0.95)
+MapMark/colors/dot_rim = Color(0.10196078431372549, 0.0784313725490196, 0.06274509803921569, 0.9)
+MapMark/colors/ring = Color(0.7803921568627451, 0.6039215686274509, 0.3333333333333333, 1)
+MapMark/colors/ring_lit = Color(1.0, 0.8235294117647058, 0.47843137254901963, 1)
+MapMark/constants/dot = 18
+MapMark/constants/ring = 40
+MapMark/constants/ring_width = 3
+MapMark/constants/size = 72
+MapMark/styles/disabled = SubResource("map_mark")
+MapMark/styles/focus = SubResource("flat")
+MapMark/styles/hover = SubResource("map_mark_lit")
+MapMark/styles/hover_pressed = SubResource("map_mark_lit")
+MapMark/styles/normal = SubResource("map_mark")
+MapMark/styles/pressed = SubResource("map_mark_lit")
 WorkingDots/base_type = &"Label"
 WorkingDots/colors/font_color = Color(1.0, 0.8235294117647058, 0.47843137254901963, 1)
 WorkingDots/font_sizes/font_size = 42
