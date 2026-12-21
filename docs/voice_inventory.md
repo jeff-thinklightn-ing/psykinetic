@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3248)
+## Lines in the code (3254)
 
 ### companions (Pip, Wren, Nix) (756)
 
@@ -1473,7 +1473,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (671)
+### other (sim) (674)
 
 | | Line | Where |
 |---|---|---|
@@ -1746,6 +1746,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | hears %s at %s (%d cells) | `sim/monster.gd` _heard() |
 |  | no ground at %s | `sim/monster.gd` yielded() |
 |  | %s's blow with %s | `sim/monster.gd` _blows() |
+|  | at its burrow | `sim/monster.gd` _flee_tick() |
+|  | at its lair | `sim/monster.gd` _flee_tick() |
+|  | struck as it ran | `sim/monster.gd` note_struck() |
 |  | begins, lands in %d ticks | `sim/old_wolf.gd` _begin_howl() |
 |  | tell, lands in %d ticks | `sim/old_wolf.gd` _begin() |
 |  | comes to %s's howl (%d cells) | `sim/old_wolf.gd` _pack_rush() |
@@ -2307,7 +2310,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (865)
+### server and windows (868)
 
 | | Line | Where |
 |---|---|---|
@@ -3175,6 +3178,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | foes <player>: the player by name as "players" lists them | `main.gd` _foes_command() |
 |  | foes: %d players online are called %s; none laid | `main.gd` _foes_command() |
 |  | foes: %d round %s at tick %d | `main.gd` _foes_command() |
+|  | wanderer <player> [kind]: the player by name as "players" lists them | `main.gd` _wanderer_command() |
+|  | wanderer: %d players online are called %s; none sent | `main.gd` _wanderer_command() |
+|  | wanderer: %s %s (%s) at tick %d | `main.gd` _wanderer_command() |
 |  | %d ms at %s | `main.gd` _report_walk() |
 
 ### the draugr (24)
