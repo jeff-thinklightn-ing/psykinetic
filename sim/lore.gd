@@ -102,7 +102,9 @@ static func use(entry_list: Array, knower_list: Array, form_list := [], thing_li
 ## fact's kept_by for, which it acts on and never tells; where: the fact's region
 ## ids; weight: its own, else DEFAULT_WEIGHT; source: the fact's own, else its entry's, "" for neither). [param about], when given, keeps the facts on any of
 ## those topics (_about). [param least] is "agreed" (what code uses) or
-## "draft" (to preview drafts).
+## "draft" (to preview drafts). A fact marked "only_asked" (her look or her
+## habit: nobody opens on her own hair) is known only on one of its topics,
+## never with no [param about] (258 amended (1), the coordinator's condition).
 static func known_by(knower: String, about := PackedStringArray(), least := "agreed", type := "") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var who: Dictionary = knowers().get(knower, {})
@@ -118,6 +120,8 @@ static func known_by(knower: String, about := PackedStringArray(), least := "agr
 			continue
 		for fact: Variant in entry.get("facts", []):
 			if fact is not Dictionary or not _counts(str(fact.get("status", entry_status)), least):
+				continue
+			if about.is_empty() and fact.get("only_asked", false) == true:
 				continue
 			var known := str(fact.get("known", ""))
 			var knows := false

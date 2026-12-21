@@ -118,6 +118,9 @@ func _test_facts() -> void:
 				ok = false  # Worded as hearsay without the flag: the wrapper would say it twice.
 			if known == "secret" or known == "lived":
 				ok = ok and fact.get("knowers") is Array and not fact["knowers"].is_empty()
+			# only_asked: true or absent, and on a fact with a topic of its own (a tag) besides its entry.
+			if fact.has("only_asked"):
+				ok = ok and fact["only_asked"] is bool and fact["only_asked"] and fact.get("tags") is Array and not fact["tags"].is_empty()
 			for knower in fact.get("knowers", []):
 				ok = ok and _knowers.has(knower)
 			# kept_by names the knowers who hold a secret back (Pip, paid for his silence).
@@ -223,6 +226,7 @@ func _test_known_by() -> void:
 			{"id": "a.hid", "text": "hid", "known": "secret", "where": [], "knowers": ["sage"]},
 			{"id": "a.kept", "text": "kept", "known": "secret", "where": [], "knowers": ["wren", "folk"], "kept_by": ["wren"]},
 			{"id": "a.mine", "text": "mine", "known": "lived", "where": [], "knowers": ["wren"]},
+			{"id": "a.look", "text": "look", "known": "lived", "where": [], "knowers": ["wren"], "tags": ["hair"], "only_asked": true},
 			{"id": "a.draft", "text": "draft", "known": "common", "where": [], "status": "draft"},
 			{"id": "a.asked", "text": "asked", "known": "common", "where": [], "status": "asked", "ask": "X"},
 		]},
@@ -246,6 +250,10 @@ func _test_known_by() -> void:
 	_check(ids.call("folk") == ["a.here", "a.all", "a.said", "a.kept"], "folk know their own region's facts and rumours and what everyone knows, not another region's %s" % [ids.call("folk")])
 	_check(ids.call("sage") == ["a.all", "a.old", "a.hid"], "a sage knows what shares its tag wherever it is, and the secret it is named in %s" % [ids.call("sage")])
 	_check("a.mine" in ids.call("wren") and not "a.mine" in ids.call("folk"), "a lived fact is known to the one who lived it only")
+	var on := func(topics: Array) -> Array:
+		return Lore.known_by("wren", PackedStringArray(topics)).map(func(fact: Dictionary) -> String: return fact["id"])
+	_check(not "a.look" in ids.call("wren") and "a.look" in on.call(["hair"]) and "a.look" in on.call(["a"]) and not "a.look" in on.call(["history"]),
+		"an only_asked fact is known only on its topics (its tag, its entry), never with none asked %s" % [on.call(["hair"])])
 	var said: Dictionary = Lore.known_by("folk").filter(func(fact: Dictionary) -> bool: return fact["id"] == "a.said")[0]
 	var mine: Dictionary = Lore.known_by("wren").filter(func(fact: Dictionary) -> bool: return fact["id"] == "a.mine")[0]
 	_check(said["hearsay"] and not said.has("true") and mine["memory"] and not said["memory"], "a rumour comes as hearsay, its truth kept back; a lived fact as memory")

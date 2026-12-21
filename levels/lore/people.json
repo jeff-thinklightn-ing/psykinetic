@@ -305,7 +305,10 @@
 						"wren"
 					],
 					"where": [],
-					"tags": [],
+					"tags": [
+						"hair"
+					],
+					"only_asked": true,
 					"source": "lore",
 					"status": "agreed",
 					"weight": 3
@@ -318,7 +321,10 @@
 						"wren"
 					],
 					"where": [],
-					"tags": [],
+					"tags": [
+						"lantern"
+					],
+					"only_asked": true,
 					"source": "lore",
 					"status": "agreed",
 					"weight": 3

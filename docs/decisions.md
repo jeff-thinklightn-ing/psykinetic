@@ -4558,8 +4558,19 @@ Not in data:
 - wren-nix-seating (Jeff's own "on hold").
 - crypt-names, knight-and-altar, hollowfell-chiefs, undercroft-wording, barrow-sepulcher and
   apex-creatures: already built or agreed.
-first_steps_test's pinned companion lore rows move with these: Wren's own facts lead hers, and the
+first_steps_test's pinned companion lore rows move with these: Wren's own views lead hers, and the
 town's topic now takes the Woodlands and the Old Tower.
+
+The coordinator's conditions on that patch (2026-12-20): Wren's look and habit are told only when
+she is asked of them, since nobody opens on her own hair. A fact may now carry `only_asked: true`
+(docs/lore/README.md). `Lore.known_by` leaves it out when no topic is given, and keeps it on any of
+its topics: a tag of its own, its entry's id, or a word of its text. wren.hair (tag hair) and
+wren.lantern (tag lantern) carry it. Both rest on the game: her look in
+levels/companion_traits.json gives hair "bound" and colour "chestnut", and every player and companion
+wears the belt lantern (Client3D._glow_lantern), lit in the dark. Asked nothing, Wren gives her two
+views (wren.grave_robbing, wren.tales) first, and farmstead.abandoned and temple.in_town come back. A
+companion's asked topics name a lore entry the player names, so "Wren" brings all four; "lantern"
+alone is not one of her topic words today. lore_test checks the field and the filter.
 
 ## 267. Every sound is a named slot, played from its takes, a fill, a fallback or a blip
 

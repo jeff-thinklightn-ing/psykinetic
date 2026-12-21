@@ -1066,18 +1066,23 @@ func _test_guide_lore() -> void:
 	var who := Companion._name_of(pet)
 	# Pinned at today's weights, in lore's file order (Lore.FILES): change a weight or move a fact in
 	# its file and this row says what moved; lore owns that order.
-	# Wren's own four lived facts (weight 3, lore's leans taken 12-20, 258 amended (1)) lead hers with no topic,
-	# and the first that fits follows the wilds' facts; the town's topic takes the Woodlands and the Old Tower
+	# Wren's own views (wren.grave_robbing, wren.tales: weight 3, lore's leans taken 12-20, 258 amended (1)) lead
+	# hers with no topic, and the first that fits follows the wilds' facts; her look and her habit (wren.hair,
+	# wren.lantern: only_asked) never come with no topic. The town's topic takes the Woodlands and the Old Tower
 	# (agreed with them) over the region and the temple.
 	var none := ["town.cursed", "town.curse_why", "town.in_region", "town.threat", "farmstead.where", "farmstead.abandoned", "the_land.deadly"]
 	var town := ["town.cursed", "town.curse_why", "last_light.name", "town.name", "town_lands.woodlands", "towerside.where", "old_tower.ancients",
 		"hollowfell.barrow_gold", "crypt.mound"]
 	var wilds := ["farmstead.abandoned", "the_land.brought_back", "pond.river", "healers_hut.in_wilds", "deer.graze", "rabbit.graze", "boar.wilds",
 		"wolf.hunt", "town.cursed", "temple.in_town", "the_land.deadly"]
-	var wren_none := ["wren.hair", "wren.lantern", "wren.grave_robbing", "wren.tales", "town.cursed", "town.curse_why", "town.in_region",
-		"town.threat", "the_land.deadly"]
+	var wren_none := ["wren.grave_robbing", "wren.tales", "town.cursed", "town.curse_why", "town.in_region", "town.threat",
+		"farmstead.abandoned", "temple.in_town", "the_land.deadly"]
 	var wren_wilds := ["farmstead.abandoned", "the_land.brought_back", "pond.river", "healers_hut.in_wilds", "deer.graze", "rabbit.graze",
-		"boar.wilds", "wolf.hunt", "wren.hair", "town.cursed"]
+		"boar.wilds", "wolf.hunt", "wren.grave_robbing"]
+	# Asked of by her name (lore_topics: the "wren" entry named), all four of hers lead.
+	var asked := Companion.lore_words("Wren", PackedStringArray(["wren"]))
+	_check(asked == _lore_said("Wren", ["wren.hair", "wren.lantern", "wren.grave_robbing", "wren.tales", "wren.companion", "town.cursed",
+		"town.curse_why", "town.in_region", "the_land.deadly"]), "Wren asked of by name: her look, her lantern and her views first (%s)" % [asked])
 	for knower: String in ["Wren", who]:
 		var own := Companion.lore_knower(knower) == "wren"
 		var got_none := Companion.lore_words(knower)

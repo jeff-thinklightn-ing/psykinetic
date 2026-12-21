@@ -99,6 +99,10 @@ Each file is `{"_about": "...", "entries": [...]}`.
   - `lived`: one person's own experience, known only to `knowers`, and spoken of as
     memory.
 - `where`: region ids. `knowers`: knower ids. `tags`: free words.
+- `only_asked: true` (optional): a fact told only when one of its topics is asked
+  about (a tag, its entry's id or a word of its text), never with no topic: a
+  person's look or habit, which nobody opens on (Wren's hair and lantern; the
+  coordinator, 2026-12-20). It needs a tag of its own (lore_test).
 
 ## Knowers
 
