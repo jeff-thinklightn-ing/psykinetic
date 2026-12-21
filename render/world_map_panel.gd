@@ -1,101 +1,111 @@
 class_name WorldMapPanel
 extends Control
-## The world map (ui's step 5; maps' world graph, decisions 194 to 206):
-## every area as a box in the serif with its places listed, the ways
-## between them as lines (an edge way joins two sides, a point link runs
-## between marked cells), the player's own area edged in brass with their
-## place marked, this zone's party members named on it, and a faction's
-## holding as a coloured edge on a place with the faction's name (phase B,
-## from maps' "world" message; phase A colours nothing). M after the zone's
-## big map opens it (Main), Esc closes it; the wheel zooms, a drag pans.
-## A hidden link (608) is drawn nowhere here (ways_drawn; 589 amended); a
-## sealed one draws dim, and a link down or up ends in a dark mouth or a
-## light ring instead of the brass dot (end_mark; 589, ui's side).
-## Built on the client from WorldMap.build (the levels the client ships),
-## the editor's box positions (levels/world_map.json "positions", read and
-## never written) where an area has one, the rest laid out from the edge
-## neighbours and the point links. The look is the shared theme's (UiTheme,
-## docs/ui_style.md).
+## The world map (J; TASK 104, ui-design's mock C:/dev/review/ui-design/worldmap104/ on ui's flow of 10-31,
+## C:/dev/review/worldmap/design.md; maps' world graph, decisions 194 to 206, and the world plane, 650 and 755).
+## One glass window (UiGlass) at the HUD's margin: the head (the title, the keys that work it, UiClose), the
+## map well beside the list of lands.
+## The well draws each land the player knows where the plane puts it (WorldMap.plane_layout), from its own
+## layout (Minimap.made_for, as the corner map draws a zone), the ways out as brass dots at their cells (an
+## indoor level at its door, a named square), the towns' names, the holders' colours, the player as an arrow
+## and the party as dots. A land heard of is drawn under fog; one not heard of is not drawn. The wheel zooms, a
+## drag pans, a click on a land opens its block in the list. M or Esc closes it (Main).
+## The list beside it: each land in the serif, its places found under its name (804 amended (13)) with a bar,
+## the guide's mark where she knows the way (551); the land the player is in, or the one clicked, opens its
+## rows: the towns (their sheet, 624) and the places a player can find, found or told, one line each. A click
+## on a row centres the well on it, and where she knows the way the ask stands under it: Enter yes, Esc no.
+## A hidden link (608) is drawn nowhere here (ways_drawn; 589 amended); a sealed one draws dim, and a link
+## down or up ends in a dark mouth or a light ring instead of the brass dot (end_mark; 589, ui's side). A
+## faction's holding is its colour on the town's name and its name after a place's (phase B, maps' "world"
+## message). Every colour, font and size is the shared theme's (UiTheme, docs/ui_style.md).
 
-const BOX := Vector2(360.0, 0.0)
-const BOX_MIN_HEIGHT := 120.0
-const GAP := 90.0
 const LINE_WIDTH := 4.0
-const ZOOMS: Array[float] = [0.5, 0.75, 1.0, 1.5, 2.0]
-const LAYOUT_PATH := "res://levels/world_map.json"
+## The wheel's step in zoom, the widest it can be taken in beyond the land that fills the well.
+const ZOOM_STEP := 1.25
+const ZOOM_CLOSEST := 3.0
+## How much of the well an opened land fills, and the space left round all the lands when they are drawn at once.
+const FILL := 0.9
+## Where the fog lies on a land only heard of (the theme's backing, this much of it).
+const FOG := 0.72
 const FACTIONS_PATH := "res://levels/factions.json"
+## Levels made for testing, which the known world draws no square for unless the player stands in one (the plane has the
+## test room as the castle's door, 755: the page leaves it out by name).
+const TEST_LEVELS: Array[String] = [Level.DEFAULT_MAP, "sample"]
 
 ## The world's graph; null until the first open (built then).
 var world: WorldMap
-## Area name -> the box's top left in map units.
+## Area name -> where the plane puts it: its top left in world cells, and its size.
 var positions: Dictionary[String, Vector2] = {}
-## Area name -> its box's size.
 var sizes: Dictionary[String, Vector2] = {}
-## The player's area and cell (Main), "" for none.
+## The plane's reading (WorldMap.plane_layout): {zones, doors, landmarks, places, regions, warnings}.
+var plane: Dictionary = {}
+## The player's area and cell (Main), "" for none; the way they face (a grid direction).
 var own_area := ""
 var own_cell := Vector2i(-1, -1)
-## This zone's party members: [{name, area, kind}] (Main; phase B adds the rest).
+var own_facing := Vector2i(0, 1)
+## This zone's party members: [{name, area, kind, cell?}] (Main; phase B adds the rest).
 var party: Array[Dictionary] = []
-## Place id ("<area>/<key>") -> [faction, strength] (maps' world_state
-## "holdings", phase B; empty before it lands).
+## Place id ("<area>/<key>") -> [faction, strength] (maps' world_state "holdings", phase B).
 var holdings: Dictionary = {}
-## Area names and place ids the player has seen (maps' "known_areas" and
-## "known_places"; empty means everything is drawn as known).
+## Area names and place ids the player has seen (maps' "known_areas" and "known_places").
 var known_areas: Dictionary = {}
 var known_places: Dictionary = {}
-## The places reached of each known area (maps' "explored", 804; Main's
-## world_state, kept live by Wayfaring gains): area -> [have, need]; drawn
-## dim under the area's name (804 amended (13)), none where need is 0.
+## The places reached of each known area (maps' "explored", 804; Main's world_state, kept live by Wayfaring
+## gains): area -> [have, need]; none where need is 0.
 var explored: Dictionary = {}
-## The trade routes through known areas (decision 504; Main's world_state
-## "trade"): [{id, from_area, to_area, areas, caravans: [{area, fraction}]}].
+## The trade routes through known areas (decision 504; Main's world_state "trade"):
+## [{id, from_area, to_area, areas, caravans: [{area, fraction}]}].
 var trade: Array = []
-## ZOOMS' index: 1.5 at the start, so a box's words read at 1080p.
-var zoom_step := 3
-var pan := Vector2.ZERO
-var _dragging := false
-var _factions: Dictionary = {}
-var _hover := ""
+## What the player's companion knows the way to (companions' 551; Main's world_state "guide"):
+## {companion, places: [place ids], areas: [names]}; {} for none.
+var guide: Dictionary = {}
+## The local player led (Player.led_by, led_to): {"by": her name, "to": the place id or area name}.
+var led: Dictionary = {"by": "", "to": ""}
+## A town's read-out by area name (Main.town_notes: the dole line, 353), dim under its land's rows.
+var notes: Dictionary = {}
+## The towns the client has been told (Main.town_states' keys): their rows open the town sheet on a click.
+var towns: Dictionary = {}
 ## The caravan dot under the cursor (decision 515): {route, caravan}, or {}.
 var _hover_caravan: Dictionary = {}
-## How near the cursor must come to a caravan's dot, in canvas units at zoom 1.
-const CARAVAN_GRIP := 14.0
-## What the player's companion knows the way to (companions' 551; Main's
-## world_state "guide"): {companion, places: [place ids], areas: [names]};
-## {} for none.
-var guide: Dictionary = {}
-## The local player led (Player.led_by, led_to): {"by": her name, "to": the
-## place id or area name}; "" when not led.
-var led: Dictionary = {"by": "", "to": ""}
-## A town's read-out by area name (Main.town_notes: the dole line, 353),
-## drawn dim under the area's places; the talk log no longer carries it.
-var notes: Dictionary = {}
-## The rows drawn this frame she knows the way to: place id or area name ->
-## the rect of its words and mark (screen), for the hover and the click.
-var _rows: Dictionary = {}
-## The known row under the cursor ("" for none), and the one the ask box
-## stands beside.
-var _hover_row := ""
-## Each area box's party line rect and the first bond reason on it (555,
-## ui's side), and the area whose line is hovered: the reason in a box.
-var _party_rows: Dictionary = {}
-var _hover_party := ""
-var _ask := ""
-var _ask_box := Rect2()
-## Where the left button went down; a release within CLICK_SLOP of it is a
-## click on a row, further is the drag it always was.
-var _press_at := Vector2(-1.0e9, -1.0e9)
-const CLICK_SLOP := 4.0
-## The mark after a row she knows the way to, in canvas units at zoom 1.
-const GUIDE_MARK := 5.0
-## A click on the ask box or Enter: ask her to lead the player to [param to]
-## (Main sends the "guide" command, 551).
+## How near the cursor must come to a caravan's dot, in canvas units.
+const CARAVAN_GRIP := 28.0
+## The land whose rows the list holds open ("" for the player's own).
+var open_land := ""
+## The view: the world cell in the well's middle and how many canvas units a cell is.
+var view_centre := Vector2.ZERO
+var view_zoom := 0.0
+## A click on the ask or Enter: ask her to lead the player to [param to] (Main sends the "guide" command, 551).
 signal guide_asked(to: String)
 ## A click on a town's row (624, ui's side): Main opens its sheet.
 signal town_clicked(id: String)
-## The towns the client has been told (Main.town_states' keys): their rows
-## open the town sheet on a click.
-var towns: Dictionary = {}
+
+var _factions: Dictionary = {}
+var _dragging := false
+## Where the left button went down; a release within CLICK_SLOP of it is a click, further is the drag it always was.
+var _press_at := Vector2(-1.0e9, -1.0e9)
+const CLICK_SLOP := 8.0
+var _ask := ""
+var _fit_wanted := false
+## Each land's picture, by area name (made when it is first drawn; cleared when the graph is built again).
+var _textures: Dictionary = {}
+var _footprints: Dictionary = {}
+var _rooms_read: Dictionary = {}  # area -> its named rooms (_rooms_of): level.json is read once a graph, not once a redraw.
+var _list_key: int = 0  # What the list was built from: a tick that changes none of it redraws the well and leaves the list.
+var _how_key: int = 0
+var _glass: UiGlass
+var _title: Label
+var _how: HBoxContainer
+var _close: UiClose
+var _well: _Well
+var _scroll: ScrollContainer
+var _list: VBoxContainer
+## The ask's box in the list, and the row ("<area>" or "<area>/<key>") it stands under.
+var _ask_box: Control
+## Each land's block in the list, by area name (for scrolling to one).
+var _blocks: Dictionary = {}
+## What the map was built from (Client3D's key: the levels registered and the overlay's files): open() builds
+## again on a different one. Only open() compares, so the HUD's place words, asked each frame while she
+## leads, never read every level's files.
+var _built_key := ""
 
 
 func _init() -> void:
@@ -103,53 +113,119 @@ func _init() -> void:
 	visible = false
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_glass = UiGlass.new()
+	_glass.name = "Glass"
+	var margin := UiTheme.constant("margin")
+	_glass.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glass.offset_left = margin
+	_glass.offset_top = margin
+	_glass.offset_right = -margin
+	_glass.offset_bottom = -margin
+	add_child(_glass)
+	var column := VBoxContainer.new()
+	column.theme_type_variation = &"Stack"
+	_glass.add_child(column)
+	var head := HBoxContainer.new()
+	head.theme_type_variation = &"Strip"
+	column.add_child(head)
+	_title = Label.new()
+	_title.theme_type_variation = &"Title"
+	_title.text = "The known world"
+	head.add_child(_title)
+	_how = HBoxContainer.new()
+	_how.theme_type_variation = &"Strip"
+	_how.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_how.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_child(_how)
+	_close = UiClose.new()
+	_close.pressed.connect(close)
+	head.add_child(_close)
+	var body := HBoxContainer.new()
+	body.theme_type_variation = &"Halves"
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(body)
+	var inset := PanelContainer.new()
+	inset.theme_type_variation = &"Deep"
+	inset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inset.size_flags_stretch_ratio = 3.4
+	inset.clip_contents = true
+	body.add_child(inset)
+	_well = _Well.new()
+	_well.panel = self
+	_well.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_well.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inset.add_child(_well)
+	_scroll = ScrollContainer.new()
+	_scroll.theme_type_variation = &"QuietScroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_stretch_ratio = 1.0
+	body.add_child(_scroll)
+	_list = VBoxContainer.new()
+	_list.theme_type_variation = &"Stack"
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_list)
 
 
-## Opened: the graph built the first time, and again when a level changed
-## since it was built (197 amended (2): a builder's accept the server sent
-## as a "terrain" message, a regenerated level), the view centred on the
-## player's area.
+## Opened: the graph built the first time, and again when a level changed since it was built (197 amended (2):
+## a builder's accept the server sent as a "terrain" message, a regenerated level), the view fitted to the
+## player's land.
 func open() -> void:
 	if world != null and Client3D._world_map_key() != _built_key:
 		world = null
 	_ensure_world()
+	open_land = ""
 	visible = true
-	centre_on(own_area)
-	queue_redraw()
+	_rebuild_how()
+	_rebuild_list()
+	_look_at(own_area)
+	_fit_wanted = true  # Again at the first draw, when the well has its size.
+	_well.queue_redraw()
 
 
-## What WorldMap.build() read when the graph was built (Client3D's key: the
-## levels registered and the overlay's files): open() builds again on a
-## different one. Only open() compares, so the HUD's place words, asked each
-## frame while she leads, never read every level's files.
-var _built_key := ""
-
-
-## The graph built if there is none (the HUD's place words may ask before
-## the first open), the boxes laid out anew.
+## The graph built if there is none (the HUD's place words may ask before the first open).
 func _ensure_world() -> void:
 	if world == null:
 		_built_key = Client3D._world_map_key()
 		world = WorldMap.build()
-		positions.clear()
-		sizes.clear()
-		_read_layout()
-		_lay_out()
+		_textures.clear()
+		_rooms_read.clear()
+		_read_plane()
 		_read_factions()
 
 
-## Closed; the ask box goes with it (551).
+## Where the plane puts every land the graph holds (WorldMap.plane_layout), drawn from each one's own layout.
+func _read_plane() -> void:
+	positions.clear()
+	sizes.clear()
+	plane = world.plane_layout()
+	var zones: Dictionary = plane.get("zones", {})
+	for area_name: String in zones:
+		var rect: Rect2i = zones[area_name]["rect"]
+		positions[area_name] = Vector2(rect.position)
+		sizes[area_name] = Vector2(rect.size)
+
+
+## What the head's words come from, and what the list does: a tick brings the world's state ten times a second, and the
+## head and the list are rebuilt only when what they show has changed (a rebuild frees the hover the player is on).
+func _how_made_from() -> int:
+	return hash([guide, Keys.name_of("world_map")])
+
+
+func _list_made_from() -> int:
+	return hash([known_areas.keys(), known_places.keys(), explored, guide, holdings, towns, notes, led, own_area, own_cell, open_land, _ask])
+
+
+## Closed; the ask goes with it (551).
 func close() -> void:
 	visible = false
 	_ask = ""
-	_hover_row = ""
-	_hover_party = ""
 	_dragging = false
+	_hover_caravan = {}
 
 
-## Maps' world_state (phase B): {holdings: {place_id: [faction, strength]},
-## known_areas: [...], known_places: [...], party: [{name, area, kind}]};
-## the party given here is merged with this zone's (Main).
+## Maps' world_state (phase B): {holdings: {place_id: [faction, strength]}, known_areas: [...], known_places:
+## [...], party: [{name, area, kind}]}; the party given here is merged with this zone's (Main).
 func set_world_state(state: Dictionary, here: Array[Dictionary]) -> void:
 	holdings = state.get("holdings", {}) if state.get("holdings") is Dictionary else {}
 	known_areas.clear()
@@ -168,26 +244,506 @@ func set_world_state(state: Dictionary, here: Array[Dictionary]) -> void:
 	for member: Variant in state.get("party", []):
 		if member is Dictionary:
 			party.append(member)
-	queue_redraw()
+	if visible:
+		if _how_made_from() != _how_key:
+			_rebuild_how()
+		if _list_made_from() != _list_key:
+			_rebuild_list()
+	_well.queue_redraw()
 
 
-## Each trade route a dashed brass way through the boxes of the areas it
-## crosses, beside their own ways (decision 504).
-func _draw_trade(scale: float) -> void:
+# ---------------------------------------------------------------------------------------------------------------
+# What is drawn: the lands, their state, the ways.
+# ---------------------------------------------------------------------------------------------------------------
+
+## The lands the plane places, as the world holds them (tests).
+func boxes() -> Dictionary:
+	var out := {}
+	for area_name in positions:
+		out[area_name] = Rect2(positions[area_name], sizes[area_name])
+	return out
+
+
+## What the player knows of [param area_name]: "known" (been there, or standing in it), "heard" (a place of it
+## told or seen, or a way she knows to it: drawn under fog) or "" (not drawn). A level the plane does not place
+## is a land of no drawing: an indoor level is a door (door_of).
+func land_state(area_name: String) -> String:
+	if not positions.has(area_name):
+		return ""
+	if area_name == own_area or known_areas.has(area_name):
+		return "known"
+	if (guide.get("areas", []) as Array).has(area_name):
+		return "heard"
+	for id: String in known_places:
+		if id.begins_with(area_name + "/"):
+			return "heard"
+	return ""
+
+
+## Whether [param area_name] is on the map: a land drawn, or an indoor level at its door the player has been to.
+func area_shown(area_name: String) -> bool:
+	if land_state(area_name) != "":
+		return true
+	return not door_of(area_name).is_empty() and (area_name == own_area or known_areas.has(area_name)) and (area_name == own_area or area_name not in TEST_LEVELS)
+
+
+## The plane's first door to the indoor level [param area_name]: {zone, cell, at, via, hidden, closed}; {} for
+## none (a land, or a level no way reaches from the plane).
+func door_of(area_name: String) -> Dictionary:
+	var doors: Dictionary = plane.get("doors", {})
+	var at: Variant = doors.get(area_name)
+	if at is Array and not (at as Array).is_empty():
+		return (at as Array)[0]
+	return {}
+
+
+## Where [param cell] of [param area_name] lies on the plane, or Vector2.INF where the map has no place for it.
+func world_cell(area_name: String, cell: Vector2i) -> Vector2:
+	if positions.has(area_name):
+		return positions[area_name] + Vector2(cell) + Vector2(0.5, 0.5)
+	var door := door_of(area_name)
+	if not door.is_empty():
+		return Vector2(door["at"] as Vector2i) + Vector2(0.5, 0.5)
+	return Vector2.INF
+
+
+## The lands drawn, the known ones last (over the heard).
+func drawn_lands() -> Array[String]:
+	var heard: Array[String] = []
+	var known: Array[String] = []
+	for area_name: String in positions:
+		match land_state(area_name):
+			"heard":
+				heard.append(area_name)
+			"known":
+				known.append(area_name)
+	heard.sort()
+	known.sort()
+	return heard + known
+
+
+## The ways the map draws: every way but a hidden link's (608: behind a door nobody has found; the map must not
+## say where it leads; 589 amended).
+func ways_drawn() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if world == null:
+		return out
+	for way: Dictionary in world.ways:
+		if not bool(way.get("hidden", false)):
+			out.append(way)
+	return out
+
+
+## A link's mark at its own end, by its built cue (589): "mouth" for a way down, "ring" for a way up, "sealed"
+## for a sealed or closed way (dim), "dot" otherwise; "" for an edge way (no mark).
+static func end_mark(way: Dictionary) -> String:
+	if str(way.get("kind", "")) == "edge":
+		return ""
+	var cue := str(way.get("cue", "none"))
+	if cue == "sealed" or (bool(way.get("closed", false)) and not bool(way.get("hidden", false))):
+		return "sealed"
+	match cue:
+		"down", "mine":
+			return "mouth"
+		"up":
+			return "ring"
+	return "dot"
+
+
+## Whether a place's holding ([faction, strength]) names a holder to draw: none for an unclaimed place
+## ("nobody"), which has no faction row to name or colour it.
+static func holder_named(held: Variant) -> bool:
+	return held is Array and (held as Array).size() >= 1 and str(held[0]) != Factions.NOBODY
+
+
+func _read_factions() -> void:
+	if not FileAccess.file_exists(FACTIONS_PATH):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(FACTIONS_PATH))
+	if parsed is Dictionary:
+		_factions = parsed
+
+
+## A faction's shown name and colour (levels/factions.json; lore's names).
+func faction_look(id: String) -> Dictionary:
+	var row: Dictionary = _factions.get(id, {}) if _factions.get(id) is Dictionary else {}
+	return {"name": str(row.get("name", id)), "colour": Color.html(str(row.get("colour", "#b8322a")))}
+
+
+## [param image] in the well's quiet palette (the mock's): each ground colour part-way to a grey of its own
+## brightness in the theme's dim ink, so the grass reads parchment-green and the water stays the lightest blue.
+func _quiet(image: Image) -> Image:
+	var ink := UiTheme.color("text_dim")
+	var width := image.get_width()
+	var height := image.get_height()
+	for y in height:
+		for x in width:
+			var c := image.get_pixel(x, y)
+			if c.a > 0.0 and c.b > c.r + 0.12 and c.b > c.g:
+				image.set_pixel(x, y, Color(c.r * 0.85, c.g * 0.9, c.b * 0.82, c.a))  # Water stays blue (the mock's: a muted blue, never grey).
+			elif c.a > 0.0:
+				var grey := (c.r + c.g + c.b) / 3.0
+				image.set_pixel(x, y, Color(c.r, c.g, c.b, c.a).lerp(Color(ink.r * grey * 1.35, ink.g * grey * 1.35, ink.b * grey * 1.35, c.a), 0.5))
+	return image
+
+
+## The land's picture: its ground, water, woods and walls as the corner map draws a zone, one pixel a cell
+## (Minimap.made_for), made when it is first drawn.
+func _texture_of(area_name: String) -> Texture2D:
+	if _textures.has(area_name):
+		return _textures[area_name]
+	var level := Level.load_level(area_name)
+	var texture: Texture2D = null
+	if not level.is_empty():
+		var rects: Array[Rect2] = []
+		for building: Dictionary in level.get("buildings", []):
+			var footprint: Variant = building.get("rect")
+			if footprint is Rect2i:
+				rects.append(Rect2(footprint))
+		_footprints[area_name] = rects
+		texture = ImageTexture.create_from_image(_quiet(Minimap.made_for(level)["image"]))
+	_textures[area_name] = texture
+	return texture
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The view.
+# ---------------------------------------------------------------------------------------------------------------
+
+## Every land and door drawn, as one rectangle in world cells.
+func extent() -> Rect2:
+	var out := Rect2()
+	var first := true
+	for area_name: String in drawn_lands():
+		var rect := Rect2(positions[area_name], sizes[area_name])
+		out = rect if first else out.merge(rect)
+		first = false
+	if first:
+		var here := world_cell(own_area, own_cell if own_cell != Vector2i(-1, -1) else Vector2i.ZERO)
+		out = Rect2(here - Vector2(8, 8) if here != Vector2.INF else Vector2.ZERO, Vector2(16, 16))
+	return out
+
+
+## Canvas units a cell takes when [param rect] fills the well to [param fraction].
+func fit_zoom(rect: Rect2, fraction := FILL) -> float:
+	var room := _well.size
+	if room.x <= 0.0 or room.y <= 0.0 or rect.size.x <= 0.0 or rect.size.y <= 0.0:
+		return maxf(view_zoom, 1.0)
+	return minf(room.x * fraction / rect.size.x, room.y * fraction / rect.size.y)
+
+
+## The view put on [param area_name]: its middle in the well's middle, the land filling it. A door's level
+## centres on its door.
+func centre_on(area_name: String) -> void:
+	_look_at(area_name)
+	_well.queue_redraw()
+
+
+func _look_at(area_name: String) -> void:
+	if positions.has(area_name):
+		var rect := Rect2(positions[area_name], sizes[area_name])
+		view_centre = rect.get_center()
+		view_zoom = clampf(fit_zoom(rect), _zoom_least(), _zoom_most())
+		return
+	var at := world_cell(area_name, own_cell if area_name == own_area else Vector2i.ZERO)
+	if at != Vector2.INF:
+		view_centre = at
+	if view_zoom <= 0.0:
+		view_zoom = fit_zoom(extent())
+		if at == Vector2.INF:
+			view_centre = extent().get_center()
+
+
+## The least a cell may take (all the lands in the well at once) and the most (a land filling the well,
+## ZOOM_CLOSEST times over).
+func _zoom_least() -> float:
+	return fit_zoom(extent(), FILL)
+
+
+func _zoom_most() -> float:
+	return maxf(fit_zoom(Rect2(Vector2.ZERO, Vector2(256, 256))) * ZOOM_CLOSEST, _zoom_least())
+
+
+## One wheel step (positive in): the zoom about the middle, kept inside what it may be.
+func zoom(step: int) -> void:
+	view_zoom = clampf(view_zoom * pow(ZOOM_STEP, step), _zoom_least(), _zoom_most())
+	if is_equal_approx(view_zoom, _zoom_least()):
+		view_centre = extent().get_center()  # All the lands at once: they sit in the middle of the well.
+	_keep_inside()
+	_well.queue_redraw()
+
+
+## The view's middle kept over the lands (the plane's whole extent, a little beyond).
+func _keep_inside() -> void:
+	var rect := extent().grow(maxf(extent().size.x, extent().size.y) * 0.1)
+	view_centre = view_centre.clamp(rect.position, rect.end)
+
+
+## A cell of the plane in the well's own units, and back.
+func to_well(at: Vector2) -> Vector2:
+	return _well.size * 0.5 + (at - view_centre) * view_zoom
+
+
+func from_well(at: Vector2) -> Vector2:
+	return view_centre + (at - _well.size * 0.5) / maxf(view_zoom, 0.001)
+
+
+## The land under [param at] (the well's units), "" for none.
+func land_at(at: Vector2) -> String:
+	var cell := from_well(at)
+	for area_name: String in drawn_lands():
+		if Rect2(positions[area_name], sizes[area_name]).has_point(cell):
+			return area_name
+	return ""
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The well.
+# ---------------------------------------------------------------------------------------------------------------
+
+## The well: only draws and reports its input to the panel (a map has no shared part).
+class _Well:
+	extends Control
+	var panel: WorldMapPanel
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		clip_contents = true
+
+	func _draw() -> void:
+		if panel != null:
+			panel._draw_well(self)
+
+	func _gui_input(event: InputEvent) -> void:
+		if panel != null:
+			panel._well_input(event)
+
+	func _get_tooltip(at: Vector2) -> String:
+		return panel.well_tooltip(at) if panel != null else ""
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED:
+			queue_redraw()
+
+
+func _draw_well(well: Control) -> void:
+	if world == null or positions.is_empty() or well.size.x <= 0.0 or well.size.y <= 0.0:
+		return  # Before the layout has given the well its size there is nothing to fit.
+	if _fit_wanted or view_zoom <= 0.0:
+		_fit_wanted = false
+		_look_at(own_area)
+	var serif := UiTheme.font("serif_bold")
+	var sans := UiTheme.font("sans")
+	var heading := UiTheme.size("heading")
+	var title := UiTheme.size("title")
+	var caption := UiTheme.size("caption")
+	for area_name: String in drawn_lands():
+		var rect := Rect2(to_well(positions[area_name]), sizes[area_name] * view_zoom)
+		var picture := _texture_of(area_name)
+		if picture != null:
+			well.draw_texture_rect(picture, rect, false)
+		else:
+			well.draw_rect(rect, UiTheme.color("backing"))
+		if land_state(area_name) == "heard":
+			well.draw_rect(rect, Color(UiTheme.color("backing_deep"), FOG))
+		_draw_name(well, serif, str(world.areas[area_name].get("display_name", area_name)), rect.position + Vector2(heading * 0.4, title * 1.1),
+			title, land_state(area_name) == "heard")
+		if land_state(area_name) == "known":
+			_draw_towns(well, area_name, serif, heading)
+	_draw_ways(well)
+	_draw_doors(well, serif, caption)
+	_draw_trade(well)
+	_draw_party(well, sans, caption)
+	_draw_caravans(well)
+	# North, top right.
+	var north_at := Vector2(well.size.x - heading * 1.4, heading * 1.4)
+	var tip := north_at + Vector2(0, -heading * 0.6)
+	well.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(heading * 0.3, heading * 0.9), north_at + Vector2(0, heading * 0.5),
+		tip + Vector2(-heading * 0.3, heading * 0.9)]), UiTheme.color("brass_bright"))
+	well.draw_string(sans, north_at + Vector2(-caption * 0.3, heading * 1.2), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, caption, UiTheme.color("brass_bright"))
+
+
+## A name on the ground: its shadow first, the serif over it; dim when only heard of.
+func _draw_name(well: Control, font: Font, words: String, at: Vector2, size_units: int, dim: bool) -> void:
+	var ink := UiTheme.color("text_dim") if dim else UiTheme.color("text")
+	well.draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_units, UiTheme.constant("outline"), UiTheme.color("outline"))
+	well.draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_units, ink)
+
+
+## The named rooms of a known land (Umbrage's: levels' "rooms": a name and a rect) as its towns: the name at
+## the middle, a banner square in its holder's colour where one holds the town's own place.
+func _draw_towns(well: Control, area_name: String, font: Font, caption: int) -> void:
+	for room: Variant in _rooms_of(area_name):
+		var rect: Rect2 = room["rect"]
+		for footprint: Rect2 in _footprints.get(area_name, []):
+			if rect.encloses(footprint):  # A town's buildings as squares (the mock's), not the corner map's blot.
+				var square := Rect2(to_well(positions[area_name] + footprint.position), footprint.size * view_zoom)
+				well.draw_rect(square, Color(UiTheme.color("text_dim"), 0.7))
+				well.draw_rect(square, UiTheme.color("outline"), false, 2.0)
+		var at := to_well(positions[area_name] + rect.get_center())
+		var words: String = room["name"]
+		var width := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, caption).x
+		var held: Variant = holdings.get("%s/%s" % [area_name, _town_key(area_name)])
+		if holder_named(held):
+			var side := float(UiTheme.constant("unit")) * 1.5
+			well.draw_rect(Rect2(at - Vector2(width * 0.5 + side * 1.6, side * 0.6), Vector2(side, side * 1.4)), faction_look(str(held[0]))["colour"])
+		_draw_name(well, font, words, at - Vector2(width * 0.5, 0), caption, false)
+
+
+## The key of [param area_name]'s town in its places (the first of kind "stockpile"), "" for none.
+func _town_key(area_name: String) -> String:
+	var places: Dictionary = world.areas.get(area_name, {}).get("places", {})
+	for key: String in places:
+		if str((places[key] as Dictionary).get("kind", "")) == "stockpile":
+			return key
+	return ""
+
+
+## [param area_name]'s named rooms: [{name, rect (in the land's cells)}].
+func _rooms_of(area_name: String) -> Array:
+	if _rooms_read.has(area_name):
+		return _rooms_read[area_name]
+	var out: Array = []
+	_rooms_read[area_name] = out
+	var rooms: Variant = Level.template_config(area_name).get("rooms", {})
+	if rooms is Dictionary:
+		for key: String in rooms:
+			var room: Variant = rooms[key]
+			if room is Dictionary and str(room.get("name", "")) != "" and room.get("rect") is Array and (room["rect"] as Array).size() == 4:
+				var r: Array = room["rect"]
+				out.append({"name": str(room["name"]), "rect": Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))})
+	return out
+
+
+func _draw_ways(well: Control) -> void:
+	var radius := float(UiTheme.constant("unit")) * 0.9
+	for way: Dictionary in ways_drawn():
+		var from := str(way.get("from", ""))
+		if str(way.get("kind", "")) != "link" or land_state(from) == "" or not positions.has(from):
+			continue
+		if not positions.has(str(way.get("to", ""))) and not area_shown(str(way.get("to", ""))):
+			continue  # A door to a level not been to: no square, no mark of what lies behind it.
+		var at := to_well(positions[from] + Vector2(way.get("at", Vector2i.ZERO) as Vector2i) + Vector2(0.5, 0.5))
+		_draw_end_mark(well, at, end_mark(way), radius)
+
+
+func _draw_end_mark(well: Control, at: Vector2, mark: String, radius: float) -> void:
+	match mark:
+		"mouth":
+			well.draw_circle(at, radius * 1.3, UiTheme.color("backing_deep"))
+			well.draw_arc(at, radius * 1.3, 0.0, TAU, 32, UiTheme.color("brass"), 2.0, true)
+		"ring":
+			well.draw_arc(at, radius * 1.3, 0.0, TAU, 32, UiTheme.color("brass"), 2.0, true)
+			well.draw_circle(at, radius * 0.5, UiTheme.color("text"))
+		"sealed":
+			well.draw_circle(at, radius, Color(UiTheme.color("text_dim"), 0.5))
+		_:
+			well.draw_circle(at, radius, UiTheme.color("brass_bright"))
+
+
+## An indoor level the player has been to: a square at its door, named.
+func _draw_doors(well: Control, font: Font, caption: int) -> void:
+	var doors: Dictionary = plane.get("doors", {})
+	for area_name: String in doors:
+		if positions.has(area_name) or not (area_name == own_area or known_areas.has(area_name)) or (area_name in TEST_LEVELS and area_name != own_area):
+			continue
+		var door := door_of(area_name)
+		if door.is_empty() or (bool(door.get("hidden", false)) and area_name != own_area and not known_areas.has(area_name)):
+			continue
+		var at := to_well(Vector2(door["at"] as Vector2i) + Vector2(0.5, 0.5))
+		var side := float(UiTheme.constant("unit")) * 2.0
+		well.draw_rect(Rect2(at - Vector2(side, side) * 0.5, Vector2(side, side)), UiTheme.color("backing_deep"))
+		well.draw_rect(Rect2(at - Vector2(side, side) * 0.5, Vector2(side, side)), UiTheme.color("brass"), false, 2.0)
+		_draw_name(well, font, str(world.areas.get(area_name, {}).get("display_name", area_name)), at + Vector2(side, side * 0.5), caption, false)
+
+
+## Each trade route a dashed brass way through the lands it crosses (decision 504).
+func _draw_trade(well: Control) -> void:
 	for route: Dictionary in trade:
-		var line := trade_line(route, scale)
+		var line := trade_line(route)
 		for i in range(1, line.size()):
-			draw_dashed_line(line[i - 1], line[i], UiTheme.color("brass"), LINE_WIDTH * 0.75 * scale, 14.0 * scale, true)
+			well.draw_dashed_line(line[i - 1], line[i], UiTheme.color("brass"), LINE_WIDTH * 0.75, 14.0, true)
 
 
-## [param route]'s way on screen: its areas' box middles, set off a little
-## so it runs beside the ways between them; the areas not laid out left out.
-func trade_line(route: Dictionary, scale: float) -> PackedVector2Array:
+func _draw_caravans(well: Control) -> void:
+	for route: Dictionary in trade:
+		var line := trade_line(route)
+		for caravan: Variant in route.get("caravans", []):
+			if caravan is Dictionary and line.size() >= 1:
+				var hovered: bool = not _hover_caravan.is_empty() and _hover_caravan["route"] == route and _hover_caravan["caravan"] == caravan
+				well.draw_circle(point_along(line, float((caravan as Dictionary).get("fraction", 0.0))), float(UiTheme.constant("unit")) * (1.3 if hovered else 1.0),
+					UiTheme.color("brass_bright"))
+	if not _hover_caravan.is_empty():
+		var route: Dictionary = _hover_caravan["route"]
+		var caravan: Dictionary = _hover_caravan["caravan"]
+		var line := trade_line(route)
+		if not line.is_empty():
+			var dot := point_along(line, float(caravan.get("fraction", 0.0)))
+			_words_box(well, dot, caravan_words(route, caravan))
+
+
+## The player's arrow in a ring, her party's dots in the party colour with their names.
+func _draw_party(well: Control, font: Font, caption: int) -> void:
+	var unit := float(UiTheme.constant("unit"))
+	for member: Dictionary in party:
+		var area_name := str(member.get("area", ""))
+		var cell: Variant = member.get("cell")
+		var at := world_cell(area_name, cell as Vector2i if cell is Vector2i else Vector2i.ZERO)
+		if at == Vector2.INF or not area_shown(area_name):
+			continue
+		if not cell is Vector2i and positions.has(area_name):
+			at = positions[area_name] + sizes[area_name] * 0.5
+		var spot := to_well(at)
+		var colour := UiTheme.color("party") if str(member.get("kind", "")) == "companion" else UiTheme.color("friend")
+		well.draw_circle(spot, unit * 1.5, colour)
+		well.draw_arc(spot, unit * 1.5, 0.0, TAU, 24, UiTheme.color("outline"), 2.0, true)
+		var words := party_words(member)
+		var bold := UiTheme.font("sans_bold")
+		var words_size := UiTheme.size("heading")
+		var at_left := spot - Vector2(unit * 2.5 + bold.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, words_size).x, -unit * 0.6)
+		well.draw_string_outline(bold, at_left, words, HORIZONTAL_ALIGNMENT_LEFT, -1, words_size, int(unit), UiTheme.color("outline"))
+		well.draw_string(bold, at_left, words, HORIZONTAL_ALIGNMENT_LEFT, -1, words_size, colour)
+	if own_cell == Vector2i(-1, -1):
+		return
+	var here := world_cell(own_area, own_cell)
+	if here == Vector2.INF:
+		return
+	var middle := to_well(here)
+	var direction := Vector2(own_facing)
+	if direction == Vector2.ZERO:
+		direction = Vector2(0, 1)
+	direction = direction.normalized()
+	var side := Vector2(-direction.y, direction.x)
+	var size_units := unit * 2.4
+	well.draw_circle(middle, size_units * 1.25, Color(UiTheme.color("backing_deep"), 0.7))
+	well.draw_arc(middle, size_units * 1.25, 0.0, TAU, 32, UiTheme.color("brass_bright"), 2.0, true)
+	well.draw_colored_polygon(PackedVector2Array([middle + direction * size_units, middle - direction * size_units * 0.7 + side * size_units * 0.7,
+		middle - direction * size_units * 0.3, middle - direction * size_units * 0.7 - side * size_units * 0.7]), UiTheme.color("brass_bright"))
+
+
+## A box of words beside [param anchor] in the well, the caravan's.
+func _words_box(well: Control, anchor: Vector2, words: String) -> void:
+	var font := UiTheme.font("sans")
+	var caption := UiTheme.size("caption")
+	var text_size := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, caption)
+	var pad := float(UiTheme.constant("pad")) * 0.5
+	var box := Rect2(anchor + Vector2(pad, -text_size.y - pad * 3.0), text_size + Vector2(pad * 2.0, pad * 2.0))
+	if box.end.x > well.size.x:
+		box.position.x = anchor.x - box.size.x - pad
+	if box.position.y < 0.0:
+		box.position.y = anchor.y + pad
+	well.draw_rect(box, UiTheme.color("backing_deep"))
+	well.draw_rect(box, UiTheme.color("brass"), false, 1.0)
+	well.draw_string(font, box.position + Vector2(pad, pad + text_size.y * 0.78), words, HORIZONTAL_ALIGNMENT_LEFT, -1, caption, UiTheme.color("text"))
+
+
+## [param route]'s way in the well: the middles of the lands it crosses that are drawn.
+func trade_line(route: Dictionary) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for area: Variant in route.get("areas", []):
 		var area_name := str(area)
-		if positions.has(area_name):
-			out.append((positions[area_name] + sizes[area_name] * 0.5 + Vector2(0.0, 18.0)) * scale + pan)
+		if positions.has(area_name) and land_state(area_name) != "":
+			out.append(to_well(positions[area_name] + sizes[area_name] * 0.5 + Vector2(0.0, 6.0)))
 	return out
 
 
@@ -207,418 +763,25 @@ static func point_along(line: PackedVector2Array, fraction: float) -> Vector2:
 	return line[-1]
 
 
-## The view put so [param area]'s box is in the middle of the screen.
-func centre_on(area: String) -> void:
-	if not positions.has(area):
-		return
-	var box := Rect2(positions[area], sizes.get(area, BOX))
-	pan = get_viewport_rect().size * 0.5 - box.get_center() * ZOOMS[zoom_step]
-	queue_redraw()
-
-
-func zoom(step: int) -> void:
-	var middle := get_viewport_rect().size * 0.5
-	var before := (middle - pan) / ZOOMS[zoom_step]
-	zoom_step = clampi(zoom_step + step, 0, ZOOMS.size() - 1)
-	pan = middle - before * ZOOMS[zoom_step]
-	queue_redraw()
-
-
-## The areas laid out, in map units: name -> Rect2 (tests).
-func boxes() -> Dictionary:
-	var out := {}
-	for area in positions:
-		out[area] = Rect2(positions[area], sizes.get(area, BOX))
-	return out
-
-
-## A link's mark at the far end of its line, by its built cue (589): "mouth"
-## for a way down, "ring" for a way up, "sealed" for a sealed or closed
-## way (dim), "dot" otherwise; "" for an edge way (no mark).
-static func end_mark(way: Dictionary) -> String:
-	if str(way.get("kind", "")) == "edge":
-		return ""
-	var cue := str(way.get("cue", "none"))
-	if cue == "sealed" or (bool(way.get("closed", false)) and not bool(way.get("hidden", false))):
-		return "sealed"
-	match cue:
-		"down", "mine":
-			return "mouth"
-		"up":
-			return "ring"
-	return "dot"
-
-
-func _draw_end_mark(at: Vector2, mark: String, radius: float) -> void:
-	match mark:
-		"mouth":
-			draw_circle(at, radius * 1.3, UiTheme.color("backing_deep"))
-			draw_arc(at, radius * 1.3, 0.0, TAU, 32, UiTheme.color("brass"), 2.0, true)
-		"ring":
-			draw_arc(at, radius * 1.3, 0.0, TAU, 32, UiTheme.color("brass"), 2.0, true)
-			draw_circle(at, radius * 0.5, UiTheme.color("text"))
-		"sealed":
-			draw_circle(at, radius, Color(UiTheme.color("text_dim"), 0.5))
-		_:
-			draw_circle(at, radius, UiTheme.color("brass"))
-
-
-## The ways the map draws: every way but a hidden link's (608: behind a
-## door nobody has found; the map must not say where it leads; 589 amended).
-func ways_drawn() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if world == null:
-		return out
-	for way: Dictionary in world.ways:
-		if not bool(way.get("hidden", false)):
-			out.append(way)
-	return out
-
-
-## Levels made for testing, which the known world draws no box for (a dev level, 673; the default
-## map, test_room, the editor's sample): the map's boxes are the game's places. Where the player stands
-## in one it is drawn all the same.
-const TEST_LEVELS: Array[String] = [Level.DEFAULT_MAP, "sample"]
-
-
-## Whether [param area_name]'s box is drawn: every area but a test level, and that where the player is.
-func area_shown(area_name: String) -> bool:
-	return area_name == own_area or (area_name not in Level.DEV_LEVELS and area_name not in TEST_LEVELS)
-
-
-## [param ways] as the lines the map draws, one for each pair of areas whatever the ways between them
-## (two doors, a way and its way back): [{a, b, edge (any edge way), sealed (all of them sealed), marks:
-## {area: mark}}], the pair in the order its first way names it. A link's mark (end_mark) stands at its
-## far end; where two ways end at one area the one that says most stays (a mouth over a ring over a dot
-## over a sealed dim one), so a pair draws one line and at most a mark at each end.
-static func one_line_ways(ways: Array[Dictionary]) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var at := {}
-	for way: Dictionary in ways:
-		var from := str(way.get("from", ""))
-		var to := str(way.get("to", ""))
-		var pair := [from, to]
-		pair.sort()
-		var key := "|".join(pair)
-		if not at.has(key):
-			at[key] = out.size()
-			out.append({"a": from, "b": to, "edge": false, "sealed": true, "marks": {}})
-		var line: Dictionary = out[at[key]]
-		var mark := end_mark(way)
-		line["edge"] = bool(line["edge"]) or mark.is_empty()
-		line["sealed"] = bool(line["sealed"]) and mark == "sealed"
-		var marked: String = line["marks"].get(to, "")
-		if not mark.is_empty() and (marked.is_empty() or MARK_RANK.find(mark) < MARK_RANK.find(marked)):
-			line["marks"][to] = mark
-	return out
-
-
-## Whether a place's holding ([faction, strength]) names a holder to draw: none for an unclaimed
-## place ("nobody"), which has no faction row to name or colour it.
-static func holder_named(held: Variant) -> bool:
-	return held is Array and (held as Array).size() >= 1 and str(held[0]) != Factions.NOBODY
-
-
-## The marks, most telling first.
-const MARK_RANK: Array[String] = ["mouth", "ring", "dot", "sealed"]
-
-
-## The editor's positions, where it has them (never written here).
-func _read_layout() -> void:
-	if not FileAccess.file_exists(LAYOUT_PATH):
-		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT_PATH))
-	if not parsed is Dictionary or not parsed.get("positions") is Dictionary:
-		return
-	for area_name: String in parsed["positions"]:
-		var at: Variant = parsed["positions"][area_name]
-		if at is Array and at.size() == 2 and world.areas.has(area_name):
-			positions[area_name] = Vector2(float(at[0]), float(at[1]))
-
-
-## Every area without a position laid out from the start zone outward: an
-## edge neighbour on its side, a point link's far end in the next free
-## slot to the right, the rest in rows below.
-func _lay_out() -> void:
-	for area_name: String in world.areas:
-		var places: Dictionary = world.areas[area_name].get("places", {})
-		sizes[area_name] = Vector2(BOX.x, maxf(BOX_MIN_HEIGHT, 90.0 + 36.0 * places.size()))
-	var order: Array[String] = []
-	var start := WorldMap.start_zone()
-	if world.areas.has(start):
-		order.append(start)
-	for area_name: String in world.areas:
-		if area_name not in order:
-			order.append(area_name)
-	var queue: Array[String] = order.duplicate()
-	if not positions.has(start) and world.areas.has(start):
-		positions[start] = Vector2.ZERO
-	var sides := {"north": Vector2(0, -1), "south": Vector2(0, 1), "west": Vector2(-1, 0), "east": Vector2(1, 0)}
-	var changed := true
-	while changed:
-		changed = false
-		for area_name: String in queue:
-			if not positions.has(area_name):
-				continue
-			var neighbours: Dictionary = world.areas[area_name].get("neighbours", {})
-			for side: String in neighbours:
-				var other := str(neighbours[side])
-				if positions.has(other) or not world.areas.has(other) or not sides.has(side):
-					continue
-				var step: Vector2 = sides[side]
-				positions[other] = positions[area_name] + step * (Vector2(BOX.x, sizes[area_name].y) + Vector2(GAP, GAP))
-				changed = true
-			for link: Dictionary in world.areas[area_name].get("links", []):
-				var other := str(link.get("to_map", ""))
-				if positions.has(other) or not world.areas.has(other):
-					continue
-				positions[other] = _free_slot(positions[area_name] + Vector2(BOX.x + GAP, 0.0))
-				changed = true
-	var row := Vector2(0.0, 0.0)
-	for area_name: String in order:
-		if positions.has(area_name):
-			row.y = maxf(row.y, positions[area_name].y + sizes[area_name].y + GAP)
-	for area_name: String in order:
-		if not positions.has(area_name):
-			positions[area_name] = _free_slot(row)
-			row.x += BOX.x + GAP
-
-
-## [param wanted], or the first spot right of it no box covers.
-func _free_slot(wanted: Vector2) -> Vector2:
-	var at := wanted
-	for i in 64:
-		var free := true
-		for area_name: String in positions:
-			if Rect2(positions[area_name], sizes[area_name]).grow(GAP * 0.5).intersects(Rect2(at, BOX + Vector2(0, BOX_MIN_HEIGHT))):
-				free = false
-		if free:
-			return at
-		at.x += BOX.x + GAP
-	return at
-
-
-func _read_factions() -> void:
-	if not FileAccess.file_exists(FACTIONS_PATH):
-		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(FACTIONS_PATH))
-	if parsed is Dictionary:
-		_factions = parsed
-
-
-## A faction's shown name and colour (levels/factions.json; lore's names).
-func faction_look(id: String) -> Dictionary:
-	var row: Dictionary = _factions.get(id, {}) if _factions.get(id) is Dictionary else {}
-	return {"name": str(row.get("name", id)), "colour": Color.html(str(row.get("colour", "#b8322a")))}
-
-
-func _gui_input(event: InputEvent) -> void:
-	var click := event as InputEventMouseButton
-	if click != null and click.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and click.pressed:
-		zoom(1 if click.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
-		accept_event()
-	elif click != null and click.button_index == MOUSE_BUTTON_LEFT:
-		if click.pressed:
-			_press_at = click.position
-			_dragging = true
-		else:
-			_dragging = false
-			if _press_at.distance_to(click.position) <= CLICK_SLOP:
-				_clicked(click.position)  # Still: a click (551); moved: the drag.
-		accept_event()
-	var motion := event as InputEventMouseMotion
-	if motion != null:
-		if _dragging:
-			pan += motion.relative
-			queue_redraw()
-		var over := _area_at(motion.position)
-		if over != _hover:
-			_hover = over
-			queue_redraw()
-		var row := row_at(motion.position)
-		if row != _hover_row:
-			_hover_row = row
-			queue_redraw()
-		var line := party_at(motion.position)
-		if line != _hover_party:
-			_hover_party = line
-			queue_redraw()
-		var dot := caravan_at(motion.position)
-		if dot != _hover_caravan:
-			_hover_caravan = dot
-			queue_redraw()
-
-
-## Enter while the ask box stands: the ask goes (551).
-func _input(event: InputEvent) -> void:
-	if not visible or _ask.is_empty():
-		return
-	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
-		confirm_ask()
-		get_viewport().set_input_as_handled()
-
-
-## Whether the companion knows the way to [param id], a place id or an area
-## name (world_state "guide", companions' 551).
-func knows_way(id: String) -> bool:
-	if id.is_empty() or guide.is_empty():
-		return false
-	return (guide.get("places", []) as Array).has(id) or (guide.get("areas", []) as Array).has(id)
-
-
-## The row she knows the way to whose words or mark are under [param at]
-## (screen); "" for none.
-func row_at(at: Vector2) -> String:
-	for id: String in _rows:
-		if (_rows[id] as Rect2).has_point(at):
-			return id
-	return ""
-
-
-## The area whose party line is under [param at], "" for none (555, ui's side).
-func party_at(at: Vector2) -> String:
-	for area_name: String in _party_rows:
-		if (_party_rows[area_name]["rect"] as Rect2).has_point(at):
-			return area_name
-	return ""
-
-
-## A party member's words on the area box (555, ui's side): "Wren, sullen"
-## with her bond's step when it is not the plain one (Main.bond_shown), a
-## player's name alone.
-static func party_words(member: Dictionary) -> String:
-	var mood := str(member.get("mood", ""))
-	return "%s, %s" % [member.get("name", ""), mood] if not mood.is_empty() else str(member.get("name", ""))
-
-
-## A click, not a drag, at [param at]: on the ask box, the ask goes; on a
-## row she knows the way to (its words or its mark), the box opens beside
-## it; anywhere else closes the box.
-func _clicked(at: Vector2) -> void:
-	if not _ask.is_empty() and _ask_box.has_point(at):
-		confirm_ask()
-		return
-	var row := row_at(at)
-	_ask = row if knows_way(row) else ""
-	queue_redraw()
-	if towns.has(row):
-		town_clicked.emit(row)  # 624, ui's side: the town's sheet (the ask box stays under it).
-
-
-## The ask box's yes: guide_asked with the place, the box gone (Main sends
-## the command and closes the map).
-func confirm_ask() -> void:
-	if _ask.is_empty():
-		return
-	var to := _ask
-	_ask = ""
-	queue_redraw()
-	guide_asked.emit(to)
-
-
-## The ask box opened beside [param id] when she knows the way there
-## (tests, --test-show=guide_map).
-func show_ask(id: String) -> void:
-	_ask = id if knows_way(id) else ""
-	queue_redraw()
-
-
-## The place or area the ask box stands beside, "" for none.
-func ask_pending() -> String:
-	return _ask
-
-
-## Hovering a marked row: "Wren knows the way".
-## [param area_name]'s places reached, in voice's words: "7 of 23 places
-## found"; "" when the area has none to find (or none told).
-func found_words(area_name: String) -> String:
-	var count: Variant = explored.get(area_name)
-	if not count is Array or (count as Array).size() < 2 or int(count[1]) <= 0:
-		return ""
-	return "%d of %d places found" % [int(count[0]), int(count[1])]
-
-
-static func knows_words(name: String) -> String:
-	return "%s knows the way" % name
-
-
-## The ask box's words.
-static func ask_words(name: String) -> String:
-	return "ask %s to lead you there   (Enter: yes, Esc: no)" % name
-
-
-## A row's words while she leads the player there.
-static func leads_words(name: String) -> String:
-	return "> %s leads you here" % name
-
-
-## The shown name of [param id]: a place's name for "<area>/<key>", an
-## area's display name for an area, the id itself for anything else, "" for
-## "". Builds the graph if need be.
-func place_words(id: String) -> String:
-	if id.is_empty():
-		return ""
-	_ensure_world()
-	var area_name := id.get_slice("/", 0)
-	var area: Variant = world.areas.get(area_name)
-	if not area is Dictionary:
-		return id
-	if not id.contains("/"):
-		return str(area.get("display_name", id))
-	var key := id.get_slice("/", 1)
-	var places: Variant = (area as Dictionary).get("places", {})
-	var place: Variant = places.get(key) if places is Dictionary else null
-	return str(place.get("name", key)) if place is Dictionary else key
-
-
-## The mark after a row she knows the way to (551): a small friend-coloured
-## dot past the words' end; the row's rect, words and mark, kept for the
-## hover and the click.
-func _mark_row(id: String, at: Vector2, words_width: float, height: float, scale: float) -> void:
-	var middle := Vector2(at.x + words_width + 12.0 * scale, at.y - height * 0.32)
-	draw_circle(middle, GUIDE_MARK * scale, UiTheme.color("friend"))
-	_rows[id] = Rect2(at.x, at.y - height, words_width + 20.0 * scale, height * 1.3)
-
-
-## A box of words beside [param anchor] (the row's right end), the caravan
-## box's shape (515); its rect, for the click.
-func _words_box(anchor: Vector2, words: String, scale: float, caption: float, sans: Font) -> Rect2:
-	var text_size := sans.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(caption * scale))
-	var pad := 10.0 * scale
-	var box := Rect2(anchor + Vector2(10.0 * scale, -text_size.y - pad * 1.5), text_size + Vector2(pad * 2.0, pad * 2.0))
-	if box.end.x > size.x:
-		box.position.x = maxf(0.0, anchor.x - box.size.x - 10.0 * scale)
-	if box.position.y < 0.0:
-		box.position.y = anchor.y + 6.0 * scale
-	draw_rect(box, UiTheme.color("backing_deep"))
-	draw_rect(box, UiTheme.color("brass"), false, 1.0 * scale)
-	draw_string(sans, box.position + Vector2(pad, pad + text_size.y * 0.78), words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(caption * scale), UiTheme.color("text"))
-	return box
-
-
-## The caravan whose dot is within CARAVAN_GRIP of [param at] (screen), as
-## {route, caravan}; {} for none (decision 515).
+## The caravan whose dot is within CARAVAN_GRIP of [param at] (the well's units), as {route, caravan}; {} for none (515).
 func caravan_at(at: Vector2) -> Dictionary:
-	var scale := ZOOMS[zoom_step]
 	var best: Dictionary = {}
-	var best_away := CARAVAN_GRIP * scale
+	var best_away := CARAVAN_GRIP
 	for route: Dictionary in trade:
-		var line := trade_line(route, scale)
+		var line := trade_line(route)
 		if line.is_empty():
 			continue
 		for caravan: Variant in route.get("caravans", []):
 			if caravan is Dictionary:
-				var away := point_along(line, float(caravan.get("fraction", 0.0))).distance_to(at)
+				var away := point_along(line, float((caravan as Dictionary).get("fraction", 0.0))).distance_to(at)
 				if away <= best_away:
 					best_away = away
 					best = {"route": route, "caravan": caravan}
 	return best
 
 
-## What hovering a caravan's dot says (decision 515), from what the wire
-## has: "the wagon from The Wilds, bound for The Castle, in The Forest",
-## and ", N days out" when maps sends "days" with the caravan.
+## What hovering a caravan's dot says (decision 515), from what the wire has: "the wagon from The Wilds, bound
+## for The Castle, in The Forest", and ", N days out" when maps sends "days" with the caravan.
 func caravan_words(route: Dictionary, caravan: Dictionary) -> String:
 	var words := "the wagon from %s, bound for %s" % [_area_words(str(route.get("from_area", ""))), _area_words(str(route.get("to_area", "")))]
 	var where := _area_words(str(caravan.get("area", "")))
@@ -643,152 +806,476 @@ func _area_words(area_name: String) -> String:
 	return str(area.get("display_name", area_name)) if area is Dictionary else area_name
 
 
-## The area whose box is under [param at] (screen), "" for none.
-func _area_at(at: Vector2) -> String:
-	var scale := ZOOMS[zoom_step]
-	for area_name: String in positions:
-		if area_shown(area_name) and Rect2(positions[area_name] * scale + pan, sizes[area_name] * scale).has_point(at):
-			return area_name
+## A party member's words on the map (555, ui's side): "Wren, sullen" with her bond's step when it is not the
+## plain one (Main.bond_shown), a player's name alone.
+static func party_words(member: Dictionary) -> String:
+	var mood := str(member.get("mood", ""))
+	return "%s, %s" % [member.get("name", ""), mood] if not mood.is_empty() else str(member.get("name", ""))
+
+
+## The reason her bond's step has, on hover over her dot (555, ui's side).
+func well_tooltip(at: Vector2) -> String:
+	var unit := float(UiTheme.constant("unit"))
+	for member: Dictionary in party:
+		var why := str(member.get("why", ""))
+		var spot_at := world_cell(str(member.get("area", "")), member["cell"] as Vector2i if member.get("cell") is Vector2i else Vector2i.ZERO)
+		if not why.is_empty() and spot_at != Vector2.INF and to_well(spot_at).distance_to(at) <= unit * 2.0:
+			return why
 	return ""
 
 
-func _draw() -> void:
+func _well_input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click != null and click.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and click.pressed:
+		var under := from_well(click.position)
+		zoom(1 if click.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+		if not is_equal_approx(view_zoom, _zoom_least()):
+			view_centre += under - from_well(click.position)  # The cell under the cursor stays under it (not at the widest: the lands sit in the middle).
+		_keep_inside()
+		_well.queue_redraw()
+		_well.accept_event()
+	elif click != null and click.button_index == MOUSE_BUTTON_LEFT:
+		if click.pressed:
+			_press_at = click.position
+			_dragging = true
+		else:
+			_dragging = false
+			if _press_at.distance_to(click.position) <= CLICK_SLOP:
+				_well_clicked(click.position)  # Still: a click; moved: the drag.
+		_well.accept_event()
+	var motion := event as InputEventMouseMotion
+	if motion != null:
+		if _dragging:
+			view_centre -= motion.relative / maxf(view_zoom, 0.001)
+			_keep_inside()
+			_well.queue_redraw()
+		var dot := caravan_at(motion.position)
+		if dot != _hover_caravan:
+			_hover_caravan = dot
+			_well.queue_redraw()
+
+
+## A click, not a drag, on the well: the land under it opens its rows in the list.
+func _well_clicked(at: Vector2) -> void:
+	var land := land_at(at)
+	if land.is_empty() or land_state(land) != "known":
+		return
+	open_land = land
+	_ask = ""
+	_rebuild_list()
+	_scroll_to(land)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The keys, and the list.
+# ---------------------------------------------------------------------------------------------------------------
+
+## The head's keys: Wheel zoom, Drag pan, Esc or M close, and the guide's mark where there is one (the released words).
+func _rebuild_how() -> void:
+	_how_key = _how_made_from()
+	for child in _how.get_children():
+		_how.remove_child(child)
+		child.queue_free()
+	_how_part(["Wheel"], "zoom")
+	_how_part(["Drag"], "pan")
+	_how_part(["Esc", "or", Keys.name_of("world_map")], "close")  # The key that opens it (J), not M: M closes it for the zone's map.
+	if not guide.is_empty():
+		var label := Label.new()
+		label.theme_type_variation = &"Caption"
+		label.text = "a marked place: ask %s to lead you there" % str(guide.get("companion", ""))
+		_how.add_child(label)
+
+
+func _how_part(keys: Array, words: String) -> void:
+	var group := HBoxContainer.new()
+	group.theme_type_variation = &"Strip"
+	for key: Variant in keys:
+		if str(key) == "or":
+			var join := Label.new()
+			join.theme_type_variation = &"KeyJoin"
+			join.text = "or"
+			group.add_child(join)
+		else:
+			var cap := UiKeyCap.new()
+			cap.set_key(str(key))
+			group.add_child(cap)
+	var label := Label.new()
+	label.theme_type_variation = &"Caption"
+	label.text = words
+	group.add_child(label)
+	_how.add_child(group)
+
+
+## [param area_name]'s places reached, in voice's words: "7 of 23 places found"; "" when the area has none
+## to find (or none told).
+func found_words(area_name: String) -> String:
+	var count: Variant = explored.get(area_name)
+	if not count is Array or (count as Array).size() < 2 or int(count[1]) <= 0:
+		return ""
+	return "%d of %d places found" % [int(count[0]), int(count[1])]
+
+
+## The share of [param area_name]'s places reached (0 to 1), -1 where it has none to find.
+func found_share(area_name: String) -> float:
+	var count: Variant = explored.get(area_name)
+	if not count is Array or (count as Array).size() < 2 or int(count[1]) <= 0:
+		return -1.0
+	return clampf(float(count[0]) / float(count[1]), 0.0, 1.0)
+
+
+## The lands the list names: the player's own first, then the known, then those only heard of.
+func list_lands() -> Array[String]:
+	var out: Array[String] = []
+	if land_state(own_area) == "known" or not door_of(own_area).is_empty():
+		out.append(own_area)
+	var known: Array[String] = []
+	var heard: Array[String] = []
+	for area_name: String in positions:
+		if area_name == own_area:
+			continue
+		match land_state(area_name):
+			"known":
+				known.append(area_name)
+			"heard":
+				if knows_way(area_name):
+					heard.append(area_name)  # On the map under fog only, unless she can lead there: then it has its row to ask from.
+	known.sort_custom(func(a: String, b: String) -> bool: return _area_words(a) < _area_words(b))
+	heard.sort_custom(func(a: String, b: String) -> bool: return _area_words(a) < _area_words(b))
+	return out + known + heard
+
+
+## The places of [param area_name] a row is for: those a player finds (Level.EXPLORE_KINDS: a refuge, a working,
+## a fishing hole...) that they have found or been told of, or she knows the way to; each {id, name, found}.
+func place_rows(area_name: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var places: Dictionary = world.areas.get(area_name, {}).get("places", {}) if world != null else {}
+	for key: String in places:
+		var place: Dictionary = places[key]
+		var id := "%s/%s" % [area_name, key]
+		var found := known_places.has(id)
+		if bool(place.get("explore", false)):
+			if not found and not knows_way(id):
+				continue
+		elif not knows_way(id):
+			continue  # A stall or a store has a row only where she knows the way to it; it is no place to find, so no count.
+		
+		out.append({"id": id, "name": str(place.get("name", key)), "found": found})
+	return out
+
+
+## The towns of [param area_name] the client has been told: [{id, name}].
+func town_rows(area_name: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for id: String in towns:
+		if id.begins_with(area_name + "/"):
+			var rooms := _rooms_of(area_name)
+			out.append({"id": id, "name": str(rooms[0]["name"]) if not rooms.is_empty() else place_words(id)})
+	return out
+
+
+func _rebuild_list() -> void:
 	if world == null:
 		return
-	var scale := ZOOMS[zoom_step]
-	draw_rect(Rect2(Vector2.ZERO, size), Color(UiTheme.color("outline"), 0.8))
-	var serif := UiTheme.font("serif")
-	var sans := UiTheme.font("sans")
-	var heading := UiTheme.size("heading")
-	var caption := UiTheme.size("caption")
-	# The ways first, under the boxes: one line for each pair of areas.
-	for line: Dictionary in one_line_ways(ways_drawn()):
-		var from := str(line["a"])
-		var to := str(line["b"])
-		if not positions.has(from) or not positions.has(to) or not area_shown(from) or not area_shown(to):
-			continue
-		var a := (positions[from] + sizes[from] * 0.5) * scale + pan
-		var b := (positions[to] + sizes[to] * 0.5) * scale + pan
-		var edge := bool(line["edge"])
-		var line_colour := Color(UiTheme.color("text_dim"), 0.5) if bool(line["sealed"]) else Color(UiTheme.color("edge"), 0.9 if edge else 0.6)
-		draw_line(a, b, line_colour, LINE_WIDTH * scale, true)
-		for end: String in line["marks"]:
-			if positions.has(end):
-				_draw_end_mark((positions[end] + sizes[end] * 0.5) * scale + pan, str(line["marks"][end]), 6.0 * scale)
-	_draw_trade(scale)
-	_rows.clear()
-	_party_rows.clear()
-	for area_name: String in positions:
-		if not area_shown(area_name):
-			continue
-		var rect := Rect2(positions[area_name] * scale + pan, sizes[area_name] * scale)
-		var area: Dictionary = world.areas[area_name]
-		var is_known := known_areas.is_empty() or known_areas.has(area_name)
-		draw_rect(rect, UiTheme.color("backing"))
-		var edge_colour := UiTheme.color("brass_bright") if area_name == own_area else UiTheme.color("edge")
-		draw_rect(rect, edge_colour, false, (3.0 if area_name == own_area else 2.0) * scale)
-		if not is_known:
-			continue
-		var at := rect.position + Vector2(18.0, 18.0 + heading * 0.8) * scale
-		var area_words := str(area.get("display_name", area_name))
-		draw_string(serif, at, area_words, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36.0 * scale,
-			int(heading * scale), UiTheme.color("text"))
-		if knows_way(area_name):  # She knows the way to the area itself (551).
-			_mark_row(area_name, at, serif.get_string_size(area_words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(heading * scale)).x, heading * scale, scale)
-		at.y += caption * 1.3 * scale
-		var found := found_words(area_name)
-		if not found.is_empty():
-			draw_string(sans, at, found, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36.0 * scale, int(caption * 0.85 * scale), UiTheme.color("text_dim"))
-			at.y += caption * 1.2 * scale
-		var places: Dictionary = area.get("places", {})
-		for key: String in places:
-			var place: Dictionary = places[key]
-			var id := "%s/%s" % [area_name, key]
-			if not known_places.is_empty() and not known_places.has(id):
-				continue
-			var held: Variant = holdings.get(id)
-			var colour := UiTheme.color("text_dim")
-			var words := str(place.get("name", key))
-			if holder_named(held):
-				var look := faction_look(str(held[0]))
-				colour = look["colour"]
-				words += ", %s" % look["name"]
-			if area_name == own_area and own_cell != Vector2i(-1, -1):
-				var cell: Vector2i = place.get("cell", Vector2i(-1000, -1000))
-				var radius := maxi(int(place.get("radius", 1)), 1)
-				if Vector2(own_cell - cell).length_squared() <= radius * radius:
-					words = "> " + words
-					colour = UiTheme.color("brass_bright")
-			if id == str(led.get("to", "")) and not str(led.get("by", "")).is_empty():
-				words = leads_words(str(led["by"]))  # She leads the player here (551).
-				colour = UiTheme.color("friend")
-			draw_string(sans, at, words, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36.0 * scale, int(caption * scale), colour)
-			if knows_way(id):
-				_mark_row(id, at, sans.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(caption * scale)).x, caption * scale, scale)
-			at.y += caption * 1.2 * scale
-		var note := str(notes.get(area_name, ""))
-		if not note.is_empty():
-			var note_size := int(caption * 0.85 * scale)
-			var note_width := rect.size.x - 36.0 * scale
-			draw_multiline_string(sans, at, note, HORIZONTAL_ALIGNMENT_LEFT, note_width, note_size, -1, UiTheme.color("text_dim"))
-			at.y += sans.get_multiline_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, note_width, note_size).y + caption * 0.3 * scale
-		var here: Array[String] = []
-		var why := ""  # The first bond reason on the line, for the hover (555, ui's side).
-		for member: Dictionary in party:
-			if str(member.get("area", "")) == area_name:
-				here.append(party_words(member))
-				if why.is_empty():
-					why = str(member.get("why", ""))
-		if not here.is_empty():
-			var line_words := ", ".join(here)
-			var at_party := Vector2(rect.position.x + 18.0 * scale, rect.end.y - 12.0 * scale)
-			draw_string(serif, at_party, line_words, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36.0 * scale, int(caption * scale), UiTheme.color("friend"))
-			var line_width := minf(serif.get_string_size(line_words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(caption * scale)).x, rect.size.x - 36.0 * scale)
-			_party_rows[area_name] = {"rect": Rect2(at_party.x, at_party.y - caption * scale, line_width, caption * 1.3 * scale), "why": why}
-	# The caravans over the boxes.
-	for route: Dictionary in trade:
-		var line := trade_line(route, scale)
-		for caravan: Variant in route.get("caravans", []):
-			if caravan is Dictionary and line.size() >= 1:
-				var hovered: bool = not _hover_caravan.is_empty() and _hover_caravan["route"] == route and _hover_caravan["caravan"] == caravan
-				draw_circle(point_along(line, float(caravan.get("fraction", 0.0))), (9.0 if hovered else 7.0) * scale, UiTheme.color("brass_bright"))
-	# The hovered caravan's words, in a box beside its dot (decision 515).
-	if not _hover_caravan.is_empty():
-		var route: Dictionary = _hover_caravan["route"]
-		var caravan: Dictionary = _hover_caravan["caravan"]
-		var line := trade_line(route, scale)
-		if not line.is_empty():
-			var dot := point_along(line, float(caravan.get("fraction", 0.0)))
-			var words := caravan_words(route, caravan)
-			var text_size := sans.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(caption * scale))
-			var pad := 10.0 * scale
-			var box := Rect2(dot + Vector2(14.0, -14.0) * scale - Vector2(0.0, text_size.y + pad * 2.0), text_size + Vector2(pad * 2.0, pad * 2.0))
-			if box.end.x > size.x:
-				box.position.x = dot.x - 14.0 * scale - box.size.x
-			if box.position.y < 0.0:
-				box.position.y = dot.y + 14.0 * scale
-			draw_rect(box, UiTheme.color("backing_deep"))
-			draw_rect(box, UiTheme.color("brass"), false, 1.0 * scale)
-			draw_string(sans, box.position + Vector2(pad, pad + text_size.y * 0.78), words, HORIZONTAL_ALIGNMENT_LEFT, -1, int(caption * scale), UiTheme.color("text"))
-	# The guide (551): the ask box beside the row clicked, else the hovered
-	# mark's words.
-	var companion := str(guide.get("companion", ""))
-	_ask_box = Rect2()
-	if not _ask.is_empty() and _rows.has(_ask):
-		var row: Rect2 = _rows[_ask]
-		_ask_box = _words_box(Vector2(row.end.x, row.position.y + row.size.y * 0.5), ask_words(companion), scale, caption, sans)
-	elif not _hover_row.is_empty() and _rows.has(_hover_row):
-		var row: Rect2 = _rows[_hover_row]
-		_words_box(Vector2(row.end.x, row.position.y + row.size.y * 0.5), knows_words(companion), scale, caption, sans)
-	elif not _hover_party.is_empty() and _party_rows.has(_hover_party) and not str(_party_rows[_hover_party]["why"]).is_empty():
-		# Her bond's reason, beside the party line (555, ui's side).
-		var line: Rect2 = _party_rows[_hover_party]["rect"]
-		_words_box(Vector2(line.end.x, line.position.y + line.size.y * 0.5), str(_party_rows[_hover_party]["why"]), scale, caption, sans)
-	# The title and how to leave.
-	draw_string(serif, Vector2(UiTheme.constant("margin"), UiTheme.constant("margin") + heading), "The known world",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, UiTheme.size("title"), UiTheme.color("text"))
-	var how := "wheel: zoom   drag: pan   Esc or M: close"
-	if not guide.is_empty():
-		how += "   a marked place: ask %s to lead you there" % companion
-	draw_string(sans, Vector2(UiTheme.constant("margin"), UiTheme.constant("margin") + heading + caption * 1.6),
-		how, HORIZONTAL_ALIGNMENT_LEFT, -1, caption, UiTheme.color("text_dim"))
+	_list_key = _list_made_from()
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	_blocks.clear()
+	_ask_box = null
+	var opened := open_land if not open_land.is_empty() else own_area
+	for area_name: String in list_lands():
+		var block := VBoxContainer.new()
+		block.theme_type_variation = &"Stack"
+		_list.add_child(block)
+		_blocks[area_name] = block
+		_fill_block(block, area_name, area_name == opened)
+	if not _ask.is_empty() and _ask_box == null:
+		_ask = ""  # An ask is never held with no box to answer: Enter would send it and Esc be swallowed unseen.
+		_list_key = _list_made_from()
+
+
+func _fill_block(block: VBoxContainer, area_name: String, is_open: bool) -> void:
+	var heard := land_state(area_name) == "heard"
+	var head := HBoxContainer.new()
+	head.theme_type_variation = &"Strip"
+	block.add_child(head)
+	var name_label := _clickable(&"Title", _area_words(area_name), func() -> void: _land_clicked(area_name))
+	head.add_child(name_label)
+	if knows_way(area_name):
+		head.add_child(_GuideMark.new(knows_words(str(guide.get("companion", "")))))
+	if _ask == area_name:
+		_ask_under(block)
+	if heard:
+		return
+	var share := found_share(area_name)
+	if share >= 0.0:
+		var found := Label.new()
+		found.theme_type_variation = &"Caption"
+		found.text = found_words(area_name)
+		block.add_child(found)
+		block.add_child(_FoundBar.new(share))
+	if not is_open:
+		return
+	for town: Dictionary in town_rows(area_name):
+		block.add_child(_clickable(&"Note", str(town["name"]), func() -> void: town_clicked.emit(str(town["id"]))))
+	for row: Dictionary in place_rows(area_name):
+		var id := str(row["id"])
+		var line := HBoxContainer.new()
+		line.theme_type_variation = &"Strip"
+		line.add_child(_FoundDot.new(bool(row["found"])))
+		line.add_child(_clickable(&"Note", _row_words(id, str(row["name"])), func() -> void: _place_clicked(id)))
+		if knows_way(id):
+			line.add_child(_GuideMark.new(knows_words(str(guide.get("companion", "")))))
+		block.add_child(line)
+		if _ask == id:
+			_ask_under(block)
+	var note := str(notes.get(area_name, ""))
+	if not note.is_empty():
+		var dim := Label.new()
+		dim.theme_type_variation = &"Caption"
+		dim.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dim.text = note
+		block.add_child(dim)
+
+
+## A place's words in its row: its name, the holder after it where one holds it, "> " where the player stands,
+## and where she leads the player the words that say so.
+func _row_words(id: String, words: String) -> String:
+	var held: Variant = holdings.get(id)
+	if holder_named(held):
+		words += ", %s" % str(faction_look(str(held[0]))["name"])
+	var area_name := id.get_slice("/", 0)
+	var place: Dictionary = world.areas.get(area_name, {}).get("places", {}).get(id.get_slice("/", 1), {}) if world != null else {}
+	if area_name == own_area and own_cell != Vector2i(-1, -1) and not place.is_empty():
+		var cell: Vector2i = place.get("cell", Vector2i(-1000, -1000))
+		var radius := maxi(int(place.get("radius", 1)), 1)
+		if Vector2(own_cell - cell).length_squared() <= radius * radius:
+			words = "> " + words
+	if id == str(led.get("to", "")) and not str(led.get("by", "")).is_empty():
+		words = leads_words(str(led["by"]))
+	return words
+
+
+## A line of words that takes a click: a label with the type [param variation].
+func _clickable(variation: StringName, words: String, pressed: Callable) -> Label:
+	var label := Label.new()
+	label.theme_type_variation = variation
+	label.text = words
+	label.mouse_filter = Control.MOUSE_FILTER_STOP
+	label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	label.gui_input.connect(func(event: InputEvent) -> void:
+		var click := event as InputEventMouseButton
+		if click != null and click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
+			label.accept_event()
+			pressed.call())
+	return label
+
+
+## The player's click on a land's name: its rows open (or shut, if open) and the well centres on it; where she
+## knows the way to the land, the ask stands under it.
+func _land_clicked(area_name: String) -> void:
+	var opened := open_land if not open_land.is_empty() else own_area
+	open_land = "" if opened == area_name and area_name != own_area else area_name
+	if land_state(area_name) == "known":
+		centre_on(area_name)
+	_ask = area_name if knows_way(area_name) else ""
+	_rebuild_list()
+
+
+## A click on a place's row: the well centres on it, and where she knows the way the ask stands under it.
+func _place_clicked(id: String) -> void:
+	var area_name := id.get_slice("/", 0)
+	var place: Dictionary = world.areas.get(area_name, {}).get("places", {}).get(id.get_slice("/", 1), {}) if world != null else {}
+	if not place.is_empty() and positions.has(area_name):
+		view_centre = positions[area_name] + Vector2(place.get("cell", Vector2i.ZERO) as Vector2i)
+		_keep_inside()
+		_well.queue_redraw()
+	_ask = id if knows_way(id) else ""
+	_rebuild_list()
+
+
+## The ask's box under its row, in the tooltip's ink: "ask Rhea to lead you there" with Enter (yes) and Esc (no)
+## as caps, a click on it the same as Enter.
+func _ask_under(block: VBoxContainer) -> void:
+	var box := PanelContainer.new()
+	box.theme_type_variation = &"TooltipPanel"
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
+	var column := VBoxContainer.new()
+	column.theme_type_variation = &"Stack"
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(column)
+	var words := Label.new()
+	words.theme_type_variation = &"TooltipLabel"
+	words.text = ask_question(str(guide.get("companion", "")))
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(words)
+	var keys := HBoxContainer.new()
+	keys.theme_type_variation = &"Strip"
+	keys.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for pair: Array in [["Enter", "yes"], ["Esc", "no"]]:
+		var cap := UiKeyCap.new()
+		cap.set_key(str(pair[0]))
+		keys.add_child(cap)
+		var label := Label.new()
+		label.theme_type_variation = &"TooltipLabel"
+		label.text = str(pair[1])
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		keys.add_child(label)
+	column.add_child(keys)
+	box.gui_input.connect(func(event: InputEvent) -> void:
+		var click := event as InputEventMouseButton
+		if click != null and click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
+			box.accept_event()
+			confirm_ask())
+	block.add_child(box)
+	_ask_box = box
+
+
+## Brings [param area_name]'s block into view in the list.
+func _scroll_to(area_name: String) -> void:
+	if not _blocks.has(area_name):
+		return
+	await get_tree().process_frame
+	if is_inside_tree() and _blocks.has(area_name) and is_instance_valid(_blocks[area_name]):
+		_scroll.ensure_control_visible(_blocks[area_name])
+
+
+## The guide's mark after a row she knows the way to (551): a small dot in the friend's colour, hover: "Wren knows
+## the way".
+class _GuideMark:
+	extends Control
+
+	func _init(hover: String) -> void:
+		tooltip_text = hover
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		custom_minimum_size = Vector2.ONE * float(UiTheme.constant("mark"))
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	func _draw() -> void:
+		draw_circle(size * 0.5, size.x * 0.18, UiTheme.color("friend"))
+
+
+## A place's row's lead: a lit brass dot where it is found, a ring where she has only said so.
+class _FoundDot:
+	extends Control
+	var found := false
+
+	func _init(is_found: bool) -> void:
+		found = is_found
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2.ONE * float(UiTheme.constant("mark"))
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	func _draw() -> void:
+		if found:
+			draw_circle(size * 0.5, size.x * 0.2, UiTheme.color("brass_bright"))
+		else:
+			draw_arc(size * 0.5, size.x * 0.2, 0.0, TAU, 24, UiTheme.color("text_dim"), 2.0, true)
+
+
+## The places found under a land's name, as a bar (her card's bars are drawn the same: the track, a fill, a rim).
+class _FoundBar:
+	extends Control
+	var share := 0.0
+
+	func _init(of: float) -> void:
+		share = of
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(0, float(UiTheme.constant("unit")))
+		size_flags_horizontal = Control.SIZE_FILL
+
+	func _draw() -> void:
+		var whole := Rect2(Vector2.ZERO, size)
+		draw_rect(whole, UiTheme.color("backing_deep"))
+		if share > 0.0:
+			draw_rect(Rect2(whole.position + Vector2.ONE, Vector2(maxf(size.x - 2.0, 0.0) * share, maxf(size.y - 2.0, 0.0))), UiTheme.color("brass"))
+		draw_rect(whole, UiTheme.color("edge"), false, 1.0)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The guide's ask (551).
+# ---------------------------------------------------------------------------------------------------------------
+
+## Enter or Esc while the ask stands: the ask goes, or goes away (551).
+func _input(event: InputEvent) -> void:
+	if not visible or _ask.is_empty():
+		return
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return
+	if key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		confirm_ask()
+		get_viewport().set_input_as_handled()
+	elif key.keycode == KEY_ESCAPE:
+		_ask = ""
+		_rebuild_list()
+		get_viewport().set_input_as_handled()
+
+
+## Whether the companion knows the way to [param id], a place id or an area name (world_state "guide", companions' 551).
+func knows_way(id: String) -> bool:
+	if id.is_empty() or guide.is_empty():
+		return false
+	return (guide.get("places", []) as Array).has(id) or (guide.get("areas", []) as Array).has(id)
+
+
+## The ask's yes: guide_asked with the place, the box gone (Main sends the command and closes the map).
+func confirm_ask() -> void:
+	if _ask.is_empty():
+		return
+	var to := _ask
+	_ask = ""
+	_rebuild_list()
+	guide_asked.emit(to)
+
+
+## The ask opened under [param id] when she knows the way there (tests, --test-show=guide_map).
+func show_ask(id: String) -> void:
+	_ask = id if knows_way(id) else ""
+	var area_name := id.get_slice("/", 0)
+	if _ask != "" and id.contains("/") and positions.has(area_name):
+		open_land = area_name  # Its row is under its land's name: that land open.
+	if visible:
+		_rebuild_list()  # An ask with no row to stand under is dropped there.
+
+
+## The place or area the ask stands under, "" for none.
+func ask_pending() -> String:
+	return _ask
+
+
+static func knows_words(name: String) -> String:
+	return "%s knows the way" % name
+
+
+## The ask's words as the box shows them, and as released with its keys after them.
+static func ask_question(name: String) -> String:
+	return "ask %s to lead you there" % name
+
+
+static func ask_words(name: String) -> String:
+	return "%s   (Enter: yes, Esc: no)" % ask_question(name)
+
+
+## A row's words while she leads the player there.
+static func leads_words(name: String) -> String:
+	return "> %s leads you here" % name
+
+
+## The shown name of [param id]: a place's name for "<area>/<key>", an area's display name for an area, the id
+## itself for anything else, "" for "". Builds the graph if need be.
+func place_words(id: String) -> String:
+	if id.is_empty():
+		return ""
+	_ensure_world()
+	var area_name := id.get_slice("/", 0)
+	var area: Variant = world.areas.get(area_name)
+	if not area is Dictionary:
+		return id
+	if not id.contains("/"):
+		return str(area.get("display_name", id))
+	var key := id.get_slice("/", 1)
+	var places: Variant = (area as Dictionary).get("places", {})
+	var place: Variant = places.get(key) if places is Dictionary else null
+	return str(place.get("name", key)) if place is Dictionary else key

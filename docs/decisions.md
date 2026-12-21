@@ -47285,6 +47285,27 @@ WorldMap.plane_layout() (Level.world_plane() unless given one).
 world_map_test _test_plane_layout. The page itself is "755, ui's side". Also here, 327
 amended's entry: the phased-canopy difference with terraced glimpses is said as seen, its
 cause not found. Client-readable data, protocol unchanged, no new class_name.
+
+755 amended (1) (ui's side, TASK 104; ui-design's mock C:/dev/review/ui-design/worldmap104/, the coordinator's
+approval, ui's design of 10-31): the world map is built on plane_layout. WorldMapPanel is one glass window
+(UiGlass, the head with the keys that work it and UiClose) of a map well beside a list of lands.
+- **The well:** each land the player knows is drawn where the plane puts it, from its own layout
+  (Minimap.made_for, as the corner map draws a zone), the ways out as dots at their cells with their built
+  cues (end_mark), an indoor level the player has been to as a named square at its door, the towns' names
+  (a level's named rooms), a holder's banner on a held town, the player's arrow facing the way they face,
+  the party as dots. A land heard of (a place of it told or seen, or a way she knows to it) is drawn under
+  fog; a land nothing is known of is not drawn, so a first hour shows the one land. The wheel zooms (the
+  whole plane in the well at the widest), a drag pans, a click on a land opens its rows.
+- **The list:** the lands (the player's own first, then the known, then those heard of), each with its places
+  found and a bar (804 amended (13)), the guide's mark where she knows the way. The land the player is in,
+  or the one clicked, opens its rows: the towns (their sheet, 624) and the places a player finds
+  (Level.EXPLORE_KINDS) that they have found or been told, so the count and the rows are the same things; and any place, a stall or a store as well, she knows the way to, which has its row to be asked from (the count stays on the places to find). A land only heard of is in the list only where she knows the way to it. The list and the head are rebuilt only when what they show has changed, not on each tick of the world; the head names the key that opens and closes the map (J), M being the zone's map.
+  A row's click centres the well on it and, where she knows the way, the ask stands under it (Enter yes, Esc
+  no). The test room is left out by name, as 755 says.
+- **Not built here:** a place heard of beyond the lands (the plane's places and regions) as an arrow at the
+  well's edge: the client is not told which of them are heard of, which needs a message from maps.
+Client only, protocol unchanged, no new class_name. ui_test _test_world_map (the lands by what is known,
+the plane's doors, the view, the rows and the ask), builder_zone_test's window after a live change.
 ## 754: playtest tours, a player at a real client
 
 Jeff (2026-10-31): "is there anyway you could test for bugs yourself in game? -- i'm finding a

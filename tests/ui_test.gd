@@ -2768,34 +2768,42 @@ func _test_world_map() -> void:
 		"a link's end mark on the known world by its cue: a dark mouth down, a light ring up, dim when sealed, the dot otherwise (589, ui's side)")
 	_check(panel.ways_drawn().any(func(way: Dictionary) -> bool: return WorldMapPanel.end_mark(way) == "mouth"),
 		"the barrow's way down ends in a mouth")
-	# Jeff's reports closed by ui-design's look (11-17): no box for a test level, one line to a way, no holder for nobody.
+	# TASK 104: the lands where the plane puts them, from what the player knows of them; nothing not heard of is drawn.
 	var own_was := panel.own_area
-	panel.own_area = "castle"
-	_check(panel.area_shown("castle") and panel.area_shown("wilds") and not panel.area_shown("test_room") and not panel.area_shown("sample")
-			and not panel.area_shown("practice") and not panel.area_shown("mine_look") and not panel.area_shown("bear_yard"),
-		"the known world draws no box for a test level (test_room, sample, the dev levels)")
+	panel.own_area = "wilds"
+	panel.set_world_state({}, [])
+	_check(panel.land_state("wilds") == "known" and panel.land_state("hills") == "" and panel.land_state("castle") == "" and panel.land_state("test_room") == ""
+			and panel.land_state("sample") == "" and panel.drawn_lands() == ["wilds"],
+		"a first hour: the land the player stands in, no empty boxes for the rest (%s)" % [panel.drawn_lands()])
+	panel.set_world_state({"known_areas": ["wilds"], "known_places": ["hills/camp"]}, [])
+	_check(panel.land_state("hills") == "heard" and panel.drawn_lands() == ["hills", "wilds"], "a land a place of which is known is heard of: drawn under fog, before the known (%s)" % [panel.drawn_lands()])
+	panel.set_world_state({"known_areas": ["wilds", "foothills"], "guide": {"companion": "Wren", "places": [], "areas": ["forest"]}}, [])
+	_check(panel.land_state("foothills") == "known" and panel.land_state("forest") == "heard" and panel.land_state("hills") == "",
+		"known by the player's record, heard of by her way, none by nothing")
+	var wilds_rect: Rect2 = panel.boxes()["wilds"]
+	var foothills_rect: Rect2 = panel.boxes()["foothills"]
+	_check(wilds_rect.size == Vector2(panel.world.areas["wilds"]["size"]) and foothills_rect.end.y <= wilds_rect.position.y + 0.5 and foothills_rect.position.x == wilds_rect.position.x,
+		"the foothills lie north of the wilds as the plane has them, each its own size (%s, %s)" % [wilds_rect, foothills_rect])
+	_check(not panel.door_of("barrow").is_empty() and not panel.area_shown("barrow") and panel.world_cell("barrow", Vector2i.ZERO) != Vector2.INF,
+		"an indoor level has a door on the plane and no place of its own until the player has been to it")
+	panel.set_world_state({"known_areas": ["wilds", "barrow"]}, [])
+	_check(panel.area_shown("barrow") and not panel.drawn_lands().has("barrow"), "been to, it is a square at its door, not a land")
 	panel.own_area = "test_room"
-	_check(panel.area_shown("test_room") and not panel.area_shown("sample"), "where the player stands in one, it is drawn")
+	_check(panel.land_state("test_room") == "" and not panel.drawn_lands().has("test_room"), "a test level is no land on the map, even where the player stands")
+	panel.own_area = "wilds"
+	panel.own_cell = Vector2i(10, 20)
+	_check(panel.world_cell("wilds", panel.own_cell) == panel.boxes()["wilds"].position + Vector2(10.5, 20.5), "the player's arrow is at their cell on the plane")
+	panel.open()
+	var lands_zoom := panel.view_zoom
+	_check(panel.visible and lands_zoom > 0.0 and panel.view_centre == panel.boxes()["wilds"].get_center(), "opened on the player's land, filling the well (%.2f)" % lands_zoom)
+	panel.zoom(-1)
+	var out_zoom := panel.view_zoom
+	panel.zoom(5)
+	_check(out_zoom <= lands_zoom and panel.view_zoom > out_zoom, "the wheel zooms out and in (%.2f, %.2f, %.2f)" % [out_zoom, lands_zoom, panel.view_zoom])
+	panel.close()
 	panel.own_area = own_was
-	var lines := WorldMapPanel.one_line_ways(panel.ways_drawn())
-	var pairs := {}
-	var twice := false
-	for line: Dictionary in lines:
-		var pair := [str(line["a"]), str(line["b"])]
-		pair.sort()
-		twice = twice or pairs.has(pair)
-		pairs[pair] = line
-	var barrow_wilds: Dictionary = pairs.get(["barrow", "wilds"], {})
-	_check(not twice and lines.size() < panel.ways_drawn().size() and not barrow_wilds.is_empty()
-			and barrow_wilds["marks"].get("wilds") == "ring" and barrow_wilds["marks"].get("barrow") == "mouth",
-		"one line to a pair of areas (%d lines for %d ways); the barrow and the wilds' four ways: a ring at the wilds, a mouth at the barrow" % [lines.size(), panel.ways_drawn().size()])
-	var sealed_pair := WorldMapPanel.one_line_ways([{"from": "a", "to": "b", "kind": "link", "cue": "sealed", "closed": true},
-		{"from": "b", "to": "a", "kind": "link", "cue": "sealed", "closed": true}] as Array[Dictionary])
-	var open_pair := WorldMapPanel.one_line_ways([{"from": "a", "to": "b", "kind": "link", "cue": "sealed", "closed": true},
-		{"from": "b", "to": "a", "kind": "link", "cue": "none", "closed": false}, {"from": "a", "to": "b", "kind": "edge"}] as Array[Dictionary])
-	_check(sealed_pair.size() == 1 and sealed_pair[0]["sealed"] and not sealed_pair[0]["edge"] and open_pair.size() == 1 and not open_pair[0]["sealed"]
-			and open_pair[0]["edge"] and open_pair[0]["marks"] == {"b": "sealed", "a": "dot"},
-		"a pair of sealed ways draws dim; any open way or an edge makes it plain; each end keeps its one mark")
+	panel.own_cell = Vector2i(-1, -1)
+	panel.set_world_state({}, [])
 	_check(not WorldMapPanel.holder_named(["nobody", 1]) and not WorldMapPanel.holder_named(null) and WorldMapPanel.holder_named(["goblins", 3]),
 		"an unclaimed place names no holder")
 	_check(panel.own_area == World.zone.name, "the player's area is the zone (%s)" % panel.own_area)
@@ -2844,6 +2852,82 @@ func _test_world_map() -> void:
 	panel.show_ask("wilds/camp")
 	panel.close()
 	_check(panel.ask_pending() == "", "closing the map closes the box")
+	# TASK 104: the list beside the map: the places a player finds, found or told, under the land's name, and the ask under its row.
+	panel.own_area = "wilds"
+	panel.set_world_state({"known_areas": ["wilds"], "known_places": ["wilds/old_farmstead", "wilds/store"], "explored": {"wilds": [1, 6]},
+		"guide": {"companion": "Wren", "places": ["wilds/ruined_barn"], "areas": []}}, [])
+	panel.open()
+	var rows := panel.place_rows("wilds")
+	var by_id := {}
+	for row: Dictionary in rows:
+		by_id[str(row["id"])] = bool(row["found"])
+	_check(by_id == {"wilds/old_farmstead": true, "wilds/ruined_barn": false},
+		"the rows are the places to find: the one found, the one she has told of; not the posts, not the town's store, not the unknown (%s)" % [by_id])
+	_check(is_equal_approx(panel.found_share("wilds"), 1.0 / 6.0) and panel.found_share("castle") < 0.0 and panel.list_lands()[0] == "wilds",
+		"the found line's share, none where nothing is to find; the player's land first")
+	_check(panel._blocks.has("wilds") and panel._list.get_child_count() == panel.list_lands().size(), "a block in the list for each land named")
+	panel.show_ask("wilds/ruined_barn")
+	_check(panel._ask_box != null and panel._ask_box.is_inside_tree() and panel.ask_pending() == "wilds/ruined_barn", "the ask stands under her row, in the list")
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	panel._input(esc)
+	_check(panel.ask_pending() == "" and panel._ask_box == null, "Esc: no, the box goes and the map stays open")
+	# The mend (the coordinator's read of 8af9170bf): a tick that changes nothing keeps the list, a click on another land drops the
+	# ask, a place she knows the way to has a row whether it is one to find or not, and a frame is drawn with the panel open.
+	var stall := ""
+	var stall_name := ""
+	var wilds_places: Dictionary = panel.world.areas["wilds"].get("places", {})
+	for key: String in wilds_places:
+		var place: Dictionary = wilds_places[key]
+		if not bool(place.get("explore", false)) and str(place.get("name", "")) != "":
+			stall = "wilds/" + key
+			stall_name = str(place["name"])
+			break
+	panel.set_world_state({"known_areas": ["wilds"], "known_places": ["wilds/old_farmstead"], "explored": {"wilds": [1, 6]},
+		"guide": {"companion": "Wren", "places": ["wilds/ruined_barn", stall], "areas": []}}, [])
+	var stall_row := false
+	var count_rows := 0
+	for row: Dictionary in panel.place_rows("wilds"):
+		count_rows += 1
+		stall_row = stall_row or str(row["id"]) == stall
+	_check(not stall.is_empty() and stall_row and panel.found_words("wilds") == "1 of 6 places found",
+		"a place she knows the way to has a row, to find or not (%s), and the count stays the places to find (%s)" % [stall, panel.found_words("wilds")])
+	var first_block: Node = panel._list.get_child(0)
+	for i in 5:
+		panel.set_world_state({"known_areas": ["wilds"], "known_places": ["wilds/old_farmstead"], "explored": {"wilds": [1, 6]},
+			"guide": {"companion": "Wren", "places": ["wilds/ruined_barn", stall], "areas": []}}, [])
+	_check(is_instance_valid(first_block) and not first_block.is_queued_for_deletion() and panel._list.get_child(0) == first_block,
+		"a tick that changes nothing the list shows leaves the list as it is (its hover stays)")
+	panel._place_clicked(stall)
+	_check(panel.ask_pending() == stall and panel._ask_box != null, "a click on her row stands the ask under it (%s)" % stall_name)
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.pressed = true
+	asked.clear()
+	panel._input(enter)
+	_check(asked == [stall] and panel.ask_pending() == "", "Enter at that ask: guide_asked with the place's id")
+	panel._place_clicked(stall)
+	panel._well_clicked(panel.to_well(panel.boxes()["wilds"].get_center()))
+	_check(panel.ask_pending() == "" and panel._ask_box == null, "a click in the well drops the ask, and Enter then sends nothing")
+	panel.show_ask("wilds/no_such_place")
+	_check(panel.ask_pending() == "", "an ask for a place with no row is not held")
+	# The painting (the well's own draw runs only in a drawn frame, which this scene has none of with the HUD out of sight): the land's picture
+	# in the quiet palette with its water still blue, and its buildings' footprints.
+	var picture: Texture2D = panel._texture_of("wilds")
+	var water := 0
+	if picture != null:
+		var image := picture.get_image()
+		for y in image.get_height():
+			for x in image.get_width():
+				var c := image.get_pixel(x, y)
+				if c.a > 0.0 and c.b > c.r + 0.1 and c.b > c.g:
+					water += 1
+	_check(picture != null and water > 100 and panel._footprints.has("wilds") and not (panel._footprints["wilds"] as Array).is_empty(),
+		"the land's picture is read in the quiet palette with its water blue (%d blue pixels), and its buildings' footprints (%d)" % [water, (panel._footprints.get("wilds", []) as Array).size()])
+	panel.close()
+	panel.own_area = own_was
+	panel.set_world_state({}, [])
 	_main.open_world_map()
 	panel.set_world_state({}, [])
 	_main.escape()

@@ -29052,16 +29052,17 @@ func _refresh_world_map() -> void:
 	var player := _local_player()
 	world_map_panel.own_area = zone_name_here()  # 538 amended: the same read, so a joined client's own area is marked.
 	world_map_panel.own_cell = player.tile if player != null else Vector2i(-1, -1)
+	world_map_panel.own_facing = player.facing if player != null else Vector2i(0, 1)
 	world_map_panel.led = {"by": player.led_by if player != null else "", "to": led_to_of(player)}  # 551, ui's side.
 	world_map_panel.notes = town_notes
 	world_map_panel.towns = town_states  # 624: a town's row opens its sheet.
 	var here: Array[Dictionary] = []
 	for entity in World.get_entities():
 		if entity is Player and entity != player and entity.spawned:
-			here.append({"name": _display_name(entity), "area": world_map_panel.own_area, "kind": "player"})
+			here.append({"name": _display_name(entity), "area": world_map_panel.own_area, "kind": "player", "cell": entity.tile})
 		elif entity is Companion and entity.spawned:
 			# 555, ui's side: her bond's step on her line, the reason for the hover.
-			here.append({"name": String(entity.name), "area": world_map_panel.own_area, "kind": "companion",
+			here.append({"name": String(entity.name), "area": world_map_panel.own_area, "kind": "companion", "cell": entity.tile,
 				"mood": bond_shown(str(entity.bond_step)), "why": reason_short(str(entity.bond_why))})
 	var state: Variant = get("world_state")
 	world_map_panel.set_world_state(state if state is Dictionary else {}, here)
@@ -33096,7 +33097,7 @@ func _run_test_show(player: Player) -> void:
 							"caravans": [{"area": own, "fraction": 0.4, "days": 2}]}
 						world_map_panel.trade = [route]
 						world_map_panel._hover_caravan = {"route": route, "caravan": route["caravans"][0]}
-						world_map_panel.queue_redraw()
+						world_map_panel._well.queue_redraw()
 			"herbs":
 				# Herbs laid beside the player (the hint over them) and a bunch in the hand (the pack).
 				if Net.is_authority() and World.items != null:
