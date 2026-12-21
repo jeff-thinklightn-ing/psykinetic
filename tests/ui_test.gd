@@ -5778,7 +5778,7 @@ func _test_resident_asks() -> void:
 	panel.open(me, "Hob")
 	panel.set_person(me, true, false)
 	panel.show_asks(me, offers, 7)
-	_check(panel.asks_shown() == ["Take the rescue|", "Give toward the well|10", "Buy a knife|5"],
+	_check(panel.asks_shown() == ["Take the rescue|", "Give toward the town's well|10", "Buy a knife|5"],
 		"three rows, a price only where it costs (%s)" % [panel.asks_shown()])
 	var rows := panel._asks_box.get_children()
 	_check(bool((rows[1] as Control).get_meta("short")) and not bool((rows[2] as Control).get_meta("short")) and not (rows[1] as Button).disabled,
