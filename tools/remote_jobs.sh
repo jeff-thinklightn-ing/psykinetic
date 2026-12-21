@@ -40,6 +40,8 @@
 # while a landing holds ~/land/.busy, and its 15 minutes waited out it is refused (exit 7: a
 # picture has no "here"). It runs in this job's own session, so a lost connection stops it whole.
 # A picture run waiting while another runs is passed by the jobs behind it, keeping its place.
+# A load check (seconds of work) keeps a line of its own: one at a time, outside the two at once,
+# first come among load checks, never waited on by another job (its estimate and margin checked).
 set -u
 
 HOST="${PSYKINETIC_REMOTE_HOST:-jequig@saturn}"
@@ -300,29 +302,38 @@ available_gb() {
 # Admits this job (its ticket to "run") or prints why it waits.
 admit() {
 	lock_ledger
-	first=""; running=0; owed=0; same=""; used=" "; now=$(date +%s); waiting=""; shot_runs=""
+	first=""; running=0; owed=0; same=""; used=" "; now=$(date +%s); waiting=""; shot_runs=""; check_runs=""
 	for each in $(ls "$LEDGER" 2>/dev/null | sort); do
 		pid="${each##*-}"
 		if ! kill -0 "$pid" 2>/dev/null; then rm -f "$LEDGER/$each"; continue; fi
-		read -r state gb since slot <"$LEDGER/$each" 2>/dev/null || continue
+		read -r state gb since slot what <"$LEDGER/$each" 2>/dev/null || continue
 		rest="${each#*-}"
 		if [ "$state" = run ]; then
-			running=$(( running + 1 ))
-			used="$used${slot:-} "
+			# A load check runs outside the two at once and holds neither of their slots (TASK 109 3a).
+			if [ "$what" = load_check ]; then check_runs=1; else running=$(( running + 1 )); used="$used${slot:-} "; fi
 			[ "${rest%-*}" = "$tree" ] && same=1
 			[ "${rest%-*}" = shot ] && shot_runs=1
 			[ $(( now - since )) -lt 60 ] && owed="$(awk -v a="$owed" -v b="$gb" 'BEGIN { print a + b }')"
 		else
-			waiting="$waiting $each"
+			waiting="$waiting $each:$what"
 		fi
 	done
 	# First come; but a picture run waiting while another picture run runs cannot start whatever
 	# else stands, so the jobs behind it pass it and it keeps its place (TASK 109 A: three scenes
-	# sat behind a waiting picture run, 12-20, a slot and 23 GB free).
+	# sat behind a waiting picture run, 12-20, a slot and 23 GB free). Load checks (seconds of
+	# work) keep a line of their own, first come among them, outside the two at once (TASK 109 3a):
+	# a load check waits only on load checks ahead, and no other job waits on one.
 	for each in $waiting; do
-		rest="${each#*-}"
-		[ -n "$shot_runs" ] && [ "${rest%-*}" = shot ] && [ "$LEDGER/$each" != "$ticket" ] && continue
-		first="$each"
+		it="${each%:*}"; rest="${it#*-}"
+		if [ "$LEDGER/$it" != "$ticket" ]; then
+			if [ "$verb" = load_check ]; then
+				[ "${each##*:}" = load_check ] || continue
+			else
+				[ "${each##*:}" = load_check ] && continue
+				[ -n "$shot_runs" ] && [ "${rest%-*}" = shot ] && continue
+			fi
+		fi
+		first="$it"
 		break
 	done
 	why=""
@@ -333,7 +344,9 @@ admit() {
 		why="behind ${rest%-*}'s job"
 	elif [ -n "$same" ]; then
 		why="$tree's own other job runs"
-	elif [ "$running" -ge "$MOST_AT_ONCE" ]; then
+	elif [ "$verb" = load_check ] && [ -n "$check_runs" ]; then
+		why="a load check runs, one at a time"
+	elif [ "$verb" != load_check ] && [ "$running" -ge "$MOST_AT_ONCE" ]; then
 		why="$running jobs run, $MOST_AT_ONCE at most"
 	else
 		free="$(available_gb)"
@@ -343,9 +356,11 @@ admit() {
 	fi
 	if [ -z "$why" ]; then
 		# Its ledger slot, the lowest no running job holds: its test ports' offset.
+		# A load check's is MOST_AT_ONCE, a slot of its own: it opens no test port (it ends before them).
 		slot=0
+		[ "$verb" = load_check ] && slot="$MOST_AT_ONCE"
 		while [ "$slot" -lt "$MOST_AT_ONCE" ] && case "$used" in *" $slot "*) true ;; *) false ;; esac; do slot=$(( slot + 1 )); done
-		echo "run $estimate $now $slot" >"$ticket"
+		echo "run $estimate $now $slot $verb" >"$ticket"
 		unlock_ledger
 		return 0
 	fi
@@ -353,7 +368,7 @@ admit() {
 	echo "$why"
 	return 1
 }
-echo "wait $estimate 0" >"$ticket"
+echo "wait $estimate 0 - $verb" >"$ticket"
 watch_connection
 waited=0; said_why=""
 while ! why="$(admit)"; do
@@ -367,7 +382,7 @@ while ! why="$(admit)"; do
 	sleep 5; waited=$(( waited + 5 ))
 done
 [ "$waited" -gt 0 ] && echo "remote: $tree's job admitted after ${waited}s"
-read -r _ _ _ slot <"$ticket"
+read -r _ _ _ slot _ <"$ticket"
 t0=$(date +%s)
 own_pids() {
 	if [ -n "$job_sid" ] && [ -n "$job_start" ]; then
@@ -777,7 +792,8 @@ scene|load_check|import)
 	send "$tmp/job.tar" "$job" || { echo "here: the job did not reach saturn"; exit "$HERE_CODE"; }
 	out="$tmp/out"
 	# Saturn's stderr is only its ten-second line to this connection.
-	remote "$verb" "$tree" "$sha" "$treesha" "$limit" "$(test_said)" "$job" "$@" 2>/dev/null | tee "$out"
+	# The gate's status reads its last "waits" or "admitted" line there (TASK 109 3c).
+	remote "$verb" "$tree" "$sha" "$treesha" "$limit" "$(test_said)" "$job" "$@" 2>/dev/null | tee "$out" ${PSYKINETIC_REMOTE_SAID:+"$PSYKINETIC_REMOTE_SAID"}
 	code="${PIPESTATUS[0]}"
 	[ "$code" = "$HERE_CODE" ] && exit "$HERE_CODE"
 	last="$(grep -E "^REMOTE $verb: " "$out" | tail -1)"

@@ -3379,9 +3379,45 @@ check("	here	perf-a	scene	" in jobs_log and "	perf-a	scene_remote	" in jobs_log,
 print("== a load check and an import on saturn (978 amended (3), TASK 29 L2) ==")
 for name in ("load_check_remote", "import_remote"):
     row = gate.KINDS[name]
-    check(row.get("remote") and row.get("uncounted") and row.get("fixed_limit") and row["max_running"] == 1
+    check(row.get("remote") and row.get("uncounted") and row.get("fixed_limit") and row["max_running"] == 4
         and name in gate.PAST_QUEUE_KINDS and gate.PAST_QUEUE_SINCE.get(name) == 52,
-        "%s: a light remote row, one at a time, past the queue from gate 52" % name)
+        "%s: a light remote row, four at once (TASK 109 3b), past the queue from gate 52" % name)
+# TASK 109 3b: the code sets their cap over a kinds.json holding the old one (every run writes its row back).
+saved_kinds = gate._read(gate._path("kinds.json"))
+table = gate.kinds()
+table["load_check_remote"] = dict(table["load_check_remote"], max_running=1)
+table["scene"] = dict(table["scene"], max_running=3)
+gate._write_kinds(table)
+check(gate.kinds()["load_check_remote"]["max_running"] == 4 and gate.kinds()["scene"]["max_running"] == 3,
+    "kinds.json's max_running 1 for load_check_remote: the code's 4 holds; another kind's edit in kinds.json still tunes it")
+if saved_kinds is None:
+    os.remove(gate._path("kinds.json"))
+else:
+    gate._write_kinds(saved_kinds)
+lcr = dict(gate.KINDS["load_check_remote"], kind="load_check_remote")
+busy = [dict(running(1, 1), kind="suite_remote"), dict(running(1, 1), kind="scene"), dict(running(1, 1), kind="scene")]
+check(gate.jumps(lcr, [dict(gate.KINDS["godot_export"], kind="godot_export", ram_gb=1.5, commit_gb=1.5)],
+    busy + [dict(running(0.3, 0.1), kind="load_check_remote")] * 3, 40.0, 40.0)[0],
+    "three load_check_remote running (waiting in saturn's queue): a fourth goes past the queue")
+ok_lcr, _, why_lcr = gate.jumps(lcr, [], busy + [dict(running(0.3, 0.1), kind="load_check_remote")] * 4, 40.0, 40.0)
+check(not ok_lcr and "4 past the queue at a time" in why_lcr, "four running: a fifth waits (%s)" % why_lcr)
+ok_lcr, _, why_lcr = gate.jumps(dict(gate.KINDS["load_check"], kind="load_check"), [], [dict(running(0.5, 0.1), kind="load_check")], 40.0, 40.0)
+check(not ok_lcr and "one past the queue at a time" in why_lcr, "a local load_check still one at a time (%s)" % why_lcr)
+# TASK 109 3c: a remote row's status line is its saturn queue line, never HUNG?.
+said_pid = 424242
+os.makedirs(os.path.dirname(gate.remote_said_path(said_pid)), exist_ok=True)
+check(gate.remote_said({"pid": said_pid}).startswith("on saturn (no line of its back here"), "no said file: on saturn, no sign of a hang")
+for lines, want in ((["remote_jobs: perf's load check on saturn: HEAD abc", "remote: perf's job waits: behind shot's job"],
+        "waiting on saturn's queue: behind shot's job"),
+        (["remote: perf's job waits: behind shot's job", "remote: perf's job still waits (5 min of 15): 2 jobs run, 2 at most"],
+        "waiting on saturn's queue: 2 jobs run, 2 at most"),
+        (["remote: perf's job waits: behind shot's job", "remote: perf's job admitted after 40s", "LOAD res://a.gd ok"],
+        "on saturn: admitted, running there"),
+        (["remote_jobs: perf's load check on saturn: HEAD abc"], "on saturn: sent, no wait in its queue said")):
+    with open(gate.remote_said_path(said_pid), "w") as handle:
+        handle.write("\n".join(lines) + "\n")
+    check(gate.remote_said({"pid": said_pid}) == want, "status of a remote row: %s" % want)
+os.remove(gate.remote_said_path(said_pid))
 check(gate.KINDS["load_check_remote"]["remote_of"] == "load_check" and gate.KINDS["import_remote"]["remote_of"] == "godot_import",
     "each asked as its local kind, never by name")
 check(gate.GATE_REVISION >= 52, "GATE_REVISION 52 or later")

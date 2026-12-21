@@ -342,11 +342,14 @@ KINDS = {
     # "load_check" and "godot_import" and run as these (run(), load_check_on_saturn,
     # import_on_saturn) when the tree may and saturn answers. Here a snapshot, a send and an ssh
     # waiting (and an import's files written back, term (4)), so scene_remote's light row; past the
-    # queue as their local kinds are, one at a time each. Limit: saturn's queue (15 min at most),
+    # queue as their local kinds are. Four at once each (the coordinator's TASK 109 3b, was one): the
+    # work is on saturn, whose ledger orders them, and one waiting there held this PC's one slot
+    # (12-20 17:12: eight load checks queued here behind two waiting in saturn's queue); its own
+    # kind, not kinds.json, sets it (CODE_CAPPED_KINDS). Limit: saturn's queue (15 min at most),
     # then REMOTE_TOOL_LIMIT_S (its first import twice, the check) inside it.
-    "load_check_remote": {"ram_gb": 0.3, "gpu_gb": 0.0, "gpu": False, "max_running": 1, "max_minutes": 40,
+    "load_check_remote": {"ram_gb": 0.3, "gpu_gb": 0.0, "gpu": False, "max_running": 4, "max_minutes": 40,
         "fixed_limit": True, "remote": True, "uncounted": True, "remote_of": "load_check"},
-    "import_remote": {"ram_gb": 0.3, "gpu_gb": 0.0, "gpu": False, "max_running": 1, "max_minutes": 40,
+    "import_remote": {"ram_gb": 0.3, "gpu_gb": 0.0, "gpu": False, "max_running": 4, "max_minutes": 40,
         "fixed_limit": True, "remote": True, "uncounted": True, "remote_of": "godot_import"},
 }
 ## A many-Godot test, by its command (394 amended (24)): a run of one under
@@ -706,6 +709,32 @@ def old_code_why(entry):
     return ("revision %d, main's %d" % (entry["gate"], main_revision())) if "gate" in entry else "no revision (before 37)"
 
 
+## TASK 109 3c: a remote run's lines, teed by tools/remote_jobs.sh to this file a run (its wrapper's
+## pid), read by status for its last queue line: a remote row's CPU here is no sign of a hang.
+REMOTE_SAID_ENV = "PSYKINETIC_REMOTE_SAID"
+REMOTE_QUEUE_LINE = re.compile(r"^remote: .*'s job (?:waits: (.*)|still waits \([^)]*\): (.*)|(admitted) after .*)$")
+
+
+def remote_said_path(pid):
+    return _path("said", "%s.txt" % pid)
+
+
+def remote_said(entry):
+    """What a remote row (978) is doing on saturn, for status: its last queue line there."""
+    try:
+        with open(remote_said_path(entry.get("pid")), errors="replace") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return "on saturn (no line of its back here; its CPU here is no sign of a hang)"
+    for line in reversed(lines):
+        found = REMOTE_QUEUE_LINE.match(line.strip())
+        if found:
+            if found.group(3):
+                return "on saturn: admitted, running there"
+            return "waiting on saturn's queue: %s" % (found.group(1) or found.group(2))
+    return "on saturn: sent, no wait in its queue said"
+
+
 def kind_blocked(job, running):
     """Whether [job] waits only on its own kind: one it excludes running, or
     as many of its kind as its max_running."""
@@ -1037,8 +1066,11 @@ def jumps(job, ahead, running, free_ram_gb, free_commit_gb=None):
     never = JUMP_NEVER_BESIDE.get(job.get("kind"), ())
     if any(each.get("kind") in never for each in running):
         return False, None, "a %s running: never beside one past the queue (394 amended (49))" % "/".join(never)
-    if any(each.get("kind") == job.get("kind") for each in running):
-        return False, None, "a %s running: one past the queue at a time (394 amended (49))" % job.get("kind")
+    most = (job.get("max_running") or 1) if job.get("remote") else 1
+    if sum(1 for each in running if each.get("kind") == job.get("kind")) >= most:
+        return False, None, "%s running: %s past the queue at a time (394 amended (49)%s)" % (
+            "a %s" % job.get("kind") if most == 1 else "%d of %s" % (most, job.get("kind")),
+            "one" if most == 1 else "%d" % most, "" if most == 1 else "; TASK 109 3b")
     beside = running + [{"kind": job.get("kind"), "ram_gb": job["ram_gb"], "commit_gb": commit_of(job),
         "using_gb": 0.0, "using_commit_gb": 0.0, "gpu": job.get("gpu", False)}]
     frozen = main_frozen() if any(each.get("kind") in FROZEN_PASSED_KINDS for each in ahead) else ""
@@ -2024,6 +2056,9 @@ def _retried(action, *paths):
 ## counting by its own table, so each of its suite_remote takes started past MAX_RUNNING
 ## (five at 10:13 on 11-14).
 CODE_ONLY_KEYS = ("uncounted",)
+## Kinds whose max_running the code sets over kinds.json's (TASK 109 3b): every run writes its whole
+## row back, so a cap raised in KINDS would never reach a kinds.json that holds the old one.
+CODE_CAPPED_KINDS = ("load_check_remote", "import_remote")
 
 
 def _write_kinds(table):
@@ -2039,6 +2074,8 @@ def kinds():
     table = {}
     for name, first in KINDS.items():
         row = dict(first, **saved.get(name, {}))
+        if name in CODE_CAPPED_KINDS:
+            row["max_running"] = first["max_running"]
         if name not in saved and "commit_gb" not in first:
             row["commit_gb"] = round(UNMEASURED_COMMIT_FACTOR * first["ram_gb"], 2)
         # Exclusions the code adds (a bench never beside a soak or a scene) hold over a
@@ -3106,7 +3143,16 @@ def run(tree, kind, command, expect_minutes=None, no_queue=False):
         # below normal (12-14, the logon task's default) gave a landing's suite
         # its own class.
         flags = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS" if row.get("below_normal") else "NORMAL_PRIORITY_CLASS", 0)
-        child = subprocess.Popen(command, env=dict(os.environ, **{HELD_ENV: name, KIND_ENV: estimate}), creationflags=flags)
+        said_env = {}
+        if row.get("remote"):
+            # TASK 109 3c: tools/remote_jobs.sh tees saturn's lines here; status reads its queue line.
+            said_env[REMOTE_SAID_ENV] = remote_said_path(os.getpid())
+            try:
+                os.makedirs(os.path.dirname(said_env[REMOTE_SAID_ENV]), exist_ok=True)
+                os.remove(said_env[REMOTE_SAID_ENV])
+            except OSError:
+                pass
+        child = subprocess.Popen(command, env=dict(os.environ, **{HELD_ENV: name, KIND_ENV: estimate}, **said_env), creationflags=flags)
         job = Job(child)
         peak, low, stopped, long_logged = 0.0, 0, False, False
         short_of = ""
@@ -3174,6 +3220,11 @@ def run(tree, kind, command, expect_minutes=None, no_queue=False):
             job.stop()
             log("left", tree, kind, "%d processes still running when it ended: stopped" % left)
         job.close()
+        if said_env:
+            try:
+                os.remove(said_env[REMOTE_SAID_ENV])
+            except OSError:
+                pass
         code = child.returncode
         duration = time.time() - started
         with StateLock():
@@ -3649,6 +3700,8 @@ def status():
         flag = ""
         if limit is not None and held >= limit:
             flag = "  OVERRUN"
+        elif kinds().get(entry["kind"], {}).get("remote"):
+            flag = "  " + remote_said(entry)
         elif share is not None and share < HUNG_CPU:
             flag = "  HUNG? (cpu %.0f%% the last %.0f min)" % (share * 100, HUNG_SECONDS / 60)
         elif held >= LONG_HOLD_SECONDS:

@@ -53,6 +53,7 @@ case " $* " in
 	log=""; prev=""
 	for a in "$@"; do [ "$prev" = "--log-file" ] && log="$a"; prev="$a"; done
 	echo "load_check $*" >>"$HOME/loads.log"
+	sleep "$(cat "$HOME/lc_sleep" 2>/dev/null || echo 0)"
 	{
 		for a in "$@"; do
 			case "$a" in res://tools/load_check.gd) ;; res://*.gd) echo "LOAD $a $([ -f "${a#res://}" ] && echo ok || echo missing)" ;; esac
@@ -242,6 +243,54 @@ echo "run 1.8 $now" >"$L/0000000000000000004-dead2-999998"
 out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
 check $([ $code = 0 ] && [ -z "$(ls "$L")" ]; echo $?) "tickets of shells that are gone: dropped, admitted ($code: $(ls "$L"))"
 
+echo "== a load check's own line, outside the two at once (TASK 109 3a) =="
+saturn_check() {  # tree said
+	job_tar "$1"
+	HOME="$home" bash "$tmp/saturn.sh" load_check "$1" "$headsha" "$headtree" 600 "$2" "$1.tar" res://scripts/alpha.gd
+}
+rm -f "$L/"*
+now=$(date +%s)
+echo "run 1.8 $now 0 scene" >"$L/0000000000000000001-other-$alive"
+echo "run 1.8 $now 1 scene" >"$L/0000000000000000002-third-$alive"
+out="$(saturn_check lca "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 0 ] && ! printf '%s' "$out" | grep -q "jobs run"; echo $?) "two jobs running: a load check admitted beside them ($code: $(printf '%s' "$out" | grep waits))"
+rm -f "$L/"*
+# The coordinator's read: a load check holds neither of the two slots (their test ports' offsets).
+# A scene runs in slot 0; a load check is admitted beside it and runs (its ticket read meanwhile);
+# then a second scene is admitted: slot 1, never 2.
+echo "run 1.8 $now 0 scene" >"$L/0000000000000000001-other-$alive"
+echo 20 >"$home/lc_sleep"
+( saturn_check lcslot "floor=0;mem=64;wait=6" >"$tmp/lcslot.out" 2>/dev/null ) &
+lcslot=$!; bg="$bg $lcslot"
+lc_ticket=""
+for i in $(seq 1 60); do lc_ticket="$(cat "$L"/*-lcslot-* 2>/dev/null)"; case "$lc_ticket" in run*) break ;; esac; sleep 1; done
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+wait "$lcslot"; lc_code=$?
+rm -f "$home/lc_sleep"
+check $(printf '%s' "$lc_ticket" | grep -qE "^run 1.8 [0-9]+ 2 load_check$"; echo $?) "a load check admitted beside a scene: its ticket names its verb and a slot of its own, 2 ($lc_ticket)"
+check $([ $code = 0 ] && [ $lc_code = 0 ] && printf '%s' "$out" | grep -q "(slot 1)$"; echo $?) \
+	"a scene, then a load check, then a second scene: the second scene's slot is 1 ($code $lc_code: $(printf '%s' "$out" | grep 'test ports'))"
+rm -f "$L/"*
+echo "run 1.8 $now 0 scene" >"$L/0000000000000000001-other-$alive"
+echo "run 1.8 $now 1 scene" >"$L/0000000000000000002-third-$alive"
+echo "run 1.8 $now 2 load_check" >"$L/0000000000000000003-lcb-$alive"
+out="$(saturn_check lca "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "a load check runs, one at a time"; echo $?) "a load check running: the next waits, one at a time ($code)"
+rm -f "$L/"*
+echo "wait 1.8 0 - load_check" >"$L/0000000000000000001-lcearly-$alive"
+out="$(saturn mine "$headtree" "floor=0;mem=64;wait=6" tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ] && ! printf '%s' "$out" | grep -q "behind lcearly's job"; echo $?) "a load check waiting ahead: a scene never waits on it ($code)"
+out="$(saturn_check lca "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "behind lcearly's job"; echo $?) "a load check waiting ahead: first come among load checks ($code)"
+rm -f "$L/"*
+echo "wait 1.8 0 - scene" >"$L/0000000000000000001-early-$alive"
+out="$(saturn_check lca "floor=0;mem=64;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 0 ]; echo $?) "a scene waiting ahead: the load check passes it ($code)"
+# 9 GB free and nothing owed: under its 1.8 and the 8 GB margin.
+out="$(saturn_check lca "floor=0;mem=9;wait=6" 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "9 GB free less 0 owed is under 1.8 + 8"; echo $?) "its estimate and the margin still checked ($code: $(printf '%s' "$out" | grep waits))"
+rm -f "$L/"*
+
 echo "== two jobs at once: an offset each =="
 rm -f "$L/"*
 echo 6 >"$home/sleep"
@@ -323,10 +372,11 @@ kill "$person" "$late" "$outside" "$marker" 2>/dev/null
 echo "== a load check on saturn (TASK 29) =="
 (cd "$pc" && git checkout -q -- . && git clean -fdq)
 printf 'extends Node\n' >"$pc/scripts/beta.gd"
-out="$(cd "$pc" && timeout 300 bash tools/remote_jobs.sh load_check -- res://scripts/alpha.gd res://scripts/beta.gd 2>&1)"; code=$?
+out="$(cd "$pc" && PSYKINETIC_REMOTE_SAID="$tmp/said.txt" timeout 300 bash tools/remote_jobs.sh load_check -- res://scripts/alpha.gd res://scripts/beta.gd 2>&1)"; code=$?
 check $([ $code = 0 ] && printf '%s' "$out" | grep -q "^LOAD res://scripts/alpha.gd ok" && printf '%s' "$out" | grep -q "^LOAD res://scripts/beta.gd ok" \
 	&& printf '%s' "$out" | grep -q "^LOAD_CHECK: PASS" && printf '%s' "$out" | grep -q "^REMOTE load_check: PASS"; echo $?) \
 	"its scripts loaded there, the snapshot's new one with them; its LOAD lines and verdict here ($code)"
+check $(grep -q "^REMOTE load_check: PASS" "$tmp/said.txt" 2>/dev/null; echo $?) "saturn's lines teed to the gate's said file too (TASK 109 3c)"
 printf 'extends Node\nfunc x(\n' >"$pc/scripts/bad.gd"
 out="$(cd "$pc" && timeout 300 bash tools/remote_jobs.sh load_check -- res://scripts/bad.gd 2>&1)"; code=$?
 check $([ $code = 1 ] && printf '%s' "$out" | grep -q "^SCRIPT ERROR" && printf '%s' "$out" | grep -q "^LOAD_CHECK: FAIL" \
