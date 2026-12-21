@@ -16340,11 +16340,14 @@ func _sync_residents() -> void:
 				_beg_fronts[place_id] = _beg_front(area, place)
 			var beds := _house(place_id, area, place, folk, homes)  # Who keeps which bed (TASK 98).
 			wt = World.resident_part("wanted: beds", wt)
+			var ranks := {}
 			for i in folk.size():
 				var each: Dictionary = folk[i]
 				each["town"] = place_id
 				var pt := Time.get_ticks_usec()
-				each["places"] = _resident_places(area, place, each["trade"], homes, beds[i])
+				var rank := int(ranks.get(each["trade"], 0))  # Its place among its trade's in the town (a guard's post, 1008).
+				ranks[each["trade"]] = rank + 1
+				each["places"] = _resident_places(area, place, each["trade"], homes, beds[i], rank)
 				World.resident_part("wanted: places", pt)
 				if not str(each["key"]).begins_with("companion:") and not _inn_town_side(each, place_id, inn_now, inn_before):
 					continue  # In the Mughouse (875).
@@ -19245,8 +19248,13 @@ func _house(place_id: String, area: Dictionary, place: Dictionary, folk: Array[D
 	var order: Array = range(folk.size())
 	order.sort_custom(func(a: int, b: int) -> bool: return str(folk[a]["key"]) < str(folk[b]["key"]))
 	var lent: Array[int] = []
+	var ranks := {}  # Each one's place among its town's folk of its trade, as _sync_residents counts it (a guard's post, 1008).
 	for k: int in order:
 		var who := str(folk[k]["key"])
+		var trade := str(folk[k].get("trade", ""))
+		var rank := int(ranks.get(trade, 0))
+		if not who.begins_with("companion:"):
+			ranks[trade] = rank + 1
 		if owned.has(who):
 			out[k] = int(owned[who])
 			continue
@@ -19256,7 +19264,6 @@ func _house(place_id: String, area: Dictionary, place: Dictionary, folk: Array[D
 		var free: Array = range(homes.size()).filter(func(f: int) -> bool: return not taken.has(f))
 		if free.is_empty():
 			continue
-		var trade := str(folk[k].get("trade", ""))
 		var pick := -1
 		if settled.has(who):
 			var marked: Variant = settled[who].get("home")
@@ -19268,7 +19275,7 @@ func _house(place_id: String, area: Dictionary, place: Dictionary, folk: Array[D
 						break
 		else:
 			var none: Array[Rect2i] = []
-			var work: Rect2i = _resident_places(area, place, trade, none, 0).get("work", Rect2i())
+			var work: Rect2i = _resident_places(area, place, trade, none, 0, rank).get("work", Rect2i())
 			var near: Vector2i = work.get_center() if work.size != Vector2i.ZERO else place.get("cell", Vector2i.ZERO)
 			var theirs: Array = free.filter(func(f: int) -> bool: return home_for.get(homes[f], "") == trade)
 			var plain: Array = free.filter(func(f: int) -> bool: return str(home_for.get(homes[f], "")).is_empty())
@@ -19791,8 +19798,9 @@ static func fire_seat_spots(fire: Dictionary, key: String, seated: Dictionary) -
 ## residents in id order, then companions) goes, in [param area] for the town at [param place]: "work", the
 ## inside of the standing building its trade works in (none: the square);
 ## "home", its share of [param homes], else the inn if it stands, else its
-## work; "square", the store's ground.
-func _resident_places(area: Dictionary, place: Dictionary, trade: String, homes: Array[Rect2i], index: int) -> Dictionary:
+## work; "square", the store's ground. [param rank]: its place among its town's
+## folk of its trade in that order (a guard's post, below).
+func _resident_places(area: Dictionary, place: Dictionary, trade: String, homes: Array[Rect2i], index: int, rank := 0) -> Dictionary:
 	var key := str(place.get("key", ""))
 	var radius := int(place.get("radius", 4))
 	var store: Vector2i = place.get("cell", Vector2i.ZERO)
@@ -19823,6 +19831,17 @@ func _resident_places(area: Dictionary, place: Dictionary, trade: String, homes:
 		if str(spot.get("town", "")) != key or (spot["use"] == "work" and str(spot.get("trade", "")) != trade):
 			continue
 		(spots.get_or_add(spot["use"], []) as Array).append(spot)
+	# A guard's post (1008; the coordinator's ruling on maps' Wilds re-lay, TASK 98): the level's guard work spots are its
+	# town's manned posts, filled in their "order" (S, then W, then N); the town's guards in id order take one each, the
+	# post's ground alone their work. A guard with no post left keeps the square (its open patch, as before); a level
+	# with no guard spot moves nobody.
+	if trade == GUARD and spots.has("work"):
+		var posts := _guard_posts(spots["work"])
+		if rank < posts.size():
+			spots["work"] = [posts[rank]]
+			out["work"] = _spots_area(spots["work"])
+		else:
+			spots.erase("work")
 	# A trade with no building standing whose work spots the level lays (TASK 98): in a town whose level lays its
 	# square apart from the store, its work is the ground round those spots (_spots_area), never a 3x3 of the square
 	# (_open_work). A town with no laid square keeps the patch, so today's map moves nobody.
@@ -19917,6 +19936,21 @@ static func _laid_square(area: Dictionary, place: Dictionary) -> Rect2i:
 	var own: Variant = (level_places as Dictionary).get(str(place.get("key", ""))) if level_places is Dictionary else null
 	var laid: Variant = (own as Dictionary).get("square") if own is Dictionary else null
 	return laid if laid is Rect2i and (laid as Rect2i).size.x > 0 and (laid as Rect2i).size.y > 0 else Rect2i()
+
+
+## The town's manned posts (1008): its guard work spots in their level "order", one without one after those with,
+## each in the level's own order.
+static func _guard_posts(spots: Array) -> Array:
+	var order: Array = range(spots.size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var oa := int((spots[a] as Dictionary).get("order", 1 << 30))
+		var ob := int((spots[b] as Dictionary).get("order", 1 << 30))
+		return oa < ob or oa == ob and a < b)
+	return order.map(func(i: int) -> Dictionary: return spots[i])
+
+
+## The guard's trade (791), whose work is a post where the level lays one (1008).
+const GUARD := "guard"
 
 
 ## The ground a trade's laid work spots make (TASK 98): the rect round their cells, a cell more on each side (so

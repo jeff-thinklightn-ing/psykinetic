@@ -1878,7 +1878,7 @@ static func furrows_from(config: Dictionary, warnings: Array[String]) -> Array[D
 ## "town" the town's place key; "pair" a talk spot's partner's shared id. A spot that breaks a rule
 ## (its cell off [param floor] when given, another spot's cell, its face not beside it, a use or pose
 ## unknown, work with no trade, no town) is warned in [param warnings], naming its cell "(x, y)",
-## and left out. Out: [{use, cell: Vector2i, face: Vector2i, pose, town, trade, pair}].
+## and left out. Out: [{use, cell: Vector2i, face: Vector2i, pose, town, trade, pair}], with "order" (an int, a guard's post's place, 1008) where the entry gives one.
 static func spots_from(config: Dictionary, warnings: Array[String], floor: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var listed: Variant = config.get("spots", [])
@@ -1918,8 +1918,11 @@ static func spots_from(config: Dictionary, warnings: Array[String], floor: Dicti
 			warnings.append("the spot at %s (%s): %s; left out" % [cell, use, why])
 			continue
 		taken[cell] = true
-		out.append({"use": use, "cell": cell, "face": face, "pose": pose, "town": town, "trade": trade,
-			"pair": str(entry.get("pair", ""))})
+		var spot := {"use": use, "cell": cell, "face": face, "pose": pose, "town": town, "trade": trade,
+			"pair": str(entry.get("pair", ""))}
+		if entry.get("order") is int or entry.get("order") is float:
+			spot["order"] = int(entry["order"])  # A guard's post's place in the town's order (1008).
+		out.append(spot)
 	return out
 
 

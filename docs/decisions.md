@@ -66198,3 +66198,39 @@ maps' re-laid Wilds is written as a plan (C:/dev/review/world/plan/wilds_lay.md)
 Rows in builder_test: the tool list, the curves (seven refusals and the hut's yard), the plot tool and its four refusals, the spawn tool and the four refusals, the plan read in any order and laid whole on a blank Wilds, the runner's locker, and _test_plan_rows_five. maps ran its draft 2 through the runner from this branch in its own scratch worktree (145 rows laid).
 
 No bullet: these tools are in a player's builder and none has been watched in a joined builder yet (the coordinator); voice's bullet follows once one is. Server and builder only: protocol unchanged, no new class_name (tools/plan_calls.gd has none), no levels/ file.
+## 1008. Each guard stands its own post by day, the posts filled in the level's order (npc; the coordinator's approved design on maps' Wilds re-lay, TASK 98, 2026-12-21)
+
+A level marks a town's guard posts as "work" spots of trade "guard" (maps lays one at each post, its face the cell
+before it). `Level.spots_from` keeps a spot's "order" (an int) where the entry gives one: the Wilds re-lay's S post 1
+(the way in), W 2, N 3. Each such spot is one manned post. `Main._resident_places` takes the town's guards in worker id
+order, as `_sync_residents` counts them (and `_house`, so a guard's bed is dealt nearest its own post). The first takes
+the post with the lowest order, the next the following one (`_guard_posts`; a spot with no order after those with one,
+in the level's order). A guard's work is then that post's ground alone (`_spots_area`), and its work spots that one
+spot. A guard with no post left keeps the square's patch as before. A level with no guard spot moves nobody. The first
+guard by id stays the captain (771): at night it still goes to a wave's post. Which guard a town seats, and when, is
+economy's (the coordinator's lean: one from the founding, at the S post; the W and N guards at hamlet, where their wage
+starts).
+
+A guard's day (levels/residents.json) becomes its post 6 to 18, the inn 18 to 20, the square 20 to 22 and home 22 to 6
+(it was work 6 to 14, the inn 14 to 16, the square 16 to 22). The thief's catch (`Townsfolk._catcher`) reads the same
+day: a guard counts as at the store while at work, now 12 of the 16 drawn hours where it was 8, and is met at the inn
+and the square at the new hours.
+
+Which towns hold a guard today: none by the rules. economy.json's official guard has no "from" or "appoint", so no town
+seats one. A rescue never rolls a guard (rescue trades: hunter, tanner, fletcher, farmer, woodcutter, smith, cook,
+carpenter). The city stage's {"guard": 2} is a requirement and seats nobody. Only a test's own roll holds one
+(town_day_test's Gar, resident_test's Gunn and Ward). So a player sees nothing change on today's map, which lays no
+guard spot either. On the re-laid Wilds, once economy seats its guards, a player meets the first at the S post from 6
+to 18, then at the inn and on the square in the evening.
+
+resident_test `_test_guard_posts`:
+- Level keeps "order" as an int, and gives none where the entry has none.
+- The day reads post, post, post, inn, square, home at 6:30, 12, 17:30, 19, 21 and 2.
+- With no guard spot laid, three guards keep one square's patch.
+- With W and S laid in that file order, the first guard by id gets the S post's ground and spot alone, the next the W's.
+- The third keeps the square, with no work spot.
+- By day the first stands at the S spot and the next at the W, and no guard ever stands at another's.
+
+Package "the Wilds re-laid"; it lands off, having no guard spot on any reachable level until maps lays them. Server
+only; protocol unchanged; no new class_name; levels/residents.json changed (the guard's stints: not decor, read by the
+server's sim).

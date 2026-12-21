@@ -28,7 +28,7 @@
 	"cook": {"stints": [{"from": 5, "to": 6, "at": "well"}, {"from": 6, "to": 15, "at": "work"}, {"from": 15, "to": 17, "at": "square"}, {"from": 17, "to": 19, "at": "inn"}, {"from": 19, "to": 5, "at": "home"}]},
 	"carpenter": {"stints": [{"from": 6, "to": 7, "at": "well"}, {"from": 7, "to": 12, "at": "work"}, {"from": 12, "to": 13, "at": "square"}, {"from": 13, "to": 17, "at": "work"}, {"from": 17, "to": 20, "at": "inn"}, {"from": 20, "to": 6, "at": "home"}]},
 	"priest": {"stints": [{"from": 6, "to": 12, "at": "work"}, {"from": 12, "to": 13, "at": "square"}, {"from": 13, "to": 19, "at": "work"}, {"from": 19, "to": 21, "at": "square"}, {"from": 21, "to": 6, "at": "home"}]},
-	"guard": {"stints": [{"from": 6, "to": 14, "at": "work"}, {"from": 14, "to": 16, "at": "inn"}, {"from": 16, "to": 22, "at": "square"}, {"from": 22, "to": 6, "at": "home"}]},
+	"guard": {"stints": [{"from": 6, "to": 18, "at": "work"}, {"from": 18, "to": 20, "at": "inn"}, {"from": 20, "to": 22, "at": "square"}, {"from": 22, "to": 6, "at": "home"}]},
 	"lawspeaker": {"stints": [{"from": 6, "to": 7, "at": "square"}, {"from": 7, "to": 12, "at": "rounds"}, {"from": 12, "to": 13, "at": "inn"}, {"from": 13, "to": 17, "at": "rounds"}, {"from": 17, "to": 19, "at": "square"}, {"from": 19, "to": 6, "at": "home"}]},
 	"merchant": {"stints": [{"from": 6, "to": 7, "at": "square"}, {"from": 7, "to": 12, "at": "work"}, {"from": 12, "to": 13, "at": "inn"}, {"from": 13, "to": 18, "at": "work"}, {"from": 18, "to": 19, "at": "inn"}, {"from": 19, "to": 6, "at": "home"}]},
 	"farmer": {"stints": [{"from": 5, "to": 6, "at": "well"}, {"from": 6, "to": 16, "at": "work"}, {"from": 16, "to": 18, "at": "square"}, {"from": 18, "to": 19, "at": "inn"}, {"from": 19, "to": 5, "at": "home"}]},

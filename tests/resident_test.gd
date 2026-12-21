@@ -130,6 +130,7 @@ func _ready() -> void:
 	_test_posts_live()  # 771 amended (5).
 	_test_watch_waves()  # 771 amended (3), the same way.
 	_test_guards()  # 791, the same way.
+	_test_guard_posts()  # 1008, the same way.
 	_test_told_refusals()  # 914.
 	_test_lower_first()  # Lore's finding: a name keeps its capital.
 	_test_sick_word()  # 501 amended (2): last, as it moves the day on.
@@ -2026,6 +2027,96 @@ func _test_guards() -> void:
 	World.towns.lift_threat(STORE)
 	World.production.set_away("rs-gunn", true)
 	World.production.set_away("rs-ward", true)
+	for body: GridEntity in World.townsfolk().duplicate():
+		World.despawn(body)
+	DayNight.set_hour(12.0)
+
+
+## The guards' posts (1008, npc's; the coordinator's rows): the level's guard work spots are its town's manned posts,
+## filled in their "order"; the town's guards in id order take one each, its ground their work and its spot theirs
+## alone, stood by day (the post 6 to 18); a guard with no post left keeps the square; a level with no guard spot
+## moves nobody (today's map); Level keeps a spot's "order".
+func _test_guard_posts() -> void:
+	print("\n== the guards' posts: one each, in the level's order (1008) ==")
+	var warnings: Array[String] = []
+	var read := Level.spots_from({"spots": [{"use": "work", "cell": [1, 1], "face": [1, 2], "town": "t", "trade": "guard", "order": 2},
+		{"use": "work", "cell": [5, 5], "face": [5, 6], "town": "t", "trade": "guard"}]}, warnings)
+	_check(read.size() == 2 and read[0].get("order") == 2 and read[0]["order"] is int and not read[1].has("order") and warnings.is_empty(),
+		"Level keeps a spot's order as an int, and gives none where the entry has none (%s, %s)" % [read, warnings])
+	var day: Array = [6.5, 12.0, 17.5, 19.0, 21.0, 2.0].map(func(hour: float) -> String: return Townsfolk.whereabouts("guard", hour, "", "", "", 3))
+	_check(day == ["work", "work", "work", "inn", "square", "home"],
+		"a guard's day: its post 6 to 18, the inn till 20, the square till 22, then home (%s)" % [day])
+	var player := _player()
+	if player == null:
+		_check(false, "(a player)")
+		return
+	for body: GridEntity in World.townsfolk().duplicate():
+		World.despawn(body)
+	for i in 14:
+		World.production.set_away("rs-folk%02d" % i, true)
+	World.towns.lift_threat(STORE)
+	DayNight.set_hour(12.0)
+	var guards: Array[String] = ["rs-gunn", "rs-ward", "rs-wynn"]
+	for each: Array in [["rs-gunn", "Gunn"], ["rs-ward", "Ward"], ["rs-wynn", "Wynn"]]:
+		World.towns.note_rescue(STORE, each[0], each[1], "guard")
+		World.production.set_away(each[0], false)
+	var place: Dictionary = World.holdings.place(STORE)
+	var key := str(place.get("key", ""))
+	var store: Vector2i = place.get("cell", Vector2i.ZERO)
+	var area: Dictionary = _main._world_map.areas.get(World.zone.name, {})
+	var spots_before: Variant = area.get("spots")
+	var kept: Array = (spots_before as Array).duplicate() if spots_before is Array else []
+	var post := func(cell: Vector2i, order: int) -> Dictionary:
+		return {"use": "work", "cell": cell, "face": cell + Vector2i(0, 1), "pose": "stand", "town": key, "trade": "guard", "order": order}
+	var south: Dictionary = post.call(_main._nearest_free(store + Vector2i(0, 6)), 1)
+	var west: Dictionary = post.call(_main._nearest_free(store + Vector2i(-6, 0)), 2)
+	# Today's map: no guard spot laid, every guard its square's patch as before.
+	_sync()
+	var before := {}
+	for who in guards:
+		var body := _body(who)
+		before[who] = body.places.get("work") if body != null else null
+	_check(before["rs-gunn"] != null and before["rs-gunn"] == before["rs-ward"] and before["rs-ward"] == before["rs-wynn"],
+		"no guard spot laid (today's map): all three guards keep the square's patch, nobody moved (%s)" % [before])
+	area["spots"] = kept + [west, south]  # The file's order W, S; the level's order S, then W.
+	_sync()
+	var gunn := _body("rs-gunn")
+	var ward := _body("rs-ward")
+	var wynn := _body("rs-wynn")
+	if gunn != null and ward != null and wynn != null:
+		_check(gunn.places.get("work") == Main._spots_area([south]) and gunn.places.get("spots", {}).get("work") == [south]
+				and ward.places.get("work") == Main._spots_area([west]) and ward.places.get("spots", {}).get("work") == [west],
+			"two guards, two posts in the level's order: the first by id the S post, the next the W, each its post's ground and spot alone (%s %s, %s %s)"
+				% [gunn.places.get("work"), gunn.places.get("spots", {}).get("work"), ward.places.get("work"), ward.places.get("spots", {}).get("work")])
+		_check(wynn.places.get("work") == before["rs-wynn"] and not wynn.places.get("spots", {}).has("work"),
+			"a third guard with no third post keeps the square, as with none laid (%s)" % [wynn.places.get("work")])
+		# By day each stands at its own post's spot and at no other's.
+		var stood := {}
+		var wrong: Array = []
+		for i in 1500:
+			if i % 100 == 0:
+				DayNight.set_hour(12.0)
+			World.step()
+			for body: Resident in [gunn, ward, wynn]:
+				if body._spot.is_empty() or body.tile != body._spot.get("cell"):
+					continue
+				var own: Variant = south["cell"] if body == gunn else (west["cell"] if body == ward else null)
+				if body.tile == own:
+					stood[body.worker_id] = true
+				elif body.tile == south["cell"] or body.tile == west["cell"]:
+					wrong.append([body.worker_id, body.tile])
+			if stood.has("rs-gunn") and stood.has("rs-ward"):
+				break
+		_check(stood.has("rs-gunn") and stood.has("rs-ward") and wrong.is_empty(),
+			"by day the first stands at the S post's spot, the next at the W's, nobody at another's (%s; wrong %s)" % [stood, wrong])
+	else:
+		_check(false, "(the three guards' bodies: %s, %s, %s)" % [gunn, ward, wynn])
+	if spots_before == null:
+		area.erase("spots")
+	else:
+		area["spots"] = spots_before
+	for who in guards:
+		World.production.set_away(who, true)
 	for body: GridEntity in World.townsfolk().duplicate():
 		World.despawn(body)
 	DayNight.set_hour(12.0)
