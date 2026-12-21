@@ -3681,6 +3681,7 @@ func _test_relaid() -> void:
 	_test_grey_den()
 	_test_bear_den()
 	_test_removed(wilds)
+	_test_removed_diggers()
 	var hills := Level.load_level("hills")
 	_test_caches(wilds, hills)
 	_test_carved(hills)
@@ -4314,6 +4315,69 @@ func _test_removed(wilds: Dictionary) -> void:
 		{"level": "wilds", "decision": 999, "removed": {"201,83": {"to": "somewhere_new"}}})
 	_check(odd_line.ends_with(", 1 with an unknown destination laid on the ground") and odd["zones"]["wilds"]["ground"].size() == 1
 		and odd["zones"]["wilds"]["ground"][0]["ids"] == ["knife"], "a destination this build does not know: on the ground, counted, never dropped (%s)" % odd_line)
+
+
+## The wilds' two kobold diggers taken out (807 amended (11); maps' 979
+## amended (1), TASK 108): a save holding one as a body and one kept as a far
+## record loads without either, its dead timer gone too; the line gives kind
+## and cell only. Kept: a monster with no marker key, which only a level's
+## marker gives (the bank boar, a raid's imp, as a body and as a record, a
+## lair's bear); a body of another kind on a digger's key; a save from before
+## keys (no key at all). A wilds still holding a digger marker waits; the next
+## boot does nothing.
+func _test_removed_diggers() -> void:
+	print("\n== the wilds' saved diggers removed with their markers (807 amended (11)) ==")
+	var plan: Dictionary = {}
+	for each: Dictionary in Relaid.REMOVED:
+		if each["level"] == "wilds" and int(each["decision"]) == 979:
+			plan = each
+	_check(not plan.is_empty() and (plan["removed"] as Dictionary).keys() == ["121,196", "156,216"], "the diggers' removal is listed, their two keys (%s)" % [plan])
+	if plan.is_empty():
+		return
+	var monster := func(name: String, kind: String, tile: Array, key: String) -> Dictionary:
+		var entry := {"script": "res://sim/monster.gd", "shape": "capsule", "name": name, "tile": tile, "hp": 20, "stamina": 0,
+			"facing": [0, 1], "props": {}, "spawn": 3 if not key.is_empty() else -1, "kind": kind}
+		if not key.is_empty():
+			entry["spawn_key"] = key
+		return entry
+	var body: Dictionary = monster.call("Digger2", "digger", [157, 217], "156,216")
+	var far: Dictionary = monster.call("Digger1", "digger", [121, 197], "121,196")
+	var other: Dictionary = monster.call("Sneak4", "sneak", [123, 196], "121,196")
+	var boar: Dictionary = monster.call("Boar9", "boar", [221, 222], "")
+	boar["script"] = "res://sim/animal.gd"
+	var raider: Dictionary = monster.call("Imp5", "imp", [150, 200], "")
+	var bear: Dictionary = monster.call("Bear1", "great_bear", [240, 30], "")
+	bear["script"] = "res://sim/great_bear.gd"
+	var old: Dictionary = monster.call("Digger3", "digger", [156, 216], "")
+	old["spawn"] = 2  # From before keys: a slot index alone.
+	var raid_record: Dictionary = monster.call("Imp6", "imp", [90, 90], "")
+	var path: String = preload("res://tests/test_ports.gd").scratch("removed_diggers_world.json")
+	_check(Snapshot.write(path, {"version": Snapshot.VERSION, "players": [], "remade": {}, "items": {"next": 1, "book": {}},
+		"zones": {"wilds": {"tick": 9, "entities": [body, other, boar, raider, bear, old],
+			"respawns": [{"spawn": 3, "spawn_key": "156,216", "ticks_left": 50}, {"spawn": 5, "spawn_key": "190,196", "ticks_left": 50}],
+			"ground": [], "records": [{"entry": far, "route": [], "route_index": 0, "route_step": 1},
+				{"entry": raid_record, "route": [], "route_index": 0, "route_step": 1}]}}}), "(the world with its diggers written)")
+	var snapshot := Snapshot.load(path)
+	var done: Dictionary = {}
+	var gone := func(_level: String) -> Dictionary: return {"entities": [], "terrain": {"floor": [Vector2i(157, 217), Vector2i(121, 197)]}}
+	var waits := Relaid._remove(snapshot, done, func(_level: String) -> Dictionary:
+			return {"entities": [{"tile": Vector2i(156, 216)}], "terrain": {"floor": []}}, plan)
+	_check("wait" in waits and done.is_empty() and snapshot["zones"]["wilds"]["entities"].size() == 6 and snapshot["zones"]["wilds"]["records"].size() == 2,
+		"a wilds still holding a digger's marker: nothing removed, not marked (%s)" % waits)
+	var line := Relaid._remove(snapshot, done, gone, plan)
+	var section: Dictionary = snapshot["zones"]["wilds"]
+	var names: Array = (section["entities"] as Array).map(func(entry: Dictionary) -> String: return str(entry["spec"].get("name", "")))
+	var record_names: Array = (section["records"] as Array).map(func(record: Dictionary) -> String: return str(record["entry"].get("name", "")))
+	_check(line == "[level] removed in wilds (979): 2 saved entities removed, 0 holding things, 0 things laid on the ground, 0 left where they were (no floor near); monsters: digger at 121,197, digger at 157,217",
+		"one line, kind and cell only, no name (%s)" % line)
+	_check(not "Digger2" in names and not "Digger1" in record_names, "the digger body and the digger kept as a record are gone (%s; %s)" % [names, record_names])
+	_check(names == ["Sneak4", "Boar9", "Imp5", "Bear1", "Digger3"] and record_names == ["Imp6"],
+		"kept: another kind on a digger's key, the bank boar, a raid's imp (body and record), a lair's bear, a digger saved before keys (%s; %s)" % [names, record_names])
+	_check((section["respawns"] as Array).size() == 1 and section["respawns"][0]["spawn_key"] == "190,196", "the gone digger's dead timer goes, another's stays")
+	_check(done.get(Relaid.done_key_of("wilds", 979)) == 979 and Relaid._remove(snapshot, done, gone, plan).is_empty(), "marked done; the next boot does nothing")
+	_check(Relaid.removed_entry(plan, {"spawn_key": "156,216", "kind": "digger"}) and not Relaid.removed_entry(plan, {"spawn_key": "156,216", "kind": "imp"})
+		and not Relaid.removed_entry(plan, {"kind": "digger"}) and not Relaid.removed_entry(plan, {"spawn_key": "190,196", "kind": "digger"}),
+		"removed_entry: the key and the kind both, never the kind alone")
 
 
 ## The inn become a shell (811): what was saved inside its footprint (a

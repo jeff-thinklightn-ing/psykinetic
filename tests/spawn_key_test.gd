@@ -55,6 +55,7 @@ func _run() -> void:
 	_test_stock_tops_up_once(path, saved)
 	_test_became(path, saved)
 	_test_a_moved_marker(path, saved)
+	_test_a_marker_of_another_kind(path, saved)
 	_test_a_marker_moved_by_word(path, saved)
 	_test_carts_moved_by_word(path, saved)
 	_test_a_moved_locker(path, saved)
@@ -71,11 +72,12 @@ func _run() -> void:
 
 ## The level, as saved or with GAINED (a chest, props {"temple": true}),
 ## or without the marker at [param lost], or with [param moved]'s markers
-## (from -> to) moved.
-func _register(gained: bool, lost := Vector2i(-1, -1), stock: Array = [], became := {}, moved := {}, moved_markers := {}) -> void:
+## (from -> to) moved, or with [param added]'s markers (cell -> meaning) laid.
+func _register(gained: bool, lost := Vector2i(-1, -1), stock: Array = [], became := {}, moved := {}, moved_markers := {}, added := {}) -> void:
 	Level.unregister(LEVEL)
 	var markers := MARKERS.duplicate()
 	markers.erase(lost)
+	markers.merge(added, true)
 	for from: Vector2i in moved:
 		markers[moved[from]] = markers[from]
 		markers.erase(from)
@@ -295,6 +297,27 @@ func _test_a_moved_marker(path: String, data: Dictionary) -> void:
 	var crate: Variant = at.get(Vector2i(12, 4))
 	_check(crate is Pushable and not crate.spawn_spec.has("spawn_key") and at.get(Vector2i(15, 2)) is Pushable,
 			"a marker moved past the reach: the saved one as saved, a new one on the marker (%s)" % [_names(at)])
+
+
+## A monster's marker taken out and another kind's laid a cell from it (807
+## amended (11); maps' TASK 108): every kind is one script, so before, the
+## new marker took the saved monster for its own and it came back as the new
+## kind. Now a marker adopts only its own kind: Imp2's record comes back as
+## saved, an imp holding no slot, and the kobold spawns new on its marker.
+func _test_a_marker_of_another_kind(path: String, data: Dictionary) -> void:
+	print("\n== a monster's marker gone, another kind's laid beside it: the saved one is not taken for the new kind (807 amended (11)) ==")
+	_write(path, data)
+	_register(false, Vector2i(10, 2), [], {}, {}, {}, {Vector2i(11, 2): "monster_sneak"})
+	_main._load_level(LEVEL)
+	_main._start_level(true)
+	var at := _by_tile()
+	var imp: Variant = at.get(Vector2i(10, 4))
+	var sneak: Variant = at.get(Vector2i(11, 2))
+	_check(_main._adopted == 0, "no marker found moved (%d)" % _main._adopted)
+	_check(imp is Monster and str(imp.spawn_spec.get("kind", "")) == "imp" and not imp.spawn_spec.has("spawn_key")
+			and not _main._alive_slots.values().has(imp), "Imp2 back where it was left, an imp, holding no slot (%s)" % [_names(at)])
+	_check(sneak is Monster and str(sneak.spawn_spec.get("kind", "")) == "sneak" and sneak.spawn_spec.get("spawn_key", "") == "11,2"
+			and _main._alive_slots.get(_slot_keyed("11,2")) == sneak, "the kobold new on its own marker's slot (%s)" % [_names(at)])
 
 
 ## A marker moved far by the level's word (747 amended (13), the barrow's

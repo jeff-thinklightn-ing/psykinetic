@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- The Wilds: kobolds keep away from Umbrage, and none digs alone near the town (807 amended (11)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
 

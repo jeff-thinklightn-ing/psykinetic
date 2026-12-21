@@ -8383,6 +8383,8 @@ func _moved_marker(saved: Dictionary, key: String) -> int:
 		var marker_props: Dictionary = marker.get("props", {}) if marker.get("props") is Dictionary else {}
 		if str(marker.get("script", "")) != str(saved.get("script", "")) or str(marker_props.get("slots", [])) != str(props.get("slots", [])):
 			continue
+		if saved.has("kind") and str(marker.get("kind", "")) != str(saved["kind"]):
+			continue  # Every kind is one script: a marker adopts only its own kind (807 amended (11)).
 		if best < 0 or Vector2(off).length() < Vector2(Vector2i(level_entities[best]["tile"]) - was).length():
 			best = slot
 	return best

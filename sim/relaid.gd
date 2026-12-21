@@ -56,6 +56,14 @@ const REMOVED: Array[Dictionary] = [
 		"206,208": {"to": "temple"},
 		"206,207": {"to": "temple"},
 	}},
+	# The wilds' two kobold diggers (979 amended (1), maps' TASK 108; Jeff, 12-20: "kobolds are small they
+	# would run in packs and they wouldn't seek to be outside a human settlement by themselves"): their
+	# markers out of the layout, and each one a world saved before holds, as a body or kept as a record
+	# (807 amended (11)). "kind": only a saved entry of that kind on that key goes.
+	{"level": "wilds", "decision": 979, "removed": {
+		"121,196": {"to": "ground", "kind": "digger"},
+		"156,216": {"to": "ground", "kind": "digger"},
+	}},
 ]
 
 
@@ -137,7 +145,7 @@ static func _remove(snapshot: Dictionary, done: Dictionary, level_of: Callable, 
 	done[key] = int(plan["decision"])
 	if not snapshot.get("ok", false):
 		return ""
-	var counts := {"removed": 0, "holding": 0, "laid": 0, "kept": 0, "unknown": 0, "kit": 0, "held": 0, "nobody": 0, "owners": {}}
+	var counts := {"removed": 0, "holding": 0, "laid": 0, "kept": 0, "unknown": 0, "kit": 0, "held": 0, "nobody": 0, "owners": {}, "bodies": []}
 	var zones: Dictionary = snapshot.get("zones", {}) if snapshot.get("zones") is Dictionary else {}
 	if zones.get(level) is Dictionary:
 		var floor := {}
@@ -147,12 +155,27 @@ static func _remove(snapshot: Dictionary, done: Dictionary, level_of: Callable, 
 		var book: Dictionary = snapshot.get("items", {}).get("book", {}) if snapshot.get("items") is Dictionary and snapshot["items"].get("book") is Dictionary else {}
 		var renames := {}
 		var kept: Array = []
+		# A monster kept as a record (decision 352: far from every player) is a saved
+		# level entity too, its entry its spec (807 amended (11)): one taken out of
+		# the level goes with it, as a body does.
+		var records: Array = []
+		for record: Variant in section.get("records", []):
+			var entry: Variant = record.get("entry") if record is Dictionary else null
+			if entry is Dictionary and removed_entry(plan, entry):
+				counts["removed"] += 1
+				(counts["bodies"] as Array).append(_body_words(entry))
+			else:
+				records.append(record)
+		if section.has("records"):
+			section["records"] = records
 		for entry: Dictionary in section.get("entities", []):
 			var spec: Dictionary = entry.get("spec", {})
-			if not plan["removed"].has(str(spec.get("spawn_key", ""))):
+			if not removed_entry(plan, spec):
 				kept.append(entry)
 				continue
 			counts["removed"] += 1
+			if spec.has("kind"):
+				(counts["bodies"] as Array).append(_body_words(spec))
 			var cell: Variant = _cell(spec.get("tile"))
 			if cell == null:
 				cell = _cell_of_key(str(spec["spawn_key"]))
@@ -203,7 +226,34 @@ static func _remove(snapshot: Dictionary, done: Dictionary, level_of: Callable, 
 			counts["nobody"], counts["laid"]]
 	if counts["unknown"] > 0:
 		line += ", %d with an unknown destination laid on the ground" % counts["unknown"]
+	if not (counts["bodies"] as Array).is_empty():
+		line += "; monsters: " + ", ".join(counts["bodies"])  # Kind and cell only (807 amended (11)).
 	return line
+
+
+## Whether the saved level entity [param spec] (a body's spec, or a record's
+## entry: either holds spawn_key and kind) is one [param plan] takes out: its
+## marker key, which only a level's marker gives it (Main._slot_spec, decision
+## 433; a wanderer, a raid's band, an apex, a herd's beast, a band a dungeon
+## or the console made carry none), is one of the plan's, and where the plan
+## names a "kind" for that key, the entry is of that kind (807 amended (11)).
+## A save from before keys carries none and is never taken.
+static func removed_entry(plan: Dictionary, spec: Dictionary) -> bool:
+	var key := str(spec.get("spawn_key", ""))
+	if key.is_empty() or not (plan["removed"] as Dictionary).has(key):
+		return false
+	var rule: Variant = plan["removed"][key]
+	var kind := str(rule.get("kind", "")) if rule is Dictionary else ""
+	return kind.is_empty() or str(spec.get("kind", "")) == kind
+
+
+## A taken-out monster as its line says it: its kind and the cell it stood
+## on (its marker's when no cell was saved). Never its name.
+static func _body_words(spec: Dictionary) -> String:
+	var cell: Variant = _cell(spec.get("tile"))
+	if cell == null:
+		cell = _cell_of_key(str(spec.get("spawn_key", "")))
+	return "%s at %d,%d" % [str(spec.get("kind", "?")), (cell as Vector2i).x, (cell as Vector2i).y]
 
 
 ## Things [param ids] (their [param uids] beside them, 0 for one the item
