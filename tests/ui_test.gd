@@ -36,6 +36,7 @@ func _ready() -> void:
 	_test_item_tip()
 	_test_stacks_ui()
 	await _test_talk_panel()
+	_test_ask_words()
 	_test_context_and_place()
 	_test_talk_no_panel()
 	_test_sim_reads()
@@ -4038,6 +4039,27 @@ func _controls_at(root: Node, at: Vector2) -> Array[String]:
 ## A store with a bare shelf (TASK 104, ui-design's first-hour sheet): the docked window's dim words where the first
 ## square would be, "nothing for sale" when he buys, "nothing to trade" when he buys nothing, none while his rows are still asked
 ## for, none with goods.
+## TASK 104 (voice's words, ui-design's sell104): the two buttons that assume knowledge name what they are and carry what the server gives.
+func _test_ask_words() -> void:
+	print("== the asks' words: the town's field, the farmer, the fund and the place read from what ==")
+	var give := {"kind": "give", "accept": "give", "title": "Give toward the field", "what": {"gold": 10, "kind": "field", "fund": {"have": 4, "need": 17}}}
+	_check(BarterPanel.ask_words(give) == "Give toward the town's field", "the field is the town's (%s)" % BarterPanel.ask_words(give))
+	give["title"] = "Give toward barn"
+	_check(BarterPanel.ask_words(give) == "Give toward the town's barn", "a word without the: the town's in front (%s)" % BarterPanel.ask_words(give))
+	give["title"] = "Give the rest"
+	_check(BarterPanel.ask_words(give) == "Give the rest", "Give the rest is left (%s)" % BarterPanel.ask_words(give))
+	give["title"] = "Give toward the town's field"
+	_check(BarterPanel.ask_words(give) == "Give toward the town's field", "already the town's: left")
+	_check(BarterPanel.fund_of(give) == {"have": 4, "need": 17} and BarterPanel.fund_of({"what": {"gold": 10}}).is_empty()
+		and BarterPanel.fund_of({"what": {"fund": {"have": 30, "need": 17}}}) == {"have": 17, "need": 17}, "the fund read, kept inside its need, none when absent")
+	var word := {"kind": "plea", "accept": "carry", "title": "Carry word to Maud", "what": {"to": "maud", "name": "Maud", "place": "Umbrage", "trade": "farmer"}}
+	_check(BarterPanel.ask_words(word) == "Carry word to Maud the farmer" and BarterPanel.place_of(word) == "Umbrage", "Maud the farmer, her place Umbrage (%s)" % BarterPanel.ask_words(word))
+	word["what"] = {"to": "maud", "name": "Maud"}
+	_check(BarterPanel.ask_words(word) == "Carry word to Maud" and BarterPanel.place_of(word).is_empty(), "no trade, no place: the name alone, as today")
+	var quarrel := {"kind": "plea", "accept": "carry", "title": "Speak for Edda", "what": {"trade": "farmer"}}
+	_check(BarterPanel.ask_words(quarrel) == "Speak for Edda", "another plea's words are left")
+
+
 func _test_store_empty_shelf() -> void:
 	print("
 == a store's bare shelf says so (TASK 104) ==")

@@ -21021,6 +21021,7 @@ func _build_talk() -> void:
 	barter_panel.trade_asked.connect(_trade)
 	barter_panel.refresh_asked.connect(_refresh_barter)  # 852 amended (4): a thing arrived under the open window.
 	barter_panel.care_asked.connect(_retain)
+	barter_panel.map_asked.connect(_map_on_place)  # TASK 104: the carried word's map mark opens the world map on her place.
 	barter_panel.offer_asked.connect(_offer_deal)  # 765: a ware picked and bought (Rolf's stall, a pedlar's).
 	barter_panel.order_asked.connect(_order_at_counter)  # 765: work ordered at a counter.
 	barter_panel.collect_asked.connect(_collect_at_counter)
@@ -29547,6 +29548,14 @@ func open_world_map() -> void:
 		return
 	_refresh_world_map()
 	world_map_panel.open()
+
+
+## The world map opened on [param place] (the carried word's map mark, TASK 104).
+func _map_on_place(place: String) -> void:
+	if world_map_panel == null or place.is_empty():
+		return
+	open_world_map()
+	world_map_panel.centre_on(place)
 
 
 ## A Wayfaring gain's bar ({have, need}: the places reached in the zone the

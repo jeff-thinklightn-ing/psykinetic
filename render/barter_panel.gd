@@ -100,6 +100,8 @@ signal refresh_asked
 signal care_asked(with: GridEntity, pay: String)
 ## A ware: its offer id and its cost (Main sends "offer").
 signal offer_asked(id: String, gold: int)
+## The map mark on a carried word's row (TASK 104): the world map opened on [param place], where the one to carry it to is.
+signal map_asked(place: String)
 ## Work at a counter: the slot, the effect, the target id ("" but for a reforge).
 signal order_asked(slot: int, effect: String, to_id: String)
 ## Work ready at a counter: the thing's uid (Main sends "counter" collect).
@@ -606,6 +608,42 @@ static func asks_of(offers: Array, squares: bool) -> Array[Dictionary]:
 			continue
 		out.append(each)
 	return out
+
+
+## The words of an ask's row (voice's, TASK 104: a button names what the player has not met). "Give toward the field" says whose:
+## "Give toward the town's field", a word without "the " taking "the town's " in front; "Carry word to Maud" says who she is by her
+## trade, "Carry word to Maud the farmer", the name alone when the offer carries none (npc's "trade" in its what).
+static func ask_words(offer: Dictionary) -> String:
+	var title := str(offer.get("title", offer.get("words", "")))
+	var what: Variant = offer.get("what", {})
+	if not what is Dictionary:
+		return title
+	if str(offer.get("kind", "")) == Offers.GIVE and title.begins_with(GIVE_STEM) and not title.begins_with(GIVE_STEM + "the town's "):
+		var kind := title.trim_prefix(GIVE_STEM)
+		return GIVE_STEM + "the town's " + (kind.trim_prefix("the ") if kind.begins_with("the ") else kind)
+	var trade := str((what as Dictionary).get("trade", ""))
+	if str(offer.get("kind", "")) == Offers.PLEA and str(offer.get("accept", "")) == Offers.CARRY and title.begins_with(CARRY_STEM) and not trade.is_empty():
+		return "%s the %s" % [title, trade]
+	return title
+
+
+const GIVE_STEM := "Give toward "
+const CARRY_STEM := "Carry word to "
+
+
+## The fund a give ask's row shows, {have, need} in gold, or {} when the offer carries none (economy's "fund" in its what).
+static func fund_of(offer: Dictionary) -> Dictionary:
+	var what: Variant = offer.get("what", {})
+	var fund: Variant = (what as Dictionary).get("fund", {}) if what is Dictionary else {}
+	if fund is Dictionary and int((fund as Dictionary).get("need", 0)) > 0:
+		return {"have": clampi(int(fund.get("have", 0)), 0, int(fund["need"])), "need": int(fund["need"])}
+	return {}
+
+
+## The place a carried word's row opens the map on, "" when the offer carries none (npc's "place" in its what).
+static func place_of(offer: Dictionary) -> String:
+	var what: Variant = offer.get("what", {})
+	return str((what as Dictionary).get("place", "")) if what is Dictionary and str(offer.get("kind", "")) == Offers.PLEA else ""
 
 
 ## The asks' height: the rows up to ASKS_VISIBLE and the separations between them, measured from a row's
@@ -1974,7 +2012,9 @@ func _rebuild() -> void:
 	_asks_scroll.visible = _asks_box.visible
 	for each: Dictionary in ([] as Array[Dictionary] if giving else asks):
 		var cost := int(each.get("cost", 0))
-		var row := _row(str(each.get("title", each.get("words", ""))), cost if cost > 0 else -1, cost > purse)
+		var row := _row(ask_words(each), cost if cost > 0 else -1, cost > purse)
+		row.set_meta("fund", fund_of(each))
+		row.set_meta("place", place_of(each))
 		row.pressed.connect(_ask_pressed.bind(str(each.get("id", "")), maxi(cost, 0)))
 		_asks_box.add_child(row)
 	_size_asks()
