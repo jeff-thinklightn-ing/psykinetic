@@ -367,6 +367,8 @@ if [ -n "$remote" ]; then
 	read -r prepared _ <"$LOGS/remote_prepare.status"
 	# Where saturn's scene caps came from (90 amended (2)): own, seeded from a tree, or none.
 	grep -h "^durations: " "$LOGS/remote_prepare.log"
+	# 878 amended (6): an import that crashed at its end and was run once more says so here.
+	grep -h "^remote: the import crashed at its end" "$LOGS/remote_prepare.log"
 	# 878 amended (2): a prepare can fail now (before it, every exit came back 0). Its
 	# line says which: a slot refused (another landing's, live or not given up in 10
 	# minutes) is never this commit's fault, so the landing ends here and says requeue.

@@ -247,9 +247,18 @@ prepare)
 	# Twice: a first pass on a fresh .godot logs font errors, the second is clean.
 	timeout 300 "$G" --headless --audio-driver Dummy --path . --import >"$LOGS/import1.log" 2>&1 </dev/null
 	timeout 300 "$G" --headless --audio-driver Dummy --path . --import >"$LOGS/import2.log" 2>&1 </dev/null
-	code=$?
-	if [ "$code" -ne 0 ] || grep -q "SCRIPT ERROR" "$LOGS/import2.log"; then
-		grep -E "SCRIPT ERROR|^ERROR" -A3 "$LOGS/import2.log" | head -40
+	code=$?; last="$LOGS/import2.log"
+	# 878 amended (6): an import ended by a signal (exit over 128: Godot's crash at its end, 134 or 139)
+	# with no SCRIPT ERROR line is run once more, and that one decides; a SCRIPT ERROR or a plain
+	# failure never reruns. companions-t105c's first landing, 12-21 05:50: a fresh checkout's second
+	# import finished ("[ DONE ] reimport") and aborted on its way out.
+	if [ "$code" -gt 128 ] && ! grep -q "SCRIPT ERROR" "$last"; then
+		echo "remote: the import crashed at its end (exit $code, no SCRIPT ERROR): once more, the third decides"
+		timeout 300 "$G" --headless --audio-driver Dummy --path . --import >"$LOGS/import3.log" 2>&1 </dev/null
+		code=$?; last="$LOGS/import3.log"
+	fi
+	if [ "$code" -ne 0 ] || grep -q "SCRIPT ERROR" "$last"; then
+		grep -E "SCRIPT ERROR|^ERROR" -A3 "$last" | head -40
 		echo "remote: the import failed (exit $code)"; exit 1
 	fi
 	seed_durations

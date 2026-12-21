@@ -135,7 +135,18 @@ git -C "$mini" add tools
 git -C "$mini" -c user.name=slottest -c user.email=slottest@example.invalid commit -q -m mini
 minisha="$(git -C "$mini" rev-parse HEAD)"
 git clone -q "$mini" "$home2/psykinetic"
-printf '#!/bin/sh\n[ -f "$HOME/import_fails" ] && { echo "SCRIPT ERROR: a stand-in failure"; exit 1; }\nsleep "${FAKE_IMPORT_SLEEP:-0}"\nexit 0\n' >"$home2/godot/Godot_v4.7.2-stable_linux.x86_64"
+# Each import counted in imports.n; an import whose number import_crash lists finishes and is
+# ended by a signal (134), with a SCRIPT ERROR line too when crash_script_error is there.
+cat >"$home2/godot/Godot_v4.7.2-stable_linux.x86_64" <<'GODOT'
+#!/bin/sh
+n=$(( $(cat "$HOME/imports.n" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$HOME/imports.n"
+[ -f "$HOME/import_fails" ] && { echo "SCRIPT ERROR: a stand-in failure"; exit 1; }
+case " $(cat "$HOME/import_crash" 2>/dev/null) " in
+*" $n "*) echo "[ DONE ] reimport"; [ -f "$HOME/crash_script_error" ] && echo "SCRIPT ERROR: a stand-in failure"; exit 134 ;;
+esac
+sleep "${FAKE_IMPORT_SLEEP:-0}"
+exit 0
+GODOT
 chmod +x "$home2/godot/Godot_v4.7.2-stable_linux.x86_64"
 held2() {
 	rm -rf "$home2/land/.busy"
@@ -155,6 +166,18 @@ touch "$home2/import_fails"
 prep
 check $([ $code != 0 ] && printf '%s' "$out" | grep -q "remote: the import failed"; echo $?) "a failed import: exit non-zero ($code: $(printf '%s' "$out" | grep '^remote' | tail -1))"
 rm -f "$home2/import_fails"
+# 878 amended (6): the second import ended by a signal with no SCRIPT ERROR gets a third, which decides.
+imports() { rm -f "$home2/imports.n"; prep; ran="$(cat "$home2/imports.n" 2>/dev/null)"; }
+touch "$home2/import_fails"; imports; rm -f "$home2/import_fails"
+check $([ $code != 0 ] && [ "$ran" = 2 ] && ! printf '%s' "$out" | grep -q "once more"; echo $?) "a plain failure never reruns: two imports ($code, $ran)"
+echo 2 >"$home2/import_crash"; imports
+check $([ $code = 0 ] && [ "$ran" = 3 ] && printf '%s' "$out" | grep -q "remote: the import crashed at its end (exit 134, no SCRIPT ERROR): once more, the third decides" \
+	&& printf '%s' "$out" | grep -q "checked out and imported"; echo $?) "the second crashed at its end: a third, its 0 decides ($code, $ran imports: $(printf '%s' "$out" | grep '^remote' | tail -1))"
+echo "2 3" >"$home2/import_crash"; imports
+check $([ $code != 0 ] && [ "$ran" = 3 ] && printf '%s' "$out" | grep -q "remote: the import failed (exit 134)"; echo $?) "the third crashed too: failed, no fourth ($code, $ran imports)"
+echo 2 >"$home2/import_crash"; touch "$home2/crash_script_error"; imports
+check $([ $code != 0 ] && [ "$ran" = 2 ] && ! printf '%s' "$out" | grep -q "once more" && printf '%s' "$out" | grep -q "remote: the import failed"; echo $?) "a crash with a SCRIPT ERROR line never reruns ($code, $ran imports)"
+rm -f "$home2/import_crash" "$home2/crash_script_error" "$home2/imports.n"
 held2 "physics 2b928b9f7" 300; lock_by slottest 5; take_by physics
 prep
 check $([ $code = 1 ] && [ "$holder" = "physics 2b928b9f7" ] && printf '%s' "$out" | grep -q "refused at once; requeue"; echo $?) "a refused slot: exit 1, the holder named and kept ($code: $(printf '%s' "$out" | grep '^remote' | tail -1))"
