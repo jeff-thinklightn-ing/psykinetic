@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3247)
+## Lines in the code (3248)
 
 ### companions (Pip, Wren, Nix) (756)
 
@@ -2307,7 +2307,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (864)
+### server and windows (865)
 
 | | Line | Where |
 |---|---|---|
@@ -2651,6 +2651,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | who travels with %s | `main.gd` _send_claims() |
 |  | said as fixed | `main.gd` _resident_answered() |
 |  | %s said: "%s"%s | `main.gd` _resident_answered() |
+|  | %d,%d,%d | `main.gd` _bed_key() |
 |  | places: fire seats | `main.gd` _resident_places() |
 |  | companion let go by the raiders | `main.gd` companion_let_go() |
 |  | a raid group's captive | `main.gd` companion_let_go() |
