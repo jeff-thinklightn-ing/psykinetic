@@ -319,7 +319,7 @@ Drawn as a grey box (a texture slot: terrain's procedural colour).
 | `prop.heap_charcoal` | 1 | art-kit, by hand | own | 2026-11-06 |
 | `prop.heap_ore` | 1 | art-kit, by hand | own | 2026-11-06 |
 | `prop.hunter_sign` | 1 | art-kit, by hand | own | 2026-12-20 |
-| `prop.inn_sign` | 1 | art-kit, by hand | own | 2026-11-05 |
+| `prop.inn_sign` | 1 | art-kit, by hand | own | 2026-12-21 |
 | `prop.knight_remains` | 1 | art-kit, by hand | own | 2026-11-13 |
 | `prop.ladder` | 1 | art-gen, fitted by art-kit | own | 2026-10-18 |
 | `prop.lamp_post` | 1 | art-gen, by hand | own | 2026-11-12 |
@@ -356,7 +356,7 @@ Drawn as a grey box (a texture slot: terrain's procedural colour).
 | `prop.shop_counter` | 1 | art-kit, by hand | own | 2026-12-15 |
 | `prop.signpost` | 1 | art-kit, by hand | own | 2026-10-19 |
 | `prop.sill_lamp` | 1 | art-kit, by hand | own | 2026-11-05 |
-| `prop.smithy_sign` | 1 | art-kit, by hand | own | 2026-11-10 |
+| `prop.smithy_sign` | 1 | art-kit, by hand | own | 2026-12-21 |
 | `prop.spoil_heap` | 1 | art-kit, by hand | own | 2026-11-16 |
 | `prop.stack_iron_bars` | 1 | art-kit, by hand | own | 2026-11-06 |
 | `prop.stairs` | 1 | art-gen, fitted by art-kit | own | 2026-10-18 |

@@ -4210,8 +4210,8 @@
 			"type": "mesh",
 			"kind": "edge",
 			"category": "props",
-			"size": "1.17 x 0.77 x 0.24",
-			"budget": 600
+			"size": "1.64 x 1.08 x 0.34",
+			"budget": 1000
 		},
 		{
 			"slot": "prop.knight_remains",
@@ -4551,8 +4551,8 @@
 			"type": "mesh",
 			"kind": "edge",
 			"category": "props",
-			"size": "1.15 x 0.77 x 0.24",
-			"budget": 600
+			"size": "1.62 x 1.08 x 0.34",
+			"budget": 1000
 		},
 		{
 			"slot": "prop.spoil_heap",
