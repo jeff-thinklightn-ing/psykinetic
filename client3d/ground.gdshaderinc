@@ -106,6 +106,10 @@ uniform float sky_floor = 0.0;
 // lights it (Fields.ambient_at): sky_floor in the open, sky_floor_roof
 // under the crowns.
 uniform sampler2D canopy : hint_default_black, filter_linear, repeat_disable;
+// Wet ground (decision 1004): r the marsh, a texel a cell like kinds
+// (Client3D.marsh_mask; black, nothing, on a level with none), g how deep a
+// hollow the cell lies in. Always on, apart from 889's rain (ground_wet).
+uniform sampler2D marsh : hint_default_black, filter_linear, repeat_disable;
 uniform float sky_floor_roof = 0.0;
 // Umbrage at night (858): the sky's light as the floor had it before the
 // night look's lift (Client3D.floor_brightness; below 0, none: sky_floor is
@@ -394,6 +398,19 @@ const float WET_GRASS = 0.1;
 const float WET_NIGHT = 0.3;
 const float WET_ROUGH = 0.55;
 const float WET_EDGE = 0.35;
+// The marsh (1004): the grass darkened toward wet earth, its gloss, and still
+// pools where the noise (and a hollow, more) passes MARSH_POOL_FROM, in a
+// peaty water's colour and near-mirror smooth.
+const vec3 MARSH_TINT = vec3(0.4, 0.45, 0.3);
+const float MARSH_GLOSS = 0.7;
+const float MARSH_POOL_FROM = 0.5;
+// A band of black mud round each pool, MARSH_MUD_BAND under its line.
+const float MARSH_MUD_BAND = 0.1;
+const vec3 MARSH_MUD = vec3(0.05, 0.045, 0.03);
+const float MARSH_POOL_SCALE = 0.45;
+const float MARSH_HOLLOW = 0.35;
+const vec3 MARSH_POOL = vec3(0.035, 0.05, 0.045);
+const float MARSH_POOL_ROUGH = 0.12;
 
 bool floor_at(ivec2 cell) {
 	return texelFetch(floors, clamp(cell, ivec2(0), ivec2(kinds_size) - 1), 0).r > 0.5 / 255.0;
@@ -648,7 +665,21 @@ void fragment() {
 		colour *= 1.0 - wet_here * mix(WET_GRASS, WET_DARK, hard) * mix(WET_NIGHT, 1.0, look_day);
 		wet_rough = wet_here * hard * (1.0 - forest);
 	}
+	float pool = 0.0;
 #ifndef TURF
+	// A marsh (1004) lies on open ground only: a kit piece's turf has no marsh field (1009).
+	if (open_cell) {
+		vec2 marsh_at = texture(marsh, (at - kinds_origin + 0.5) / kinds_size).rg;
+		float marsh_here = marsh_at.r * (1.0 - forest);
+		if (marsh_here > 0.0) {
+			colour = mix(colour, colour * MARSH_TINT, marsh_here);
+			wet_rough = max(wet_rough, marsh_here * MARSH_GLOSS);
+			float lie = fbm(at * MARSH_POOL_SCALE + 30.0) + marsh_at.g * MARSH_HOLLOW;
+			colour = mix(colour, MARSH_MUD, 0.8 * marsh_here * smoothstep(MARSH_POOL_FROM - MARSH_MUD_BAND, MARSH_POOL_FROM, lie));
+			pool = marsh_here * smoothstep(MARSH_POOL_FROM, MARSH_POOL_FROM + 0.06, lie);
+			colour = mix(colour, MARSH_POOL, pool);
+		}
+	}
 	vec3 under_trees = needles_own ? textureGrad(needles_tex, at / needles_tile, dx / needles_tile, dy / needles_tile).rgb * needles_shade
 			: forest_floor * (0.8 + 0.4 * fbm(at * 0.4 + 50.0));
 	colour = mix(colour, under_trees, forest);
@@ -668,6 +699,8 @@ void fragment() {
 	float lift = max(pow(sky_here, 2.2) - pow(base_here, 2.2), 0.0) * (1.0 - shade.g);
 	EMISSION = pow(warm_srgb * shade.g, vec3(2.2)) + colour * lift * night_sky_light;
 	ROUGHNESS = mix(1.0, WET_ROUGH, wet_rough);
+	// A marsh's still pools (1004): glossy over whatever the rain left.
+	ROUGHNESS = mix(ROUGHNESS, MARSH_POOL_ROUGH, pool);
 	METALLIC = 0.0;
 	SPECULAR = 0.5;
 }

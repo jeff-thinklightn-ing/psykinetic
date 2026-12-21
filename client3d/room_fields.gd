@@ -523,6 +523,7 @@ const ROOM: Array[StringName] = [
 	&"canopy_texture",
 	&"fire_places",
 	&"hut_states",
+	&"marsh_texture",
 	&"roof_states",
 	&"stream_falls",
 	&"torch_cells",

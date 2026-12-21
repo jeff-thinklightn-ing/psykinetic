@@ -66075,3 +66075,27 @@ each frame, setting only a value that changed. ArtCheck counts "turf" as no mate
 a piece (the scatter stands at the ground's corners); the foot keeps the ground's. view_test `_test_kit_turf`. Client
 only; protocol unchanged; no level file; no class_name. It changes nothing a player sees until a glb names "turf": each
 re-exported piece is art-kit's own landing after, with its own look; no bullet.
+## 1004. Wet ground: the layout's "wet", grass to the sim, drawn as a marsh (terrain; environment's reeds on it; the coordinator's approval of 2026-12-21, TASK 98)
+
+The Wilds re-laid wants the south's way to the pond read as wet ground with reeds away from the water. The
+coordinator approved terrain's paragraph, agreed with environment: one mask, terrain's; the plants on it
+environment's.
+- Level's LEGEND gains "wet" (#4f7a64). Level.parse makes such a cell grass ground (walkable floor, kinds
+  "grass") and lists it in terrain["wet"], as it lists tall_grass. Nothing in the sim reads it: no slowing, no
+  footing (the coordinator: bonuses, not penalties).
+- Client3D.marsh_mask makes the ground shader's "marsh" field from it: an RG8 texel a cell over the ground
+  mask's grid. r is 255 on a wet cell; the shader's linear filter eases it over a cell at the edge. g is how
+  deep a hollow the cell lies in, its eight cells' mean over it with MARSH_HOLLOW_M (0.1 m) full. A level with no
+  wet cell gets no texture: the uniform reads black and the ground draws as before.
+- ground.gdshaderinc, open ground only, under a forest's floor not at all:
+  - the grass darkens toward wet earth (MARSH_TINT);
+  - its roughness falls by MARSH_GLOSS, through 889's own wet_rough;
+  - still pools stand where fbm noise plus the hollow (MARSH_HOLLOW) passes MARSH_POOL_FROM, in a peaty water's
+    colour (MARSH_POOL) and near-mirror smooth (MARSH_POOL_ROUGH).
+  Always on. 889's rain wetness (WET_GROUND, environment's) stays apart and adds over it.
+- Environment's side, by rule in Client3D's scatter on terrain["wet"] (its own landing): reeds in clumps, tufts
+  cut, no flowers or field stones, thicker toward open water; willows later through its forest kind "willow".
+- Lands off: no level carries the colour until maps' re-lay paints it (a levels/ change, with a server cut).
+- view_test (_test_marsh): a wet cell parsed into terrain["wet"], walked, its kind grass; the field's r and g
+  where they belong; no wet ground, no field; a level without it builds no field and sets none on the ground; the
+  shader reads the marsh beside the rain.

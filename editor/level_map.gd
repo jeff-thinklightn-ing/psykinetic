@@ -532,7 +532,7 @@ func to_image() -> Image:
 ## when they are all the same ground, water or fire; "" otherwise.
 static func _filler(around: Array) -> String:
 	var first: String = around[0]
-	if first not in Level.GROUNDS and first not in ["water", "fire", "ford", "tall_grass"]:
+	if first not in Level.GROUNDS and first not in ["water", "fire", "ford", "tall_grass", "wet"]:
 		return ""
 	for each: String in around:
 		if each != first:
@@ -596,6 +596,8 @@ func ground_under(at: Vector2i) -> String:
 	var counts := {}
 	for direction: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var meaning := cell(at + direction)
+		if meaning == "wet":
+			meaning = "grass"  # Wet ground is grass ground (1004), as Level._ground_around.
 		if meaning in Level.GROUNDS:
 			counts[meaning] = int(counts.get(meaning, 0)) + 1
 	var best := "stone"

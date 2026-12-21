@@ -162,6 +162,7 @@ func _ready() -> void:
 		_test_pine_stands()
 		_test_ground_textures()
 		_test_canopy_mask()
+		_test_marsh()
 		_test_grown_trees()
 		await _test_warm_ups()
 		_test_seasons()
@@ -14135,6 +14136,62 @@ func _test_canopy_mask() -> void:
 			and absf(image.get_pixel(2, 1).r - 0.5) < 0.01 and image.get_pixel(0, 0).r == 0.0,
 			"each cell's cover at its texel from the origin, none elsewhere, a cell off the grid left out")
 	_check(Client3D.canopy_mask({}, Vector2i.ZERO, Vector2i(8, 6)) == null, "no canopy: no texture")
+
+
+## Wet ground (decision 1004): the layout's "wet" is grass ground to the sim,
+## listed in terrain["wet"], and drawn by the marsh field; a level with none
+## makes no field and draws as before.
+func _test_marsh() -> void:
+	print("\n== wet ground: grass to the sim, the marsh field on its cells ==")
+	var map := LevelMap.new(Vector2i(12, 8))
+	for y in 8:
+		for x in 12:
+			map.set_cell(Vector2i(x, y), "grass")
+	for cell: Vector2i in [Vector2i(5, 3), Vector2i(6, 3), Vector2i(5, 4)]:
+		map.set_cell(cell, "wet")
+	var level := Level.parse(map.to_image(), null, {"outdoor": true})
+	var terrain: Dictionary = level["terrain"]
+	var wet: Array = terrain.get("wet", [])
+	_check(wet.size() == 3 and wet.has(Vector2i(5, 3)) and terrain["floor"].has(Vector2i(5, 3))
+			and terrain["kinds"].get(Vector2i(5, 3), "") == "grass" and not terrain.get("tall_grass", []).has(Vector2i(5, 3)),
+			"a wet cell is listed in terrain[\"wet\"], walked as floor, its kind grass (%d cells)" % wet.size())
+	# The same level with those cells grass parses alike but for terrain["wet"]
+	# (1004's parse branch skips nothing a grass cell gets, a fire's footing
+	# beside them too).
+	map.set_cell(Vector2i(4, 3), "fire")
+	map.set_cell(Vector2i(7, 3), "tall_grass")
+	var wet_level := Level.parse(map.to_image(), null, {"outdoor": true})
+	for cell: Vector2i in [Vector2i(5, 3), Vector2i(6, 3), Vector2i(5, 4)]:
+		map.set_cell(cell, "grass")
+	var grass_level := Level.parse(map.to_image(), null, {"outdoor": true})
+	var wet_terrain: Dictionary = wet_level["terrain"].duplicate()
+	var grass_terrain: Dictionary = grass_level["terrain"].duplicate()
+	var wet_had: Array = wet_terrain["wet"]
+	wet_terrain["wet"] = []
+	var differ: Array[String] = []
+	for key: String in grass_terrain:
+		if str(wet_terrain.get(key)) != str(grass_terrain[key]):
+			differ.append(key)
+	_check(wet_had.size() == 3 and differ.is_empty() and wet_terrain.size() == grass_terrain.size()
+			and wet_level["terrain"]["kinds"].get(Vector2i(4, 3), "") == "grass",
+			"with its wet cells grass the level parses the same but for terrain[\"wet\"], a fire beside them on grass (differ: %s)" % [differ])
+	var relief := PackedFloat32Array()
+	relief.resize(12 * 8)
+	relief.fill(2.0)
+	relief[4 * 12 + 5] = 1.9  # (5, 4) lies a hand under the ground round it.
+	var texture := Client3D.marsh_mask(wet, relief, Vector2i(12, 8), Vector2i(4, 2), Vector2i(6, 4))
+	var image := texture.get_image() if texture != null else null
+	_check(image != null and image.get_size() == Vector2i(6, 4) and is_equal_approx(image.get_pixel(1, 1).r, 1.0)
+			and image.get_pixel(0, 0).r == 0.0 and image.get_pixel(1, 2).g > 0.7 and image.get_pixel(1, 1).g < 0.2,
+			"the marsh field: r on each wet cell from the origin, none elsewhere; g the hollow, deep under (5, 4) alone")
+	_check(Client3D.marsh_mask([], relief, Vector2i(12, 8), Vector2i.ZERO, Vector2i(6, 4)) == null, "no wet ground: no field")
+	_rig.rebuild(_main._terrain, Vector2i.ZERO)
+	var look: ShaderMaterial = _rig._ground_look
+	_check(not _main._terrain.get("wet", []).is_empty() or (_rig.marsh_texture == null and look != null and look.get_shader_parameter("marsh") == null),
+			"a level with no wet cell makes no field: the ground drawn as before")
+	var code: String = (load("res://client3d/ground.gdshaderinc") as ShaderInclude).code
+	_check("uniform sampler2D marsh" in code and "MARSH_POOL_ROUGH, pool" in code and "WET_ROUGH, wet_rough" in code,
+			"the ground shader reads the marsh: darker, glossy, still pools; 889's rain wetness beside it")
 
 
 static var _warm_calls := 0

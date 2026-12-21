@@ -28,7 +28,8 @@ extends RefCounted
 ## no wall: nothing is built along it, and sight passes over it. Tall
 ## grass (decision 508) is grass ground that hides who stands in it
 ## (World.cover_at), slows a step and is trampled flat (terrain
-## "tall_grass"); a building over it takes it away. A slope (decision 513)
+## "tall_grass"); a building over it takes it away. Wet ground (decision 1004)
+## is grass ground to the sim and drawn as a marsh (terrain "wet"). A slope (decision 513)
 ## is a stair outdoors, drawn as a ramp of ground (in terrain "stairs", and
 ## "slopes" for the look); a rock is no floor, walled round like void (it
 ## stops a step and sight) but drawn as rock, not a tree (terrain "rocks").
@@ -99,6 +100,7 @@ const LEGEND := {
 	"water": "#2f6fd0",
 	"ford": "#6fa8e0",
 	"tall_grass": "#a8c850",
+	"wet": "#4f7a64",
 	"slope": "#c8b878",
 	"rock": "#6e6a64",
 	"fire": "#ff6a00",
@@ -962,6 +964,7 @@ static func parse(layout: Image, height: Image, config: Dictionary, relief: Imag
 	var water_code: int = code_of.get("water", -2)
 	var ford_code: int = code_of.get("ford", -2)
 	var tall_code: int = code_of.get("tall_grass", -2)
+	var wet_code: int = code_of.get("wet", -2)
 	var rock_code: int = code_of.get("rock", -2)
 	# The meaning of the pixel at (px, py), by code; the last colour looked
 	# up is kept, as neighbouring pixels are mostly the same colour.
@@ -995,6 +998,7 @@ static func parse(layout: Image, height: Image, config: Dictionary, relief: Imag
 	var water: Array[Vector2i] = []
 	var fords: Array[Vector2i] = []
 	var tall_grass: Array[Vector2i] = []
+	var wet_cells: Array[Vector2i] = []
 	var rocks: Array[Vector2i] = []
 	var slope_cells: Array[Vector2i] = []
 	var kinds: Dictionary[Vector2i, String] = {}
@@ -1030,6 +1034,11 @@ static func parse(layout: Image, height: Image, config: Dictionary, relief: Imag
 			if code == tall_code:
 				# Grass ground grown tall (decision 508).
 				tall_grass.append(cell)
+				kinds[cell] = "grass"
+				continue
+			if code == wet_code:
+				# Wet ground, a marsh (1004): grass to the sim, drawn wet.
+				wet_cells.append(cell)
 				kinds[cell] = "grass"
 				continue
 			var meaning := names[code]
@@ -1162,7 +1171,7 @@ static func parse(layout: Image, height: Image, config: Dictionary, relief: Imag
 	var level := {
 		"terrain": {
 			"floor": floor_tiles, "fire": fire, "edges": edges, "outline": outline, "kinds": kinds, "water": water, "fords": fords,
-			"tall_grass": tall_grass, "slopes": slopes, "rocks": rocks,
+			"tall_grass": tall_grass, "wet": wet_cells, "slopes": slopes, "rocks": rocks,
 			"heights": heights, "stairs": stairs, "torches": torches, "lanterns": lanterns, "lamps": lamps,
 			"relief": field, "relief_size": cells, "relief_given": given,
 			"ambient": clampf(float(config.get("ambient", DayNight.base_ambient(zone))), 0.0, 1.0),
@@ -1391,6 +1400,8 @@ static func _ground_around(cell: Vector2i, codes: PackedInt32Array, cells: Vecto
 			continue
 		var code := codes[next.y * cells.x + next.x]
 		var meaning := names[code] if code != VOID else ""
+		if meaning == "wet":
+			meaning = "grass"  # Wet ground is grass ground (1004).
 		if meaning in GROUNDS:
 			counts[meaning] = int(counts.get(meaning, 0)) + 1
 	var best := "stone"

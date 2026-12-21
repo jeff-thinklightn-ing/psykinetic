@@ -3693,6 +3693,8 @@ var _mask_size := Vector2i.ONE
 ## grid, the texel at (0, 0) being cell canopy_origin; null where the map
 ## has no canopy. Read by environment's look and the ground.
 var canopy_texture: ImageTexture
+## The wet ground's field (1004, marsh_mask), null on a level with none.
+var marsh_texture: ImageTexture
 var canopy_origin := Vector2i.ZERO
 var _water_bodies: Array[MeshInstance3D] = []
 ## Each rock face drawn: [the cell above, the direction it faces].
@@ -17228,6 +17230,9 @@ func _ground_meshes_start(fields: Dictionary) -> Dictionary:
 	_hillshade_yaw = NAN
 	_aim_hillshade()
 	material.set_shader_parameter("canopy", canopy_texture)
+	marsh_texture = marsh_mask(_terrain.get("wet", []), _terrain.get("relief", PackedFloat32Array()),
+			_terrain.get("relief_size", Vector2i.ZERO), origin, _mask_size)
+	material.set_shader_parameter("marsh", marsh_texture)
 	_build_shafts()
 	# The cells a ledge's curve splits (585, terrain's side): each side drawn
 	# at its own ground, meeting the face on the curve.
@@ -20516,6 +20521,40 @@ static func canopy_mask(canopy: Dictionary, origin: Vector2i, size: Vector2i) ->
 		if at.x >= 0 and at.y >= 0 and at.x < size.x and at.y < size.y:
 			bytes[at.y * size.x + at.x] = roundi(clampf(canopy[cell], 0.0, 1.0) * 255.0)
 	return ImageTexture.create_from_image(Image.create_from_data(size.x, size.y, false, Image.FORMAT_R8, bytes))
+
+
+## Wet ground (decision 1004): how far under the mean of the eight cells round
+## it a wet cell lies to hold its pool whole (a hollow), metres.
+const MARSH_HOLLOW_M := 0.1
+
+
+## The wet ground's field for the ground shader (1004): a texel a cell over
+## [param origin] and [param size] as kinds, r 255 on each of [param wet]'s
+## cells (the shader's linear filter eases it over a cell at the edge), g how
+## deep a hollow it lies in ([param relief], [param relief_size]: its eight
+## cells' mean over it, MARSH_HOLLOW_M full). Null with no wet cell, so a level
+## without one draws as before.
+static func marsh_mask(wet: Array, relief: PackedFloat32Array, relief_size: Vector2i, origin: Vector2i,
+		size: Vector2i) -> ImageTexture:
+	if wet.is_empty() or size.x <= 0 or size.y <= 0:
+		return null
+	var bytes := PackedByteArray()
+	bytes.resize(size.x * size.y * 2)
+	for cell: Vector2i in wet:
+		var at := cell - origin
+		if at.x < 0 or at.y < 0 or at.x >= size.x or at.y >= size.y:
+			continue
+		var hollow := 0.0
+		if not relief.is_empty():
+			var round_sum := 0.0
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if dx != 0 or dy != 0:
+						round_sum += Relief.at(relief, relief_size, cell + Vector2i(dx, dy))
+			hollow = clampf((round_sum / 8.0 - Relief.at(relief, relief_size, cell)) / MARSH_HOLLOW_M, 0.0, 1.0)
+		bytes[(at.y * size.x + at.x) * 2] = 255
+		bytes[(at.y * size.x + at.x) * 2 + 1] = roundi(hollow * 255.0)
+	return ImageTexture.create_from_image(Image.create_from_data(size.x, size.y, false, Image.FORMAT_RG8, bytes))
 
 
 ## What stands on [param cell]'s side toward [param direction].
