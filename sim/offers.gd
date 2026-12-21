@@ -318,14 +318,19 @@ static func _give_offers(worker_id: String, who: Dictionary, town: String, playe
 	var needs := _needs_words(lack.get("needs", {}) if lack is Dictionary else {})
 	var words := "%s waits on %s%d gold; what you give goes to it." % [kind.capitalize() if not kind.begins_with("the ") else "The " + kind.trim_prefix("the "), needs + " and " if not needs.is_empty() else "", gold]
 	var step := int(settings().get("give_most", 10))
+	# 1002 (ui's fund bar, ui-design's lean): what the fund holds toward it and the whole it wants, gold only; ui draws
+	# the old row without it.
+	var have: Variant = _call(given, "fund", [town, str(wanted.get("kind", ""))])
+	var fund := {"have": int(have) if have is int or have is float else 0}
+	fund["need"] = gold + int(fund["have"])
 	if gold <= step:
-		out.append(_lined(_offer(worker_id, GIVE, "give:all", "Give toward %s" % kind, words, {"gold": gold, "kind": str(wanted.get("kind", "")), "town": town}, GIVE, gold), str(settings().get("give_line", ""))))
+		out.append(_lined(_offer(worker_id, GIVE, "give:all", "Give toward %s" % kind, words, {"gold": gold, "kind": str(wanted.get("kind", "")), "town": town, "fund": fund.duplicate()}, GIVE, gold), str(settings().get("give_line", ""))))
 		return out
-	out.append(_lined(_offer(worker_id, GIVE, "give:step", "Give toward %s" % kind, words, {"gold": step, "kind": str(wanted.get("kind", "")), "town": town}, GIVE, step), str(settings().get("give_line", ""))))
+	out.append(_lined(_offer(worker_id, GIVE, "give:step", "Give toward %s" % kind, words, {"gold": step, "kind": str(wanted.get("kind", "")), "town": town, "fund": fund.duplicate()}, GIVE, step), str(settings().get("give_line", ""))))
 	var purse: Variant = _call(given, "gold_of", [player_id])
 	var rest := mini(gold, int(purse)) if purse is int or purse is float else gold
 	if rest > step:
-		out.append(_offer(worker_id, GIVE, "give:rest", "Give the rest" if rest == gold else "Give what you have", "", {"gold": rest, "kind": str(wanted.get("kind", "")), "town": town}, GIVE, rest))
+		out.append(_offer(worker_id, GIVE, "give:rest", "Give the rest" if rest == gold else "Give what you have", "", {"gold": rest, "kind": str(wanted.get("kind", "")), "town": town, "fund": fund.duplicate()}, GIVE, rest))
 	return out
 
 

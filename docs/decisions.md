@@ -65938,3 +65938,12 @@ the place key the world map names) and "trade" (their trade's word as players se
 "hauler", "medicine man"). ui reads them when present and draws the old row when absent, so either side lands first.
 offers_test `_test_plea`: the word to Bram names his town and "hauler". Server only; protocol 60 (release: an optional
 key the other side ignores, as 986 amended (1); a note line above PROTOCOL_REVISION); no bullet.
+
+## 1002. A "Give toward" offer carries its fund (npc; the coordinator's routing from economy for ui's fund bar, TASK 98, 2026-12-21)
+
+ui's "Give toward the field" rows gain a fund bar (ui-design's lean, approved). Each give offer's "what"
+(`Offers._give_offers`, 499) gains "fund": {"have": the gold given toward that kind and not yet spent (economy's
+`Economy.fund(town, kind)`, through the offers context's new "fund" callable), "need": what it still wants
+(`contribution_wanted`'s gold) plus that}, gold only, alike on the step, all and rest rows. ui reads it when present and
+draws the old row when absent. offers_test `_test_give`: 16 given toward the inn and 24 wanted, every give row's fund
+{have 16, need 40}. Server only; protocol 60 (release: as 1001; a note line above PROTOCOL_REVISION); no bullet.

@@ -748,12 +748,15 @@ func _test_give() -> void:
 		_purse -= paid
 		return paid
 	_ctx["gold_of"] = func(_player_id: String) -> int: return _purse
+	_ctx["fund"] = func(_town: String, kind: String) -> int: return 16 if kind == "inn" else 0  # 1002: 16 given already.
 	_check(_offers("o-ald").all(func(o: Dictionary) -> bool: return o["kind"] != Offers.GIVE), "nothing planned: no give line")
 	_wanted = {"kind": "inn", "gold": 24}
 	var mine := _offers("o-ald").filter(func(o: Dictionary) -> bool: return o["kind"] == Offers.GIVE)
 	_check(mine.size() == 2 and mine[0]["title"] == "Give toward the inn" and mine[1]["title"] == "Give the rest" and mine[0]["cost"] == 10 and mine[1]["cost"] == 24 and str(mine[1]["words"]).is_empty(),
 		"24 wanted, 60 in the purse: the step and the rest: %s" % [mine.map(func(o: Dictionary) -> String: return str(o["title"]))])
 	_check(mine.size() == 2 and str(mine[0]["words"]) == "The inn waits on 6 wood and 24 gold; what you give goes to it.", "the words say what it waits on: %s" % [mine[0]["words"] if not mine.is_empty() else ""])
+	_check(mine.size() == 2 and mine.all(func(o: Dictionary) -> bool: return o["what"].get("fund") == {"have": 16, "need": 40}),
+		"1002: each give row's what carries the fund, 16 given of the 40 the inn wants (%s)" % [mine.map(func(o: Dictionary) -> Variant: return o["what"].get("fund"))])
 	_check(_offers("o-ald")[0]["kind"] == Offers.GIVE, "first at the official's counter")
 	var taken := Offers.accept("o-ald", "p1", "Jeff", mine[0]["id"] if not mine.is_empty() else "", 0, _ctx)
 	_check(taken["ok"] and _given == [[TOWN, "p1", 10]] and str(taken["line"]) == "Jeff gives 10 gold toward the inn.", "the step given through economy: %s" % [taken])
