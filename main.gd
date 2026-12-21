@@ -5172,6 +5172,7 @@ func reload_zone(zone_name: String, read := {}, message := {}, config := {}) -> 
 	if not Net.is_authority() or not World.zones.has(zone_name):
 		return
 	var was := World.enter_named(zone_name)
+	var held := _held_over_rebuild()  # Before World.reset would end it all as lost (the coordinator's ruling, TASK 107).
 	_counter_cells.erase(zone_name)  # Its buildings may have changed (807 amended (8): read again at the next ask).
 	_guide_levels.erase(zone_name)  # The same for her guide's door points and buildings (945 amended (5)).
 	for kept: Dictionary in [_seat_decor, _camp_bedrolls, _camp_carts]:
@@ -5188,7 +5189,7 @@ func reload_zone(zone_name: String, read := {}, message := {}, config := {}) -> 
 		if not config.is_empty():
 			Monster.give_zone_config(World.zone, config)  # Its respawn reads the worker's config, not the disk.
 	_reloading = true
-	_start_level(false, false)
+	_start_level(false, false, held)
 	_reloading = false
 	World.enter(was)
 	if message.is_empty():
@@ -5198,6 +5199,95 @@ func reload_zone(zone_name: String, read := {}, message := {}, config := {}) -> 
 			Net.message_to(peer, "terrain", message)
 	_view_zone = ""  # A host in that zone draws it again.
 
+
+## What a rebuild by reload_zone (a builder's accept, the console's reload, builder drop) carries over the
+## zone World is in, read before World.reset hands it all to end_unclaimed_items as lost (the coordinator's
+## ruling, TASK 107): its ground as a save writes it (ground_entries: each cell's things, their stacks with
+## them, and its gold); each level chest's and crate's goods with its marker's key and kind
+## (_carry_containers; a locker's slots are each player's record's, and a depot's and a shop's goods are
+## the town's Holdings, so neither is here); and from its monsters, alive or kept as records, the things a
+## player or a companion once carried (ground_claim: CLAIMED), on the ground at their cells. A monster's
+## own loot goes with the room as before.
+func _held_over_rebuild() -> Dictionary:
+	var ground: Array = []
+	for pile: Dictionary in ground_entries(World.zone):
+		var cell: Array = pile["cell"]
+		pile["cell"] = Vector2i(int(cell[0]), int(cell[1]))
+		ground.append(pile)
+	var containers: Array[Dictionary] = []
+	for entity in World.get_entities():
+		if not is_instance_valid(entity) or entity.owner_peer != 0 or entity.keeper_peer != 0:
+			continue
+		var uids := World.slot_uids(entity)
+		if _is_level_container(entity):
+			# Empty too: a chest a player emptied stays empty, not filled again from its level spec.
+			containers.append({"key": str(entity.spawn_spec.get("spawn_key", "")), "kind": _container_kind(entity.spawn_spec),
+				"tile": entity.tile, "slots": Array(entity.slots), "items": Array(uids)})
+		elif entity is Monster:
+			var carried := _claimed_of(Array(uids))
+			if not carried.is_empty():
+				ground.append(_pile_of(entity.tile, carried))
+	for record: Dictionary in World.record_list():
+		var carried := _claimed_of(record["entry"].get("items", []))
+		var at: Variant = Level._tile(record["entry"].get("tile"))
+		if not carried.is_empty() and at is Vector2i:
+			ground.append(_pile_of(at, carried))
+	return {"ground": ground, "containers": containers}
+
+
+## Whether [param entity] is a level's chest or crate whose goods are its own slots (not a locker's,
+## each player's; not a depot's or a shop's, the town's Holdings).
+static func _is_level_container(entity: GridEntity) -> bool:
+	if not (entity is Chest or entity is Cargo):
+		return false
+	var props: Variant = entity.spawn_spec.get("props")
+	return not (props is Dictionary and ["locker", "depot", "shop"].any(func(use: String) -> bool: return bool(props.get(use, false))))
+
+
+## A container's kind for _carry_containers: its script and any held use.
+static func _container_kind(spec: Dictionary) -> String:
+	var props: Dictionary = spec.get("props", {}) if spec.get("props") is Dictionary else {}
+	var uses := ["temple", "grave", "cache"].filter(func(use: String) -> bool: return props.get(use, false) not in [false, null, ""])
+	return "%s %s" % [str(spec.get("script", "")), ",".join(uses)]
+
+
+## The uids of [param uids] a player or a companion once carried (ground_claim).
+func _claimed_of(uids: Variant) -> Array:
+	var out: Array = []
+	for uid: Variant in uids if uids is Array or uids is PackedInt32Array else []:
+		if (uid is int or uid is float) and int(uid) != 0 and ground_claim(int(uid)) == Regen.CLAIMED:
+			out.append(int(uid))
+	return out
+
+
+## A ground entry (ground_entries' shape, its cell a Vector2i) for [param uids] at [param cell].
+func _pile_of(cell: Vector2i, uids: Array) -> Dictionary:
+	return {"cell": cell, "items": uids, "ids": uids.map(func(uid: int) -> String: return World.items.id_of(uid))}
+
+
+## The kept containers' goods back after a rebuild's spawn (_start_level): into the level's container of the
+## same marker key and kind, as a save's slots go back (World.set_slots); a container the edit took away or
+## changed spills them, the ground entries returned for _restore_ground, which finds each room by the load's rule.
+func _carry_containers(containers: Array) -> Array:
+	var spilled: Array = []
+	for held: Dictionary in containers:
+		var into: GridEntity = null
+		if not str(held["key"]).is_empty():
+			for entity in World.get_entities():
+				if entity.owner_peer == 0 and entity.keeper_peer == 0 and _is_level_container(entity) \
+						and str(entity.spawn_spec.get("spawn_key", "")) == held["key"] and _container_kind(entity.spawn_spec) == held["kind"]:
+					into = entity
+		var uids: Array = (held["items"] as Array).filter(func(uid: Variant) -> bool: return int(uid) != 0)
+		if into == null:
+			if not uids.is_empty():
+				spilled.append(_pile_of(held["tile"], uids))
+			continue
+		var made := Array(into.slot_items)  # The level's own goods minted at its spawn: the kept ones stand for them.
+		World.set_slots(into, held["slots"], held["items"])
+		for uid: Variant in made:
+			if int(uid) != 0 and not int(uid) in Array(into.slot_items) and World.items.has(int(uid)):
+				World.items.end(int(uid), "rebuilt", "made again at a rebuild, its kept one put back", World.zone.name, into.tile)
+	return spilled
 
 # --- Regenerating levels (decision 465) ------------------------------------------
 
@@ -7762,7 +7852,14 @@ func _start_level(from_snapshot := false, whole := true, with_saved := {}) -> vo
 	_test_herds()
 	if Net.practice and World.zone.name == Net.PRACTICE_MAP:
 		place_dummies()  # 673: the practice hall's dummies, each time the room is laid.
-	_restore_ground(saved.get("ground", []))
+	var ground: Array = saved.get("ground", [])
+	if saved.has("containers"):
+		var spilled := _carry_containers(saved["containers"])  # reload_zone's (_held_over_rebuild).
+		var full: int = saved["containers"].filter(func(held: Dictionary) -> bool: return (held["items"] as Array).any(func(uid: Variant) -> bool: return int(uid) != 0)).size()
+		print("[zone] %s rebuilt: kept %d piles on the ground, %d chests' and crates' goods, %d spilled where theirs went" % [
+			World.zone.name, ground.size(), full - spilled.size(), spilled.size()])
+		ground = ground + spilled
+	_restore_ground(ground)
 	for peer in peers:
 		var id: String = ids[peer]
 		if id != "":

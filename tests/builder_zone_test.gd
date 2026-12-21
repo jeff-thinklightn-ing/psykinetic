@@ -42,6 +42,7 @@ func _ready() -> void:
 	_test_world_map_window()
 	await _test_refused()
 	await _test_undo()
+	await _test_accept_keeps_goods()  # Early: accepts the layout rules pass, the room as laid; after the undo's.
 	await _test_flooded()
 	await _test_spots_only()
 	await _test_stale_proposal()
@@ -988,6 +989,171 @@ func _test_link_walked() -> void:
 		await get_tree().process_frame
 	var after := _player(Net.local_id)
 	_check(after != null and after.zone == "wilds", "the host stepping onto it is taken to the Wilds (%s)" % [after.zone if after else "-"])
+## The coordinator's ruling (TASK 107, builder's read of reload_zone): an accept rebuilt the zone and ended
+## everything on its ground and in its chests and crates as lost. Now each is kept: the ground's things and
+## gold, a chest's or crate's goods by its marker, nothing ended, nothing made twice; a thing on a cell the
+## edit makes water goes beside it; the console's reload by the same door.
+func _test_accept_keeps_goods() -> void:
+	print("\n== an accept keeps the zone's goods: its ground, its gold, its chests and crates ==")
+	var was := World.enter_named("test_room")
+	# The host's own acts, as a player's commands make them: a thing put down, one stowed in the crate.
+	var host := _player(Net.local_id)
+	var home := host.tile
+	host.max_hp = 1000000  # The room's imps close in meanwhile.
+	host.hp = host.max_hp
+	var kept_hand := [host.slots[0], host.slot_items[0]]
+	var thing := World.items.mint("bandaging_kit", "found", "a test", "test_room", Vector2i(14, 12))
+	World._relocate(host, Vector2i(14, 12))
+	host.slots[0] = "bandaging_kit"
+	host.slot_items[0] = thing
+	World.items.place(thing, "player:" + host.player_id, "player:" + host.player_id, host.name)
+	var dropped := World.try_drop(host, 0)
+	var landed := _cell_at(World.items.at_of(thing))
+	World.drop_gold("test_room", landed, 7)
+	var crate := _level_entity_keyed("8,2")
+	var tucked := World.items.mint("bandaging_kit", "found", "a test", "test_room", Vector2i(8, 2))
+	World._relocate(host, Vector2i(9, 2))
+	host.slots[0] = "bandaging_kit"
+	host.slot_items[0] = tucked
+	World.items.place(tucked, "player:" + host.player_id, "player:" + host.player_id, host.name)
+	if crate != null:
+		_main._on_command(host, "transfer", {"from": str(host.get_path()), "from_slot": 0, "to": str(crate.get_path()), "to_slot": 0})
+	var stowed := crate != null and World.slot_uid(crate, 0) == tucked
+	# An imp holding a thing the host once carried (ground_claim: claimed), and one kept as a record holding another.
+	var imps: Array = World.get_entities().filter(func(each: GridEntity) -> bool: return each is Monster and each.hp > 0)
+	var carried: Array[int] = []
+	var record_cell := World.NO_CELL
+	for i in mini(imps.size(), 2):
+		var imp: Monster = imps[i]
+		if imp.slots.is_empty():
+			imp.slots = PackedStringArray([""])  # A room imp carries nothing of its own: a hand for the test.
+			imp.slot_items = PackedInt32Array([0])
+		var uid := World.items.mint("bandaging_kit", "found", "a test", "test_room", imp.tile)
+		World.items.place(uid, "player:" + host.player_id, "player:" + host.player_id, host.name)
+		World.set_slots(imp, ["bandaging_kit"], [uid])
+		carried.append(uid)
+		if i == 1:
+			record_cell = imp.tile
+			_main._retire(imp)
+	var recorded := record_cell != World.NO_CELL and World.record_list().any(func(record: Dictionary) -> bool:
+		return carried[1] in Array(record["entry"].get("items", [])))
+	# What a rebuild would carry, read in the same frame (the host near, the record is soon made an imp again).
+	var piles: Array = _main.call("_held_over_rebuild")["ground"] if _main.has_method("_held_over_rebuild") else []
+	var record_pile := recorded and piles.any(func(pile: Dictionary) -> bool: return pile["cell"] == record_cell and carried[1] in pile["items"])
+	# Taken back out: a room imp's level spec has no hand, so its recall could not hold the thing the test gave it.
+	for record: Dictionary in World.take_records_near(record_cell, 1):
+		for uid: Variant in record["entry"].get("items", []):
+			if int(uid) != 0 and World.items.has(int(uid)):
+				World.items.end(int(uid), "test", "the test's record thing", "test_room", record_cell)
+	World._relocate(host, home)
+	host.slots[0] = kept_hand[0]
+	host.slot_items[0] = kept_hand[1]
+	var chest := _level_entity_keyed("10,3")
+	var chest_uid := World.slot_uids(chest)[0] if chest != null else 0
+	var before := _zone_goods()
+	var stock_before := _stock()
+	World.enter(was)
+	_check(dropped and landed != World.NO_CELL and stowed and chest != null and chest_uid != 0,
+		"set up: the host put a thing down at %s (7 gold beside it) and stowed one in the crate at 8,2; the chest at 10,3 holds its own (%s)" % [landed, before])
+	_check(carried.size() == 2 and recorded, "and an imp holds a thing the host carried, another imp kept as a record holds one (%d, record %s)" % [carried.size(), recorded])
+	_check(record_pile, "a rebuild would put the record's carried thing on the ground at its cell %s" % record_cell)
+	var took := await _accept_turns([{"name": "paint", "input": {"ground": "dirt", "rects": [{"x": 4, "y": 7, "w": 1, "h": 1}]}}], AREA)
+	_check(took, "an accept elsewhere in the zone (a cell made dirt): accepted, the zone rebuilt")
+	was = World.enter_named("test_room")
+	var on_ground := World.items.at_of(thing)
+	var gold := World.ground_gold(landed)
+	var crate_after := _level_entity_keyed("8,2")
+	var chest_after := _level_entity_keyed("10,3")
+	var after := _zone_goods()
+	var stock_after := _stock()
+	World.enter(was)
+	_check(on_ground == "test_room@%d,%d" % [landed.x, landed.y], "an accept elsewhere in the zone: the thing still on the ground where it lay (%s)" % on_ground)
+	_check(gold == 7, "and its 7 gold (%d)" % gold)
+	_check(crate_after != null and tucked in Array(crate_after.slot_items), "the crate's thing still in it (%s)" % [crate_after.slot_items if crate_after else "no crate"])
+	_check(chest_after != null and chest_uid in Array(chest_after.slot_items), "the chest's own thing the same one, not made again (%s)" % [chest_after.slot_items if chest_after else "no chest"])
+	var expected := before.duplicate()
+	expected["ground"] += 1  # The live imp's carried thing, now on the ground.
+	_check(after == expected, "nothing ended or made twice: the zone's things %s before (and the imp's 1), %s after" % [before, after])
+	var carried_at: Array = carried.map(func(uid: int) -> String: return World.items.at_of(uid))
+	_check(carried_at.size() == 2 and str(carried_at[0]).begins_with("test_room@"),
+		"the imp's thing a player carried on the ground at its cell, not ended (%s); an imp's own loot goes with the room as before" % carried_at[0])
+	_check(stock_after == stock_before, "the depots' and shops' goods (the town's Holdings, not chest slots) the same: %s" % stock_after)
+	# The edit makes the thing's cell water: it goes beside it, as a load finds a thing room.
+	took = await _accept_turns([{"name": "paint", "input": {"ground": "water", "rects": [{"x": landed.x, "y": landed.y, "w": 1, "h": 1}]}}],
+		[landed.x - 1, landed.y - 1, 3, 3])
+	_check(took, "an accept making the thing's cell water: accepted")
+	was = World.enter_named("test_room")
+	var moved_to := World.items.at_of(thing)
+	World.enter(was)
+	_check(moved_to.begins_with("test_room@") and moved_to != "test_room@%d,%d" % [landed.x, landed.y],
+		"its cell made water: the thing beside it on the ground, not ended (%s)" % moved_to)
+	# The console's reload: the same door.
+	var said: String = _main._reload_command(PackedStringArray(["reload", "test_room"]))
+	was = World.enter_named("test_room")
+	var reloaded := World.items.at_of(thing)
+	World.enter(was)
+	_check(not reloaded.is_empty() and reloaded == moved_to, "the console's reload keeps it too (%s; %s)" % [reloaded, said])
+	# The edit takes the crate away (dirt laid on its cell): its goods spill to the ground there.
+	took = await _accept_turns([{"name": "paint", "input": {"ground": "dirt", "rects": [{"x": 8, "y": 2, "w": 1, "h": 1}]}}], [7, 1, 3, 3])
+	was = World.enter_named("test_room")
+	var gone_crate := _level_entity_keyed("8,2")
+	var spilled := World.items.at_of(tucked)
+	World.enter(was)
+	_check(took and gone_crate == null and spilled.begins_with("test_room@"),
+		"the crate taken away by the edit: its thing spilled on the ground by its cell, not ended (accepted %s; %s)" % [took, spilled])
+
+
+## The cell of an ItemBook at_of "zone@x,y", or World.NO_CELL.
+func _cell_at(at: String) -> Vector2i:
+	var parts := at.get_slice("@", 1).split(",")
+	return Vector2i(int(parts[0]), int(parts[1])) if at.contains("@") and parts.size() == 2 else World.NO_CELL
+
+
+## The level entity of the zone World is in whose marker key is [param key] ("x,y"), or null.
+func _level_entity_keyed(key: String) -> GridEntity:
+	for entity in World.get_entities():
+		if str(entity.spawn_spec.get("spawn_key", "")) == key:
+			return entity
+	return null
+
+
+## The zone's things as counts: the ground's units, each non-player entity's slots' units, the ground's gold.
+func _zone_goods() -> Dictionary:
+	var ground := 0
+	for cell: Vector2i in World.zone.ground:
+		for uid in World.zone.ground[cell]:
+			ground += 1 + World.items.stack_of(uid).size()
+	var held := 0
+	for entity in World.get_entities():
+		if entity is Player or entity is Companion or entity is Monster:
+			continue
+		for slot in entity.slots.size():
+			held += World.slot_units(entity, slot).size()
+	var gold := 0
+	for cell: Vector2i in World.zone.ground_gold:
+		gold += World.zone.ground_gold[cell]
+	return {"ground": ground, "held": held, "gold": gold}
+
+
+## The town's stores as counts (World.stockpile, the depots' and shops' goods), for a row before and after.
+func _stock() -> String:
+	if World.stockpile == null:
+		return "no stockpile"
+	var out := {}
+	for place in World.stockpile.places():
+		out[place] = [World.stockpile.resources(place), World.stockpile.items(place).size(), World.stockpile.shop(place).size()]
+	return JSON.stringify(out)
+
+
+## A builder ask with the stub's [param turns] over [param area], and its accept.
+func _accept_turns(turns: Array, area: Array) -> bool:
+	_main._builder.test_turns = [turns, "(Stub) A change."]
+	_main._on_command(_player(Net.local_id), "builder", {"op": "ask", "area": area, "text": "a change"})
+	await _wait_for("proposal")
+	_main._on_command(_player(Net.local_id), "builder", {"op": "accept"})
+	var heard := await _wait_for("accepted")
+	_main._builder.test_turns = []
+	return heard.get("state") == "accepted"
 
 
 func _test_asking_focus() -> void:

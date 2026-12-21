@@ -20,6 +20,7 @@ notes (decision 324).
 - A foe you or your companion strike stays in reach and fights back; a shove, a shield bash, a charge or a throw moves a body (989).
 - Towns: in the Mughouse, the windowless hired rooms upstairs and the attic each have a candle on a stand, lit at night (946 amended (8)).
 - Builder mode: a way off the level laid with the link tool, a cave mouth, a door or a road's end, takes you to the level it names (792 amended (4)).
+- Builder mode: when you accept a change, what lies on the level's ground stays where it lay, a chest or crate keeps its goods, and one the change takes away leaves its goods on the ground where it stood (994).
 - Every woman you meet, and you if you play one, has a face with eyes, a nose, lips, brows and ears, with hair, hoods and hats fitted to the head (910).
 - The world map shows each land where it lies in the world, drawn as its ground looks, the lands you have only heard of under fog with their names dim, and beside it a list of the places you have found (755 amended (1)).
 - Towns: in Umbrage, the hunter works by the cook shed's woodpile through the day, kneeling there now and then to dress game, and you hear the knife at work (853 amended (24)).
