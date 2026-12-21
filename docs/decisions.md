@@ -65908,3 +65908,24 @@ Seen in builder_zone_test _test_accept_keeps_goods, a hosted game: the host puts
 Not here: a building the building tool stamps over a chest or a crate (Prefab.stamp_changes covers its cells) takes that container away, so its goods now spill on the ground at its cell rather than being lost. A record whose recall cannot hold its things (a monster whose level spec has no slot, as only a test makes) is left as it was.
 
 Server only: protocol unchanged, no new class_name, no levels/ file.
+
+## 999. Residents' trips to their work keep to the roads (npc; the coordinator's ruling on maps' Wilds re-lay, TASK 98, 2026-12-21)
+
+The coordinator's ruling on maps' list for the re-laid Wilds: "walkers keep to the roads by your via: a resident's trip
+to its work takes a via along its road, as visitors do; not a path cost." `Main._visible_work_tick` gives each body its
+task each second; when the task's cell changes (`Main._trip_road`) the old via is cleared (a body sent home mid-road
+does not walk the rest of the road out first), and a new cell `TRIP_ROAD_FROM` (16) or more off is walked by a via along
+the zone's roads, as a visitor's way out (711 amended (5), `_road_cells_between`, `ROAD_LEG` apart): out to the site and
+home with the load alike. `_trip_via` searches from either end and takes the shorter walk (the search ends on the one
+road cell nearest its far end, and where two roads pass a site that was the long way round), so a way home whose road
+stops short of the store is the way out walked back. No road joining the two: it walks straight, as before. A visitor
+(no task) is untouched. The woodcutter's turn at the site (`_walk_home`, 521 amended) counts the road where it takes
+one, the longer of it and the path.
+
+Today's wilds lays the woodlot alone in the zone, so the woodcutter is the one trade whose walk changes for a player
+there: out to the woodlot by the south-east road and home by it, no longer across the grass; the hunting ground and the
+farm are other areas' (no task walks there). town_day_test `_trip_roads_row`: the woodcutter's trip to the woodlot and
+the hunter's and farmer's to stand-in sites out along the east and north roads, each out and home walked by a body's
+own steps, cross road cells and none walks a cell off the road between (over ROAD_FROM_REACH from either end): 43, 44
+and 63 steps against the straight path's 43, 44 and 62. Package "the Wilds re-laid"; on with today's map. Server only;
+protocol unchanged; no new class_name; no levels/ file.

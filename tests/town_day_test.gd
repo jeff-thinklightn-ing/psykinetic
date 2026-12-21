@@ -98,6 +98,7 @@ func _run() -> void:
 		if s % HOUR == 0:
 			await get_tree().process_frame
 	_check(not _worst.is_empty(), "bodies were read (%d)" % _worst.size())
+	_trip_roads_row()  # 999: after the day, the town's bodies about.
 	_check(_hurt.is_empty(), "707 amended (3): no townsperson is hurt through the day, none on a burning cell at a sample (%s)" % [_hurt.slice(0, 5)])
 	# 853 amended (15): a run whose body is gone at a sample ends there, so one despawned and spawned again
 	# on its own tile and facing starts a new run, never counting the time it had no body.
@@ -235,6 +236,94 @@ func _fire_path_row() -> void:
 		from, to, gap, cheap.size(), " THROUGH THE FIRE (reachable)" if crosses.call(cheap) else " round it", dear.size(), " through the fire" if crosses.call(dear) else " round it"])
 	_check(Resident.FIRE_COST == World.PATH_FIRE_AVOID and not dear.is_empty() and not crosses.call(dear),
 		"707 amended (3): a resident's walk goes round the fire at the companion's price (%d steps)" % dear.size())
+
+
+## 999 (TASK 98, the coordinator's ruling: the roads carry people): on today's wilds, the woodcutter's, the hunter's
+## and the farmer's trips from the store to their site's spot and home again, walked by a body's own steps with the
+## via Main's tick gives a task's new cell (Main._trip_road). Where a road joins the two, the walk crosses its cells
+## and none of it cuts the grass between: every cell walked over Main.ROAD_FROM_REACH from either end (the ends' own
+## straight legs to and from the road, as a visitor's) lies on a road cell or beside one. Each trip's cost, its
+## steps against the straight path's, printed.
+func _trip_roads_row() -> void:
+	var store: Vector2i = World.holdings.place(TOWN).get("cell", Vector2i.ZERO)
+	var roads: Dictionary = _main._zone_road_cells()
+	var body: Resident = null
+	for entity: GridEntity in World.townsfolk():
+		if entity is Resident and (entity as Resident).spawned and (entity as Resident).town == TOWN:
+			body = entity
+			break
+	_check(body != null and not roads.is_empty(), "999: (a body of the town, and the wilds' roads: %d cells)" % roads.size())
+	if body == null:
+		return
+	var was := {"tile": body.tile, "task": body.task, "goal": body._goal}
+	var home: Vector2i = _main._nearest_free(store + Vector2i(0, 2))
+	var walked := 0
+	var bad: Array[String] = []
+	for trade: String in ["woodcutter", "hunter", "farmer"]:
+		var site: Dictionary = World.production.site_of(TOWN, trade)
+		var spot: Vector2i = _main._nearest_free(site.get("cell", store))
+		if site.is_empty() or str(site.get("area", "")) != "wilds":
+			# Today's wilds lays the woodlot alone (the hunting ground and the farm are another area's): a stand-in
+			# site out along a road, 40 to 60 cells off the store, the way maps' re-lay puts it (the hunter east, the
+			# farmer north).
+			var best := Resident.NO_CELL
+			for cell: Vector2i in roads:
+				var off := World.distance(cell, store)
+				if off < 40 or off > 60:
+					continue
+				if best == Resident.NO_CELL or (cell.x > best.x if trade == "hunter" else cell.y < best.y):
+					best = cell
+			print("  999: %s: no site in the wilds today; a stand-in at %s" % [trade, best])
+			if best == Resident.NO_CELL:
+				continue
+			spot = _main._nearest_free(best)
+		for leg: Array in [[home, spot, "out"], [spot, home, "home"]]:
+			var from: Vector2i = leg[0]
+			var to: Vector2i = leg[1]
+			World._relocate(body, from)
+			body.via.clear()
+			body.task = {}
+			var old := body.task
+			body.task = {"kind": "", "cell": to, "face": Resident.NO_CELL, "walking": true}
+			_main._trip_road(body, old)
+			var via: Array[Vector2i] = body.via.duplicate()
+			body._aim(to)
+			body.next_move_tick = World.tick
+			var cells: Array[Vector2i] = [from]
+			for i in 6000:
+				if body.tile == to:
+					break
+				World.tick += 1
+				body._step()
+				if body.tile != cells.back():
+					cells.append(body.tile)
+			var straight := World.find_path(from, to, true).size()
+			var off: Array[Vector2i] = []
+			var on := 0
+			for at: Vector2i in cells:
+				on += 1 if roads.has(at) else 0
+				if World.distance(at, from) <= Main.ROAD_FROM_REACH or World.distance(at, to) <= Main.ROAD_FROM_REACH:
+					continue
+				var near := false
+				for dy in range(-1, 2):
+					for dx in range(-1, 2):
+						near = near or roads.has(at + Vector2i(dx, dy))
+				if not near:
+					off.append(at)
+			print("  999: the %s's trip %s, %s to %s: %s, %d steps (the straight path %d: %+d), %d on road cells, %d via cells, %d cells off the road between%s" % [
+				trade, leg[2], from, to, "arrived" if body.tile == to else "SHORT at %s" % [body.tile], cells.size() - 1, straight, cells.size() - 1 - straight,
+				on, via.size(), off.size(), (" " + str(off.slice(0, 4))) if not off.is_empty() else ""])
+			if via.is_empty():
+				continue  # No road joins the two: it walks straight, as before.
+			walked += 1
+			if body.tile != to or on == 0 or not off.is_empty():
+				bad.append("%s %s" % [trade, leg[2]])
+	World._relocate(body, was["tile"])
+	body.via.clear()
+	body.task = was["task"]
+	body._aim(was["goal"])
+	_check(walked > 0 and bad.is_empty(),
+		"999: a trip to work and home by the road where one joins them: each crosses road cells and none cuts the grass between (%d legs by road; not so: %s)" % [walked, bad])
 
 
 func _sample_fire() -> void:

@@ -26296,8 +26296,54 @@ func _visible_work_tick() -> void:
 		var body := entity as Resident
 		if body == null or not body.spawned or body.strayed or not body.escort_of.is_empty() or not body.card.is_empty():
 			continue
+		var was := body.task
 		body.task = _task_for(body)
+		_trip_road(body, was)
 	_awake_tick()
+
+
+## A task's walk this many cells or more takes the road (999); a nearer one, across the town, goes straight.
+const TRIP_ROAD_FROM := 16
+
+
+## 999 (TASK 98, the coordinator's ruling: the roads carry people): a body whose task's cell changed (Main's
+## tick above) walks a new one TRIP_ROAD_FROM or more off along the zone's roads, by a via as a visitor's way
+## out (711 amended (5), _road_cells_between), out to the site and home with the load alike; none when no road
+## joins the two (it walks straight, as before). A task ended or moved clears the old via, so a body sent home
+## mid-road does not walk the rest of the road out first. A body whose task is unchanged (a visitor: none) is
+## left as it is.
+func _trip_road(body: Resident, was: Dictionary) -> void:
+	var cell: Variant = body.task.get("cell")
+	if cell == was.get("cell"):
+		return
+	body.via.clear()
+	if cell is Vector2i and World.distance(body.tile, cell) >= TRIP_ROAD_FROM:
+		body.via = _trip_via(body.tile, cell)
+
+
+## The road cells a trip from [param from] to [param to] walks in turn (999), [] for none: the zone's roads
+## joining the two, as _road_cells_between finds them, searched from either end and the shorter walk taken
+## (it ends on the one road cell nearest its far end, and where two roads pass a site that may be the long way
+## round: the farmer's stand-in north, 96 steps out and 63 home); a way home whose road stops short of the
+## store (the wilds' ends 13 cells off it, past ROAD_REACH) is so the way out walked back.
+func _trip_via(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	var roads := _zone_road_cells()
+	var way := _road_cells_between(roads, from, to)
+	var back := _road_cells_between(roads, to, from)
+	back.reverse()
+	if way.is_empty() or not back.is_empty() and _via_cells(from, back, to) < _via_cells(from, way, to):
+		return back
+	return way
+
+
+## The cells a walk from [param from] to [param to] by [param via] covers (999): straight to each in turn.
+static func _via_cells(from: Vector2i, via: Array[Vector2i], to: Vector2i) -> int:
+	var cells := 0
+	var at := from
+	for cell: Vector2i in via:
+		cells += World.distance(at, cell)
+		at = cell
+	return cells + World.distance(at, to)
 
 
 ## What [param body]'s work looks like now, from the sim: a woodcutter on
@@ -26428,13 +26474,17 @@ func _haul_rest(body: Resident) -> int:
 
 ## Steps for [param body] to walk home from [param spot] to [param store]
 ## over the real route at its pace (the trip's turn, 521 amended); the
-## straight line's cells when no route is found. Kept by body and spot.
+## straight line's cells when no route is found; by the road where it takes
+## one (999), the longer of the two. Kept by body and spot.
 func _walk_home(body: Resident, spot: Vector2i, store: Vector2i) -> int:
 	var key := "home:%s:%s" % [body.worker_id, spot]
 	if not _site_spots.has(key):
 		var path := World.find_path(spot, store, true)
 		var cells := path.size() if not path.is_empty() else World.distance(spot, store)
-		_site_spots[key] = ceili(float(cells) * body.move_ticks * WALK_HOME_SLACK)
+		var road := _trip_via(spot, store) if World.distance(spot, store) >= TRIP_ROAD_FROM else ([] as Array[Vector2i])
+		if not road.is_empty():
+			cells = maxi(cells, _via_cells(spot, road, store))  # 999: home by the road, as it walks.
+		_site_spots[key] =ceili(float(cells) * body.move_ticks * WALK_HOME_SLACK)
 	return int(_site_spots[key])
 
 
