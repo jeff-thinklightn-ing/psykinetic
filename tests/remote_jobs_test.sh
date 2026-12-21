@@ -577,6 +577,33 @@ out="$(cd "$pc" && PSYKINETIC_TREE=shot timeout 60 bash tools/remote_jobs.sh sce
 check $([ $code = 2 ] && printf '%s' "$out" | grep -q "the tree name shot is the picture runs' own"; echo $?) "from the PC: --tree shot on a scene is a usage fault ($code)"
 out="$(cd "$pc" && timeout 60 bash tools/remote_jobs.sh load_check --tree shot -- res://scripts/alpha.gd 2>&1)"; code=$?
 check $([ $code = 2 ]; echo $?) "from the PC: --tree shot on a load check too ($code)"
+
+echo "== saturn's quiet window (394 amended (73)) =="
+# The window as the gate's heavy_job.py says it, in the script sent; the test's clock its own (quietnow=HHMM).
+cp tools/heavy_job.py "$pc/tools/"
+(cd "$pc" && bash tools/remote_jobs.sh script) >"$tmp/saturn_q.sh"
+check $([ "$(head -1 "$tmp/saturn_q.sh")" = 'QUIET_WINDOW=0205\ 0305' ] && [ "$(head -1 "$tmp/saturn.sh")" = "QUIET_WINDOW=''" ]; echo $?) \
+	"the script sent carries the gate's window ($(head -1 "$tmp/saturn_q.sh")); none where the gate's file is not there"
+rm -f "$L/"*
+out="$(HOME="$home" bash "$tmp/saturn_q.sh" shot mytree pic 600 "floor=0;mem=64;wait=6;quietnow=0230" -- 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "saturn's quiet window 02:05-03:05 .*not a fault; a picture run never starts there: resend after it" \
+	&& ! printf '%s' "$out" | grep -q "^ran in" && [ -z "$(ls "$L")" ]; echo $?) "inside the window saturn refuses a picture run, exit 7, nothing run, no ticket left ($code)"
+job_tar quietlc
+out="$(HOME="$home" bash "$tmp/saturn_q.sh" load_check quietlc "$headsha" "$headtree" 600 "floor=0;mem=64;quietnow=0230" quietlc.tar res://scripts/alpha.gd 2>/dev/null)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "a load check runs here" && [ -z "$(ls "$L")" ]; echo $?) "a load check: here at once, exit 7 ($code)"
+job_tar quietsc
+out="$(HOME="$home" timeout 12 bash "$tmp/saturn_q.sh" scene quietsc "$headsha" "$headtree" 600 "floor=0;mem=64;wait=6;quietnow=0230" quietsc.tar tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 124 ] && printf '%s' "$out" | grep -q "^remote: quietsc's job waits: saturn's quiet window 02:05-03:05 .*on at its end" \
+	&& ! printf '%s' "$out" | grep -q "RESULT" && [ -z "$(ls "$L")" ]; echo $?) \
+	"a scene waits there, never sent back here, its wait not counted (past wait=6: still waiting at 12 s, then stopped: its ticket given back, $code)"
+rm -f "$L/"*
+job_tar quietsc
+out="$(HOME="$home" bash "$tmp/saturn_q.sh" scene quietsc "$headsha" "$headtree" 600 "floor=0;mem=64;quietnow=0305" quietsc.tar tests/a_test.tscn 2>/dev/null)"; code=$?
+check $([ $code = 0 ]; echo $?) "at 03:05 the same scene runs ($code: $(printf '%s' "$out" | tail -1))"
+out="$(cd "$pc" && HEAVY_JOBS_DIR="$tmp/gate" HEAVY_JOB_TEST_QUIET_NOW=02:30 timeout 120 bash tools/remote_jobs.sh shot -- pic 2>&1)"; code=$?
+check $([ $code = 7 ] && printf '%s' "$out" | grep -q "^here: saturn's quiet window 02:05-03:05 .*resend after it" && ! printf '%s' "$out" | grep -q "^ran in"; echo $?) \
+	"from the PC inside the window: a picture run refused before anything is sent, exit 7 ($code)"
+rm -f "$pc/tools/heavy_job.py" "$L/"*
 rm -rf "$home/shots"
 
 echo "== saturn does not answer =="

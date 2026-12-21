@@ -458,6 +458,66 @@ def decide(job, running, head, free_ram_gb, free_gpu_gb, free_commit_gb=None):
     return True, ""
 
 
+# Saturn's nightly quiet window (394 amended (73); the coordinator's ruling of 12-21, after Jeff's UPS
+# alarmed for overload between 02:30 and 03:00, saturn's landings and this PC's nightly model load
+# together on it). Inside it: no landing's take starts (its row waits in the queue, holding nothing),
+# the land lock answers a take as a freeze does (land_lock.sh), a landing's saturn prepare refuses
+# (remote_tests.sh), no picture run starts on saturn (remote_jobs.sh refuses it, exit 7), a scene or
+# an import waits to its end before going to saturn, and a load check runs here (seconds). A job
+# already running finishes. The one config: "HH:MM HH:MM", the local clock (this PC's and saturn's,
+# both Pacific). Here and not in a file beside it: a land script queues and locks with origin/main's
+# copies of this file, land_lock.sh and bench_lock.sh alone (perf's template 3), so a landing never
+# misses it; every other caller asks `heavy_job.py quiet`.
+SATURN_QUIET = "02:05 03:05"
+## Release's pass at a cut on Jeff's word: PSYKINETIC_QUIET_PASS=cut:<whose word>, honoured only for
+## the take of QUIET_PASS_TREE, and logged with that word.
+QUIET_PASS_ENV = "PSYKINETIC_QUIET_PASS"
+QUIET_PASS_TREE = "psykinetic-release"
+QUIET_PASS_LOGGED = []
+## How often a scene or import waiting out the window looks again.
+QUIET_LOOK_SECONDS = 30
+
+
+def quiet_window():
+    """The window's (start, end), minutes of the day: SATURN_QUIET's, or a test's (HEAVY_JOB_TEST_QUIET)."""
+    text = _test_env("HEAVY_JOB_TEST_QUIET") or SATURN_QUIET
+    start, end = (int(each[:2]) * 60 + int(each[3:5]) for each in text.split())
+    return start, end
+
+
+def quiet_passed(tree):
+    """Whose word [tree]'s pass rides on ("cut:<word>" from QUIET_PASS_TREE alone), else ""."""
+    given = os.environ.get(QUIET_PASS_ENV, "")
+    if tree != QUIET_PASS_TREE or not given.startswith("cut:") or not given[4:].strip():
+        return ""
+    return given[4:].strip()
+
+
+def quiet_now(tree=None, now=None):
+    """Inside saturn's quiet window and not passed for [tree]: the line that says so; else ""."""
+    if now is None:
+        given = _test_env("HEAVY_JOB_TEST_QUIET_NOW")
+        if given:
+            minute = int(given[:2]) * 60 + int(given[3:5])
+        else:
+            at = time.localtime()
+            minute = at.tm_hour * 60 + at.tm_min
+    else:
+        minute = now
+    start, end = quiet_window()
+    inside = start <= minute < end if start <= end else (minute >= start or minute < end)
+    if not inside:
+        return ""
+    word = quiet_passed(tree)
+    if word:
+        if tree not in QUIET_PASS_LOGGED:
+            QUIET_PASS_LOGGED.append(tree)
+            log("quiet_pass", tree, "-", "saturn's quiet window passed: %s=cut on %s's word" % (QUIET_PASS_ENV, word))
+        return ""
+    return "saturn's quiet window %02d:%02d-%02d:%02d (heavy_job.py SATURN_QUIET; Jeff's UPS, 12-21): not a fault; waits to %02d:%02d" % (
+        start // 60, start % 60, end // 60, end % 60, end // 60, end % 60)
+
+
 # 394 amended (36): a saturn landing's take waits on the land lock "held, waiting":
 # the landing flow takes the gate first, and with suite_remote's max_running
 # of 1 a take waiting on the lock held every other saturn row out (perf-saturn,
@@ -2758,6 +2818,8 @@ def wait_turn(tree, kind, pid, watched, expect_minutes=None, caller=None):
                     holder, past_why = jump_holder, jump_why
             ok, why = decide(row, running, head, free_ram, free_gpu, free_commit)
             why = at_least(table, row, why)
+            if ok and kind in LOCK_WAIT_KINDS and quiet_now(tree):
+                ok, why = False, quiet_now(tree)  # 394 amended (73): a landing waits out saturn's quiet window.
             swapped = None
             probe_now = False
             if may_swap and "suite_remote" in table:
@@ -3108,6 +3170,19 @@ def run(tree, kind, command, expect_minutes=None, no_queue=False):
         log("here", tree, kind, "it runs in this tree's own take of %s" % kind)
         not_sent.append("it runs in this tree's own take of %s" % kind)
         sent = None
+    if sent is not None and quiet_now(tree):
+        # 394 amended (73): saturn's quiet window. A load check (seconds) runs here; a scene or an import
+        # waits to its end, holding nothing, then goes to saturn.
+        if sent[0] == "load_check_remote":
+            log("here", tree, kind, quiet_now(tree))
+            not_sent.append(quiet_now(tree))
+            sent = None
+        else:
+            print("heavy_job: %s %s waits: %s, then on to saturn" % (tree, kind, quiet_now(tree)), file=sys.stderr)
+            log("quiet", tree, kind, "waits to the window's end")
+            while quiet_now(tree):
+                time.sleep(QUIET_LOOK_SECONDS)
+            print("heavy_job: %s %s: saturn's quiet window over" % (tree, kind), file=sys.stderr)
     if sent is not None and not saturn_jobs_answer():
         # The switch-on (TASK 17, the coordinator's (6)): saturn not answering, the job runs here
         # through the gate as before, and its line says so.
@@ -3969,6 +4044,22 @@ def main(args):
         print(__doc__)
         return 0
     command = args[0]
+    if command == "quiet":
+        # 394 amended (73): "quiet [tree]": the line and exit 0 inside saturn's quiet window (not passed
+        # for tree); exit 1 outside. "quiet --window": the window, "HHMM HHMM", for saturn's own scripts.
+        if args[1:] == ["--window"]:
+            start, end = quiet_window()
+            print("%02d%02d %02d%02d" % (start // 60, start % 60, end // 60, end % 60))
+            return 0
+        tree = args[1] if len(args) > 1 else None
+        line = quiet_now(tree)
+        if line:
+            print(line)
+            return 0
+        if tree and quiet_passed(tree) and quiet_now(None):
+            # Passed: the caller logs this line in its own log (the land lock's), beside the gate's.
+            print("saturn's quiet window passed: %s=cut on %s's word" % (QUIET_PASS_ENV, quiet_passed(tree)))
+        return 1
     # Not status or kinds: they never write the state (394 amended (26)).
     if command in ("run", "take", "attach", "release"):
         seed_measures()

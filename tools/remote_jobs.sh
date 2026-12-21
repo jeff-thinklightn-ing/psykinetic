@@ -94,6 +94,8 @@ send() {
 }
 
 remote_script() {
+	# 394 amended (73): saturn's quiet window ("HHMM HHMM", the gate's SATURN_QUIET), for its admit.
+	printf 'QUIET_WINDOW=%q\n' "$(python -B "$(dirname "$0")/heavy_job.py" quiet --window 2>/dev/null)"
 	cat <<'REMOTE'
 set -u
 verb="$1"; tree="${2:-}"; sha="${3:-}"
@@ -199,7 +201,7 @@ import)
 shot) scenes=1 ;;
 esac
 # The test's figures (its saturn is a folder on the PC); a real job sends "-".
-test_mem=""; wait_most=900; [ "$verb" = shot ] && wait_most="$SHOT_WAIT_S"; jobs_cap_kb=$(( JOBS_CAP_GB * 1048576 )); shots_cap_kb=$(( SHOTS_CAP_GB * 1048576 ))
+quiet_now=""; test_mem=""; wait_most=900; [ "$verb" = shot ] && wait_most="$SHOT_WAIT_S"; jobs_cap_kb=$(( JOBS_CAP_GB * 1048576 )); shots_cap_kb=$(( SHOTS_CAP_GB * 1048576 ))
 for each in $(printf '%s' "$said" | tr ';' ' '); do
 	case "$each" in
 	mem=*) test_mem="${each#mem=}" ;;
@@ -207,6 +209,7 @@ for each in $(printf '%s' "$said" | tr ';' ' '); do
 	cap=*) jobs_cap_kb="${each#cap=}" ;;
 	floor=*) DISK_FLOOR_GB="${each#floor=}" ;;
 	shots=*) shots_cap_kb="${each#shots=}" ;;
+	quietnow=*) quiet_now="${each#quietnow=}" ;;
 	clear=*) CLEAR_DAYS="${each#clear=}" ;;
 	clearmost=*) CLEAR_MOST="${each#clearmost=}" ;;
 	esac
@@ -440,10 +443,35 @@ admit() {
 	echo "$why"
 	return 1
 }
+# Saturn's quiet window (394 amended (73); QUIET_WINDOW from the sender's gate): its line, or exit 1
+# outside it. The test's clock is its own (quietnow=HHMM).
+quiet_line() {
+	[ -n "${QUIET_WINDOW:-}" ] || return 1
+	set -- $QUIET_WINDOW
+	[ "$#" = 2 ] || return 1
+	local s=$(( 10#${1:0:2} * 60 + 10#${1:2:2} )) e=$(( 10#${2:0:2} * 60 + 10#${2:2:2} )) at="${quiet_now:-$(date +%H%M)}"
+	local n=$(( 10#${at:0:2} * 60 + 10#${at:2:2} ))
+	if [ "$s" -le "$e" ]; then [ "$n" -ge "$s" ] && [ "$n" -lt "$e" ] || return 1
+	else [ "$n" -ge "$s" ] || [ "$n" -lt "$e" ] || return 1; fi
+	echo "saturn's quiet window ${1:0:2}:${1:2:2}-${2:0:2}:${2:2:2} (heavy_job.py SATURN_QUIET; Jeff's UPS, 12-21): not a fault"
+}
 echo "wait $estimate 0 - $verb" >"$ticket"
 watch_connection
 waited=0; said_why=""
-while ! why="$(admit)"; do
+while :; do
+	# A ticket given back (a TERM, a lost connection: give_back) is a job that no longer waits.
+	[ -e "$ticket" ] || exit 1
+	# Inside the window nothing starts: a picture run is refused and a load check runs here at once; a
+	# scene or an import waits to its end, its wait not counted against its limit.
+	if quiet="$(quiet_line)"; then
+		case "$verb" in
+		shot) here "$quiet; a picture run never starts there: resend after it" ;;
+		load_check) here "$quiet; a load check runs here" ;;
+		esac
+		[ "$quiet" = "$said_why" ] || { echo "remote: $tree's job waits: $quiet; on at its end"; said_why="$quiet"; }
+		sleep 5; continue
+	fi
+	why="$(admit)" && break
 	# Said when the reason changes, and again every five minutes it stands (never a silent wait).
 	if [ "$why" != "$said_why" ]; then
 		echo "remote: $tree's job waits: $why"; said_why="$why"
@@ -835,6 +863,10 @@ shot)
 	name="${1:-}"
 	printf '%s' "$name" | grep -qE '^[a-z0-9][a-z0-9_-]*$' || { echo "remote_jobs: shot -- <name> [<run args>...]"; exit 2; }
 	shift
+	# 394 amended (73): no picture run starts inside saturn's quiet window.
+	if quiet="$(python -B "$(dirname "$0")/heavy_job.py" quiet "$tree" 2>/dev/null)"; then
+		echo "here: $quiet; a picture run never starts there: resend after it"; exit "$HERE_CODE"
+	fi
 	# Saturn's stderr is only its ten-second line to this connection.
 	remote shot "$tree" "$name" "$limit" "$(test_said)" -- "$@" 2>/dev/null
 	exit $?

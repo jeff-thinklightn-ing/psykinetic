@@ -185,6 +185,11 @@ held2 "slottest 0123abcd" 300; lock_by slottest 5; take_by slottest
 prep
 check $([ $code = 0 ] && [ "$holder" = "slottest $minisha" ] && tail -1 "$home2/land/.slot_clears.log" 2>/dev/null | grep -q "this tree's earlier take; this take holds the land lock"; echo $?) \
 	"mine=1 arrives through the line: this tree's earlier sha taken over ($code: $(tail -1 "$home2/land/.slot_clears.log" 2>/dev/null))"
+# 394 amended (73): inside saturn's quiet window a landing's prepare refuses, nothing sent and no slot taken.
+held2; lock_by slottest 5; take_by slottest
+out="$(cd "$mini" && HEAVY_JOB_TEST_QUIET_NOW=02:30 PSYKINETIC_REMOTE_HERE="$home2" timeout 120 bash tools/remote_tests.sh prepare 2>&1)"; code=$?
+check $([ $code = 1 ] && [ ! -d "$home2/land/.busy" ] && printf '%s' "$out" | grep -q "^remote: SATURN QUIET WINDOW: saturn's quiet window 02:05-03:05 .*not a fault.*no part ran; requeue"; echo $?) \
+	"inside saturn's quiet window: refused, exit 1, no slot taken ($code: $(printf '%s' "$out" | tail -1))"
 lock_by; take_by
 
 echo "== the kind a landing takes (TASK 29) =="

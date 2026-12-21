@@ -370,6 +370,12 @@ kind)
 	fi
 	;;
 prepare)
+	# 394 amended (73): no landing's saturn prepare starts inside saturn's quiet window (a lock taken
+	# just before it); land.sh shows this line, and nothing runs here in its place.
+	if quiet="$(python -B "$(dirname "$0")/heavy_job.py" quiet "$tree" 2>/dev/null)"; then
+		echo "remote: SATURN QUIET WINDOW: $quiet; not this commit's fault; no part ran; requeue after it"
+		exit 1
+	fi
 	# The commit is what is tested. A generated page or the CHANGELOG changed
 	# and not yet committed (a landing's own regeneration) is said and let by:
 	# no Godot test reads them. Anything else uncommitted refuses.

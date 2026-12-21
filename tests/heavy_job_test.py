@@ -399,6 +399,20 @@ else:
     code, said = try_lock("a landing")
     check(code == 0 and "beat" in takes().get("probe", {}), "free: taken, and beaten (%s)" % code)
     shutil.rmtree(lock, ignore_errors=True)
+    # 394 amended (73): inside saturn's quiet window the land lock answers as a freeze, exit 3.
+    lock_env["HEAVY_JOB_TEST_QUIET_NOW"] = "02:30"
+    code, said = try_lock("a landing")
+    check(code == 3 and "saturn's quiet window 02:05-03:05" in said and "requeue" in said and not os.path.isdir(lock),
+        "a take inside saturn's quiet window: exit 3, as a freeze, told to requeue, nothing held (%s, %s)" % (code, said.strip()))
+    done = subprocess.run([shell, "tools/land_lock.sh", "take", "psykinetic-release", "main frozen for the cut"], cwd=repo,
+        env=dict(lock_env, PSYKINETIC_QUIET_PASS="cut:Jeff"), capture_output=True, text=True, timeout=60)
+    with open(lock + ".log") as handle:
+        lock_log = handle.read()
+    check("quiet window" not in done.stdout + done.stderr and "psykinetic-release (main frozen for the cut): saturn's quiet window passed: "
+        "PSYKINETIC_QUIET_PASS=cut on Jeff's word" in lock_log,
+        "release's take with its pass is not refused by the window, and the lock's log says whose word (%s)" % done.returncode)
+    shutil.rmtree(lock, ignore_errors=True)
+    lock_env.pop("HEAVY_JOB_TEST_QUIET_NOW")
     gate._retried(os.remove, gate._path("running", "probe-suite-1.json"))
 
     print("== the land lock's order (394 amended (36)) ==")
@@ -3492,6 +3506,32 @@ got, remote, local, said = tool_run("perf-c", "godot_import", imp_stub, 0)
 check(got == 0 and remote is None and local is not None and "perf-c godot_import here (the tree is not named for saturn)" in said,
     "a tree not named: its import here, said")
 
+print("== saturn's quiet window: scenes, imports, load checks (394 amended (73)) ==")
+os.environ["HEAVY_JOB_TEST_QUIET_NOW"] = "02:30"
+got, remote, local, said = tool_run("perf-a", "load_check", lc_stub, 0)
+check(got == 0 and remote is None and local is not None and local[1] == "load_check"
+    and "load_check here (saturn's quiet window 02:05-03:05" in said and "not a fault" in said,
+    "inside the window a load check runs here at once, the line saying why (%s %s)" % (got, local))
+saved_look, gate.QUIET_LOOK_SECONDS = gate.QUIET_LOOK_SECONDS, 0.2
+for what, call in (("a scene", lambda: scene_run("perf-a", 0)), ("an import", lambda: tool_run("perf-a", "godot_import", imp_stub, 0))):
+    os.environ["HEAVY_JOB_TEST_QUIET_NOW"] = "02:30"
+    for each in (said_remote, said_local):
+        if os.path.exists(each):
+            os.remove(each)
+    out = []
+    waiting = threading.Thread(target=lambda: out.append(call()), daemon=True)
+    waiting.start()
+    time.sleep(1.5)
+    held = waiting.is_alive() and not os.path.exists(said_remote) and not os.path.exists(said_local)
+    os.environ["HEAVY_JOB_TEST_QUIET_NOW"] = "03:05"
+    waiting.join(30)
+    got, remote, local, said = out[0] if out else (None, None, None, "")
+    check(held and got == 0 and remote is not None and local is None and "waits: saturn's quiet window 02:05-03:05" in said
+        and "quiet window over" in said,
+        "%s waits inside the window, nothing run anywhere, then goes to saturn at 03:05 (%s %s)" % (what, got, remote))
+gate.QUIET_LOOK_SECONDS = saved_look
+os.environ.pop("HEAVY_JOB_TEST_QUIET_NOW", None)
+
 print("== the guard: an import on saturn leaves this checkout's .godot stale (978 amended (3)) ==")
 checkout = os.path.join(STATE, "checkout")
 os.makedirs(os.path.join(checkout, ".godot", "editor"), exist_ok=True)
@@ -3601,6 +3641,60 @@ check(gate.landing_kind("suite_saturn") and gate.waits_on_lock({"kind": "suite_s
     "a landing's kind: land_lock.sh beats it, it waits on the land lock held, a freeze passes it as suite_remote")
 check("suite_saturn" in gate.KINDS["bench"]["excludes"], "a bench never beside it")
 check(gate.GATE_REVISION >= 51, "the revision raised with it (older code would not know it waits on the land lock)")
+
+print("== saturn's quiet window (394 amended (73)) ==")
+check(gate.SATURN_QUIET == "02:05 03:05" and gate.quiet_window() == (125, 185), "its one line: 02:05 to 03:05, every kind")
+check(gate.quiet_now("perf", 124) == "" and gate.quiet_now("perf", 185) == "" and "02:05-03:05" in gate.quiet_now("perf", 125)
+    and "not a fault" in gate.quiet_now("perf", 184) and "Jeff's UPS" in gate.quiet_now("perf", 150),
+    "inside from 02:05 to 03:04, its line says why and that it is not a fault; 02:04 and 03:05 outside")
+os.environ["HEAVY_JOB_TEST_QUIET"] = "23:30 00:30"
+check(gate.quiet_now("perf", 23 * 60 + 45) and gate.quiet_now("perf", 10) and not gate.quiet_now("perf", 31)
+    and not gate.quiet_now("perf", 23 * 60 + 29), "a window over midnight: inside either side of it")
+os.environ.pop("HEAVY_JOB_TEST_QUIET", None)
+said = io.StringIO()
+with contextlib.redirect_stdout(said):
+    window = gate.main(["quiet", "--window"])
+check(window == 0 and said.getvalue().strip() == "0205 0305", "quiet --window: HHMM HHMM, for saturn's own script (%s)" % said.getvalue().strip())
+os.environ["PSYKINETIC_QUIET_PASS"] = "cut:Jeff"
+check(gate.quiet_now("psykinetic-release", 150) == "" and gate.quiet_now("perf", 150) != "",
+    "PSYKINETIC_QUIET_PASS=cut:<word> passes release's take alone")
+def passes_logged():
+    with open(gate._path("heavy_jobs.log")) as handle:
+        return [line for line in handle if "\tquiet_pass\tpsykinetic-release\t" in line]
+before = passes_logged()
+gate.quiet_now("psykinetic-release", 151)
+check(before and all("on Jeff's word" in line for line in before) and len(passes_logged()) == len(before),
+    "the pass is logged with whose word it rode on, once a run (%s)" % (before[-1:],))
+os.environ["PSYKINETIC_QUIET_PASS"] = "cut"
+check(gate.quiet_now("psykinetic-release", 150) != "", "a pass that names no word passes nothing")
+os.environ["PSYKINETIC_QUIET_PASS"] = "cut:"
+check(gate.quiet_now("psykinetic-release", 150) != "", "nor an empty word")
+os.environ.pop("PSYKINETIC_QUIET_PASS", None)
+os.environ["HEAVY_JOB_TEST_QUIET_NOW"] = "02:30"
+said = io.StringIO()
+with contextlib.redirect_stdout(said):
+    inside = gate.main(["quiet", "perf"])
+os.environ["HEAVY_JOB_TEST_QUIET_NOW"] = "03:05"
+check(inside == 0 and "02:05-03:05" in said.getvalue() and gate.main(["quiet", "perf"]) == 1, "quiet <tree>: exit 0 with its line inside, 1 outside")
+
+# A landing's take waits in the queue inside the window, holding nothing, and starts at its end.
+for name in os.listdir(gate._path("running")):
+    gate._retried(os.remove, gate._path("running", name))
+saved_poll, saved_memory = gate.POLL_SECONDS, gate._memory
+gate.POLL_SECONDS, gate._memory = 0.1, (lambda: (60.0, 80.0))
+os.environ["HEAVY_JOB_TEST_QUIET_NOW"] = "02:30"
+lander = threading.Thread(target=lambda: gate.take("perf-q", "suite_saturn", os.getpid()), daemon=True)
+lander.start()
+time.sleep(2.0)
+held = lander.is_alive() and not any(each["tree"] == "perf-q" for each in gate._entries("running")) and any(
+    each["tree"] == "perf-q" for each in gate._entries("queue"))
+os.environ["HEAVY_JOB_TEST_QUIET_NOW"] = "03:05"
+lander.join(30)
+check(held and not lander.is_alive() and any(each["tree"] == "perf-q" for each in gate._entries("running")),
+    "a landing's take (suite_saturn) waits queued inside the window, running nothing, and starts at 03:05")
+gate.release("perf-q", "suite_saturn")
+gate.POLL_SECONDS, gate._memory = saved_poll, saved_memory
+os.environ.pop("HEAVY_JOB_TEST_QUIET_NOW", None)
 
 shutil.rmtree(STATE, ignore_errors=True)
 print("\nRESULT: %s" % ("PASS" if failed == 0 else "FAIL (%d failed)" % failed))

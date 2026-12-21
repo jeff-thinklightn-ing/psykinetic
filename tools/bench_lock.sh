@@ -153,6 +153,16 @@ case "${1:-status}" in
 		;;
 	take)
 		tree="${2:?tree name}"; what="${3:-bench}"
+		# 394 amended (73): inside saturn's quiet window the land lock answers a take as a freeze does,
+		# so a landing waiting on it gives its gate take back and its row waits in the queue.
+		if [ -n "${PSYKINETIC_LOCK_FROZEN_EXIT:-}" ]; then
+			if quiet="$(python -B "$(dirname "$0")/heavy_job.py" quiet "$tree" 2>/dev/null)"; then
+				log "refused $tree ($what): $quiet"
+				echo "$LABEL: $quiet: release your suite take and requeue"
+				exit "$PSYKINETIC_LOCK_FROZEN_EXIT"
+			fi
+			[ -n "$quiet" ] && log "$tree ($what): $quiet"  # Release's pass, with whose word it rode on.
+		fi
 		if [ -n "$MARK" ] && [ -d "$MARK" ] && ! printf '%s' "$what" | grep -qi "main frozen"; then
 			if [ "$(mark_age)" -gt "$STALE_SECONDS" ]; then
 				log "pending freeze stale, passed by $tree: $(mark_who)"
