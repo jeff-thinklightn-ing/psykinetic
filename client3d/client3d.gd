@@ -12002,7 +12002,11 @@ func _building_sets(building: Dictionary) -> void:
 		if sill != BuildingComposer.NO_SILL:
 			_sill_lamps[sill] = true
 		pad = cells.keys()[0]
-	for key in Level.building_outline(building):
+	# Its inner walls (998: a vestry's) in its own set and height, as its outline's.
+	var walls := Level.building_outline(building)
+	for key: Vector3i in (building.get("inner", {}) as Dictionary).keys():
+		walls.append(key)
+	for key in walls:
 		if not _wall_sets.has(key):
 			_building_walls.append(key)
 			_wall_sets[key] = wall_set

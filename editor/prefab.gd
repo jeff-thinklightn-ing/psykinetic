@@ -54,14 +54,20 @@ static func kind_names() -> Array[String]:
 ## Kind building prefab [param prefab_name] ({} if it names no kind and
 ## size): its blocks' cells as ground (stone under a floor set, else dirt),
 ## walls round their union but its doors and its open edges (none there),
-## a ring of dirt round it so the
-## walls are its own, and its entry {kind, size, at, facing south}.
+## its inner walls and doors between its blocks (998), a ring of dirt round
+## it so the walls are its own, and its entry {kind, size, at, facing south}.
+## A size may hold "_" (998: the temple's "small_vestry"): the kind is the one
+## named before a size of its own.
 static func kind_prefab(prefab_name: String) -> Dictionary:
 	if not prefab_name.begins_with(KIND_PREFIX):
 		return {}
 	var named := prefab_name.trim_prefix(KIND_PREFIX)
-	var size := named.get_slice("_", named.get_slice_count("_") - 1)
-	var kind := named.trim_suffix("_" + size)
+	var kind := ""
+	var size := ""
+	for each: String in Level.kinds():
+		if named.begins_with(each + "_") and (Level.kinds()[each].get("sizes", {}) as Dictionary).has(named.trim_prefix(each + "_")):
+			kind = each
+			size = named.trim_prefix(each + "_")
 	var entry := {"kind": kind, "size": size, "at": [1, 1], "facing": [0, 1]}
 	var rect: Variant = Level.building_rect(entry)
 	if not Level.kinds().has(kind) or rect == null:
@@ -79,6 +85,9 @@ static func kind_prefab(prefab_name: String) -> Dictionary:
 	for key in Level.blocks_outline(cells):
 		if not key in open:
 			map.set_edge(key, "door" if key in doors else "wall")
+	var inner := Level.kind_inner(entry)
+	for key: Vector3i in inner:
+		map.set_edge(key, "door" if inner[key] == Terrain.Edge.DOOR else "wall")
 	return {"map": map, "config": {"buildings": [entry]}}
 
 

@@ -65951,3 +65951,35 @@ ui's "Give toward the field" rows gain a fund bar (ui-design's lean, approved). 
 (`contribution_wanted`'s gold) plus that}, gold only, alike on the step, all and rest rows. ui reads it when present and
 draws the old row when absent. offers_test `_test_give`: 16 given toward the inn and 24 wanted, every give row's fund
 {have 16, need 40}. Server only; protocol 60 (release: as 1001; a note line above PROTOCOL_REVISION); no bullet.
+## 998. A kind's inner walls, and the temple's vestry with the crypt stair behind its door
+
+The coordinator's rule after playtest's t105 (S12, S13): no way off a level lies on a line walked to reach
+something else. The temple's crypt stair (the barrow's from_chapel) is a level link in the nave's corner, and a
+kind had no inner walls: its walls are the outline of its blocks (Level.blocks_outline), so its blocks open into
+each other. The coordinator ruled A of buildings' two (12-21): a vestry, a 3 x 3 block on the flank at the altar
+end, walled from the nave with one door, the stair at its far corner, and the nave whole.
+
+So a kind's size may name "inner": [x, y, side] in its frame, as its doors are named, each a door between two of
+its blocks: every edge those two blocks share is walled, and the named edge is their door (Level.kind_inner,
+kept on the parsed building as "inner", edge -> Terrain.Edge). It is general, not the temple's. An entry not on
+an edge two of the size's blocks share is a fault (Level.inner_faults), and kinds() errors so, naming the kind and
+size. Inner doors are no way in: entrances() and a building's front are its outline's doors and open edges
+alone. On a town's plot Level.plot_edges lays them with its outline. A level.json building is walled by its
+level's own walls, as its outline is, and the parse warns when its inner edges are not as its kind's. A kind's prefab
+(Prefab.kind_prefab, what the builder's stamp and maps lay) walls them as its outline, and reads a size whose name
+holds "_" (the kind is the one named before a size of its own).
+
+The temple gets two sizes of its own, "small_vestry" (the nave of "small", 6 x 10, with the vestry [6, 0, 3, 3],
+its door at (6, 1) W, the stair cell (8, 2); 9 x 10 in all) and "large_vestry" (the nave of "large", the vestry
+at [8, 0, 3, 3]). The vestry is an outshot, its roof leaning on the nave. Umbrage's temple on today's map does not
+change: the vestry sizes are laid only by maps' re-laid Wilds, so they land on main used by no reachable level
+(package "the Wilds re-laid", off). A plot class bounds only the sizes a town's plot grows (Level.PLOT_SIZES,
+"small" and "large"); these two are wider than the temple's class "M" and are never laid on a plot.
+
+A level_test row: the vestry walled from the nave on all three edges they share, one of them its door, at each
+facing; the stair cell reached from the nave's door only through the vestry's; inner_faults finding a block's own
+edge, an edge outside and an unnamed side, and none in the kinds file; a kind with no "inner" laid as before.
+Client3D draws a kind's inner walls in its own wall set and to its eaves, as its outline (_building_sets): the
+first joined look drew the vestry's wall in the zone's brick. A view_test row (view_world_test's half): the
+vestry's three inner edges in the temple's set, its eaves high, its door a doorway.
+Protocol unchanged; no new class_name; levels/buildings.json changed (two sizes no level lays yet).

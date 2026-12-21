@@ -40,6 +40,7 @@ func _ready() -> void:
 	_test_field()
 	_test_fold()
 	_test_kinds()
+	_test_inner()
 	_test_canopy()
 	_test_building_links()
 	_test_building_level_link()
@@ -2705,10 +2706,87 @@ func _test_canopy() -> void:
 	DirAccess.remove_absolute(trees_path)
 
 
+## A kind's inner walls (998): the temple's vestry sizes walled from the nave on every edge their blocks share but
+## the one door, at each of four facings, its stair cell (8, 2) reached only through it; an inner door not on an edge two
+## blocks share found by inner_faults (kinds() errors so, naming the size) and none such in the kinds file; a kind with
+## no "inner" laid as before (none, and a house's plot edges its outline's walls and doors alone).
+func _test_inner() -> void:
+	print("\n== a kind's inner walls: the temple's vestry behind its own door (998) ==")
+	var bad: Array = []
+	for facing: Vector2i in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]:
+		for size: String in ["small_vestry", "large_vestry"]:
+			var turned := {"kind": "temple", "size": size, "at": [10, 10], "facing": [facing.x, facing.y]}
+			var blocks := Level.building_blocks(turned)
+			var walled := Level.kind_inner(turned)
+			var doors := walled.keys().filter(func(key: Vector3i) -> bool: return walled[key] == Terrain.Edge.DOOR)
+			var shared := 0
+			for cell: Vector2i in Level.rect_cells(blocks[0]):
+				for side: Vector2i in Level.SIDES.values():
+					if blocks[1].has_point(cell + side):
+						shared += 1
+						if not walled.has(Terrain.edge_key(cell, side)):
+							bad.append([size, facing, "unwalled", cell, side])
+			if walled.size() != shared or shared != 3 or doors.size() != 1:
+				bad.append([size, facing, walled.size(), shared, doors.size()])
+	_check(bad.is_empty(), "the vestry walled from the nave on all 3 edges they share, one of them its door, at each facing, small and large (bad %s)" % [bad])
+	var entry := {"kind": "temple", "size": "small_vestry", "at": [0, 0], "facing": [0, 1]}
+	var building := {"cell": Vector2i.ZERO, "rect": Level.building_rect(entry), "blocks": Level.building_blocks(entry)}
+	Level._kind_of(building, entry)
+	var inner: Dictionary = building.get("inner", {})
+	var cells := Level._union(building["blocks"])
+	var reach := func(walls: Dictionary) -> Dictionary:
+		var reached := {Vector2i(2, 9): true}
+		var todo: Array[Vector2i] = [Vector2i(2, 9)]
+		while not todo.is_empty():
+			var at: Vector2i = todo.pop_back()
+			for side: Vector2i in Level.SIDES.values():
+				var next := at + side
+				if cells.has(next) and not reached.has(next) and int(walls.get(Terrain.edge_key(at, side), Terrain.Edge.OPEN)) != Terrain.Edge.WALL:
+					reached[next] = true
+					todo.append(next)
+		return reached
+	var shut := inner.duplicate()
+	var door_key := Terrain.edge_key(Vector2i(6, 1), Vector2i(-1, 0))
+	shut[door_key] = Terrain.Edge.WALL
+	var open_reach: Dictionary = reach.call(inner)
+	var shut_reach: Dictionary = reach.call(shut)
+	var vestry := Level.rect_cells(building["blocks"][1])
+	var edges := Level.plot_edges(building)
+	_check(Level.building_rect(entry).size == Vector2i(9, 10) and inner.get(door_key, -1) == Terrain.Edge.DOOR and open_reach.size() == cells.size()
+		and open_reach.has(Vector2i(8, 2)) and vestry.has(Vector2i(8, 2)) and not shut_reach.has(Vector2i(8, 2))
+		and vestry.all(func(cell: Vector2i) -> bool: return not shut_reach.has(cell)) and Level.entrances(building).all(func(key: Vector3i) -> bool: return not inner.has(key))
+		and inner.keys().all(func(key: Vector3i) -> bool: return edges.get(key, -1) == inner[key]) and edges.size() == Level.building_outline(building).size() + inner.size(),
+		"small_vestry 9 x 10, its stair cell (8, 2) in the vestry reached from the nave's door only through the vestry's door (all %d cells; door shut: %d, none of the vestry's); no way in from outside, laid on a plot with its outline (%s)"
+		% [open_reach.size(), shut_reach.size(), edges.size()])
+	var faults := Level.inner_faults({"blocks": [[0, 0, 5, 5, "main"], [5, 0, 3, 3, "wing"]], "inner": [[2, 2, "E"], [5, 1, "W"], [7, 0, "E"], [4, 1, "E"], [5, 2, "X"]]})
+	var in_file: Array = []
+	for kind: String in Level.kinds():
+		for size: String in Level.kinds()[kind]["sizes"]:
+			if not Level.inner_faults(Level.kinds()[kind]["sizes"][size]).is_empty():
+				in_file.append("%s %s" % [kind, size])
+	_check(faults == [[2, 2, "E"], [7, 0, "E"], [5, 2, "X"]] and in_file.is_empty(),
+		"an inner door not on an edge two blocks share is a fault (a main's own edge, one outside, a side not named; found %s), none in the kinds file (%s)" % [faults, in_file])
+	var changed: Array = []
+	for kind: String in Level.kinds():
+		for size: String in Level.kinds()[kind]["sizes"]:
+			if not Level.kinds()[kind]["sizes"][size].has("inner") and not Level.kind_inner({"kind": kind, "size": size, "at": [0, 0]}).is_empty():
+				changed.append("%s %s" % [kind, size])
+	var house_entry := {"kind": "house", "size": "small", "at": [4, 4], "facing": [1, 0]}
+	var house := {"cell": Vector2i(4, 4), "rect": Level.building_rect(house_entry), "blocks": Level.building_blocks(house_entry)}
+	Level._kind_of(house, house_entry)
+	var before: Dictionary = {}
+	for key: Vector3i in Level.building_outline(house):
+		if not key in house["open"]:
+			before[key] = Terrain.Edge.DOOR if key in house["doors"] else Terrain.Edge.WALL
+	_check(changed.is_empty() and not house.has("inner") and not before.is_empty() and Level.plot_edges(house) == before,
+		"a kind with no \"inner\" laid as before: no inner edges (%s), a house's plot edges its outline's walls and doors alone (%d)" % [changed, before.size()])
+
+
 ## Building kinds (decision 488): every kind's every size is blocks that
 ## meet and do not overlap, its doors on its outline and one in its front;
 ## stamped from its prefab at each of four turns it stands with nothing
-## said, walled round its blocks but its doors; an L-house loaded: its
+## said, walled round its blocks but its doors (a plot's class bounding the
+## sizes a plot grows, Level.PLOT_SIZES); an L-house loaded: its
 ## wing inside and roofed, the corner its box leaves empty neither; a ruin
 ## has no inside and no roof.
 func _test_kinds() -> void:
@@ -2753,7 +2831,7 @@ func _test_kinds() -> void:
 			unfit.append(kind)
 		for size: String in Level.kinds()[kind]["sizes"]:
 			var frame := Level._frame(Level.kinds()[kind]["sizes"][size])
-			if frame.x > plot.x or frame.y > plot.y:
+			if size in Level.PLOT_SIZES and (frame.x > plot.x or frame.y > plot.y):
 				unfit.append("%s %s %s in %s" % [kind, size, frame, plot])
 	var hamlet := Level.kinds_at("hamlet")
 	_check(unfit.is_empty() and "inn" in hamlet and "temple" in hamlet and not "house" in hamlet and "house" in Level.kinds_at("village")

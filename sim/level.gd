@@ -487,6 +487,9 @@ const SET_STAGE := "set"
 ## across by deep, its front +y. A kind names its class ("plot"), and each
 ## of its sizes fits it.
 const PLOT_CLASSES := {"S": Vector2i(6, 6), "M": Vector2i(8, 12), "L": Vector2i(13, 16), "long": Vector2i(16, 6)}
+## The sizes a town's plot grows a kind at (Clearing, Main.plot_size): its plot class bounds these alone. Any
+## other size (998: the temple's vestry ones) is laid by a level.json entry, never on a plot.
+const PLOT_SIZES := ["small", "large"]
 ## A kind's wall height when it names no "eaves": a storey's.
 const STOREY := 3.0
 ## The sides a kind's door names, in its own frame (front +y).
@@ -2565,6 +2568,11 @@ static func buildings_from(config: Dictionary, terrain: Dictionary, warnings: Ar
 			building["front"] = front_cell(blocks[0], building["facing"])
 		if entry.has("kind"):
 			_kind_of(building, entry)
+			# Its inner walls and door (998) drawn in the level's own walls, as its outline is.
+			var inner: Dictionary = building.get("inner", {})
+			var unlike := inner.keys().filter(func(key: Vector3i) -> bool: return int(terrain["edges"].get(key, Terrain.Edge.OPEN)) != int(inner[key]))
+			if not unlike.is_empty():
+				warnings.append("the %s at %s has %d inner edges not as its kind's walls and door (%s)" % [what, rect.position, unlike.size(), unlike[0]])
 		_link(building, entry, config, linked, warnings)
 		if entry.has("level_link"):
 			building["level_link"] = entry["level_link"]
@@ -4244,12 +4252,15 @@ static func kinds() -> Dictionary:
 					push_error("Level: kind %s %s's main block is %s, under MIN_ROOM %d each way" % [kind, size, main.size, MIN_ROOM])
 				var plot: Vector2i = PLOT_CLASSES.get(str(_kinds[kind].get("plot", "")), Vector2i.ZERO)
 				var frame := _frame(_kinds[kind]["sizes"][size])
-				if frame.x > plot.x or frame.y > plot.y:
+				if size in PLOT_SIZES and (frame.x > plot.x or frame.y > plot.y):
 					push_error("Level: kind %s %s (%s) does not fit its plot class \"%s\" (%s)" % [kind, size, frame, _kinds[kind].get("plot", ""), plot])
 			for size: String in _kinds[kind].get("sizes", {}):
 				var narrow := narrow_joins(_kinds[kind]["sizes"][size])
 				if not narrow.is_empty():
 					push_error("Level: kind %s %s's blocks meet across less than %d cells (%s): no way one cell wide" % [kind, size, MIN_JOIN, narrow])
+				var unshared := inner_faults(_kinds[kind]["sizes"][size])
+				if not unshared.is_empty():
+					push_error("Level: kind %s %s's inner doors %s are not each on an edge two of its blocks share" % [kind, size, unshared])
 			var stage := str(_kinds[kind].get("stage", ""))
 			if not stage in STAGES and stage != SET_STAGE:
 				push_error("Level: kind %s names no stage of %s, nor \"%s\"" % [kind, STAGES, SET_STAGE])
@@ -4382,6 +4393,64 @@ static func kind_open(entry: Dictionary) -> Array[Vector3i]:
 	return _kind_edges(entry, "open")
 
 
+## A kind size's ({blocks, inner}) "inner" entries (998) not on an edge two of its blocks share: [x, y, side] in its
+## own frame, the cell in one block and the cell across that side in another. [] for a size with none.
+static func inner_faults(spec: Dictionary) -> Array:
+	var block_of := _block_of(spec)
+	return (spec.get("inner", []) as Array).filter(func(door: Variant) -> bool:
+		if not door is Array or (door as Array).size() < 3 or not DOOR_SIDES.has(str(door[2])):
+			return true
+		var cell := Vector2i(int(door[0]), int(door[1]))
+		var across: Vector2i = cell + DOOR_SIDES[str(door[2])]
+		return not block_of.has(cell) or not block_of.has(across) or block_of[cell] == block_of[across])
+
+
+## Each cell of a kind size's blocks, in its own frame -> its block's index (the first block holding it).
+static func _block_of(spec: Dictionary) -> Dictionary[Vector2i, int]:
+	var out: Dictionary[Vector2i, int] = {}
+	var blocks: Array = spec.get("blocks", [])
+	for index in blocks.size():
+		var block: Array = blocks[index]
+		for x in int(block[2]):
+			for y in int(block[3]):
+				var cell := Vector2i(int(block[0]) + x, int(block[1]) + y)
+				if not out.has(cell):
+					out[cell] = index
+	return out
+
+
+## A kind building entry's inner walls (998: its size's "inner", [x, y, side] in its frame, each a door between two
+## of its blocks): every edge those two blocks share walled, the named edge its door; Terrain edge keys -> Edge,
+## where [param entry] stands them. {} for a size with none (inner_faults' entries left out).
+static func kind_inner(entry: Dictionary) -> Dictionary[Vector3i, int]:
+	var out: Dictionary[Vector3i, int] = {}
+	var rect: Variant = building_rect(entry)
+	var spec := kind_size(entry)
+	if rect == null or spec.is_empty() or (spec.get("inner", []) as Array).is_empty():
+		return out
+	var size := _frame(spec)
+	var facing := building_facing(entry)
+	var block_of := _block_of(spec)
+	var faults := inner_faults(spec)
+	var placed := func(cell: Vector2i, side: Vector2i) -> Vector3i:
+		return Terrain.edge_key((rect as Rect2i).position + _turned(cell, size, facing), _turned_side(side, facing))
+	for door: Variant in spec["inner"]:
+		if door in faults:
+			continue
+		var at := Vector2i(int(door[0]), int(door[1]))
+		var pair := [block_of[at], block_of[at + DOOR_SIDES[str(door[2])]]]
+		for cell: Vector2i in block_of:
+			if block_of[cell] != pair[0]:
+				continue
+			for side: Vector2i in DOOR_SIDES.values():
+				if block_of.get(cell + side, -1) == pair[1]:
+					var key: Vector3i = placed.call(cell, side)
+					if out.get(key, -1) != Terrain.Edge.DOOR:
+						out[key] = Terrain.Edge.WALL
+		out[placed.call(at, DOOR_SIDES[str(door[2])])] = Terrain.Edge.DOOR
+	return out
+
+
 ## An entry's own "doors" or "open" ([x, y, side] in its kind's frame, as a
 ## size's) stand instead of its size's when it gives them (827: a ruin's
 ## gaps where its door and a corner fell, no doorway frame).
@@ -4434,6 +4503,10 @@ static func _kind_of(building: Dictionary, entry: Dictionary) -> void:
 		return str(block[4]) if block.size() > 4 else "main")
 	building["doors"] = kind_doors(entry)
 	building["open"] = kind_open(entry)
+	# Its inner walls and doors (998), between its blocks: no way in, not on its outline.
+	var inner := kind_inner(entry)
+	if not inner.is_empty():
+		building["inner"] = inner
 	var ways := entrances(building)
 	if not ways.is_empty():
 		var sides := Terrain.edge_cells(ways[0])
@@ -4620,7 +4693,7 @@ static func plot_building(plot: Dictionary, size: String, terrain: Dictionary) -
 
 
 ## [param building]'s (plot_building's) edges to lay: its outline walls,
-## its doors doors, its open edges left out.
+## its doors doors, its open edges left out; its inner walls and doors (998).
 static func plot_edges(building: Dictionary) -> Dictionary[Vector3i, int]:
 	var out: Dictionary[Vector3i, int] = {}
 	var open: Array = building.get("open", [])
@@ -4629,6 +4702,7 @@ static func plot_edges(building: Dictionary) -> Dictionary[Vector3i, int]:
 		if key in open:
 			continue
 		out[key] = Terrain.Edge.DOOR if key in doors else Terrain.Edge.WALL
+	out.merge(building.get("inner", {}) as Dictionary, true)
 	return out
 
 

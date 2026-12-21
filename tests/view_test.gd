@@ -5244,6 +5244,7 @@ func _test_kinds() -> void:
 	_test_window_slot()
 	_test_plinth()
 	_test_open_kinds()
+	_test_inner_walls()
 	_test_plots()
 	_test_camp()
 	_test_decline()
@@ -5260,6 +5261,29 @@ func _test_kinds() -> void:
 	_test_room_beds()
 	_test_smithy_inside()
 	_test_daylight_indoors()
+
+
+## A kind's inner walls (998): the temple's vestry wall drawn in the temple's
+## own set and height, as its outline is (not the zone's walls: saturn's look
+## of 12-21 drew it brick), its one door a doorway.
+func _test_inner_walls() -> void:
+	print("\n== a kind's inner walls in its own set (998) ==")
+	var level := _kinds_level([["building_temple_small_vestry", Vector2i(2, 2), false]])
+	var temple: Dictionary = level["buildings"][0]
+	var inner: Dictionary = temple.get("inner", {})
+	_rig.rebuild(level["terrain"], Vector2i(1, 1))
+	var wall_set := str(temple["wall_set"])
+	var tall := BuildingComposer.wall_heights(temple)
+	var outline := Level.building_outline(temple)
+	var sets := inner.keys().map(func(key: Vector3i) -> String: return _rig._wall_sets.get(key, "none"))
+	_check(inner.size() == 3 and sets.all(func(each: String) -> bool: return each == wall_set)
+			and outline.all(func(key: Vector3i) -> bool: return _rig._wall_sets.get(key, "") == wall_set),
+			"its 3 inner edges in its %s set, as its outline, not the zone's %s (%s)" % [wall_set, _rig._walls_set, sets])
+	_check(inner.keys().all(func(key: Vector3i) -> bool: return is_equal_approx(_rig._height_of(key), float(tall.get(key, temple["eaves"])))),
+			"its inner walls its eaves high (%s)" % [inner.keys().map(func(key: Vector3i) -> float: return _rig._height_of(key))])
+	var doors := inner.keys().filter(func(key: Vector3i) -> bool: return _rig._doorways.has(key))
+	_check(doors.size() == 1, "its inner door a doorway (%s)" % [doors])
+	_rig.rebuild(_main._terrain, Vector2i.ZERO)
 
 
 ## Umbrage's tavern, re-laid (774; the coordinator: "a player who walks into
