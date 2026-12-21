@@ -7,6 +7,10 @@ notes (decision 324).
 
 ## Unreleased
 
+- The controls list (H) sets its lines in five groups, each key on a cap beside its words (872 amended (1)).
+- Your companion's needs met by one deed rise as one line, each in its own colour (804 amended (25)).
+- The first time your companion's needs rise, or you find a place, the top of the screen names the window that keeps it (804 amended (25)).
+- Towns: when the town asks you for gold toward a build, the button names the build as the town's own (852 amended (10)).
 - Companions: fighting a foe beside you, your companion leaves you most of the harm to do and the blow that finishes it, unless you are badly hurt (1011).
 - Companions: when you stop, your companion soon comes up level with you, a step to your side, unless keeping a distance from you, hanging back or walking apart (485 amended (10)).
 - Towns: in a town with no cook, the taverner also roasts the hunter's spare meat, and roast meat is sold at the store's counter beside the travel rations (986 amended (2)).
