@@ -68,6 +68,9 @@ const SHOWN := ["all", "quiet", "log"]
 const MASS_WORDS := ["dice", "food", "leather", "meat", "wool", "cloth", "ore", "wood", "stone", "fish", "herbs", "grain", "flour", "salt", "iron", "copper", "tin", "silver", "venison", "mutton", "pork"]
 
 const MERGE_SECONDS := 1.0
+## A companion's needs: gained in one burst over her name, they are one float, "Rhea (Wonder +1, Venture +1)" (voice's joined form, TASK 104),
+## each need in its own colour, in the order gained.
+const NEEDS: Array[String] = ["leisure", "adventure", "wonder", "faith", "safety", "company"]
 const FLOAT_SECONDS := 1.4
 const FLOAT_FADE := 0.4
 ## How far a float rises over its life, in tiles (1.5 m).
@@ -287,15 +290,25 @@ func add(data: Dictionary) -> bool:
 		# (The float drops a leading "The" as the log does: "Last Light Mughouse" is the banner's "The Last Light Mughouse".)
 		carried = not text.is_empty() and not elsewhere and (said == line_up or track not in ["gold", "item"] and said == thing_of(text) + " (" + gain_of(track, amount) + ")")
 	if shown != "log":
+		var joined := track in NEEDS and not of.is_empty()
+		var float_key := "needs|" + of if joined else key
 		for live: Dictionary in floats + waiting:
-			if live["key"] == key and now - float(live["merged"]) < MERGE_SECONDS:
+			if live["key"] == float_key and now - float(live["merged"]) < MERGE_SECONDS:
 				live["amount"] = float(live["amount"]) + amount
 				live["merged"] = now
+				if joined:
+					var same: Array = (live["parts"] as Array).filter(func(part: Dictionary) -> bool: return part["track"] == track)
+					if same.is_empty():
+						(live["parts"] as Array).append({"track": track, "amount": amount, "color": color_of(track)})
+					else:
+						same[0]["amount"] = float(same[0]["amount"]) + amount
 				merged = true
 				break
 		if not merged and not carried:
-			var made := {"key": key, "track": track, "of": of, "amount": amount, "at": at, "born": now, "merged": now,
+			var made := {"key": float_key, "track": track, "of": of, "amount": amount, "at": at, "born": now, "merged": now,
 				"color": color_of(track), "small": in_fight}
+			if joined:
+				made["parts"] = [{"track": track, "amount": amount, "color": color_of(track)}]
 			if not fixed.is_empty():
 				made["text"] = fixed
 			if floats.size() < FLOATS_AT_ONCE:
@@ -325,7 +338,26 @@ func add(data: Dictionary) -> bool:
 func float_text(live: Dictionary) -> String:
 	if live.has("text"):
 		return str(live["text"])
+	if live.has("parts"):
+		return "".join(float_pieces(live).map(func(piece: Array) -> String: return piece[0]))
 	return text_of(live["track"], live["amount"], live["of"])
+
+
+## A joined float's text in the pieces each colour draws: [words, colour] each ("Rhea (", Wonder +1, ", ", Venture +1, ")"); the frame in the
+## first need's colour, as a float of one need is drawn whole.
+func float_pieces(live: Dictionary) -> Array[Array]:
+	var out: Array[Array] = []
+	var parts: Array = live["parts"]
+	var thing := thing_of(str(live["of"]))
+	var frame: Color = (parts[0] as Dictionary)["color"]
+	out.append([thing + " (", frame])
+	for i in parts.size():
+		var part: Dictionary = parts[i]
+		if i > 0:
+			out.append([", ", frame])
+		out.append([gain_of(str(part["track"]), float(part["amount"])), part["color"]])
+	out.append([")", frame])
+	return out
 
 
 ## The banner up now, "" for none (tests).
@@ -490,6 +522,16 @@ func _draw() -> void:
 		var floor_y := floor_of(size.y, base_size, font, int(rows[spot]) - 1 - row)
 		var at := Vector2(start.x - width / 2.0, from_y - rise_of(age, px, from_y, floor_y))
 		var color: Color = live["color"]
+		if live.has("parts"):
+			var pen := at
+			for piece: Array in float_pieces(live):
+				var word: String = piece[0]
+				draw_string_outline(font, pen, word, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UiTheme.constant("outline") * 2,
+					Color(outline, outline.a * alpha))
+				draw_string(font, pen, word, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(piece[1], alpha))
+				pen.x += font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			drawn += 1
+			continue
 		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UiTheme.constant("outline") * 2,
 			Color(outline, outline.a * alpha))
 		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, alpha))

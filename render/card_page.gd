@@ -12,7 +12,7 @@ extends PanelContainer
 ## words companion_traits.json "focus" gives her own voice, said as "I"). No
 ## numbers anywhere. Her purse
 ## is a row once companions' "companion_gold" {companion, gold} is in the
-## state, absent till then. "Regard": her bond's tier word
+## state, absent till then. "Bond" (voice, TASK 104; "Regard" is the town's alone): her bond's tier word
 ## as the party line says it (Companion.bond_step, on her node since 555:
 ## apart, sullen, wary, cooling, fond, close, devoted) and its newest
 ## reason under it (bond_why), the same words the known world shows.
@@ -111,7 +111,7 @@ func _ready() -> void:
 	_purse = Label.new()
 	_purse.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_purse)
-	_feels_heading = _heading(column, "Regard")
+	_feels_heading = _heading(column, "Bond")
 	_feels = Label.new()
 	column.add_child(_feels)
 	_bond = GrowBar.new(Color.html(str(Gains.TRACKS["bond"]["color"])), BAR_HEIGHT)

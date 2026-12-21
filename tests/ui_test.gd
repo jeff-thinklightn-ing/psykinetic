@@ -2066,7 +2066,7 @@ func _test_card_page() -> void:
 	var body_name := String(pet.name) if pet != null else ""
 	_main.world_state = {}
 	_main.toggle_card()
-	_check([page._learned_heading.text, page._bent_heading.text, page._feels_heading.text, page._needs_heading.text] == ["Learned", "Fighting", "Regard", "Needs"],
+	_check([page._learned_heading.text, page._bent_heading.text, page._feels_heading.text, page._needs_heading.text] == ["Learned", "Fighting", "Bond", "Needs"],
 		"the card's headings are bare words, no glosses (voice; Jeff's rule)")
 	if pet == null:
 		_check(page.visible and page.title_shown() == "Your companion" and page._alone.visible, "opened with nobody: the page says no one travels with you")
@@ -4801,6 +4801,21 @@ func _test_gains() -> void:
 	await get_tree().process_frame
 	slots = gains.cues.map(func(c: Array) -> String: return c[0])
 	_check(slots == ["ui.reward_bond"], "a need and her bond in one frame: the bond's cue alone (%s)" % [slots])
+	# TASK 104 (voice's joined float): her needs gained in one burst are one float, each in its own colour, in the order gained; the bond is its own.
+	clear.call()
+	gains.add({"track": "wonder", "amount": 1, "of": "Rhea"})
+	gains.add({"track": "adventure", "amount": 1, "of": "Rhea"})
+	gains.add({"track": "wonder", "amount": 1, "of": "Rhea"})
+	gains.add({"track": "company", "amount": 1, "of": "Maud"})
+	var joined: Array = gains.floats.filter(func(live: Dictionary) -> bool: return live.has("parts"))
+	_check(joined.size() == 2 and gains.float_text(joined[0]) == "Rhea (Wonder +2, Venture +1)" and gains.float_text(joined[1]) == "Maud (Company +1)",
+		"two needs in one burst over Rhea: one float in the order gained, Wonder rolled up; Maud's own (%s)" % [joined.map(func(live: Dictionary) -> String: return gains.float_text(live))])
+	var pieces: Array = gains.float_pieces(joined[0])
+	_check(pieces.size() == 5 and pieces[1][1] == Gains.color_of("wonder") and pieces[3][1] == Gains.color_of("adventure") and pieces[0][0] == "Rhea (",
+		"each need in its own colour, the frame in the first's (%s)" % [pieces.map(func(p: Array) -> String: return str(p[0]))])
+	clear.call()
+	gains.add({"track": "bond", "amount": 1, "of": "Rhea"})
+	_check(gains.float_text(gains.floats[0]) == "Rhea (Bond +1)", "her bond reads Bond (%s)" % gains.float_text(gains.floats[0]))
 	# 804 amended (17): each track its own cue; sound's slot exists and plays (its own takes, else a fallback).
 	for track: String in ["deed", "regard", "bond", "practice", "item"]:
 		clear.call()
