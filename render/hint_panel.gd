@@ -97,12 +97,12 @@ func _group(column: GridContainer, group: String, lines: Array[String]) -> void:
 	var holder := Control.new()
 	holder.set_meta("group", group)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var name := Label.new()
-	name.theme_type_variation = &"Subhead"
-	name.text = group
-	name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(name)
-	holder.custom_minimum_size = Vector2(0, name.get_combined_minimum_size().y)
+	var title := Label.new()
+	title.theme_type_variation = &"Subhead"
+	title.text = group
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(title)
+	holder.custom_minimum_size = Vector2(0, title.get_combined_minimum_size().y)
 	column.add_child(holder)
 	var gap := Control.new()
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
