@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- The talk log sits faintly over the world, and comes up full when you pin it (Tab), point at it or type in it, with a pin at its head while it is pinned (427 amended (3)).
 - With fists or a blade, a click on a foe in reach swings at it even while it is drawing back for a blow of its own (697 amended (2)).
 - Ask your companion the way and they stay by you as they answer (960).
 - A quarrel you've laid before the lawspeaker no longer lapses as a broken promise while he has given no ruling since; the plea stays open until he rules (448 amended (1)).
