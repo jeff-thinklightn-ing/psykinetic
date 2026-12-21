@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=56 format=3]
+[gd_resource type="Theme" load_steps=57 format=3]
 
 ; The shared look of every screen (docs/ui_style.md): the project theme
 ; (project.godot gui/theme/custom), read by code through UiTheme. Every
@@ -739,6 +739,20 @@ shadow_color = Color(0.0314, 0.0235, 0.0157, 0.43)
 shadow_size = 18
 shadow_offset = Vector2(4, 14)
 
+; The talk log at rest (TASK 104, the approved mock C:/dev/review/ui-design/talklog104): an always-on
+; piece's edge rule, the glass's ground at about a third (0.7 / 3), no rim, no shadow; the Glass pane's
+; margins and corners, so the words stand still as the log goes from rest to the full pane.
+[sub_resource type="StyleBoxFlat" id="talk_rest"]
+content_margin_left = 40.0
+content_margin_top = 24.0
+content_margin_right = 40.0
+content_margin_bottom = 24.0
+bg_color = Color(0.3686, 0.3059, 0.2314, 0.24)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
 [resource]
 default_font = ExtResource("sans")
 default_font_size = 38
@@ -1129,6 +1143,8 @@ KeyGroups/base_type = &"HBoxContainer"
 KeyGroups/constants/separation = 40
 AnswerGlass/base_type = &"PanelContainer"
 AnswerGlass/styles/panel = SubResource("answer_glass")
+TalkRest/base_type = &"PanelContainer"
+TalkRest/styles/panel = SubResource("talk_rest")
 WorkingDots/base_type = &"Label"
 WorkingDots/colors/font_color = Color(1.0, 0.8235294117647058, 0.47843137254901963, 1)
 WorkingDots/font_sizes/font_size = 42

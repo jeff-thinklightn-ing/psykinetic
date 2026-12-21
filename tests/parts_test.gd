@@ -883,6 +883,18 @@ func _test_answer() -> void:
 		and answer_style.corner_radius_top_left == glass_style.corner_radius_top_left and answer_style.shadow_size == glass_style.shadow_size,
 		"AnswerGlass: the Glass pane with 34 under its keys")
 	answer_pane.queue_free()
+	# The talk log at rest (TASK 104's talklog104 mock): the Glass pane's margins and corners, its ground at about a
+	# third, no rim and no shadow, so the words stand still as it goes from rest to the full Glass pane.
+	var rest := PanelContainer.new()
+	rest.theme_type_variation = &"TalkRest"
+	add_child(rest)
+	var rest_style := rest.get_theme_stylebox(&"panel") as StyleBoxFlat
+	_check(rest_style != null and rest_style.content_margin_left == glass_style.content_margin_left
+		and rest_style.content_margin_top == glass_style.content_margin_top and rest_style.content_margin_bottom == glass_style.content_margin_bottom
+		and rest_style.corner_radius_top_left == glass_style.corner_radius_top_left
+		and rest_style.bg_color.a > glass_style.bg_color.a * 0.25 and rest_style.bg_color.a < glass_style.bg_color.a * 0.5 and rest_style.border_width_top == 0 and rest_style.shadow_size == 0,
+		"TalkRest: the Glass pane's margins and corners, a third of its ground, no rim, no shadow")
+	rest.queue_free()
 	_check(theme.get_type_variation_base(&"WorkingDots") == &"Label" and theme.get_color(&"font_color", &"WorkingDots") == UiTheme.color("brass_bright"),
 		"WorkingDots: a Label in brass_bright")
 	var quiet := ScrollContainer.new()

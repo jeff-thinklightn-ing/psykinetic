@@ -13,7 +13,8 @@ extends RefCounted
 ## HintFoot, HintGroup; names over heads (UiNamePlates, 865): NamePlate, NameText, and the health bar in a name's
 ## row (865 amended (3)): HpBar (fill_high, fill_mid, fill_low, track; gap, height, per_hp, least, most, hold; panel);
 ## a person window's typing line: SayLine (a LineEdit, room at its left for UiSayMark) and SayMark (mark, mark_idle;
-## width, height, tail, radius, inset);
+## width, height, tail, radius, inset); the talk log at rest: TalkRest (a PanelContainer, the Glass pane's margins,
+## a third of its ground, no rim; pinned, hovered or typing it is the Glass pane);
 ## its containers Stack,
 ## Strip (separation row), Halves (half_gap), Squares (square_gap); and the constants
 ## square, square_gap, half_gap) and set no fonts, sizes or colours of
