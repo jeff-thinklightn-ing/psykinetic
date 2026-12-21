@@ -20937,6 +20937,9 @@ func _build_talk() -> void:
 	hint_panel = HintPanel.new()
 	hint_panel.name = "Hints"
 	hint_panel.visible = Net.hints
+	hint_panel.close_asked.connect(func() -> void:
+		if Net.hints:
+			toggle_hints())  # The list's own close does what H does, and is remembered.
 	$HUD.add_child(hint_panel)
 	options_panel = OptionsPanel.new()
 	options_panel.name = "Options"
@@ -29461,7 +29464,7 @@ func _on_world_ticked(tick: int) -> void:
 		_connect_joining = false
 		connect_screen.visible = false  # In: the world shows.
 	if hint_panel != null:
-		hint_panel.set_lines(hint_lines())
+		hint_panel.set_rows(hint_rows())
 	if player != null:
 		_had_player = true
 		_already_tries = 0
@@ -29484,37 +29487,52 @@ func _on_world_ticked(tick: int) -> void:
 ## The controls for the HUD's list, a line each, "key\twhat it does".
 func hint_lines() -> Array[String]:
 	var lines: Array[String] = []
+	for row: Array in hint_rows():
+		lines.append(str(row[1]))
+	return lines
+
+
+## The controls with the group each joins (TASK 104, ui-design's hints104: Moving, Talking, Fighting, Your things, Windows and more;
+## voice's names): [group, "key\twhat it does"] each, the groups' lines in the order they are read.
+func hint_rows() -> Array[Array]:
+	var rows: Array[Array] = []
+	var move: Array[String] = []
 	if Net.controls == "wasd":
-		lines.append_array(["%s\twalk" % Keys.walk_names(), "Mouse\taim", "LMB\tattack (far: walk); a friend: talk", "%s+LMB\tswing where you stand" % Keys.name_of("stand"),
-			"RMB\toff hand; empty: grab (drag to toss)"])
+		move.append_array(["%s\twalk" % Keys.walk_names(), "Mouse\taim", "LMB\tattack (far: walk); a friend: talk"])
 		if _client3d != null:
-			lines.append_array(["MMB drag\tturn, look up / down", "Ctrl+MMB drag\tpan (springs back)", "Wheel\tzoom (MMB click: 1x)"])
+			move.append_array(["MMB drag\tturn, look up / down", "Ctrl+MMB drag\tpan (springs back)", "Wheel\tzoom (MMB click: 1x)"])
 	else:
-		lines.append_array(["LMB\tmove / attack (hold to steer); a friend: talk", "%s+LMB\tswing where you stand" % Keys.name_of("stand"),
-			"RMB\toff hand; empty: shove (drag to toss)"])
+		move.append("LMB\tmove / attack (hold to steer); a friend: talk")
 		if _client3d != null:
-			lines.append_array(["%s / %s\toverhead / normal view" % [Keys.name_of("forward"), Keys.name_of("back")],
+			move.append_array(["%s / %s\toverhead / normal view" % [Keys.name_of("forward"), Keys.name_of("back")],
 				"%s / %s\tturn" % [Keys.name_of("left"), Keys.name_of("right")], "MMB drag\tturn, look up / down", "Ctrl+MMB drag\tpan (springs back)", "Wheel\tzoom"])
+	move.append_array(["%s\tcrouch" % Keys.name_of("crouch"), "%s\tlantern" % Keys.name_of("lantern")])
+	var talking: Array[String] = ["%s\ttalk (/w whisper)" % Keys.name_of("talk"), "%s\ttalk log" % Keys.name_of("talk_log")]
 	for i in Net.phrases.size():
-		lines.append("%s\t%s" % [Keys.name_of("phrase_%d" % (i + 1)), Net.phrases[i]])
-	lines.append_array(["%s+LMB\tyour weapon's own move (a shield bashes)" % Keys.name_of("signature"), "RMB, shield\tblock toward the cursor while held",
+		talking.append("%s\t%s" % [Keys.name_of("phrase_%d" % (i + 1)), Net.phrases[i]])
+	talking.append("%s\tsay yes to an offer that stands (or type it)" % Keys.name_of("yes"))
+	var fighting: Array[String] = ["%s+LMB\tswing where you stand" % Keys.name_of("stand"),
+		"RMB\toff hand; empty: %s" % ("grab (drag to toss)" if Net.controls == "wasd" else "shove (drag to toss)"),
+		"%s+LMB\tyour weapon's own move (a shield bashes)" % Keys.name_of("signature"), "RMB, shield\tblock toward the cursor while held",
 		"%s held, bow\tstand firm and draw: LMB release looses, let go lowers it (arrow kept), walk keys turn" % Keys.name_of("stand"),
 		"RMB, bow\thold to aim at the sky, let go to lob onto the circle: over walls, knocks down",
-		"%s\topen a chest, crate, cart, door; your companion's pack" % Keys.name_of("open"), "%s\tyour gear and pack" % Keys.name_of("pack"),
-		"%s\tyour companion's card" % Keys.name_of("card"),
-		"%s\tthe town sheet" % Keys.name_of("town"),
-		"%s\tcrouch" % Keys.name_of("crouch"),
-		"%s\tpick up" % Keys.name_of("pick_up"), "%s\tput down (hand, else pack)" % Keys.name_of("drop"), "%s\tthrow at the cursor" % Keys.name_of("throw"),
 		"%s\ta bandage on the cursor: click yourself or an ally beside you (a kit, out of combat)" % Keys.name_of("bandage"),
-		"%s hold\tbandage an ally beside you, else yourself" % Keys.name_of("open"),
-		"RMB in pack\tuse it (eat, open a purse, bandage)",
-		"%s\ttalk (/w whisper)" % Keys.name_of("talk"), "%s\ttalk log" % Keys.name_of("talk_log"), "%s\tmap" % Keys.name_of("map"), "%s\tworld map" % Keys.name_of("world_map"), "%s\tlantern" % Keys.name_of("lantern"),
-		"%s\treset the room" % Keys.name_of("reset"), "%s\toptions" % Keys.name_of("options"), "%s\tdebug" % Keys.name_of("debug"), "%s\tfullscreen" % Keys.name_of("fullscreen"),
+		"%s hold\tbandage an ally beside you, else yourself" % Keys.name_of("open")]
+	var things: Array[String] = ["%s\topen a chest, crate, cart, door; your companion's pack" % Keys.name_of("open"), "%s\tyour gear and pack" % Keys.name_of("pack"),
+		"%s\tpick up" % Keys.name_of("pick_up"), "%s\tput down (hand, else pack)" % Keys.name_of("drop"), "%s\tthrow at the cursor" % Keys.name_of("throw"),
+		"RMB in pack\tuse it (eat, open a purse, bandage)"]
+	var windows: Array[String] = ["%s\tyour companion's card" % Keys.name_of("card"), "%s\tthe town sheet" % Keys.name_of("town"),
+		"%s\tmap" % Keys.name_of("map"), "%s\tworld map" % Keys.name_of("world_map"), "%s\toptions" % Keys.name_of("options"),
+		"%s\treset the room" % Keys.name_of("reset"), "%s\tfullscreen" % Keys.name_of("fullscreen"),
 		"%s\tscreenshot, saved in the %s folder" % [Keys.name_of("screenshot"), ProjectSettings.globalize_path(str(screenshot_folder()[0])).trim_suffix("/").get_file()],
-		"%s\tsay yes to an offer that stands (or type it)" % Keys.name_of("yes"), "%s\thide these" % Keys.name_of("hints")])
+		"%s\tdebug" % Keys.name_of("debug"), "%s\thide these" % Keys.name_of("hints")]
 	if Net.mode == Net.Mode.HOST:
-		lines.append("%s\tbuilder mode" % Keys.name_of("builder"))
-	return lines
+		windows.append("%s\tbuilder mode" % Keys.name_of("builder"))
+	for group: Array in [[HintPanel.MOVING, move], [HintPanel.TALKING, talking], [HintPanel.FIGHTING, fighting], [HintPanel.THINGS, things],
+			[HintPanel.WINDOWS, windows]]:
+		for line: String in group[1]:
+			rows.append([group[0], line])
+	return rows
 
 
 ## M: the zone's big map, and M again closes it (Jeff: the world map is its

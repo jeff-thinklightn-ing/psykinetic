@@ -634,10 +634,27 @@ func _test_context_and_place() -> void:
 	_main.level["places"] = {"whole": {"cell": player.tile, "radius": 50, "name": zone_name.to_lower()}}
 	_check(_main.place_text(player) == zone_name, "a place named as its level: the zone's name once (815; %s)" % _main.place_text(player))
 	_main.level["places"] = places_saved
-	_main.hint_panel.set_lines(_main.hint_lines())
-	_check(_main.hint_panel.lines().size() > 10 and _main.hint_panel._columns.size() == 2
-			and _main.hint_panel._columns[0].get_child_count() >= _main.hint_panel._columns[1].get_child_count(),
-		"the controls list in two columns (%d lines)" % _main.hint_panel.lines().size())
+	_main.hint_panel.set_rows(_main.hint_rows())
+	var hints: HintPanel = _main.hint_panel
+	_check(hints.lines().size() > 10 and hints._columns.size() == 3 and hints.lines() == _main.hint_lines(),
+		"the controls list in three columns (%d lines), the same lines as hint_lines" % hints.lines().size())
+	_check(hints.groups_shown() == ["Moving", "Talking", "Fighting", "Your things", "Windows and more"],
+		"the five groups, voice's names, Moving and Talking, then Fighting, then Your things and Windows and more (%s)" % [hints.groups_shown()])
+	var moving := hints.column_lines(0)
+	var windows := hints.column_lines(2)
+	_check(moving.any(func(l: String) -> bool: return l.begins_with("LMB\t")) and moving.any(func(l: String) -> bool: return l.ends_with("\tcrouch"))
+			and hints.column_lines(1).any(func(l: String) -> bool: return l.begins_with("Shift+LMB\t"))
+			and windows.any(func(l: String) -> bool: return l.ends_with("\thide these")) and windows.any(func(l: String) -> bool: return l.ends_with("\treset the room")),
+		"each line under its group (Moving has LMB and crouch, Fighting the swing, Windows and more reset the room and hide these)")
+	var caps := 0
+	var mice := 0
+	for column in hints._columns:
+		for box in column.get_children():
+			for kid in (box.get_child(1) as GridContainer).get_children():
+				if kid is UiKeyCap:
+					caps += 1
+					mice += 1 if (kid as UiKeyCap).is_mouse() else 0
+	_check(caps == hints.lines().size() and mice > 0, "a key cap for every line (%d), the mouse's buttons drawn as the mouse (%d)" % [caps, mice])
 
 
 func _test_talk_no_panel() -> void:

@@ -1,55 +1,145 @@
 class_name HintPanel
 extends PanelContainer
-## The controls, one to a line, in small text on a soft backing down the
-## HUD's left side. H shows and hides it (Main; remembered in settings.cfg
-## as hints=). Two columns, a key in brass. Off by default since step 3
-## (the context hint over what the cursor is on says what the keys do
-## there); H shows the whole list. Sizes in the HUD's 3840 x 2160 units;
-## the look is the shared theme's (UiTheme, docs/ui_style.md).
+## The controls, in the glass (TASK 104, ui-design's hints104 mock: a newcomer reads down a column): the head "Controls" and the
+## shared close, a fine rule, then five groups in three columns, each under its name, a line a row: the key in a UiKeyCap in a column of its
+## own, the words at one left edge. H shows and hides it (Main; remembered in settings.cfg as hints=). Sizes in the HUD's 3840 x 2160
+## units; the look is the shared theme's (UiTheme, docs/ui_style.md), this script sets no colour, font or size of its own beyond a
+## words column's width.
 
-var _list: HBoxContainer
+## The close was pressed (Main hides the list as H does and remembers it).
+signal close_asked
+
+## The groups' names (voice, 12-20). Main.hint_rows() tags each line with one.
+const MOVING := "Moving"
+const TALKING := "Talking"
+const FIGHTING := "Fighting"
+const THINGS := "Your things"
+const WINDOWS := "Windows and more"
+## The columns, left to right, the groups each holds (the most read at the left).
+const COLUMNS: Array = [[MOVING, TALKING], [FIGHTING], [THINGS, WINDOWS]]
+## What a words column takes before it wraps, in HUD units.
+const WORDS_WIDTH := 560.0
+
 var _columns: Array[VBoxContainer] = []
+var _rows: Array[Array] = []
 var _lines: Array[String] = []
+var _title: Label
+var _close: UiClose
 
 
 func _ready() -> void:
+	theme_type_variation = &"Glass"
 	mouse_filter = Control.MOUSE_FILTER_STOP  # 845: a click on the list stays on the list, never a walk.
 	position = Vector2(UiTheme.constant("margin"), 110)
-	_list = HBoxContainer.new()
-	_list.add_theme_constant_override("separation", UiTheme.constant("section"))
-	add_child(_list)
-	for i in 2:
+	var stack := VBoxContainer.new()
+	stack.theme_type_variation = &"Stack"
+	add_child(stack)
+	var head := HBoxContainer.new()
+	head.theme_type_variation = &"Strip"
+	stack.add_child(head)
+	_title = Label.new()
+	_title.theme_type_variation = &"Title"
+	_title.text = "Controls"
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_title)
+	_close = UiClose.new()
+	_close.pressed.connect(func() -> void: close_asked.emit())
+	head.add_child(_close)
+	var rule := HSeparator.new()
+	rule.theme_type_variation = &"HeadRule"
+	stack.add_child(rule)
+	var columns := HBoxContainer.new()
+	columns.theme_type_variation = &"KeyGroups"
+	stack.add_child(columns)
+	for i in COLUMNS.size():
 		var column := VBoxContainer.new()
-		column.add_theme_constant_override("separation", 2)
-		_list.add_child(column)
+		column.theme_type_variation = &"HintRows"
+		column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		columns.add_child(column)
 		_columns.append(column)
+	if not _rows.is_empty():
+		_fill()
 
 
-## [param lines], each "key<TAB>what it does": the key drawn in its own colour.
-func set_lines(lines: Array[String]) -> void:
-	if lines == _lines:
+## [param rows], each [group, "key<TAB>what it does"] (Main.hint_rows): the lines laid out under their groups.
+func set_rows(rows: Array[Array]) -> void:
+	if rows == _rows:
 		return
-	_lines = lines.duplicate()
+	_rows = rows.duplicate(true)
+	_lines.clear()
+	for row: Array in _rows:
+		_lines.append(str(row[1]))
+	if not _columns.is_empty():
+		_fill()
+
+
+func _fill() -> void:
 	for column in _columns:
 		for child in column.get_children():
 			column.remove_child(child)
 			child.queue_free()
-	var half := ceili(lines.size() / 2.0)
-	for i in lines.size():
-		var line := lines[i]
-		var row := RichTextLabel.new()
-		row.bbcode_enabled = true
-		row.fit_content = true
-		row.autowrap_mode = TextServer.AUTOWRAP_OFF
-		row.scroll_active = false
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var parts := line.split("\t", true, 1)
-		row.text = "[color=#%s]%s[/color]  %s" % [UiTheme.color("brass").to_html(true), parts[0], parts[1] if parts.size() > 1 else ""] \
-				if parts.size() > 1 else line
-		row.custom_minimum_size = Vector2(560, 0)
-		_columns[0 if i < half else 1].add_child(row)
+	for i in COLUMNS.size():
+		for group: String in COLUMNS[i]:
+			var lines: Array[String] = []
+			for row: Array in _rows:
+				if str(row[0]) == group:
+					lines.append(str(row[1]))
+			if lines.is_empty():
+				continue
+			_columns[i].add_child(_group(group, lines))
 	reset_size()
 
 
+## One group: its name in the Subhead, then its lines in two columns of a grid (the caps, the words).
+func _group(group: String, lines: Array[String]) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.theme_type_variation = &"Stack"
+	var name := Label.new()
+	name.theme_type_variation = &"Subhead"
+	name.text = group
+	box.add_child(name)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.theme_type_variation = &"Squares"
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(grid)
+	for line in lines:
+		var parts := line.split("\t", true, 1)
+		var cap := UiKeyCap.new()
+		cap.set_key(parts[0])
+		cap.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		cap.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		grid.add_child(cap)
+		var words := Label.new()
+		words.theme_type_variation = &"HintWords"
+		words.text = parts[1] if parts.size() > 1 else ""
+		words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		words.custom_minimum_size = Vector2(WORDS_WIDTH, 0)
+		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(words)
+	return box
+
+
+## Each line "key<TAB>what" in the order shown (tests, the HUD's list).
 func lines() -> Array[String]:
 	return _lines.duplicate()
+
+
+## The groups shown, in the columns' reading order (tests).
+func groups_shown() -> Array[String]:
+	var out: Array[String] = []
+	for column in _columns:
+		for box in column.get_children():
+			out.append(((box as VBoxContainer).get_child(0) as Label).text)
+	return out
+
+
+## The lines a column holds, as "key<TAB>what" (tests).
+func column_lines(index: int) -> Array[String]:
+	var out: Array[String] = []
+	for box in _columns[index].get_children():
+		var grid := (box as VBoxContainer).get_child(1) as GridContainer
+		var kids := grid.get_children()
+		for i in range(0, kids.size(), 2):
+			out.append("%s\t%s" % [(kids[i] as UiKeyCap).key, (kids[i + 1] as Label).text])
+	return out
