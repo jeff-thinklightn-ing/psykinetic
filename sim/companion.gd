@@ -125,6 +125,26 @@ const RETREAT_KEEP_MARGIN := 1.0
 const RETREAT_TURN_BACK := 1.5
 ## This long after a fight without a word from her: a speaking moment.
 const SILENCE_TICKS := 100
+## What she saw of a fight just ended (TASK 97, Jeff's "pip made a comment about more kobolds in
+## town" after one digger outside it): one sentence in her Now for FIGHT_TOLD_TICKS after it (or
+## till the next fight). Who fought ("you and Player"), the creatures she saw in it
+## (kind_counted), where it began (fight_place).
+const FIGHT_SAW := "What you just saw: %s fought %s %s."
+const FIGHT_FELL_ONE := "It fell."
+const FIGHT_ALIVE_ONE := "It was still alive when the fight ended."
+const FIGHT_FELL_ALL := "All of them fell."
+const FIGHT_FELL_NONE := "None of them fell."
+const FIGHT_FELL_SOME := "%s of them fell."
+## The place a fight began: by the burrow of one fought there, then the town it is in, or the
+## town's way from it (never "in Umbrage" for a fight begun outside its bounds).
+const FIGHT_AT_BURROW := "at its burrow"
+const FIGHT_BY_BURROW := "by a burrow"
+const FIGHT_IN := "in %s"
+const FIGHT_OUTSIDE := "just outside %s, to the %s"
+const FIGHT_FROM := "%s %s of %s"
+const FIGHT_TOLD_TICKS := 2 * SILENCE_TICKS
+## A fought creature's burrow within this of where the fight began is where it was.
+const FIGHT_BURROW_NEAR := 6
 ## Her player's words become a standing instruction only when her voice,
 ## reading them, answers with a stance ([STANCE: ...]): it stands for
 ## INSTRUCTION_TICKS or until another, and for INSTRUCTION_LOCK_TICKS after
@@ -1182,6 +1202,16 @@ var _exchange: Array[Dictionary] = []
 var _was_in_fight := false
 var _fight_ended_tick := -100000
 var _silence_due := false
+## The fight now or last (TASK 97): the hostiles she saw within COMBAT_RANGE of her or her player
+## in it (instance id: kind), those of them that fell, those by their own burrow, where it began
+## and whether her player was in it; its sentence (fight_saw_words) after it, told till the tick.
+var _fight_foes: Dictionary[int, String] = {}
+var _fight_fell: Dictionary[int, bool] = {}
+var _fight_burrowed: Dictionary[int, bool] = {}
+var _fight_cell := NONE
+var _fight_with_keeper := false
+var _fight_told := ""
+var _fight_told_until := -1
 ## For the run summary: when she joined, who fell near her ({word: a
 ## monster's kind or an ally's name, monster}).
 var _joined_tick := -1
@@ -3560,6 +3590,8 @@ func note_death(who: String, her_player := false, entity: GridEntity = null, by:
 	var first := monster and not _kinds_fallen.has(kind_of(entity))
 	if monster:
 		_kinds_fallen[kind_of(entity)] = true
+		if _fight_foes.has(entity.get_instance_id()):
+			_fight_fell[entity.get_instance_id()] = true  # TASK 97: one she fought, fallen.
 	# One her player brought down is worth a word on the kill (228 amended).
 	var theirs := monster and by != null and by == keeper and _alive(keeper)
 	var speak := not monster or big or first or theirs
@@ -3975,6 +4007,10 @@ func _watch() -> void:
 		_adjacent_before[id] = true
 	_seen = now
 	var fight := in_fight()
+	if fight and not _was_in_fight:
+		_fight_begin()
+	if fight:
+		_fight_note_foes()
 	var new_kind := ""
 	var threats: Array[String] = []
 	var arrivals: Array[String] = []
@@ -4035,6 +4071,9 @@ func _watch() -> void:
 		_fight_ended_tick = World.tick
 		_silence_due = true
 		_adjacent_before.clear()
+		# What she saw of it, in her Now for the asks after it (TASK 97), this tick's first.
+		_fight_told = fight_saw_words()
+		_fight_told_until = World.tick + FIGHT_TOLD_TICKS
 	_was_in_fight = fight
 	# The stance model only in a fight (or danger, which is closer still);
 	# calm, she guards (_calm).
@@ -4597,9 +4636,94 @@ func _take_deaths(fight_over: bool) -> Array[String]:
 		if death["speak"]:
 			spoken.append("%s died, brought down by %s." % [death["who"], by] if not by.is_empty() else "%s died." % death["who"])
 	if spoken.is_empty() and any_monster and fight_over:
-		spoken.append("%s died, the last of them." % _deaths.back()["who"])
+		# "The last of them" only when there were more (TASK 97: a fight of one is told as one).
+		spoken.append(("%s died, the last of them." if _fight_foes.size() > 1 else "%s died.") % _deaths.back()["who"])
 	_deaths.clear()
 	return spoken
+
+
+## A fight begins (TASK 97): what she saw of the last is let go; where it begins (her player's cell
+## when with her) and whether her player is in it are kept for its sentence.
+func _fight_begin() -> void:
+	_fight_foes.clear()
+	_fight_fell.clear()
+	_fight_burrowed.clear()
+	_fight_told = ""
+	_fight_told_until = -1
+	_fight_cell = _where_cell()
+	_fight_with_keeper = _alive(keeper) and keeper.zone == zone
+
+
+## Each tick of a fight (TASK 97): the hostiles she sees within COMBAT_RANGE of her or her player are
+## those she fought; one whose burrow is by where the fight began fought there.
+func _fight_note_foes() -> void:
+	var player_here := _alive(keeper)
+	for entity in World.get_entities():
+		if not _hostile(entity) or _fight_foes.has(entity.get_instance_id()) or not senses.sees(entity):
+			continue
+		if World.distance(tile, entity.tile) > COMBAT_RANGE and not (player_here and World.distance(keeper.tile, entity.tile) <= COMBAT_RANGE):
+			continue
+		_fight_foes[entity.get_instance_id()] = kind_of(entity)
+		var burrow := (entity as Monster).burrow_cell()
+		if burrow != Monster.NO_TILE and _fight_cell != NONE and World.distance(burrow, _fight_cell) <= FIGHT_BURROW_NEAR:
+			_fight_burrowed[entity.get_instance_id()] = true
+
+
+## The fight just ended, as she saw it (TASK 97): "What you just saw: you and Player fought a kobold
+## digger at its burrow, a short walk west of Umbrage. It fell."
+## "" when she saw no one in it.
+func fight_saw_words() -> String:
+	if _fight_foes.is_empty():
+		return ""
+	var kinds: Array[String] = []
+	var counts: Dictionary[String, int] = {}
+	for id: int in _fight_foes:
+		var kind := _fight_foes[id]
+		if not counts.has(kind):
+			kinds.append(kind)
+		counts[kind] = counts.get(kind, 0) + 1
+	var listed: Array[String] = []
+	for kind in kinds:
+		listed.append(kind_counted(kind, counts[kind]))
+	var total := _fight_foes.size()
+	var burrow := "" if _fight_burrowed.is_empty() else FIGHT_AT_BURROW if total == 1 else FIGHT_BY_BURROW
+	var who := "you and %s" % keeper_name() if _fight_with_keeper else "you"
+	var told: Array[String] = [FIGHT_SAW % [who, _listed(listed), fight_place(zone, _fight_cell, burrow)]]
+	var fell := _fight_fell.size()
+	if total == 1:
+		told.append(FIGHT_FELL_ONE if fell == 1 else FIGHT_ALIVE_ONE)
+	else:
+		const NUMBERS: Array[String] = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"]
+		told.append(FIGHT_FELL_ALL if fell == total else FIGHT_FELL_NONE if fell == 0
+			else FIGHT_FELL_SOME % NUMBERS[mini(fell, NUMBERS.size() - 1)])
+	return " ".join(told)
+
+
+## Where a fight at [param cell] of [param zone_name] was, by what is there (TASK 97): [param burrow]
+## first when given ("at its burrow"), then in a town ("in Umbrage") only when the cell is in its
+## bounds, else the nearest town's way ("a short walk west of Umbrage", "just outside Umbrage, to the
+## west"), else the level ("in the Wilds"). The town by its room as here_in finds it, no found place.
+static func fight_place(zone_name: String, cell: Vector2i, burrow := "") -> String:
+	var level := _where_level(zone_name)
+	var towns: Array = level.get("towns", [])
+	var name := Level.where_name(level, cell)
+	if name.is_empty():
+		name = place_name(zone_name)
+	var where := ""
+	if towns.is_empty():
+		var own := str(level.get("display_name", ""))
+		where = FIGHT_IN % _here_mid(own if not own.is_empty() else place_name(zone_name))
+	elif name in towns:
+		where = FIGHT_IN % name
+	else:
+		var near := _here_nearest(zone_name, level, cell, true, Callable())
+		if near.is_empty():
+			where = FIGHT_IN % _here_mid(name)
+		else:
+			var way := World.compass(Vector2(cell - (near["at"] as Vector2i)))
+			where = FIGHT_OUTSIDE % [near["name"], way] if int(near["far"]) <= HERE_BY \
+				else FIGHT_FROM % [here_far(int(near["far"])), way, near["name"]]
+	return where if burrow.is_empty() else "%s, %s" % [burrow, where]
 
 
 ## Takes what her senses heard since last tick: a noise she cannot see
@@ -6190,6 +6314,8 @@ func voice_messages(asked := false, heard := "") -> Array[Dictionary]:
 			place_ask = str(brief["ask"])
 			_place_sight = str(brief.get("sight", ""))
 	now.append(doing())
+	if not _fight_told.is_empty() and World.tick <= _fight_told_until and not _was_in_fight:
+		now.append(_fight_told)  # TASK 97: the fight just ended, as she saw it (no rule: naming "others" drew them, the model read).
 	if not works_as.is_empty():
 		now.append("While %s is away you stay in this town and work as its %s." % [who, works_as])
 	var heard_now := heard_words()

@@ -228,6 +228,7 @@ func _second_half() -> void:
 	_test_drinks_a_remedy()
 	_test_lead_to_near_water()  # Loads the wilds and back.
 	_test_dig_heard()  # Loads the wilds and back (950).
+	_test_fight_saw()  # Loads the wilds and back (TASK 97).
 	_test_return_cell_his_side()  # Loads the wilds and back.
 	_test_fight_leash()  # Loads the wilds and back.
 	_test_paced_past_game()  # Loads the wilds and back.
@@ -1327,8 +1328,9 @@ func _test_quiet_after_minor() -> void:
 	World.damage(imp, 999)
 	for i in Companion.SILENCE_TICKS + 5:
 		World.step()
-	_check(mind.triggers("voice").size() == 1 and "the last of them" in mind.triggers("voice")[0],
-			"one imp, not the first: only the last of the fight is asked (%s)" % [mind.triggers("voice")])
+	# A fight of one is told as one, not "the last of them" (803 amended (20)).
+	_check(mind.triggers("voice").size() == 1 and mind.triggers("voice")[0].ends_with(" died.") and not "the last of them" in mind.triggers("voice")[0],
+			"one imp, not the first: only the last of the fight is asked, as one (%s)" % [mind.triggers("voice")])
 	_check(not "The fight is over, and you have said nothing since." in mind.triggers("voice"), "and nothing after it")
 	mind.clear()
 	pet._kinds_seen.erase("imp")
@@ -3269,6 +3271,102 @@ func _test_ore_want() -> void:
 	pet.want_glad_says = ""  # 803 amended (15): nor her fixed line carried to what follows.
 	_main._set_want_words(record)
 	FirstSteps.forced = forced_was
+	_main.load_map(was)
+
+
+func _test_fight_saw() -> void:
+	print("\n== after a fight, what she saw of it in her Now and where it began (TASK 97: 'more kobolds in town') ==")
+	var was := String(World.zone.name)
+	if not _main.load_map("wilds"):
+		_check(false, "the wilds load")
+		return
+	var owner := _player()
+	var pet := _companion()
+	if owner == null or pet == null or not pet.spawned or pet.zone != "wilds":
+		_check(false, "a player and her companion in the wilds (%s, %s)" % [owner, pet])
+		_main.load_map(was)
+		return
+	_kill_monsters()
+	var who := pet.keeper_name()
+	# Where a fight began: the nearer den (156,216) and the far one (121,196) are outside Umbrage's
+	# bounds (x 165..235), so never "in Umbrage"; a cell inside them is.
+	_check(Companion.fight_place("wilds", Vector2i(156, 216)) == "a short walk west of Umbrage",
+		"by the nearer den: a short walk west of Umbrage (%s)" % Companion.fight_place("wilds", Vector2i(156, 216)))
+	_check(Companion.fight_place("wilds", Vector2i(121, 196)) == "a fair walk west of Umbrage",
+		"by the far den: a fair walk west of Umbrage (%s)" % Companion.fight_place("wilds", Vector2i(121, 196)))
+	_check(Companion.fight_place("wilds", Vector2i(162, 216)) == "just outside Umbrage, to the west",
+		"three cells off its edge: just outside it (%s)" % Companion.fight_place("wilds", Vector2i(162, 216)))
+	_check(Companion.fight_place("wilds", Vector2i(166, 216)) == "in Umbrage", "inside its bounds: in Umbrage (%s)" % Companion.fight_place("wilds", Vector2i(166, 216)))
+	_check(Companion.fight_place("wilds", Vector2i(156, 216), Companion.FIGHT_AT_BURROW) == "at its burrow, a short walk west of Umbrage",
+		"its burrow first (%s)" % Companion.fight_place("wilds", Vector2i(156, 216), Companion.FIGHT_AT_BURROW))
+	# A fight of one imp (a kind that stays) by the nearer den's cell, from its first tick to its end.
+	var stand: Vector2i = _main._nearest_free(Vector2i(156, 216))
+	_put(owner, stand)
+	_put(pet, _main._nearest_free(stand + Vector2i(1, 0)))
+	var imp := _spawn_imp(_main._nearest_free(stand + Vector2i(-2, 0)))
+	imp.acts = false
+	pet._was_in_fight = false
+	pet._watch()
+	var place := Companion.fight_place("wilds", stand)
+	_check(pet.in_fight() and pet._fight_foes.size() == 1 and pet._fight_foes.values().has("imp") and pet._fight_burrowed.is_empty()
+		and pet._fight_cell == stand and pet._fight_with_keeper,
+		"its first tick: the imp she fought, where it began, her player in it (%s, %s, %s)" % [pet._fight_foes, pet._fight_cell, stand])
+	_check(pet._fight_told.is_empty() and "What you just saw:" not in pet.voice_prompt("test"), "in the fight: nothing of it told yet")
+	imp.struck_by = owner
+	World.damage(imp, 999)
+	_check(pet._fight_fell.size() == 1, "the imp fell (%s)" % pet._fight_fell)
+	var spoken := pet._take_deaths(true)
+	_check(spoken.size() == 1 and not spoken[0].contains("the last of them"), "a fight of one: never 'the last of them' (%s)" % [spoken])
+	pet._watch()
+	var told := "%s %s" % [Companion.FIGHT_SAW % ["you and %s" % who, "an imp", place], Companion.FIGHT_FELL_ONE]
+	_check(not pet.in_fight() and pet._fight_told == told, "its end: what she saw (%s)" % pet._fight_told)
+	var prompt := pet.voice_prompt("test")
+	_check(told in prompt.get_slice("\n\nNow: ", 1).get_slice("\n\n", 0), "in her Now")
+	_check("in Umbrage" not in told and "a short walk west of Umbrage" in told, "begun outside the town: never in it")
+	pet._fight_told_until = World.tick - 1
+	_check("What you just saw:" not in pet.voice_prompt("test"), "past its time: gone from her Now")
+	# A fight that ends with its one creature alive (it, or they, moved off): still alive, never "got away".
+	var other := _spawn_imp(_main._nearest_free(stand + Vector2i(-2, 1)))
+	other.acts = false
+	pet._watch()
+	_check(pet.in_fight() and pet._fight_foes.size() == 1 and pet._fight_told.is_empty(), "a new fight: the last one's told no more (%s)" % pet._fight_foes)
+	_put(other, _main._nearest_free(stand + Vector2i(-Companion.COMBAT_RANGE - 8, 0)))
+	pet._watch()
+	_check(not pet.in_fight() and pet._fight_told == "%s %s" % [Companion.FIGHT_SAW % ["you and %s" % who, "an imp", place],
+		Companion.FIGHT_ALIVE_ONE], "it alive at the end: still alive (%s)" % pet._fight_told)
+	World.damage(other, 999)
+	# A creature with a burrow (the digger's kind, kept in monsters.json) fought by it: at its burrow.
+	var dig_at: Vector2i = _main._nearest_free(stand + Vector2i(-2, 0))
+	var digger := _spawn_imp(dig_at)
+	digger.acts = false
+	digger.spawn_spec["kind"] = Monster.DIGGER_KIND
+	digger.spawn_spec.erase("idle")
+	digger.spawn_spec["home"] = dig_at
+	pet._fight_begin()
+	pet._fight_note_foes()
+	_check(pet._fight_burrowed.size() == 1 and pet.fight_saw_words().begins_with(Companion.FIGHT_SAW.get_slice("%s", 0) + "you and %s fought a kobold digger %s"
+		% [who, Companion.fight_place("wilds", stand, Companion.FIGHT_AT_BURROW)]), "by its own burrow: at its burrow (%s)" % pet.fight_saw_words())
+	World.damage(digger, 999)
+	# Two fought, one fell, one still alive: counted, and "the last of them" kept for more than one.
+	pet._fight_foes.clear()
+	pet._fight_foes[1] = "digger"
+	pet._fight_foes[2] = "imp"
+	pet._fight_fell.clear()
+	pet._fight_fell[1] = true
+	pet._fight_burrowed.clear()
+	var two := pet.fight_saw_words()
+	_check(two == "%s %s" % [Companion.FIGHT_SAW % ["you and %s" % who, "a kobold digger and an imp", Companion.fight_place("wilds", stand)],
+		Companion.FIGHT_FELL_SOME % "One"], "two of two kinds, one fallen (%s)" % two)
+	pet._deaths.clear()
+	pet._deaths.append({"who": "Imp", "told": "The imp", "speak": false, "monster": true, "by": ""})
+	var last := pet._take_deaths(true)
+	_check(last.size() == 1 and last[0] == "Imp died, the last of them.", "more than one: the last of them (%s)" % [last])
+	pet._fight_foes.clear()
+	_check(pet.fight_saw_words().is_empty(), "no one seen in it: nothing told")
+	pet._fight_fell.clear()
+	pet._fight_told = ""
+	pet._fight_told_until = -1
+	_kill_monsters()
 	_main.load_map(was)
 
 

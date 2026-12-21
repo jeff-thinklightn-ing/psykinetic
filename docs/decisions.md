@@ -52156,6 +52156,39 @@ past the chain the glad line came minutes after her last line. A voiced mind's g
   test world's hour. Server only: her Now and words; protocol unchanged; no levels/ file; no class_name; no bullet
   (the switch-on's, with a joined watch of the counter itself).
 
+803 amended (20) (companions, the script's label; the coordinator's TASK 97, from Jeff's report on v0.1.265: after
+  the kobold digger west of Umbrage, "pip made a comment about more kobolds in town"). No written line of hers says
+  that: her voice did. Her prompt after a fight held its narration ("The kobold digger fell."), her here line and, while
+  it was in sight, the kobolds' fact "…when others of its kind are with it"; nothing said what she had seen of the
+  fight. At the nearer den (156, 216) her here line reads "You are in the Wilds; Umbrage lies a short walk to the
+  east." (the town's bounds begin at x 165), so "in town" came from a fight carried into the town's bounds or from the
+  model alone: not isolated. Now each fight is kept as she sees it: from its first tick (in_fight) its place (her
+  player's cell when with her, else hers) and whether her player is in it (_fight_begin); each tick the hostiles she
+  sees within COMBAT_RANGE of her or her player (_fight_note_foes), and one whose own burrow (Monster.burrow_cell) is
+  within FIGHT_BURROW_NEAR of where it began; those of them that fall (note_death). At its end one sentence
+  (fight_saw_words, voice's words) goes into her Now for FIGHT_TOLD_TICKS or till the next fight: FIGHT_SAW "What you
+  just saw: %s fought %s %s." (who: "you and <her player>" or "you"; the creatures counted, kind_counted; the place),
+  then how it ended (FIGHT_FELL_ONE "It fell.", FIGHT_ALIVE_ONE "It was still alive when the fight ended.", whoever
+  moved off: voice's, in place of "It got away"; FIGHT_FELL_ALL, FIGHT_FELL_NONE, FIGHT_FELL_SOME). Nothing is said
+  of what she did not see: a rule against speaking of "others of their kind" and "It was the only one you saw." each
+  named the absence, and both were dropped. Read on qwen3:14b on this PC (indicative: the repo names no model), 12
+  replies a side in four fights, main and this take could not be told apart (lines saying others were here or about:
+  7 against 6), and the reported line came in none of 144 replies, so its cause is not isolated
+  (C:/dev/review/companions/task97/model_read.txt). The take lands because every word she is handed is true, not on
+  the read (the coordinator's ruling). The place (fight_place) is where the fight began, by what is there: "at its
+  burrow" (one creature by its own burrow; "by a burrow" for more), then "in Umbrage" only inside a town's bounds (or
+  a level with no town, by its name), else the nearest town's way by here_in's words: "just outside Umbrage, to the
+  west" within HERE_BY, "a short walk west of Umbrage" past it; never "in Umbrage" for a fight begun outside. Her
+  voice ask's trigger, kept in the mind log, read "<who> died, the last of them." of a lone foe: it is "<who> died."
+  for a fight of one. The first fight's switch and the
+  kobolds' facts are not here (maps' TASK 108 takes the diggers out and sets the switch off in one commit; lore's
+  patch changes the facts). companion_test _test_fight_saw (the wilds): fight_place at both dens, just outside the
+  town, inside it and by a burrow; a fight of one imp by the nearer den from its first tick (her player in it, nothing
+  told yet) to its end (fell, never "the last of them", the sentence in her Now, gone past its time); one
+  ending with the imp alive; a digger kind by its own burrow; two of two kinds with one fallen; none seen;
+  _test_quiet_after_minor's one imp now asks "<who> died.". Server
+  only: her Now; protocol unchanged; no levels/ file; no class_name; no bullet (nothing watched to claim).
+
 ## 804. Gains: what the player gains, shown as it happens
 
 ui's, the coordinator's design (approved 2026-11-04, Jeff: "the player needs to learn early

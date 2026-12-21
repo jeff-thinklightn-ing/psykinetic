@@ -48,13 +48,22 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3233)
+## Lines in the code (3243)
 
-### companions (Pip, Wren, Nix) (746)
+### companions (Pip, Wren, Nix) (756)
 
 | | Line | Where |
 |---|---|---|
 |  | There's no room for me to move. | `sim/companion.gd` NO_ROOM_LINE |
+|  | What you just saw: %s fought %s %s. | `sim/companion.gd` FIGHT_SAW |
+|  | It was still alive when the fight ended. | `sim/companion.gd` FIGHT_ALIVE_ONE |
+|  | All of them fell. | `sim/companion.gd` FIGHT_FELL_ALL |
+|  | None of them fell. | `sim/companion.gd` FIGHT_FELL_NONE |
+|  | %s of them fell. | `sim/companion.gd` FIGHT_FELL_SOME |
+|  | at its burrow | `sim/companion.gd` FIGHT_AT_BURROW |
+|  | by a burrow | `sim/companion.gd` FIGHT_BY_BURROW |
+|  | just outside %s, to the %s | `sim/companion.gd` FIGHT_OUTSIDE |
+|  | %s %s of %s | `sim/companion.gd` FIGHT_FROM |
 |  | \\b(don'?t\|do not\|no need to\|never\|can'?t\|cannot\|won'?t\|not)\\s+(\\w+\\s+)?$ | `sim/companion.gd` ORDER_NOT |
 |  | \\b(bandage (me\|yourself\|you\|us\|him\|her\|them\|my\|your\|our\|it\|those\|these\|that\|this\|the)\\b\|bandage up\|patch (me\|yourself\|you\|us\|him\|her\|them) up\|dress (\\w+ )?wounds?\|heal (me\|yourself\|up\|us)\|tend (to )?(your\|my\|our\|the) wounds?\|first aid\|stop (the\|your\|my) bleeding\|see to (your\|my) wounds?) | `sim/companion.gd` ORDER_BANDAGE |
 |  | \\b(follow (me\|us\|along)\|come (on\|here\|with me\|along\|back\|over)\|with me\|let'?s (go\|move)\|stay (close\|with me\|near\|by me)\|keep up\|catch up\|this way\|on me\|heel\|move out)\\b | `sim/companion.gd` ORDER_FOLLOW |
@@ -439,6 +448,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s brought down %s. | `sim/companion.gd` _take_deaths() |
 |  | %s died, brought down by %s. | `sim/companion.gd` _take_deaths() |
 |  | %s died, the last of them. | `sim/companion.gd` _take_deaths() |
+|  | you and %s | `sim/companion.gd` fight_saw_words() |
 |  | You hear a wolf howl, %s | `sim/companion.gd` _take_noises() |
 |  | You hear %s %s, out of sight. | `sim/companion.gd` _take_noises() |
 |  | %s, and it is night, when wolves are bold and hunt people. Warn %s. | `sim/companion.gd` _warn_wolves() |
