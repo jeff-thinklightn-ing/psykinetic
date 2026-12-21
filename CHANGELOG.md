@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Every woman you meet, and you if you play one, has a face with eyes, a nose, lips, brows and ears, with hair, hoods and hats fitted to the head (910).
 - Towns: in Umbrage, the hunter works by the cook shed's woodpile through the day, kneeling there now and then to dress game, and you hear the knife at work (853 amended (24)).
 - The Wilds: as you lift the loose floorboard at the old farmstead, you hear it creak (988 amended (1)).
 - At the cairn in the hills, as you shift the stones heaped against it, you hear them grind (988 amended (1)).

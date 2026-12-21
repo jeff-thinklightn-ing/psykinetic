@@ -53,6 +53,13 @@ PEOPLE = "human"
 ## A person's surface smooth-shaded, an edge whose faces turn more than this (degrees) kept sharp
 ## (419 amended; --sharp-angle for a trial).
 SHARP_ANGLE = 65.0
+## A person's head (decision 910): "rings" for the lofted head and its stuck-on face pieces as they were,
+## or a pick of tools/head_build.py's STYLES ("A" plain planes, "B" in the goblin's hand), built the goblin's
+## way with its own sharp edges, or file:<path> for a head made by hand (_file_head; the woman's, head_f.json)
+## (--head A|B|rings|file:<path>).
+HEAD = "rings"
+## The person's height (set by main): the head's build is drawn at it (head_build's scale).
+HEIGHT = 1.75
 
 
 def per(human, orc=None, kobold=None):
@@ -481,6 +488,67 @@ def write_hairline(mesh, rings: list, hairline) -> None:
 		layer.data[loop.index].uv = (at[loop.vertex_index], 0.0)
 
 
+class MeshPart(Part):
+	"""A part built whole elsewhere (tools/head_build.py's head): its vertices and faces as given, a
+	region per face from [regions] (indices into [region_names]), and [sharp] edges (vertex index pairs)
+	kept sharp through assemble's smooth shading. One rigid bone; never densified."""
+
+	def __init__(self, name: str, region_names: tuple, verts: list, faces: list, regions: list, sharp: set,
+			rigid: str):
+		super().__init__(name, region_names[0], rigid=rigid)
+		self.region_names = region_names
+		self.verts = [v.copy() for v in verts]
+		self.faces = faces
+		self.face_regions = regions
+		self.sharp = sharp
+		self.sparse = True
+
+	def grow_about(self, centre: Vector, k: float) -> None:
+		self.verts = [centre + (q - centre) * k for q in self.verts]
+
+	def mesh(self, J: dict, cap_start: bool = True, cap_end: bool = True):
+		mesh = bpy.data.meshes.new(self.name)
+		mesh.from_pydata(self.verts, [], self.faces)
+		mesh.validate()
+		for poly, r in zip(mesh.polygons, self.face_regions):
+			poly.material_index = r
+		write_hairline(mesh, [], None)  # Both UV layers, no root (a head is no cap; without them the join filled UV2 with v 1).
+		# Its sharp edges carried as an edge attribute through the join (assemble sets them after its
+		# sharp-by-angle pass, which overwrites the edges' own flag).
+		keep = mesh.attributes.new(KEEP_SHARP, "BOOLEAN", "EDGE")
+		built = mesh.attributes.new(BUILT_EDGE, "BOOLEAN", "EDGE")
+		for e in mesh.edges:
+			a, b = e.vertices
+			keep.data[e.index].value = (min(a, b), max(a, b)) in self.sharp
+			built.data[e.index].value = True
+		obj = bpy.data.objects.new(self.name, mesh)
+		bpy.context.scene.collection.objects.link(obj)
+		obj["regions"] = list(self.region_names)
+		obj["region"] = self.region
+		obj.vertex_groups.new(name=self.rigid).add(list(range(len(self.verts))), 1.0, "REPLACE")
+		return obj
+
+
+## The edge attributes a MeshPart's edges ride in until assemble sets their sharpness: which are sharp, and
+## which are a MeshPart's at all (its own sharps alone, never the angle's).
+KEEP_SHARP = "keep_sharp"
+BUILT_EDGE = "built_edge"
+
+
+def keep_built_sharps(mesh) -> None:
+	"""A MeshPart's edges sharp by its own list alone (set_sharp_from_angle has just marked every edge by
+	its angle), then the two carrying attributes removed so nothing exports them."""
+	keep, built = mesh.attributes.get(KEEP_SHARP), mesh.attributes.get(BUILT_EDGE)
+	if keep is None or built is None:
+		return
+	sharp = mesh.attributes.get("sharp_edge") or mesh.attributes.new("sharp_edge", "BOOLEAN", "EDGE")
+	for i in range(len(mesh.edges)):
+		if built.data[i].value:
+			sharp.data[i].value = keep.data[i].value
+	mesh.attributes.remove(mesh.attributes[KEEP_SHARP])
+	mesh.attributes.remove(mesh.attributes[BUILT_EDGE])
+
+
 ## How sharply weights fall off with distance from a bone: higher, crisper joints.
 FALLOFF = 4.0
 
@@ -881,10 +949,255 @@ def head(J: dict) -> Part:
 	face) pushed and pulled into planes: a chin, the mouth's line, a nose, cheekbones, brows,
 	the forehead. Proportions off the concept: 0.24 m jaw to crown (without hair), 0.15
 	across, 0.20 front to back."""
+	if PEOPLE == "human" and HEAD != "rings":
+		return built_head(J)
 	p = Part("Head", "Skin", rigid="Head")
 	for r in head_rings(J):
 		p.add(r)
 	return p
+
+
+## head_build's regions by index (its faces' 0, 1, 2).
+HEAD_REGIONS = ("Skin", "Hair", "Belt", "Bone")  # Bone: a hand-made head's eye whites.
+
+
+def _built(J: dict) -> dict:
+	import head_build
+	keys = {"jaw": (m("jaw") - 1.0) / 0.2, "nose": m("nose"), "brow": m("brow"), "cheeks": m("cheeks"), "eyes": m("eyes")}
+	if HEAD.startswith("file:"):
+		return _file_head(J, keys)
+	sex = "female" if female() else "male"
+	return head_build.Head(J["Head"], sex, HEAD, BUILD_HEIGHT / HEIGHT).build(keys)
+
+
+## A head made by hand in Blender (TASK 103: art-kit's A head worked by hand; the blend and its edit list in
+## C:/dev/review/t103_heads/blender/), kept as data: --head file:<path from the repository's root>, a JSON written by
+## Blender from the blend (export_head.py beside it): each vertex's offset from the Head bone in the finished figure's
+## metres, the same per face key at full (jaw, nose, brow, cheeks, eyes), the faces with their regions by name
+## (HEAD_REGIONS), its held edges (all else shades smooth) and the shell's length (the nose, the ears and the eyes' irises
+## and lids after it). Nothing here reshapes it: the keys are summed as Blender sums them.
+_HEAD_FILES: dict = {}
+
+
+def _file_head(J: dict, keys: dict) -> dict:
+	import json
+	path = HEAD[len("file:"):]
+	if path not in _HEAD_FILES:
+		full = path if os.path.isabs(path) else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", path)
+		with open(full, encoding="utf-8") as f:
+			_HEAD_FILES[path] = json.load(f)
+	d = _HEAD_FILES[path]
+	scale = BUILD_HEIGHT / HEIGHT  # Its metres are the finished figure's; the body is built at BUILD_HEIGHT.
+	bone = J["Head"]
+	verts = []
+	for i, b in enumerate(d["basis"]):
+		q = Vector(b)
+		for k, w in keys.items():
+			if w and k in d["keys"]:
+				q = q + (Vector(d["keys"][k][i]) - Vector(b)) * w
+		verts.append(bone + q * scale)
+	return {"verts": verts, "faces": [tuple(f) for f in d["faces"]], "regions": [HEAD_REGIONS.index(r) for r in d["regions"]],
+		"sharp": {tuple(e) for e in d["sharp"]}, "shell": d["shell"]}
+
+
+def built_head(J: dict) -> "MeshPart":
+	"""A person's head by tools/head_build.py (HEAD's pick): its face keys from MORPH (the jaw's key,
+	1.2 at full, made 0..1), drawn at the person's height though built at BUILD_HEIGHT."""
+	built = _built(J)
+	return MeshPart("Head", HEAD_REGIONS, built["verts"], built["faces"], built["regions"], built["sharp"], rigid="Head")
+
+
+def refit_to_built_head(parts: list, J: dict) -> None:
+	"""Every point of a head-worn part (hair, beards, hood, hats, caps, helms: rigid on the Head, or the Head
+	among its bones) kept as far out from the built head as it was from the lofted head it was made over
+	(head_rings, the same MORPH). Along the ray from the head's middle through the point, each head's surface
+	is found by a ray cast against its shell (the nose and the ears apart), so the crown and the jaw are met
+	square. Heights go by the two heads' heights (the woman's built head is lower). Below the jaw (a hood's
+	cowl, a cloak's collar) the move fades out, so what lies on the shoulders stays."""
+	from mathutils.bvhtree import BVHTree
+	built = _built(J)
+	shell = built["shell"]
+	new_faces = [f for f in built["faces"] if max(f) < shell]
+	new_tree = BVHTree.FromPolygons(built["verts"][:shell], new_faces)
+	old = Part("old_head", "Skin")
+	for r in head_rings(J):
+		old.add(r)
+	old_tree = _bvh([old])
+	bone = J["Head"]
+	top_rings = HEAD_Z[-1] - 0.015  # The lofted head's top over the bone (head_rings' base is 0.015 under it).
+	new_top = max(v.z for v in built["verts"][:shell]) - bone.z
+	tall = new_top / top_rings
+	MID = 0.11  # The head's middle over the bone, where the rays start.
+	old_mid = Vector((bone.x, bone.y + 0.012, bone.z + MID))
+	new_mid = Vector((bone.x, bone.y + 0.012, bone.z + MID * tall))
+
+	def reach(tree, at: Vector, way: Vector) -> float:
+		hit = tree.ray_cast(at, way, 0.6)
+		return -1.0 if hit[0] is None else (hit[0] - at).length
+
+	for p in parts:
+		if isinstance(p, MeshPart) or getattr(p, "fitted", False) or not (p.rigid == "Head" or "Head" in p.bones):
+			continue
+		for r in p.rings:
+			for k, q in enumerate(r):
+				h = q.z - bone.z
+				fade = min(1.0, max(0.0, (h + 0.06) / 0.04))  # Full from the jaw's underside up, none 6 cm under the bone.
+				if fade <= 0.0:
+					continue
+				rel = q - old_mid
+				if rel.length < 1e-6:
+					continue
+				way = rel.normalized()
+				was = reach(old_tree, old_mid, way)
+				now = reach(new_tree, new_mid, way)
+				dist = rel.length + (now - was if was > 0.0 and now > 0.0 else 0.0)
+				if now > 0.0 and fade >= 1.0:
+					# Never under the built head: the lofted head's back stood out through the hair cap
+					# (a bare patch over the long hair's fall, v0.1.215's stills), and a kept offset kept it.
+					dist = max(dist, now + REFIT_CLEAR)
+				moved = new_mid + way * dist
+				r[k] = q.lerp(moved, fade)
+
+
+## The least a refitted head-worn point stands off the built head's shell, along the ray from its middle.
+REFIT_CLEAR = 0.004
+
+
+## A built head's jaw line (head_build's chinb, jw1..jang), its height over the bone by the angle round.
+JAW_LINE = [(0.0, -0.002), (14.0, -0.004), (34.0, 0.012), (58.0, 0.018), (86.0, 0.024), (112.0, 0.030)]
+
+
+def _jaw_h(deg: float) -> float:
+	d = abs(deg)
+	for (d0, h0), (d1, h1) in zip(JAW_LINE, JAW_LINE[1:]):
+		if d <= d1:
+			return h0 + (h1 - h0) * (d - d0) / (d1 - d0)
+	return JAW_LINE[-1][1]
+
+
+## A built beard's row stands clear of the surface this far above and below it.
+BEARD_REACH = 0.007
+## The full beard's spade hangs this far under the chin's underside (about a third of the face's height).
+BEARD_HANG = 0.056
+## Its front leans forward of upright by this (degrees), so the tip stands forward of the chin, not on the throat.
+BEARD_LEAN = 15.0
+## Its depth front to back under the chin and at the tip (art-kit 11-14: a body in profile, a shadow under it).
+BEARD_DEPTH = (0.030, 0.015)
+
+
+def built_beard(J: dict, full: bool) -> list:
+	"""A beard over a built head (decision 910): ear to ear, its rows laid on the head's own surface by
+	ray casts from the head's middle (so it follows the jaw line, the chin and the lips as built), [out] a
+	finger's depth over them, a thin sheet: under the jaw and the chin's underside (the full beard a little
+	further, never to the chest), the jaw line, the mouth's corners, and the top: the sideburns, the cheeks
+	falling to the mouth, the moustache under the nose."""
+	from mathutils.bvhtree import BVHTree
+	import head_build
+	built = _built(J)
+	shell = built["shell"]
+	tree = BVHTree.FromPolygons(built["verts"][:shell], [f for f in built["faces"] if max(f) < shell])
+	bone = J["Head"]
+	sex = "female" if female() else "male"
+	head = head_build.Head(bone, sex, "A" if HEAD.startswith("file:") else HEAD, BUILD_HEIGHT / HEIGHT)  # A file head: A's marks.
+	keys = {"jaw": (m("jaw") - 1.0) / 0.2, "nose": m("nose"), "brow": m("brow"), "cheeks": m("cheeks"), "eyes": m("eyes")}
+	pk = dict(head.base)
+	for k, v in keys.items():
+		pk[k] = pk.get(k, 0.0) + v
+	scale = BUILD_HEIGHT / HEIGHT
+	mid = bone + Vector((0, 0.012, 0.11 * head.sc)) * scale
+	cols = [90.0 - 30.0 * i for i in range(7)]  # Ear (+X) round the front to ear, as head_rings' 0..6.
+	out = 0.012 if full else 0.008
+
+	def reach(deg: float, h: float, narrow: float):
+		aim = bone + (head.surface(deg, h, pk) - bone) * scale
+		aim = Vector((bone.x + (aim.x - bone.x) * narrow, aim.y, aim.z))
+		way = (aim - mid).normalized()
+		hit = tree.ray_cast(mid, way, 0.6)
+		return way, (hit[0] - mid).length if hit[0] is not None else (aim - mid).length
+
+	def on(deg: float, h: float, narrow: float = 1.0):
+		# Out past the highest of the surface just above and below too (the lips and the chin stand out of
+		# the rows between them), so the sheet never cuts into them.
+		way, d = reach(deg, h, narrow)
+		for dh in (-BEARD_REACH, BEARD_REACH):
+			w2, d2 = reach(deg, h + dh, narrow)
+			d = max(d, d2 * w2.dot(way))
+		return mid, way, d
+
+	# The beard below and round the mouth (art-kit 11-14: the mouth line and the lower lip left showing, so it
+	# reads as a face with a beard, not a muzzle): its top row the sideburn, the cheek, the mouth's corner and
+	# under the lower lip; a moustache apart over the upper lip, down to the corners.
+	mid_row = {90.0: 0.060, 60.0: 0.045, 30.0: 0.030, 0.0: 0.020}
+	top = {90.0: 0.100, 60.0: 0.064, 30.0: 0.040, 0.0: 0.026}
+	rows = [[(d, _jaw_h(d) - 0.014, 1.0) for d in cols], [(d, _jaw_h(d), 1.0) for d in cols],
+		[(d, 0.012, 1.0) for d in cols], [(d, mid_row[abs(d)], 1.0) for d in cols], [(d, top[abs(d)], 1.0) for d in cols]]
+
+	def sheet(row: list, depth: float) -> list:
+		front, back = [], []
+		for deg, h, narrow in row:
+			o, way, d = on(deg, h, narrow)
+			front.append(o + way * (d + depth))
+			back.append(o + way * (d - 0.004))
+		return front + list(reversed(back))
+
+	p = Part("Beard", "Hair", rigid="Head")
+	p.fitted = True  # Laid on the built head already: refit_to_built_head leaves it.
+	if full:
+		# The spade (art-kit): BEARD_HANG under the chin's underside, tapering to about the mouth's width, its
+		# front a little forward of the throat; a sheet on its own (nothing under it to lie on).
+		under = sheet(rows[0], out)
+		n = len(cols)
+		low_front = under[:n]
+		chin = low_front[3]
+		spade = []
+		lean = math.tan(math.radians(BEARD_LEAN))
+		for share, narrow in ((1.0, 0.30), (0.5, 0.65)):
+			drop = BEARD_HANG * share
+			depth = BEARD_DEPTH[0] + (BEARD_DEPTH[1] - BEARD_DEPTH[0]) * share  # Thick under the chin, less at the tip.
+			row_front = [Vector((bone.x + (q.x - bone.x) * narrow, chin.y - drop * lean, chin.z - drop)) for q in low_front]
+			spade.append(row_front + [q + Vector((0, depth, 0)) for q in reversed(row_front)])
+		for r in spade:
+			p.add(r)
+	for row in rows:
+		p.add(sheet(row, out))
+	# The moustache: over the upper lip from corner to corner (head_build's mc, at 17 degrees times the
+	# style's mouth), its ends down to meet the beard at the corners, under the nose at its top.
+	corner = 17.0 * head.style["mouth"]
+	m_cols = [corner * f for f in (1.35, 1.0, 0.5, 0.0, -0.5, -1.0, -1.35)]
+	low = {1.35: 0.036, 1.0: 0.040, 0.5: 0.0465, 0.0: 0.0475}
+	tash = Part("Moustache", "Hair", rigid="Head")
+	tash.fitted = True
+	for row in ([(d, low[round(abs(d) / corner, 2) if corner else 0.0], 1.0) for d in m_cols],
+			[(d, 0.056, 1.0) for d in m_cols]):
+		tash.add(sheet(row, out * 0.6))
+	return [p, tash]
+
+
+## A hood's face opening over a built head: its corners (head_rings' columns 2 and 4) at least this far round
+## from straight ahead, past the cheekbone (head_build's ck_out at 60 degrees), so the opening's side never
+## crosses the cheekbone's plane.
+HOOD_OPEN_DEG = 72.0
+
+
+def open_hood_over_built_head(parts: list, J: dict) -> None:
+	bone = J["Head"]
+	axis = Vector((bone.x, bone.y + 0.012))
+	for p in parts:
+		if p.name not in ("Hood", "Worn_Hood"):
+			continue
+		for r in p.rings:
+			if len(r) != 12:
+				continue
+			for i, side in ((2, 1.0), (4, -1.0)):
+				q = r[i]
+				if not (0.02 < q.z - bone.z < 0.17):
+					continue
+				dx, dy = q.x - axis.x, q.y - axis.y
+				dist = math.hypot(dx, dy)
+				deg = math.degrees(math.atan2(dx, -dy))
+				if side * deg < HOOD_OPEN_DEG:
+					t = math.radians(side * HOOD_OPEN_DEG)
+					r[i] = Vector((axis.x + dist * math.sin(t), axis.y - dist * math.cos(t), q.z))
 
 
 ## head_rings' heights (above the head bone, less 0.015): the jaw's underside, the chin,
@@ -1038,6 +1351,8 @@ def face(J: dict) -> list:
 	parts = []
 	if PEOPLE == "kobold":
 		return parts + kobold_face(J)
+	if PEOPLE == "human" and HEAD != "rings":
+		return parts  # The built head has its nose, eyes, brows, mouth and ears in its own surface.
 	nose = Part("Nose", "Skin", rigid="Head")
 	top, tip = at(0, -0.100 - 0.008 * m("brow"), 0.150), at(0, per(pick(-0.128, -0.124), -0.118) - 0.014 * m("nose"), 0.098 - 0.008 * m("nose"))
 	if PEOPLE == "orc":
@@ -1342,6 +1657,10 @@ def hair(J: dict, nape: bool) -> Part:
 		(0.200, 0.082, 0.106, 0.006), (0.230, 0.066, 0.091, 0.010), (0.254, 0.036, 0.054, 0.012)]
 	if nape:
 		rings = [(0.045, 0.062, 0.080, 0.030)] + rings
+	if PEOPLE == "human" and HEAD != "rings":
+		# A small last ring over the crown: the cap's flat end otherwise spans under a built head's dome,
+		# and the refit (REFIT_CLEAR) lifts only the rings' points.
+		rings = rings + [(0.262, 0.016, 0.024, 0.014)]
 	for z, w, d, yc in rings:
 		pts = ring(base + Vector((0, yc, z - 0.015)), X, FRONT, w * kw, d * kd, 12, 0.3)
 		# The hairline: the face's points (the front five) raised to the forehead, so the
@@ -1542,6 +1861,8 @@ def slab(points: list, axis: Vector, out: float, inside: float) -> list:
 def beard(J: dict, full: bool, long: bool = False) -> list:
 	"""A beard over the jaw, ear to ear: from under the jaw (short) or a hanging point below
 	the chin (full) up to the sideburns and the moustache, as the head's own rings, out."""
+	if PEOPLE == "human" and HEAD != "rings":
+		return built_beard(J, full)
 	p = Part("Beard", "Hair", rigid="Head")
 	rings = head_rings(J)
 	axis = J["Head"] + Vector((0, -0.004, 0))
@@ -2507,16 +2828,23 @@ def assemble(J: dict, which: str = "Body"):
 	else:
 		parts = WEARABLES[which](J)
 	# A kobold's head large for its body.
+	if which != "Body" and PEOPLE == "human" and HEAD != "rings":
+		refit_to_built_head(parts, J)  # Made over the lofted head; worn over the built one.
+		open_hood_over_built_head(parts, J)
 	grow = m("head") * per(1.0, 1.62, 1.55)
 	for p in parts:
 		if (p.rigid == "Head" or "Head" in p.bones) and grow != 1.0:
-			p.rings = [[J["Head"] + (q - J["Head"]) * grow for q in r] for r in p.rings]
+			if isinstance(p, MeshPart):
+				p.grow_about(J["Head"], grow)
+			else:
+				p.rings = [[J["Head"] + (q - J["Head"]) * grow for q in r] for r in p.rings]
 	objects = [p.mesh(J) for p in parts]
 	for obj in objects:
-		region = obj["region"]
-		if region not in _materials:
-			_materials[region] = bpy.data.materials.new(region)
-		obj.data.materials.append(_materials[region])
+		# A material a region (a MeshPart's several, its faces' indices into them, in order).
+		for region in (list(obj["regions"]) if "regions" in obj else [obj["region"]]):
+			if region not in _materials:
+				_materials[region] = bpy.data.materials.new(region)
+			obj.data.materials.append(_materials[region])
 	bpy.ops.object.select_all(action="DESELECT")
 	for obj in objects:
 		obj.select_set(True)
@@ -2542,6 +2870,7 @@ def assemble(J: dict, which: str = "Body"):
 		for poly in body.data.polygons:
 			poly.use_smooth = True
 		body.data.set_sharp_from_angle(angle=math.radians(SHARP_ANGLE))
+		keep_built_sharps(body.data)
 	else:
 		for poly in body.data.polygons:
 			poly.use_smooth = False
@@ -2558,13 +2887,20 @@ def main() -> None:
 	if SEX not in HEIGHTS:
 		raise SystemExit("--sex is male or female")
 	PEOPLE = a[a.index("--people") + 1] if "--people" in a else "human"
-	global SHARP_ANGLE
+	global SHARP_ANGLE, HEAD, HEIGHT
 	SHARP_ANGLE = float(a[a.index("--sharp-angle") + 1]) if "--sharp-angle" in a else SHARP_ANGLE
+	HEAD = a[a.index("--head") + 1] if "--head" in a else HEAD
+	if HEAD != "rings":
+		sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+		import head_build
+		if HEAD not in head_build.STYLES and not HEAD.startswith("file:"):
+			raise SystemExit("--head is rings or one of %s" % "/".join(head_build.STYLES))
 	if PEOPLE not in ("human", "orc", "kobold"):
 		raise SystemExit("--people is human, orc or kobold")
 	if PEOPLE != "human" and SEX != "male":
 		raise SystemExit("--sex is a human's (an orc's and a kobold's bodies are one)")
 	height = float(a[a.index("--height") + 1]) if "--height" in a else PEOPLE_HEIGHTS.get(PEOPLE, HEIGHTS[SEX])
+	HEIGHT = height
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	if PEOPLE == "human":
 		arm, J = skeleton(ual, BUILD_HEIGHT)
