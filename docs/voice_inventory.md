@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3244)
+## Lines in the code (3246)
 
 ### companions (Pip, Wren, Nix) (756)
 
@@ -1472,7 +1472,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (669)
+### other (sim) (671)
 
 | | Line | Where |
 |---|---|---|
@@ -1864,6 +1864,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | the %s stands, as it was built | `sim/towns.gd` seed_from() |
 |  | %s is a %s, as the map has it | `sim/towns.gd` _seeded_stage() |
 |  | the town's first stores | `sim/towns.gd` _found() |
+|  | the founding shelf | `sim/towns.gd` _found_shelf() |
+|  | the town's founding | `sim/towns.gd` _found_shelf() |
 |  | the first stores, for its people | `sim/towns.gd` _larder() |
 |  | the town's founding gold | `sim/towns.gd` _spread() |
 |  | its founding gold, %d, spread over %d residents | `sim/towns.gd` _spread() |
