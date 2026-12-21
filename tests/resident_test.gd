@@ -7341,6 +7341,29 @@ func _test_visible_work() -> void:
 		World.step()
 	_check(mara.tile == task["cell"] and mara.activity == "carry_log" and mara.facing == mara._toward(pile),
 		"at the pile, facing it, the log still on her shoulder (%s at %s, %s)" % [mara.activity, mara.tile, mara.facing])
+	# 992 (TASK 98), economy's set-down table (economy.json set_down: wood to the woodshed, beside its woodpile): a woodshed
+	# the town lays takes the log in place of the store's woodpile; before its door with no woodpile by it.
+	var shed_rect := Rect2i(_main._nearest_free((spot["cell"] + store["cell"]) / 2), Vector2i(2, 2))
+	var buildings: Array = _main._world_map.areas.get(World.zone.name, {}).get("buildings", [])
+	var shed := {"slot": "", "cell": shed_rect.position, "facing": Vector2i(0, 1), "rect": shed_rect, "blocks": [], "use": "woodshed", "town": STORE.get_slice("/", 1), "code": "shed"}
+	buildings.append(shed)
+	_main._site_spots.clear()
+	var shed_front: Vector2i = Level.front_cell(shed_rect, Vector2i(0, 1))
+	task = _main._task_for(mara)
+	_check(task.get("kind") == "carry_log" and task.get("face") == shed_rect.get_center()
+			and task.get("cell") == (shed_front if World.is_walkable(shed_front) else _main._nearest_free(shed_front)),
+		"a woodshed laid, no woodpile by it: the log carried to its door, facing it, not to the store's pile (%s, shed %s)" % [task, shed_rect])
+	var shed_pile: Vector2i = _main._nearest_free(shed_rect.end + Vector2i(1, 0))
+	_stand_prop(Main.WOODPILE, shed_pile)
+	_main._site_spots.clear()
+	task = _main._task_for(mara)
+	_check(task.get("kind") == "carry_log" and task.get("face") == shed_pile and World.distance(task.get("cell", Vector2i.ZERO), shed_pile) == 1,
+		"its woodpile stood beside it: the log set down beside that pile, facing it (%s, pile %s)" % [task, shed_pile])
+	_unstand_prop(shed_pile)
+	buildings.erase(shed)
+	_main._site_spots.clear()
+	task = _main._task_for(mara)
+	_check(task.get("kind") == "carry_log" and task.get("face") == pile, "the woodshed gone: to the store's woodpile again (%s)" % [task])
 	_unstand_prop(block)
 	_unstand_prop(pile)
 	_main._site_spots.clear()
@@ -7438,6 +7461,19 @@ func _test_field_work() -> void:
 	task = _main._task_for(mara)
 	_check(task.get("kind") == "carry_game" and bool(task.get("walking", false)) and World.distance(task.get("cell", spot["cell"]), store_cell) <= 1,
 		"with a catch: the game carried to the store (%s)" % [task])
+	# 992 (TASK 98), economy's set-down table (meat to the smokehouse): a smokehouse the town lays takes the game, before its door.
+	var smoke_rect := Rect2i(_main._nearest_free((spot["cell"] + store_cell) / 2), Vector2i(2, 2))
+	var laid: Array = _main._world_map.areas.get(World.zone.name, {}).get("buildings", [])
+	var smokehouse := {"slot": "", "cell": smoke_rect.position, "facing": Vector2i(0, 1), "rect": smoke_rect, "blocks": [], "use": "smokehouse", "town": STORE.get_slice("/", 1), "code": "smoke"}
+	laid.append(smokehouse)
+	_main._site_spots.clear()
+	var smoke_front: Vector2i = Level.front_cell(smoke_rect, Vector2i(0, 1))
+	var to_smoke: Dictionary = _main._task_for(mara)
+	_check(to_smoke.get("kind") == "carry_game" and to_smoke.get("face") == smoke_rect.get_center()
+			and to_smoke.get("cell") == (smoke_front if World.is_walkable(smoke_front) else _main._nearest_free(smoke_front)),
+		"a smokehouse laid: the game carried to its door, facing it (%s, smokehouse %s)" % [to_smoke, smoke_rect])
+	laid.erase(smokehouse)
+	_main._site_spots.clear()
 	for i in Main.WORK_CHECK_TICKS + Resident.FAR_EVERY + 2:
 		World.step()
 	_check(mara.activity == "carry_game", "shown on the way home (%s at %s)" % [mara.activity, mara.tile])

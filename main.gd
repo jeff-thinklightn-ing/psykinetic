@@ -25959,11 +25959,14 @@ func _task_for(body: Resident) -> Dictionary:
 		var back_at := int(trip.get("back_at", -1))
 		var spot := _site_spot(site, body.town)
 		var store_cell: Vector2i = World.holdings.place(body.town).get("cell", body.tile)
+		var down := _set_down_spot(body.town, "wood")  # 992 (TASK 98): the town's laid woodshed, when it lays one.
 		# At the site until it must leave to be home when the yield lands (521 amended): the walk home at its own
 		# pace over the real route, not the trip's straight-line half, so the spell at the site is what the trip
 		# leaves over the walk there and back.
-		if from < 0 or back_at < 0 or now < back_at - _walk_home(body, spot["cell"], store_cell):
+		if from < 0 or back_at < 0 or now < back_at - _walk_home(body, spot["cell"], down.get("cell", store_cell)):
 			return {"kind": "chop", "cell": spot["cell"], "face": spot["face"], "walking": false}
+		if not down.is_empty():
+			return {"kind": "carry_log", "cell": down["cell"], "face": down["face"], "walking": true}
 		var pile := _pile_spot(body.town, store_cell)
 		var cell: Vector2i = pile["cell"] if pile.has("cell") else _carry_cell(body, store_cell)
 		return {"kind": "carry_log", "cell": cell, "face": pile.get("face", Resident.NO_CELL), "walking": true}
@@ -26098,10 +26101,13 @@ func _hunter_task(body: Resident) -> Dictionary:
 	var back_at := int(trip.get("back_at", -1))
 	var store_cell: Vector2i = World.holdings.place(body.town).get("cell", body.tile)
 	var spot := _stalk_spot(site, store_cell)
-	if from < 0 or back_at < 0 or now < back_at - _walk_home(body, spot["cell"], store_cell):
+	var down := _set_down_spot(body.town, "meat")  # 992 (TASK 98): the town's laid smokehouse, when it lays one.
+	if from < 0 or back_at < 0 or now < back_at - _walk_home(body, spot["cell"], down.get("cell", store_cell)):
 		return {"kind": "stalk", "cell": spot["cell"], "face": spot["face"], "walking": false}
 	if str(trip.get("catch", "")).is_empty():
 		return {}
+	if not down.is_empty():
+		return {"kind": "carry_game", "cell": down["cell"], "face": down["face"], "walking": true}
 	return {"kind": "carry_game", "cell": _store_side(body.town, store_cell), "face": Resident.NO_CELL, "walking": true}
 
 
@@ -26159,11 +26165,12 @@ func _farmer_task(body: Resident) -> Dictionary:
 		_sacks.erase(body.worker_id)
 	elif str(_sacks.get(body.worker_id, "")) != stage:
 		var store_cell: Vector2i = World.holdings.place(body.town).get("cell", body.tile)
-		var at := _store_side(body.town, store_cell)
+		var down := _set_down_spot(body.town, "food")  # 992 (TASK 98): a laid place for the harvest, when the table names one.
+		var at: Vector2i = down["cell"] if not down.is_empty() else _store_side(body.town, store_cell)
 		if World.distance(body.tile, at) <= 1:
 			_sacks[body.worker_id] = stage
 		else:
-			return {"kind": "carry_sack", "cell": at, "face": Resident.NO_CELL, "walking": true}
+			return {"kind": "carry_sack", "cell": at, "face": down.get("face", Resident.NO_CELL), "walking": true}
 	if not _field_work(body.town):
 		return {}
 	var cells := _row_cells(field)
@@ -26298,6 +26305,44 @@ func _pile_spot(town: String, store_cell: Vector2i) -> Dictionary:
 	if not _site_spots.has(key):
 		_site_spots[key] = _prop_spot(WOODPILE, store_cell, WOODPILE_REACH, store_cell)
 	return _site_spots[key]
+
+
+## How far from a building's walls a prop still stands "beside" it (the set-down table's beside).
+const SET_DOWN_BESIDE := 2
+
+
+## Where [param town]'s carried [param raw] is set down (992, TASK 98, the coordinator's ruling: the set-down table is
+## economy's, the carrying body npc's): economy.json's set_down names, for a raw, the "use" of the town's laid
+## building it goes to and, optionally, a prop it is set down "beside" (a slot: the woodshed's woodpile). The first
+## such building of [param town] in this zone: {cell, face} beside that prop when one stands within reach of the
+## building (within SET_DOWN_BESIDE of its walls), facing the prop; else its front (the cell before its door, or the nearest free one), facing the
+## building. {} when the table names nothing for [param raw] or this zone lays no such building: the load goes to
+## the store as before. Only where it is shown: the sim banks every load in the town's one store all the same.
+## Kept by town and raw.
+func _set_down_spot(town: String, raw: String) -> Dictionary:
+	var key := "down:%s:%s" % [town, raw]
+	if _site_spots.has(key):
+		return _site_spots[key]
+	var out := {}
+	var table: Variant = World.production.rules.get("set_down", {}) if World.production != null else {}
+	var rule: Variant = (table as Dictionary).get(raw) if table is Dictionary else null
+	if rule is Dictionary and not str(rule.get("use", "")).is_empty() and _world_map != null:
+		for building: Dictionary in _world_map.areas.get(World.zone.name, {}).get("buildings", []):
+			if str(building.get("use", "")) != str(rule["use"]) or "%s/%s" % [World.zone.name, building.get("town", "")] != town \
+					or not building.get("rect") is Rect2i:
+				continue
+			var rect: Rect2i = building["rect"]
+			var front: Vector2i = building.get("front", Level.front_cell(rect, building.get("facing", Vector2i(0, 1))))
+			if not str(rule.get("beside", "")).is_empty():
+				# Beside it: a pile within SET_DOWN_BESIDE cells of its walls, never the store's own pile a street off.
+				out = _prop_spot(str(rule["beside"]), rect.get_center(), SET_DOWN_BESIDE + maxi(rect.size.x, rect.size.y), front)
+				if not out.is_empty() and not rect.grow(SET_DOWN_BESIDE).has_point(out["face"]):
+					out = {}
+			if out.is_empty():
+				out = {"cell": front if World.is_walkable(front) else _nearest_free(front), "face": rect.get_center()}
+			break
+	_site_spots[key] = out
+	return out
 
 
 ## Where a body stands at a prop of [param slot] in this zone within
