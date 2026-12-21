@@ -54,20 +54,6 @@
 					"weight": 2
 				},
 				{
-					"id": "town.curse_not",
-					"text": "Umbrage's curse stirs only the crypt's dead. The imps are the Blood Rot's raiders and the beasts belong to the wilds; the curse brought neither.",
-					"known": "common",
-					"where": [
-						"town_lands"
-					],
-					"tags": [
-						"curse"
-					],
-					"source": "lore",
-					"status": "agreed",
-					"weight": 2
-				},
-				{
 					"id": "town.in_region",
 					"text": "The town lies in the Blood Rot's region, at a distance from their mine.",
 					"known": "common",
@@ -270,19 +256,6 @@
 						"monsters"
 					],
 					"source": "game",
-					"status": "agreed"
-				},
-				{
-					"id": "goblins.by_town",
-					"text": "Blood Rot imps keep a fire in the open a good walk north of Umbrage. Like all the Blood Rot's raiders, they are out for food, beasts and people.",
-					"known": "common",
-					"where": [
-						"town_lands"
-					],
-					"tags": [
-						"imp"
-					],
-					"source": "lore",
 					"status": "agreed"
 				},
 				{

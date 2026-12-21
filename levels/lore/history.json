@@ -462,20 +462,6 @@
 					"status": "agreed",
 					"true": true,
 					"weight": 2
-				},
-				{
-					"id": "crypt.dead_walk_out",
-					"text": "When the crypt's dead rise at night, they come out of the dark at the town's post that looks toward the old mound.",
-					"known": "common",
-					"where": [
-						"town_lands"
-					],
-					"tags": [
-						"skeleton"
-					],
-					"source": "lore",
-					"status": "agreed",
-					"weight": 2
 				}
 			]
 		},

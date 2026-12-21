@@ -3397,7 +3397,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1259)
+## Lines in the data (1253)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -4362,7 +4362,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The whole region (lore). Its own name is Jeff's open A1. | `regions[0].about` |
 |  | Where Umbrage sits (Jeff: "Held sit in the Woodlands", before he named the town Umbrage; draft until his wording check): the wilds, Umbrage's map (held) south of it on the river, the forest west and the hills east (decision 743, layout A; 756 and 760 grew the hills and the forest to 224). | `regions[1].about` |
 
-### levels/lore/creatures.json (55)
+### levels/lore/creatures.json (52)
 
 | | Line | Key |
 |---|---|---|
@@ -4380,15 +4380,12 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | A hunter takes meat and a hide from a rabbit. | `entries[2].facts[2].text` |
 |  | A boar of the wilds flees, but charges when it is cornered. | `entries[3].summary` |
 |  | Boar live in the wilds. | `entries[3].facts[0].text` |
-|  | Boar graze wherever the wilds' ground is rich, away from the town's noise, and one will come at someone fishing on a bank. | `entries[3].facts[1].text` |
-| L | A boar flees, but charges when it is cornered. | `entries[3].facts[2].text` |
-|  | A hunter takes meat, a hide and tusks from a boar. | `entries[3].facts[3].text` |
+| L | A boar flees, but charges when it is cornered. | `entries[3].facts[1].text` |
+|  | A hunter takes meat, a hide and tusks from a boar. | `entries[3].facts[2].text` |
 |  | Wolves hunt game in the wilds and are more dangerous at night. | `entries[4].summary` |
 |  | Wolves hunt deer and rabbits in the wilds. | `entries[4].facts[0].text` |
-|  | Wolves den well away from the town and its roads, and hunt deer and rabbits out in the open wilds. | `entries[4].facts[1].text` |
-|  | At night wolves come at the town's watch posts, and two of them together will go for someone fishing on a bank with a weapon at hand. | `entries[4].facts[2].text` |
-|  | Wolves are more dangerous at night. | `entries[4].facts[3].text` |
-|  | A hunter takes a hide from a wolf. | `entries[4].facts[4].text` |
+|  | Wolves are more dangerous at night. | `entries[4].facts[1].text` |
+|  | A hunter takes a hide from a wolf. | `entries[4].facts[2].text` |
 |  | A bear far bigger than any other keeps a den and its ground in the forest, roams and hunts deer by day and sleeps in its den by night. | `entries[5].summary` |
 |  | In the forest lives a bear far bigger than any other. | `entries[5].facts[0].text` |
 |  | The great bear keeps a den and the ground around it. | `entries[5].facts[1].text` |
@@ -4422,23 +4419,22 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The boar king lives in the boar's lair in the forest. | `entries[12].facts[0].text` |
 |  | Left alone a while, the boar king ventures out into the forest. | `entries[12].facts[1].text` |
 
-### levels/lore/factions.json (52)
+### levels/lore/factions.json (50)
 
 | | Line | Key |
 |---|---|---|
 |  | The people the players fight for; what is found on the road comes home to the town. | `entries[0].summary` |
 |  | The town is named Umbrage. | `entries[0].facts[0].text` |
 |  | Umbrage is cursed because of the grave robbers, and because its economy runs off the crypt's gold. | `entries[0].facts[2].text` |
-|  | Umbrage's curse stirs only the crypt's dead. The imps are the Blood Rot's raiders and the beasts belong to the wilds; the curse brought neither. | `entries[0].facts[3].text` |
-|  | The town lies in the Blood Rot's region, at a distance from their mine. | `entries[0].facts[4].text` |
-|  | The town and the whole region live under constant threat from Blood Rot raiders. | `entries[0].facts[5].text` |
-|  | What the town fears most is the Blood Rot's raiders, who carry people off. | `entries[0].facts[6].text` |
-|  | The town's first folk came from Theus's homeland a few generations ago, and no one now remembers who led them. | `entries[0].facts[7].text` |
-|  | Adventurers come to Umbrage for the gold in the crypt under its temple. | `entries[0].facts[8].text` |
-|  | Umbrage has no wall; its guards keep posts where its roads leave the town. | `entries[0].facts[9].text` |
-|  | Everything brought home goes into the town's shared stockpile. | `entries[0].facts[10].text` |
-| L | People rescued from captivity come to live in the town and work their trade. | `entries[0].facts[11].text` |
-| L | Who rules or speaks for the town. | `entries[0].facts[12].text` |
+|  | The town lies in the Blood Rot's region, at a distance from their mine. | `entries[0].facts[3].text` |
+|  | The town and the whole region live under constant threat from Blood Rot raiders. | `entries[0].facts[4].text` |
+|  | What the town fears most is the Blood Rot's raiders, who carry people off. | `entries[0].facts[5].text` |
+|  | The town's first folk came from Theus's homeland a few generations ago, and no one now remembers who led them. | `entries[0].facts[6].text` |
+|  | Adventurers come to Umbrage for the gold in the crypt under its temple. | `entries[0].facts[7].text` |
+|  | Umbrage has no wall; its guards keep posts where its roads leave the town. | `entries[0].facts[8].text` |
+|  | Everything brought home goes into the town's shared stockpile. | `entries[0].facts[9].text` |
+| L | People rescued from captivity come to live in the town and work their trade. | `entries[0].facts[10].text` |
+| L | Who rules or speaks for the town. | `entries[0].facts[11].text` |
 |  | The Blood Rot's goblins, the imps, with their allies the orcs and the kobolds, as met in the land today. | `entries[1].summary` |
 |  | Imps are goblins; orcs and kobolds are peoples allied to the Blood Rot. | `entries[1].facts[0].text` |
 |  | Every goblin in the Blood Rot's land is of the Blood Rot. | `entries[1].facts[1].text` |
@@ -4447,10 +4443,9 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The orcs and kobolds do not worship the fallen star; they are with the Blood Rot for what it gets them, so the alliance can break, and one of them can be turned. | `entries[1].facts[4].text` |
 |  | The goblins win by holding things, captives and ground, not by taking loot. | `entries[1].facts[5].text` |
 |  | The imp is small and darts in and out of a fight. | `entries[1].facts[6].text` |
-|  | Blood Rot imps keep a fire in the open a good walk north of Umbrage. Like all the Blood Rot's raiders, they are out for food, beasts and people. | `entries[1].facts[7].text` |
-|  | Whether goblins can be bargained with, and whether one could leave its own. | `entries[1].facts[8].text` |
-|  | The orcs and kobolds who live near the mine are changed by the rot, as the Blood Rot are; those who keep to the edges are not. | `entries[1].facts[9].text` |
-|  | The Blood Rot daub a crude star in rust-red on what they hold. | `entries[1].facts[10].text` |
+|  | Whether goblins can be bargained with, and whether one could leave its own. | `entries[1].facts[7].text` |
+|  | The orcs and kobolds who live near the mine are changed by the rot, as the Blood Rot are; those who keep to the edges are not. | `entries[1].facts[8].text` |
+|  | The Blood Rot daub a crude star in rust-red on what they hold. | `entries[1].facts[9].text` |
 |  | The orcs met in the land, allied to the Blood Rot for pay. | `entries[2].summary` |
 | L | The orc is big and heavy, and it stands guard. | `entries[2].facts[0].text` |
 |  | Orcs fight for the Blood Rot for a share of what the raids bring in. | `entries[2].facts[1].text` |
@@ -4479,7 +4474,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The bandits in the forest are the Tollmen, outlaws and drifters who take a toll on the forest's paths. | `entries[5].facts[0].text` |
 |  | The Tollmen rob the living on the roads, as the Mound-breakers rob the dead. | `entries[5].facts[1].text` |
 
-### levels/lore/history.json (45)
+### levels/lore/history.json (44)
 
 | | Line | Key |
 |---|---|---|
@@ -4522,7 +4517,6 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | Aldous cannot reach the holy knights' relics beneath the temple, because the draugr has taken up residence there. | `entries[2].facts[26].text` |
 |  | A holy knight's remains, laid on the bier in the crypt's First Hall, charge the Encolpion Amulet. | `entries[2].facts[27].text` |
 |  | On nights the robbers have dug, or when the temple's alms fall short, the crypt's dead come up out of the dark. | `entries[2].facts[28].text` |
-|  | When the crypt's dead rise at night, they come out of the dark at the town's post that looks toward the old mound. | `entries[2].facts[29].text` |
 |  | the old burial mound | `entries[3].name` |
 |  | An old burial mound a little outside town, north-west of Umbrage: grass over it, a stone-framed door, warriors' spears planted round it. No name of its own. The Mound-breakers forced its door and dug from it through to the crypt under the temple (Jeff 2026-10-27: "the barrows is an ancient burial mound ... its connected to the barrows"; art-kit's building.mound, maps' (155,160); 832; crypt-names.md pick 4 A). | `entries[3].summary` |
 |  | An old burial mound lies a little outside town, grass-covered, with a stone-framed door. | `entries[3].facts[0].text` |
