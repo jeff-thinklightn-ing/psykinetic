@@ -37,7 +37,7 @@
 			"id": "town_lands",
 			"type": "region",
 			"name": "the Woodlands",
-			"status": "draft",
+			"status": "agreed",
 			"source": "Jeff",
 			"summary": "The Woodlands, where Umbrage sits, with the farmsteads and fields around it, far from the mine (Jeff, 2026-10-22: \"Held sit in the Woodlands\"; the town renamed Umbrage, Jeff 2026-10-24).",
 			"relations": [
@@ -55,7 +55,7 @@
 					"where": [],
 					"tags": [],
 					"source": "Jeff",
-					"status": "draft"
+					"status": "agreed"
 				},
 				{
 					"id": "town_lands.farms",
@@ -132,6 +132,17 @@
 					"status": "agreed",
 					"sight": "the old farmstead",
 					"weight": 2
+				},
+				{
+					"id": "farmstead.farmhand",
+					"text": "A hand looking for work came to the old farmstead for the tools left there, hurt his leg in the ruin and bound it with its bandages, and cannot walk to town alone.",
+					"known": "common",
+					"where": [
+						"town_lands"
+					],
+					"tags": [],
+					"source": "lore",
+					"status": "draft"
 				}
 			]
 		},
@@ -316,7 +327,7 @@
 			"id": "old_tower",
 			"type": "place",
 			"name": "the Old Tower",
-			"status": "draft",
+			"status": "agreed",
 			"source": "Jeff",
 			"summary": "The Old Tower across the river from Umbrage: a broken-down castle the ancients lived in, conquered in the battle; its fallen warriors were buried before the people moved on, and nothing is known of them since. Snagfin keeps his counter there (Jeff, 2026-10-22).",
 			"place_kind": "keep",
@@ -339,7 +350,7 @@
 					],
 					"tags": [],
 					"source": "Jeff",
-					"status": "draft"
+					"status": "agreed"
 				},
 				{
 					"id": "old_tower.conquered",
@@ -350,7 +361,7 @@
 					],
 					"tags": [],
 					"source": "Jeff",
-					"status": "draft"
+					"status": "agreed"
 				},
 				{
 					"id": "old_tower.unknown",
@@ -361,7 +372,7 @@
 					],
 					"tags": [],
 					"source": "Jeff",
-					"status": "draft"
+					"status": "agreed"
 				},
 				{
 					"id": "old_tower.barrow",
@@ -615,7 +626,7 @@
 			"id": "castle",
 			"type": "place",
 			"name": "the castle",
-			"status": "draft",
+			"status": "agreed",
 			"source": "Jeff",
 			"summary": "An ancient, dilapidated castle built by dwarven stone smiths over a known entrance to the shifting labyrinths, to guard it; mostly overrun now (docs/lore/castle.md).",
 			"level": "castle",
@@ -636,7 +647,7 @@
 						"town_lands"
 					],
 					"source": "Jeff",
-					"status": "draft"
+					"status": "agreed"
 				},
 				{
 					"id": "castle.dwarven",
@@ -646,7 +657,7 @@
 						"town_lands"
 					],
 					"source": "Jeff",
-					"status": "draft"
+					"status": "agreed"
 				},
 				{
 					"id": "castle.guards_way",
@@ -656,7 +667,7 @@
 						"town_lands"
 					],
 					"source": "Jeff",
-					"status": "draft"
+					"status": "agreed"
 				},
 				{
 					"id": "castle.treasure",
@@ -664,7 +675,7 @@
 					"known": "rumour",
 					"where": [],
 					"source": "Jeff",
-					"status": "draft",
+					"status": "agreed",
 					"true": true
 				},
 				{
@@ -675,7 +686,7 @@
 						"town_lands"
 					],
 					"source": "Jeff",
-					"status": "draft"
+					"status": "agreed"
 				},
 				{
 					"id": "castle.maps_lost",
@@ -685,7 +696,7 @@
 						"town_lands"
 					],
 					"source": "Jeff",
-					"status": "draft"
+					"status": "agreed"
 				},
 				{
 					"id": "castle.shifting",
@@ -695,7 +706,7 @@
 						"town_lands"
 					],
 					"source": "Jeff",
-					"status": "draft"
+					"status": "agreed"
 				},
 				{
 					"id": "castle.dwarven_artifacts",
@@ -705,7 +716,7 @@
 						"town_lands"
 					],
 					"source": "Jeff",
-					"status": "draft",
+					"status": "agreed",
 					"true": true
 				},
 				{
@@ -715,6 +726,20 @@
 					"where": [],
 					"status": "asked",
 					"ask": "A2"
+				},
+				{
+					"id": "castle.great_forge",
+					"text": "The great forge below the castle was the dwarves' own, where their plain, heavy, built-to-last work was made, and the dwarven things found below come from it.",
+					"known": "rumour",
+					"true": true,
+					"where": [
+						"town_lands"
+					],
+					"tags": [
+						"materials"
+					],
+					"source": "lore",
+					"status": "agreed"
 				}
 			]
 		},
@@ -818,7 +843,7 @@
 					"where": [
 						"blood_rot_lands"
 					],
-					"status": "draft"
+					"status": "agreed"
 				},
 				{
 					"id": "tower.treasures",
@@ -977,7 +1002,7 @@
 			"id": "hills_watchtower",
 			"type": "place",
 			"name": "the broken watchtower",
-			"status": "draft",
+			"status": "agreed",
 			"source": "lore",
 			"summary": "A broken watchtower on the hills plateau, north of the shieling (maps' 778, hills (186,18)): the ancients of the Old Tower kept watch over the hills road from it. Draft till Jeff's wording check; the guild sheet's lean makes it the Templars' house.",
 			"place_kind": "other",
@@ -998,7 +1023,8 @@
 					"where": [
 						"town_lands"
 					],
-					"tags": []
+					"tags": [],
+					"status": "agreed"
 				},
 				{
 					"id": "hills_watchtower.broken",
@@ -1007,7 +1033,8 @@
 					"where": [
 						"town_lands"
 					],
-					"tags": []
+					"tags": [],
+					"status": "agreed"
 				},
 				{
 					"id": "hills_watchtower.basin",
@@ -1016,7 +1043,8 @@
 					"where": [
 						"town_lands"
 					],
-					"tags": []
+					"tags": [],
+					"status": "agreed"
 				}
 			]
 		},
@@ -1024,7 +1052,7 @@
 			"id": "great_oak",
 			"type": "place",
 			"name": "the lone great oak",
-			"status": "draft",
+			"status": "agreed",
 			"source": "lore",
 			"summary": "A lone great oak between the hills' rivers (maps' 778, hills (111,159)), older than the town. Jeff picked it for the Druids' hall, a hollow oak massive enough to walk into (2026-11-03); that stays out of the facts until the hall is built.",
 			"place_kind": "other",
@@ -1045,7 +1073,8 @@
 					"where": [
 						"town_lands"
 					],
-					"tags": []
+					"tags": [],
+					"status": "agreed"
 				},
 				{
 					"id": "great_oak.rags",
@@ -1054,7 +1083,8 @@
 					"where": [
 						"town_lands"
 					],
-					"tags": []
+					"tags": [],
+					"status": "agreed"
 				}
 			]
 		},
@@ -1062,7 +1092,7 @@
 			"id": "standing_stone",
 			"type": "place",
 			"name": "the standing stone",
-			"status": "draft",
+			"status": "agreed",
 			"source": "lore",
 			"summary": "A standing stone on the hills plateau's east edge (maps' 778, hills (199,70)), older than the ancients.",
 			"place_kind": "other",
@@ -1084,7 +1114,8 @@
 						"town_lands"
 					],
 					"tags": [],
-					"true": true
+					"true": true,
+					"status": "agreed"
 				},
 				{
 					"id": "standing_stone.carving",
@@ -1093,7 +1124,8 @@
 					"where": [
 						"town_lands"
 					],
-					"tags": []
+					"tags": [],
+					"status": "agreed"
 				}
 			]
 		},
@@ -1101,7 +1133,7 @@
 			"id": "hills_road",
 			"type": "place",
 			"name": "the hills road",
-			"status": "draft",
+			"status": "agreed",
 			"source": "lore",
 			"summary": "The road through the hills, west to the wilds and east to the spur and the shieling, and the small stories off it (maps' 778).",
 			"place_kind": "other",
@@ -1122,7 +1154,8 @@
 					"where": [
 						"town_lands"
 					],
-					"tags": []
+					"tags": [],
+					"status": "agreed"
 				},
 				{
 					"id": "hills_road.traveller",
@@ -1131,7 +1164,8 @@
 					"where": [
 						"town_lands"
 					],
-					"tags": []
+					"tags": [],
+					"status": "draft"
 				},
 				{
 					"id": "hills_road.cairn",
@@ -1141,7 +1175,8 @@
 						"town_lands"
 					],
 					"tags": [],
-					"true": true
+					"true": true,
+					"status": "agreed"
 				},
 				{
 					"id": "hills_road.fight",
@@ -1150,7 +1185,8 @@
 					"where": [
 						"town_lands"
 					],
-					"tags": []
+					"tags": [],
+					"status": "agreed"
 				},
 				{
 					"id": "hills_road.grave",
@@ -1159,7 +1195,8 @@
 					"where": [
 						"town_lands"
 					],
-					"tags": []
+					"tags": [],
+					"status": "agreed"
 				},
 				{
 					"id": "hills_road.lean_to",
@@ -1169,7 +1206,28 @@
 						"town_lands"
 					],
 					"tags": [],
-					"true": true
+					"true": true,
+					"status": "agreed"
+				},
+				{
+					"id": "hills_road.shrine",
+					"text": "The wayside shrine where the hills road turns up the spur is Theus's; travellers leave a coin or a heel of bread there for a safe road.",
+					"known": "common",
+					"where": [],
+					"tags": [
+						"faith"
+					],
+					"source": "lore",
+					"status": "agreed"
+				},
+				{
+					"id": "hills_road.storm",
+					"text": "In a storm the hill herders shelter in the cave in the hills.",
+					"known": "common",
+					"where": [],
+					"tags": [],
+					"source": "lore",
+					"status": "agreed"
 				}
 			]
 		}

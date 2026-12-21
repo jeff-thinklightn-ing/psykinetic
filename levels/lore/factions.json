@@ -400,7 +400,7 @@
 			"id": "blood_rot",
 			"type": "faction",
 			"name": "the Blood Rot",
-			"status": "draft",
+			"status": "agreed",
 			"source": "Jeff",
 			"summary": "A band of goblins born changed, who live in and around an old mine over a fallen star, worship it, and raid the region for food and people.",
 			"relations": [
@@ -433,7 +433,8 @@
 					"known": "common",
 					"where": [
 						"blood_rot_lands"
-					]
+					],
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.born_changed",
@@ -441,7 +442,8 @@
 					"known": "common",
 					"where": [
 						"blood_rot_lands"
-					]
+					],
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.nearer_stronger",
@@ -450,7 +452,8 @@
 					"where": [
 						"blood_rot_lands"
 					],
-					"true": true
+					"true": true,
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.thrive",
@@ -458,7 +461,8 @@
 					"known": "common",
 					"where": [
 						"blood_rot_lands"
-					]
+					],
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.creed",
@@ -466,7 +470,8 @@
 					"known": "common",
 					"where": [
 						"blood_rot_lands"
-					]
+					],
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.kept_away",
@@ -476,7 +481,8 @@
 					"knowers": [
 						"blood_rot",
 						"learned"
-					]
+					],
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.worship",
@@ -487,7 +493,8 @@
 					],
 					"tags": [
 						"faith"
-					]
+					],
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.hunger",
@@ -495,7 +502,8 @@
 					"known": "common",
 					"where": [
 						"blood_rot_lands"
-					]
+					],
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.priests",
@@ -507,7 +515,8 @@
 					"true": true,
 					"tags": [
 						"faith"
-					]
+					],
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.take_people",
@@ -518,7 +527,8 @@
 					],
 					"tags": [
 						"captives"
-					]
+					],
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.camps",
@@ -526,13 +536,15 @@
 					"known": "common",
 					"where": [
 						"blood_rot_lands"
-					]
+					],
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.spill",
 					"text": "When the Blood Rot's numbers grow too high, their raids spill into neighbouring regions.",
 					"known": "common",
-					"where": []
+					"where": [],
+					"status": "agreed"
 				},
 				{
 					"id": "blood_rot.wretched",
@@ -542,7 +554,8 @@
 						"town_lands"
 					],
 					"true": false,
-					"source": "proposal"
+					"source": "proposal",
+					"status": "draft"
 				},
 				{
 					"id": "blood_rot.catching",
@@ -552,7 +565,8 @@
 						"town_lands"
 					],
 					"true": false,
-					"source": "proposal"
+					"source": "proposal",
+					"status": "draft"
 				},
 				{
 					"id": "blood_rot.weaker_far",
@@ -562,7 +576,8 @@
 					"knowers": [
 						"blood_rot"
 					],
-					"source": "proposal"
+					"source": "proposal",
+					"status": "draft"
 				},
 				{
 					"id": "blood_rot.stronger",
@@ -572,7 +587,7 @@
 						"blood_rot_lands"
 					],
 					"source": "Jeff",
-					"status": "draft"
+					"status": "agreed"
 				}
 			]
 		},
@@ -580,9 +595,9 @@
 			"id": "bandits",
 			"type": "faction",
 			"name": "the bandits",
-			"status": "draft",
+			"status": "agreed",
 			"source": "lore",
-			"summary": "Outlaws in the forest's camps who rob the living on its paths, apart from the Mound-breakers in the crypt (enemy-ai's 793 faction, approved by the coordinator). Their name is with Jeff (lean: the Tollmen).",
+			"summary": "The Tollmen: outlaws and drifters in the forest's camps who rob the living on its paths, apart from the Mound-breakers in the crypt (enemy-ai's 793 faction; the name lore's lean on tollmen-and-sights.md, taken 2026-12-20).",
 			"relations": [
 				{
 					"to": "town",
@@ -590,7 +605,38 @@
 				}
 			],
 			"tags": [],
-			"facts": []
+			"facts": [
+				{
+					"id": "bandits.tollmen",
+					"text": "The bandits in the forest are the Tollmen, folk put outside the law and drifters, who take a toll on the forest's paths.",
+					"known": "common",
+					"where": [
+						"town_lands"
+					],
+					"tags": [
+						"danger",
+						"dangerous",
+						"forest"
+					],
+					"source": "lore",
+					"status": "agreed"
+				},
+				{
+					"id": "bandits.living",
+					"text": "The Tollmen rob the living on the roads, as the Mound-breakers rob the dead.",
+					"known": "common",
+					"where": [
+						"town_lands"
+					],
+					"tags": [
+						"danger",
+						"dangerous",
+						"forest"
+					],
+					"source": "lore",
+					"status": "agreed"
+				}
+			]
 		}
 	]
 }

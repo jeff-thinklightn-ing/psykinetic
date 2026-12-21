@@ -296,6 +296,58 @@
 						"town_lands"
 					],
 					"status": "agreed"
+				},
+				{
+					"id": "wren.hair",
+					"text": "Wren keeps her chestnut hair bound back for the road.",
+					"known": "lived",
+					"knowers": [
+						"wren"
+					],
+					"where": [],
+					"tags": [],
+					"source": "lore",
+					"status": "agreed",
+					"weight": 3
+				},
+				{
+					"id": "wren.lantern",
+					"text": "Wren carries a lantern on every trip and keeps it lit in dark places.",
+					"known": "lived",
+					"knowers": [
+						"wren"
+					],
+					"where": [],
+					"tags": [],
+					"source": "lore",
+					"status": "agreed",
+					"weight": 3
+				},
+				{
+					"id": "wren.grave_robbing",
+					"text": "Wren holds that the dead should be let rest, and grave robbing sits ill with her.",
+					"known": "lived",
+					"knowers": [
+						"wren"
+					],
+					"where": [],
+					"tags": [],
+					"source": "lore",
+					"status": "agreed",
+					"weight": 3
+				},
+				{
+					"id": "wren.tales",
+					"text": "Wren puts little stock in a tale until she has seen the thing herself.",
+					"known": "lived",
+					"knowers": [
+						"wren"
+					],
+					"where": [],
+					"tags": [],
+					"source": "lore",
+					"status": "agreed",
+					"weight": 3
 				}
 			]
 		},

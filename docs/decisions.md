@@ -4536,6 +4536,30 @@ In the same commit, levels/lore/factions.json:
 docs/lore primer and blood_rot carry the pack fact with his words. lore_budget on the patch: a
 resident asked nothing hands the same facts as on main. Lore and data only; protocol unchanged; no
 new class_name; no bullet.
+The same evening, on Jeff's "cull the decisions queue for things that are no longer needed", the
+coordinator closed lore's pages on their leans. These leans go in here too (C:/dev/review/answered_pages/):
+- wren-facts 1-4: Wren's hair, lantern, grave robbing and tales, as lived facts at weight 3, source
+  lore. lore_test's WEIGHED_TRADES takes "wren".
+- tollmen-and-sights 1: the bandits entry agreed, named the Tollmen (bandits.tollmen, bandits.living).
+- tollmen-and-sights 2, 3: the hills' built sights agreed as leans (the watchtower, the great oak,
+  the standing stone, the hills road). Two new facts: the wayside shrine is Theus's, and herders
+  shelter in the cave in a storm. hills_road.traveller stays draft, because his note is not built.
+- lore-wording-check: lore's wording of his own lines, all taken. The castle (8 facts), the Woodlands
+  and the Old Tower (3) are agreed with their entries. The Blood Rot's entry is agreed with its 13
+  facts in his words; its three proposals stay draft, and the faction key it waited on was already
+  maps' goblins' lore_id. The tower over the mine: only its building is agreed, since its inside is
+  not built. old_tower.snagfin stays draft: since 11-24 Snagfin's counter is his hut at the pond.
+- dwarves-and-names 1: castle.great_forge, a rumour.
+- farmhand-story A: farmstead.farmhand, draft until economy's further hands.
+Not in data:
+- dwarves 3 ("the Wolf's Mouth" would rename a place players hold; told to the coordinator).
+- theus-sign (no sign, no shield, as built).
+- webs-and-ways (no webs in the game yet).
+- wren-nix-seating (Jeff's own "on hold").
+- crypt-names, knight-and-altar, hollowfell-chiefs, undercroft-wording, barrow-sepulcher and
+  apex-creatures: already built or agreed.
+first_steps_test's pinned companion lore rows move with these: Wren's own facts lead hers, and the
+town's topic now takes the Woodlands and the Old Tower.
 
 ## 267. Every sound is a named slot, played from its takes, a fill, a fallback or a blip
 

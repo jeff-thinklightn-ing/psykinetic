@@ -3383,7 +3383,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | borrowed from the town's coffer | `sim/townsfolk.gd` _loan() |
 |  | %s paid the town's coffer back. | `sim/townsfolk.gd` _loan() |
 
-## Lines in the data (1243)
+## Lines in the data (1253)
 
 `levels/lore/*.json` are lore's facts: what is so, said to players through
 residents, rumours and companions. Their wording is voice's to suggest and lore's to take.
@@ -4405,7 +4405,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The boar king lives in the boar's lair in the forest. | `entries[12].facts[0].text` |
 |  | Left alone a while, the boar king ventures out into the forest. | `entries[12].facts[1].text` |
 
-### levels/lore/factions.json (48)
+### levels/lore/factions.json (50)
 
 | | Line | Key |
 |---|---|---|
@@ -4456,7 +4456,9 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The rot is catching: whoever touches one of the Blood Rot will rot. | `entries[4].facts[13].text` |
 |  | The Blood Rot grow weaker the farther they go from the star, which is why their raiders are the weakest of them. | `entries[4].facts[14].text` |
 | L | The goblins grew stronger from the rot. | `entries[4].facts[15].text` |
-|  | Outlaws in the forest's camps who rob the living on its paths, apart from the Mound-breakers in the crypt (enemy-ai's 793 faction, approved by the coordinator). Their name is with Jeff (lean: the Tollmen). | `entries[5].summary` |
+|  | The Tollmen: outlaws and drifters in the forest's camps who rob the living on its paths, apart from the Mound-breakers in the crypt (enemy-ai's 793 faction; the name lore's lean on tollmen-and-sights.md, taken 2026-12-20). | `entries[5].summary` |
+|  | The bandits in the forest are the Tollmen, folk put outside the law and drifters, who take a toll on the forest's paths. | `entries[5].facts[0].text` |
+|  | The Tollmen rob the living on the roads, as the Mound-breakers rob the dead. | `entries[5].facts[1].text` |
 
 ### levels/lore/history.json (44)
 
@@ -4534,7 +4536,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The learned have tied the rot to the ore, some by watching and some by the gift. | `entries[1].facts[1].text` |
 |  | Ore from the mine carries the rot into those who work it or carry it long. | `entries[1].facts[2].text` |
 
-### levels/lore/people.json (59)
+### levels/lore/people.json (63)
 
 | | Line | Key |
 |---|---|---|
@@ -4558,6 +4560,10 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | Whether the hammer has a name of its own. | `entries[3].facts[0].text` |
 |  | Wren is a woman, a companion who rests in town between trips; the rest of who she is comes from her card, which the companions tree rolls and grows. | `entries[4].summary` |
 |  | Wren is a woman who goes out with the town's people by choice and rests in town between trips. | `entries[4].facts[0].text` |
+|  | Wren keeps her chestnut hair bound back for the road. | `entries[4].facts[1].text` |
+|  | Wren carries a lantern on every trip and keeps it lit in dark places. | `entries[4].facts[2].text` |
+|  | Wren holds that the dead should be let rest, and grave robbing sits ill with her. | `entries[4].facts[3].text` |
+|  | Wren puts little stock in a tale until she has seen the thing herself. | `entries[4].facts[4].text` |
 |  | Pip is a young man, a companion who rests in town between trips and wants to become a squire; the rest of who he is comes from his card, which the companions tree rolls and grows. | `entries[5].summary` |
 |  | Pip goes out with the town's people by choice and rests in town between trips. | `entries[5].facts[0].text` |
 | L | Pip is a young man. | `entries[5].facts[1].text` |
@@ -4598,7 +4604,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The woodcutter sells wood to the store, and wood that others bring in goes to the carpenter. | `entries[14].facts[1].text` |
 |  | The woodcutter is at the well at six, at the woodlot through the day, and at the inn at noon and in the evening. | `entries[14].facts[2].text` |
 
-### levels/lore/regions.json (96)
+### levels/lore/regions.json (100)
 
 | | Line | Key |
 |---|---|---|
@@ -4613,6 +4619,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | An old farmstead in the wilds, abandoned, with tools and bandages left inside (Jeff, 2026-10-22; built by maps' 827 as a farm gone to ruin west of the crossroads, its cache bandaging kits, a knife and a pick); not the Blood Rot's doing. The way from town (the coordinator's ruling 11-13, maps' cells): the west road along y 201 to the south road at (134,201), then about 50 cells north up the road there (maps' label "the south road", shown nowhere, so the fact names no road at the turn); the farm lies a few cells west of the road (x 112..127, y 137..158), the place's circle at (120,143) by the cottage's south door gap; the crossroads (128,128) lies north beyond it. Seen: the roofless stone cottage with its timber roof-frame standing at its east end, two fenced fallow plots, a leaning scarecrow, a broken cart, a dry well. | `entries[3].summary` |
 |  | The old farmstead lies north-west of town: take the west road to its end, then turn north and walk a good while; it stands just west of the road, a stone cottage open to the sky, its rafters still up. | `entries[3].facts[0].text` |
 |  | The old farmstead in the wilds stands abandoned; tools and bandages lie inside. | `entries[3].facts[1].text` |
+|  | A hand looking for work came to the old farmstead for the tools left there, hurt his leg in the ruin and bound it with its bandages, and cannot walk to town alone. | `entries[3].facts[2].text` |
 |  | Jeff's crescent of water round the shack by Umbrage, his own build of 10-14 (221..223 x 224..228 with the shack and its dirt dock), grown east and south by terrain's 559 amended (2) (fa7b50ce5, package "Snagfin's bigger pond", Jeff's pick C) to about 221..236 x 224..234, the shack at its west end; east of the woodlot post (207,231), some 30 to 40 cells east-south-east of the square's fire (194,211)): economy's wilds/pool_221_224, 40 fish and full again each game day (805 amended (16)), where Jeff takes a companion to fish; maps' fishing place of that name over it, keyed pool_221_224, since "fishing that works". Named by Jeff 11-12 (reed-pond.md: "Snagfins Fishin Hole", voice's spelling), said straight by everyone, no gloss. The pond a resident of Umbrage means (the coordinator's ruling 11-12, after 75e51925e sent a player asking where to fish to Reed Pond). Its size is Jeff's pick C ("needs to be bigger", so no "little"); the shack (Jeff: "fishing hut instead of stone tower"; today a 2x2 brick room that reads as a tower, so the facts name no building, only Snagfin's door, true before and after buildings' hut) waits on buildings' hut; where it lies is the level's as laid. Who lives in the shack is left out (where Snagfin sells is pick 3). Package "fishing that works". | `entries[4].summary` |
 |  | Snagfin's Fishin' Hole is a broad pond by Snagfin's door, a short walk south-east of the square, just east of the woodlot post. | `entries[4].facts[0].text` |
 |  | Snagfin's Fishin' Hole holds the most fish of any water and fills again each day. | `entries[4].facts[1].text` |
@@ -4659,6 +4666,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The labyrinths shift: their ways are never the same twice for long, which is why their treasures were never carried out and why adventurers still come. | `entries[13].facts[6].text` |
 | L | Dwarven artifacts come from the dungeons below the castle. | `entries[13].facts[7].text` |
 |  | Who has overrun the castle: the Blood Rot, their orc or kobold allies, something from below, or several at once. | `entries[13].facts[8].text` |
+|  | The great forge below the castle was the dwarves' own, where their plain, heavy, built-to-last work was made, and the dwarven things found below come from it. | `entries[13].facts[9].text` |
 |  | An old mine, the heart of the Blood Rot's land, over the fallen star. | `entries[14].summary` |
 |  | The old mine is the heart of the Blood Rot's land, and they live in and around it. | `entries[14].facts[0].text` |
 |  | The deeper into the mine, the stronger the Blood Rot are. | `entries[14].facts[1].text` |
@@ -4698,6 +4706,8 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | Some years ago hill folk and Blood Rot raiders fought in the hills, and the broken gear still lies where they fell. | `entries[21].facts[3].text` |
 |  | One of the hill folk who fell in that fight was buried where he fell, the barrow being too far, and someone still brings his grave fresh offerings. | `entries[21].facts[4].text` |
 |  | His kin left the town for the hills after the fight and keeps a lean-to there, and is often out. | `entries[21].facts[5].text` |
+|  | The wayside shrine where the hills road turns up the spur is Theus's; travellers leave a coin or a heel of bread there for a safe road. | `entries[21].facts[6].text` |
+|  | In a storm the hill herders shelter in the cave in the hills. | `entries[21].facts[7].text` |
 
 ### levels/lore/roles.json (1)
 
