@@ -318,6 +318,7 @@ func _ready() -> void:
 		await _test_preview_tunic()
 		_test_hair_covers_head()
 		_test_hair_root()
+		_test_dyes_under_cap()
 		_test_hair_root_by_day()
 		_test_hair_value()
 		_test_look_pins()
@@ -929,6 +930,46 @@ func _shader_const(code: String, name: String) -> float:
 	return float(found.get_string(1)) if found != null else NAN
 
 
+## The clothes' shade (TASK 103): off a hair cap a tunic's or trousers' point on the Body carries its tint's multiplier
+## less 1 in UV2 u (tools/body_build.py's cloth_shades, between its SHADE_LEAST and SHADE_MOST) and v 0, no root;
+## every other point (0, 0).
+const CLOTH_SHADE := [0.32, 1.28]
+
+
+## The cloth's dyes under the light's clip (243 amended (2)): the light clips hard at 1.0 and a face in full noon sun
+## reaches it at about 0.8 sRGB (environment), so every dye a body's cloth can take, the players' (PersonLook.PLAYER_DYES, one a
+## join colour), the companion's, the residents' tunics and trousers (PersonLook) and the worn cloth's and armour's
+## (the hood, cloak, soft boots and satchel, each Items.armour_of; the trinkets apart), stands at or under PersonLook.DYE_CAP in each channel: a ninth player's dye brought in over it fails here. And each
+## join colour, as the wire gives it (8-bit html), dresses its own dye; the companion's hers; another tint as it is.
+func _test_dyes_under_cap() -> void:
+	print("\n== the cloth's dyes under the light's clip: every channel at or under PersonLook.DYE_CAP (243 amended (2)) ==")
+	var over: Array = []
+	var dyes := {"companion": PersonLook.COMPANION_DYE}
+	for i in PersonLook.PLAYER_DYES.size():
+		dyes["player %d" % (i + 1)] = PersonLook.PLAYER_DYES[i]
+	for list: Array in [PersonLook.TUNICS, PersonLook.TROUSERS, PersonLook.FOREST_TUNICS, PersonLook.FOREST_TROUSERS,
+			PersonLook.GRAVE_TUNICS, PersonLook.GRAVE_TROUSERS]:
+		for hex: String in list:
+			dyes["resident %s" % hex] = Color(hex)
+	for item: String in Items.all():
+		if item in ["hood", "cloak", "soft_boots", "satchel"] or not Items.armour_of(item).is_empty():
+			dyes["worn %s" % item] = Items.color_of(item)
+	for name: String in dyes:
+		var c: Color = dyes[name]
+		if maxf(c.r, maxf(c.g, c.b)) > PersonLook.DYE_CAP + 0.0001:
+			over.append("%s %s" % [name, c.to_html(false)])
+	_check(over.is_empty() and PersonLook.PLAYER_DYES.size() == Main.PLAYER_TINTS.size(),
+		"%d dyes, each channel at or under %.2f; one a join colour (%d of %d) %s" % [dyes.size(), PersonLook.DYE_CAP, PersonLook.PLAYER_DYES.size(), Main.PLAYER_TINTS.size(), over])
+	var wrong: Array = []
+	for i in Main.PLAYER_TINTS.size():
+		var wire := Color.html(Main.PLAYER_TINTS[i].to_html(true))
+		if Main.dye_of(wire) != PersonLook.PLAYER_DYES[i]:
+			wrong.append(i + 1)
+	var ally := Color(0.8, 0.2, 0.2)
+	_check(wrong.is_empty() and Main.dye_of(Color.html(Main.COMPANION_TINT.to_html(true))) == PersonLook.COMPANION_DYE and Main.dye_of(ally) == ally,
+		"each join colour off the wire dresses its dye, the companion's hers, another tint as it is %s" % [wrong])
+
+
 func _test_hair_root() -> void:
 	print("
 == the hair's darker root: the hairline in UV2 on the hair caps alone (419 amended (12)) ==")
@@ -940,6 +981,8 @@ func _test_hair_root() -> void:
 		var skeleton := body.get_parent() as Skeleton3D
 		var head := skeleton.get_bone_global_rest(skeleton.find_bone("Head")).origin
 		var others: Array = []
+		var shaded := Vector2(INF, -INF)
+		var shaded_count := 0
 		for node in model.find_children("*", "MeshInstance3D", true, false):
 			var mi := node as MeshInstance3D
 			var on := 0
@@ -966,6 +1009,9 @@ func _test_hair_root() -> void:
 							brow_line += 1
 					elif at.is_zero_approx():
 						off += 1
+					elif String(mi.name) == "Body" and is_zero_approx(at.y) and at.x >= CLOTH_SHADE[0] - 1.001 and at.x <= CLOTH_SHADE[1] - 0.999:  # A float's slack at the ends.
+						shaded = Vector2(minf(shaded.x, at.x), maxf(shaded.y, at.x))
+						shaded_count += 1
 					else:
 						bad += 1
 			if String(mi.name) in ["Hair_Cropped", "Hair_Bound"]:
@@ -979,6 +1025,9 @@ func _test_hair_root() -> void:
 			elif on > 0 or bad > 0:
 				others.append("%s %d/%d" % [mi.name, on, bad])
 		_check(others.is_empty(), "%s: no root on any other part (a beard, the bun, the tail, a hood, a hat, the body) %s" % [build[0], others])
+		_check(shaded_count > 0 and shaded.x < -0.5 and shaded.y > 0.2,
+			"%s: the Body's clothes carry their shade in UV2 u off the caps (%d points, %.2f..%.2f, within %s), a fall and a lit top" % [
+				build[0], shaded_count, 1.0 + shaded.x, 1.0 + shaded.y, CLOTH_SHADE])
 		model.free()
 
 
@@ -1168,8 +1217,8 @@ func _test_options_panel() -> void:
 ## 252 amended (1): no tufts or flowers on a cell where a pile lies, each
 ## put back exactly as it was when the pile goes; a chunk drawn while a
 ## pile lies there draws them hidden.
-## The Character preview's tunic is the one the game dresses this player in (their join colour, the
-## Sprite's modulate, PLAYER_TINTS by join index), not the look's own: voice's freshface stills showed
+## The Character preview's tunic is the one the game dresses this player in (their join colour's dye, the
+## Sprite's modulate, PLAYER_TINTS by join index, through Main.dye_of: 243 amended (2)), not the look's own: voice's freshface stills showed
 ## a purple tunic in Options and another colour in play. White (no player, before a join) leaves the
 ## look's own. A colour that changes while the panel is open (a rejoin gives another index) shows at
 ## the next open or the next change on the panel, not live.
@@ -1191,9 +1240,10 @@ func _test_preview_tunic() -> void:
 	_rig._process(0.0)
 	var player: Player = _main._local_player()
 	var sprite := player.get_node_or_null("Sprite") as Sprite2D if player != null else null
-	var tint: Color = sprite.modulate if sprite != null else Color.WHITE
-	_check(sprite != null and tint != Color.WHITE and panel.own_tunic.is_valid() and panel.own_tunic.call() == tint,
-			"Main's hook gives the local player's join colour, the Sprite's modulate the game dresses from (%s)" % [tint])
+	var mark: Color = sprite.modulate if sprite != null else Color.WHITE
+	var tint := Main.dye_of(mark)
+	_check(sprite != null and mark != Color.WHITE and tint != mark and panel.own_tunic.is_valid() and panel.own_tunic.call() == tint,
+			"Main's hook gives the local player's join colour's dye (%s for %s), as the game dresses from the Sprite's modulate" % [tint, mark])
 	panel._show_look()
 	var puppet := _rig._puppets.get(player.get_instance_id()) as Node3D if player != null else null
 	# The body's mesh (puppet/Body/Model/.../Body), not the puppet's "Body" node above it.
@@ -16251,7 +16301,8 @@ func _test_humans() -> void:
 		_check(mesh.get_instance_shader_parameter("skin") == look.colours["skin"] and absf(float(puppet.get_meta("model_scale")) - look.scale) < 1e-4,
 				"its look's skin and stature (%.3f)" % look.scale)
 		var tint: Color = puppet.get_meta("tint")
-		_check(tint == Color.WHITE or mesh.get_instance_shader_parameter("tunic") == tint, "the tunic in the player's colour")
+		_check(tint == Color.WHITE or mesh.get_instance_shader_parameter("tunic") == Main.dye_of(tint),
+				"the tunic in the player's colour's dye (243 amended (2): %s for %s)" % [Main.dye_of(tint), tint])
 	player.body = &"male"
 	_rig._process(0.0)
 	var library := load(str(Client3D.HUMAN["clips"])) as AnimationLibrary

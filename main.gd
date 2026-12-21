@@ -162,6 +162,25 @@ const TOSS_AIM_LENGTH := 26.0
 ## many tiles of the click point (Euclidean on the ground plane), or nowhere.
 const SNAP_RANGE := 3.0
 const COMPANION_TINT := Color(0.45, 0.95, 0.85)
+
+
+## The cloth a body in [param tint] wears (243 amended (2)): a join colour's dye (PersonLook.PLAYER_DYES), the
+## companion's (PersonLook.COMPANION_DYE), any other tint (an ally's, a monster drawn as a person) as it is. A tint comes
+## over the wire as 8-bit html, so it is matched within DYE_MATCH.
+static func dye_of(tint: Color) -> Color:
+	if _tint_is(tint, COMPANION_TINT):
+		return PersonLook.COMPANION_DYE
+	for i in PLAYER_TINTS.size():
+		if _tint_is(tint, PLAYER_TINTS[i]):
+			return PersonLook.PLAYER_DYES[i]
+	return tint
+
+
+const DYE_MATCH := 0.01
+
+
+static func _tint_is(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) <= DYE_MATCH and absf(a.g - b.g) <= DYE_MATCH and absf(a.b - b.b) <= DYE_MATCH
 ## What a companion says as she falls.
 const COMPANION_DEATH_LINES: Array[String] = ["Go on... without me.", "I'm sorry.", "Tell them I tried.", "Keep... going."]
 ## Ticks between a player dying and reappearing at a start tile.
@@ -20803,14 +20822,14 @@ func _build_talk() -> void:
 	options_panel.name = "Options"
 	options_panel.visible = false
 	options_panel.dev_keys = func() -> bool: return is_admin or Net.mode == Net.Mode.HOST  # The Testing keys.
-	# The Character preview's tunic: this player's join colour, read where Client3D reads it for the body (the
-	# Sprite's modulate, PLAYER_TINTS by join index); null before a join (or a body freed), the look's own tunic.
+	# The Character preview's tunic: this player's join colour's dye, read where Client3D reads it for the body (the
+	# Sprite's modulate, PLAYER_TINTS by join index, dye_of); null before a join (or a body freed), the look's own tunic.
 	options_panel.own_tunic = func() -> Variant:
 		var me := _local_player()
 		if me == null or not is_instance_valid(me):
 			return null
 		var sprite := me.get_node_or_null("Sprite") as Sprite2D
-		return sprite.modulate if sprite != null and is_instance_valid(sprite) else null
+		return dye_of(sprite.modulate) if sprite != null and is_instance_valid(sprite) else null  # Its cloth (243 amended (2)).
 	options_panel.hints_changed.connect(func(shown: bool) -> void:
 		if hint_panel != null:
 			hint_panel.visible = shown)

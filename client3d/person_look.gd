@@ -90,6 +90,20 @@ const FOREST_TROUSERS := ["3a3424", "2f3a26", "4a3e2a", "35301f"]
 const GRAVE_TUNICS := ["6e6a64", "5a5652", "7a6e60", "605448", "4e4a46"]
 const GRAVE_TROUSERS := ["3e3a36", "4a4038", "352f2a", "524a42"]
 const CLOTHES := {"forest": [FOREST_TUNICS, FOREST_TROUSERS], "grave": [GRAVE_TUNICS, GRAVE_TROUSERS]}
+## The cloth each join colour is dyed (243 amended (2), TASK 103): the tunic of a player whose colour is
+## Main.PLAYER_TINTS[i] is PLAYER_DYES[i], a dye a dyer could make in that colour's family: woad blue, a green, weld
+## yellow, madder red, a deep teal, a russet, undyed linen, a violet-grey; the companion's, COMPANION_DYE, a weathered
+## green-blue. The light clips hard at 1.0 (environment: a face in full noon sun reaches it at about 0.8 sRGB), so no
+## channel of a dye stands over DYE_CAP: the join colours themselves (0.9 to 1.0) drew a tunic as a flat sheet with no
+## form on it. The join colours stay the players' marks (the minimap, the sprite) and what the record keeps; only the
+## cloth is dyed (Main.dye_of). Kept here with the people's other cloth, not in main.gd (whose loose colours style_test
+## holds to its line).
+const DYE_CAP := 0.8
+const PLAYER_DYES: Array[Color] = [
+	Color(0.30, 0.42, 0.62), Color(0.38, 0.54, 0.30), Color(0.78, 0.66, 0.28), Color(0.64, 0.24, 0.26),
+	Color(0.20, 0.40, 0.42), Color(0.64, 0.42, 0.22), Color(0.76, 0.72, 0.62), Color(0.48, 0.42, 0.58),
+]
+const COMPANION_DYE := Color(0.33, 0.56, 0.53)
 ## Hair styles by body, as the seed picks them (bald among a man's, more so old).
 const HAIR_STYLES := {"male": ["cropped", "cropped", "long", "bald"], "female": ["bound", "bound", "long"]}
 const HAIR_PARTS := {"cropped": "Hair_Cropped", "bound": "Hair_Bound", "long": "Hair_Long", "bald": "", "tail": "Hair_Cropped"}
