@@ -2519,7 +2519,7 @@ func _store_state() -> Dictionary:
 		refused = true
 	return {"title": title_words(merchant, _bare_temple()), "trusted": data.get("trusted") == true, "tabs": tabs, "remake": remake,
 		"goods_head": TEMPLE_BARE_LINE if not _bare_temple().is_empty() else (("%s's goods" % merchant if not merchant.is_empty() else "Goods") if not giving else ""),
-		"goods": goods, "mine_head": "Your pack", "mine": mine, "gold": purse,
+		"goods": goods, "empty": empty_words(data) if goods.is_empty() and not giving and not data.is_empty() and _bare_temple().is_empty() else "", "mine_head": "Your pack", "mine": mine, "gold": purse,
 		"lines": _donate_lines(), "foot": foot, "refused": refused,
 		"load_share": ((player.load_arms + player.load_body) / maxf(World.load_capacity(player), 0.001)) if is_instance_valid(player) else 0.0,
 		"load_words": "

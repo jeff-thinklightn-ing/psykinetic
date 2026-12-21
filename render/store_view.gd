@@ -12,7 +12,7 @@ extends UiGlass
 ## ChipPrice, SquareCount, FootLine): no override, colour, font or size here.
 ##
 ## State, from BarterPanel._store_state: {title, trusted, asleep (a line or ""),
-## tabs: [{id, text, open}], goods_head, goods, mine_head, mine, gold, foot,
+## tabs: [{id, text, open}], goods_head, goods, empty (the bare shelf's words, "" when there are goods or the keeper has not told his rows yet), mine_head, mine, gold, foot,
 ## refused}; a square is {kind, key, item, words, price (-1 none), short,
 ## count, lit, dim (a held thing they won't buy: the part's dim state)}. A press on a square is square_pressed(kind, key); on a tab,
 ## tab_pressed(id).
@@ -229,6 +229,13 @@ func show_state(state: Dictionary) -> void:
 	_foot.visible = true
 	_squares.clear()
 	_fill(_goods, state.get("goods", []))
+	var empty_words := str(state.get("empty", ""))
+	if not empty_words.is_empty() and (state.get("goods", []) as Array).is_empty():
+		# TASK 104 (ui-design's first-hour sheet): a bare shelf says so where the first square would be, as the docked window does.
+		var empty := Label.new()
+		empty.theme_type_variation = &"Caption"
+		empty.text = empty_words
+		_goods.add_child(empty)
 	_fill(_mine, state.get("mine", []))
 	set_lines(state.get("lines", []))
 	var gap := float(_gap(&"square_gap", &"slot_gap"))
@@ -403,6 +410,13 @@ func title_shown() -> String:
 
 func gold_shown() -> int:
 	return int(_gold.text) if _gold != null else 0
+
+
+func empty_shown() -> String:
+	for child: Node in _goods.get_children():
+		if child is Label:
+			return (child as Label).text
+	return ""
 
 
 func goods_head_shown() -> String:

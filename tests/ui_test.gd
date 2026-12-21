@@ -80,6 +80,7 @@ func _ready() -> void:
 	await _test_gains()
 	await _test_store_chips()
 	await _test_temple_bare()
+	await _test_store_empty_shelf()
 	await _test_trade_float()
 	_test_find_window()
 	_test_seam_click()
@@ -4015,6 +4016,32 @@ func _controls_at(root: Node, at: Vector2) -> Array[String]:
 ## square's top edge, one loose over the pack, no dark box round the goods): once laid out, every price chip and
 ## count sits inside its own square, a thing with no picture shows its name at the caption's size, the goods
 ## half's scroll has the quiet look, and the load bar has its word and no ticks.
+## A store with a bare shelf (TASK 104, ui-design's first-hour sheet): the docked window's dim words where the first
+## square would be, "nothing for sale" when he buys, "nothing to trade" when he buys nothing, none while his rows are still asked
+## for, none with goods.
+func _test_store_empty_shelf() -> void:
+	print("
+== a store's bare shelf says so (TASK 104) ==")
+	var barter: BarterPanel = _main.barter_panel
+	if barter == null:
+		print("  (no window in this scene: its checks skipped)")
+		return
+	barter.open(null, "Snagfin")
+	await get_tree().process_frame
+	_check(barter._layout_store() and barter._store_view.empty_shown() == "", "his rows not told yet: no words (the squares come, as before)")
+	barter.show_barter({"shop": "", "town": "Umbrage", "gold": 12, "goods": [], "buys": {"hide": {"gold": 20, "up_to": 1}}, "fenced": {},
+		"pack": [{"slot": 0, "uid": 201, "id": "hide"}], "why": ""})
+	await get_tree().process_frame
+	_check(barter._store_view.empty_shown() == "nothing for sale", "a bare shelf of a keeper who buys: \"nothing for sale\" (%s)" % barter._store_view.empty_shown())
+	barter.show_barter({"shop": "", "town": "Umbrage", "gold": 12, "goods": [], "buys": {}, "fenced": {}, "pack": [], "why": ""})
+	await get_tree().process_frame
+	_check(barter._store_view.empty_shown() == "nothing to trade", "a bare shelf of a keeper who buys nothing: \"nothing to trade\"")
+	barter.show_barter({"shop": "", "town": "Umbrage", "gold": 12, "goods": [{"uid": 101, "id": "sword", "price": 10}], "buys": {}, "fenced": {}, "pack": [], "why": ""})
+	await get_tree().process_frame
+	_check(barter._store_view.empty_shown() == "", "with a good on the shelf: no words")
+	barter.close()
+
+
 func _test_store_chips() -> void:
 	print("\n== the store's squares: chips inside their squares, no picture shows a readable name ==")
 	var panel: BarterPanel = _main.barter_panel

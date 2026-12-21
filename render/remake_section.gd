@@ -75,7 +75,7 @@ func _init() -> void:
 	_fee_row.theme_type_variation = &"Strip"
 	_fee_flow.add_child(_fee_row)
 	_fee_word = Label.new()
-	_fee_word.theme_type_variation = &"Caption"
+	_fee_word.theme_type_variation = &"Subhead"  # The mock's bold sans in the dim ink (ui-design, TASK 104): Caption read the smallest words in the window.
 	_fee_word.text = BarterPanel.REMAKE_FEE
 	_fee_row.add_child(_fee_word)
 	_fee_price = UiPrice.new()
@@ -84,7 +84,7 @@ func _init() -> void:
 	_from_row.theme_type_variation = &"Strip"
 	_fee_flow.add_child(_from_row)
 	var from_word := Label.new()
-	from_word.theme_type_variation = &"Caption"
+	from_word.theme_type_variation = &"Subhead"
 	from_word.text = BarterPanel.REMAKE_FROM
 	_from_row.add_child(from_word)
 	_from_chips = HBoxContainer.new()
