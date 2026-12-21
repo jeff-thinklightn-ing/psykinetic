@@ -258,6 +258,13 @@ HUNG_CPU = 0.03
 HUNG_SECONDS = 10 * 60
 ## Exit code of a run its wrapper stopped as over its limit or hung.
 STOPPED_CODE = 5
+## A command that crashed at its end (the coordinator's TASK 109 (3)): Windows' access violation
+## (0xC0000005, which a shell reads as exit 5, STOPPED_CODE's number though nothing stopped it), a
+## segfault on Linux (-11 to Python, 139 to a shell). Godot's first import into a stale .godot does
+## so now and then after finishing (3 of 4657 gated imports to 12-20); a second import gives 0.
+CRASHED_AT_END = (0xC0000005, -11, 139)
+## The last run's child's own exit code, before shell_code (None: no child ended); import_here_first reads it.
+LAST_CHILD_CODE = [None]
 ## A job going past one it conflicts with (backfill, 394 amended (18))
 ## counts on its longest recorded run times this.
 BACKFILL_MARGIN = 1.25
@@ -2550,8 +2557,16 @@ def import_here_first(tree, kind, no_queue=False):
     log("stale", tree, kind, "imported on saturn: an import here first")
     saved = os.environ.get("PSYKINETIC_LOCAL")
     os.environ["PSYKINETIC_LOCAL"] = "1"
+    command = [godot, "--headless", "--audio-driver", "Dummy", "--path", ".", "--import"]
     try:
-        code = run(tree, "godot_import", [godot, "--headless", "--audio-driver", "Dummy", "--path", ".", "--import"])
+        code = run(tree, "godot_import", command)
+        if code != 0 and LAST_CHILD_CODE[0] in CRASHED_AT_END:
+            # The coordinator's TASK 109 (3): Godot's crash at the end of a finished import is met by
+            # one more import, as saturn's runner and a landing's prepare do; the second's exit decides.
+            print("heavy_job: %s %s: the import here crashed at its end (exit %s): once more, the second decides"
+                % (tree, kind, LAST_CHILD_CODE[0]), file=sys.stderr)
+            log("stale", tree, kind, "the import here crashed at its end (exit %s): once more" % LAST_CHILD_CODE[0])
+            code = run(tree, "godot_import", command)
     finally:
         if saved is None:
             os.environ.pop("PSYKINETIC_LOCAL", None)
@@ -3060,12 +3075,14 @@ def run(tree, kind, command, expect_minutes=None, no_queue=False):
     # A gated run inside another (frame_budget.ps1 under a bench script run
     # through the gate) would queue behind its own parent forever: the outer
     # run already holds the room and measures every process under it.
+    LAST_CHILD_CODE[0] = None
     outer = _outer_run()
     if outer is not None:
         print("heavy_job: %s %s inside %s's %s run, which holds and measures it; not queued again" % (
             tree, kind, outer["tree"], outer["kind"]), file=sys.stderr)
         log("nested", tree, kind, "inside %s %s" % (outer["tree"], outer["kind"]))
-        return shell_code(subprocess.call(command))
+        LAST_CHILD_CODE[0] = subprocess.call(command)
+        return shell_code(LAST_CHILD_CODE[0])
     many = many_godot_test(command)
     if many is not None and kind != "net":
         print("heavy_job: %s starts several Godots: run it as net, not %s (394 amended (24))" % (many, kind), file=sys.stderr)
@@ -3268,8 +3285,15 @@ def run(tree, kind, command, expect_minutes=None, no_queue=False):
                 "(heavy_job run %s %s --expect MIN -- ...)" % (tree, kind, duration / 60, ended[1], tree, kind), file=sys.stderr)
             return STOPPED_CODE
         if not stopped:
-            log("done", tree, kind, "exit %s, %.0f s, peak %.1f GB, commit %.1f GB, working set at once %.1f GB%s" % (
-                code, duration, peak, commit_peak, at_once, ", lean" if estimate != kind else ""))
+            crashed = code in CRASHED_AT_END
+            log("done", tree, kind, "exit %s%s, %.0f s, peak %.1f GB, commit %.1f GB, working set at once %.1f GB%s" % (
+                code, " (crashed at its end)" if crashed else "", duration, peak, commit_peak, at_once,
+                ", lean" if estimate != kind else ""))
+            if crashed:
+                print("heavy_job: %s %s: the command crashed at its end (exit %s, %d to a shell); not stopped by the gate, "
+                    "whose stop always says \"stopped after\"%s" % (tree, kind, code, shell_code(code),
+                    "; an import's second run decides" if kind == "godot_import" else ""), file=sys.stderr)
+            LAST_CHILD_CODE[0] = code
             if name in JUMPED and duration >= JUMP_LONG_SECONDS:
                 log("jump_long", tree, kind, "ran %.0f s after starting past the queue, over %d s (394 amended (49))" % (
                     duration, JUMP_LONG_SECONDS))

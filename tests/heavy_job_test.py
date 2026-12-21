@@ -3544,6 +3544,43 @@ if truth:
     check(got == 0 and "importing here first" not in said.getvalue(), "unmarked: the scene alone")
 else:
     check(1, "no true.exe to stand in for Godot")
+# The coordinator's TASK 109 (3): a stand-in Godot (no real one, TASK 95) whose import crashes at its
+# end as Windows says it (0xC0000005: exit 5 to a shell), once, or every time.
+if os.name == "nt":
+    fake_dir = os.path.join(STATE, "fake_godot")
+    os.makedirs(fake_dir, exist_ok=True)
+    crashed_once = os.path.join(fake_dir, "crashed")
+    fakes = {"once": "@echo off\r\nif exist \"%s\" exit /b 0\r\necho x> \"%s\"\r\nexit /b -1073741819\r\n" % (crashed_once, crashed_once),
+        "always": "@echo off\r\nexit /b -1073741819\r\n"}
+    for each, text in fakes.items():
+        with open(os.path.join(fake_dir, each + ".cmd"), "w", newline="") as handle:
+            handle.write(text)
+    with open(mark, "w") as handle:
+        handle.write("treeabc shadef 2026-12-20T17:00:00\n")
+    os.environ["GODOT_PATH"] = os.path.join(fake_dir, "once.cmd")
+    said = io.StringIO()
+    with contextlib.redirect_stderr(said):
+        got = gate.run("perf-c", "scene", [sys.executable, "-c", "pass"])
+    with open(gate._path("heavy_jobs.log")) as handle:
+        jobs_log = handle.read()
+    check(got == 0 and "the import here crashed at its end (exit 3221225477): once more, the second decides" in said.getvalue()
+        and "the command crashed at its end (exit 3221225477, 5 to a shell); not stopped by the gate" in said.getvalue()
+        and "an import's second run decides" in said.getvalue() and os.path.exists(crashed_once) and not os.path.exists(mark),
+        "an import here that crashes at its end: once more, the second's 0 decides, the mark gone, the scene run (%s)" % got)
+    check("\tdone\tperf-c\tgodot_import\texit 3221225477 (crashed at its end), " in jobs_log
+        and "\tstale\tperf-c\tscene\tthe import here crashed at its end (exit 3221225477): once more" in jobs_log,
+        "heavy_jobs.log: the done line says it crashed at its end, and the second import is logged")
+    with open(mark, "w") as handle:
+        handle.write("treeabc shadef 2026-12-20T17:01:00\n")
+    os.environ["GODOT_PATH"] = os.path.join(fake_dir, "always.cmd")
+    said = io.StringIO()
+    with contextlib.redirect_stderr(said):
+        got = gate.run("perf-c", "scene", [sys.executable, "-c", "pass"])
+    check(got == 5 and said.getvalue().count("once more, the second decides") == 1 and "the import here gave exit 5: not run" in said.getvalue()
+        and os.path.exists(mark), "an import that crashes twice: the scene not run, the mark kept, no third import (%s)" % got)
+    os.remove(mark)
+else:
+    check(1, "the crash at an import's end is Windows' (0xC0000005): rows run on Windows")
 if saved_godot is None:
     os.environ.pop("GODOT_PATH", None)
 else:
