@@ -15,7 +15,7 @@
 #    ~/shots/.busy, refuses the run (the .busy never touched).
 # 2. tools/remote_jobs.sh's shot verb: a ticket in saturn's job ledger (one picture run at a time,
 #    4 GB, counted with the scene jobs' two at once; never started while a landing holds saturn's
-#    slot, refused after 15 minutes' wait), then the run in that job's own session (a lost
+#    slot, refused after 45 minutes' wait: TASK 109 B), then the run in that job's own session (a lost
 #    connection stops it whole). The run lays <sha> as a plain archive, imports it twice, starts
 #    the game with --display-driver x11 --rendering-driver vulkan --disable-vsync --audio-driver
 #    Dummy, its window from the run's own settings file (--size, default 1920x1080: :99 gives every
@@ -33,6 +33,11 @@
 # free loopback port, headless, its sockets checked on loopback; --server-args from the laptops' list.
 # --keep-seed NAME TEXT keeps the server's user data as ~/shots/seeds/NAME once TEXT is in its log (a
 # test world and the fixed test ids only); --seed-kept NAME starts the server from it.
+# A clip (TASK 109 (1)): `--write-movie {out}/<name>.avi --fixed-fps N --quit-after F`, F at most
+# MOVIE_MOST_FRAMES (60 s at 30 fps; --quit-after is required), encoded on saturn to <name>.mp4 with
+# <name>_sheet.png beside it (16 frames, 4 by 4); its .avi never comes back. A .png target (one
+# picture a frame, each sent back) at most MOVIE_MOST_PNG frames. Saturn's disk is read first: under
+# SHOT_DISK_FLOOR_GB free the run is not made (exit 7).
 # Not on saturn (refused): --repeat, --vsync default, --keep-cache, --warm-from, --gpu-sample,
 # --tour-bots, --dry-run; benches stay on the Lenovo. Exit 0: run ok; 1: a fault; 2: a usage fault;
 # 6: void; 7: not run (saturn busy: a landing, the queue, a hand run).
@@ -112,6 +117,24 @@ elif [ -n "$TOUR_ONLY$TOUR_MINUTES" ]; then
 	echo "--tour-only, --tour-minutes: only with --tour"; exit 2
 fi
 TIMEOUT="${TIMEOUT:-15}"
+# A clip's caps (TASK 109 (1)), read before saturn is touched.
+MOVIE_MOST_FRAMES=1800; MOVIE_MOST_PNG=120; SHOT_DISK_FLOOR_GB=40
+# (The test's own floor only when its saturn is a folder here.)
+floor_gb=$SHOT_DISK_FLOOR_GB
+[ -n "${PSYKINETIC_REMOTE_HERE:-}" ] && floor_gb="${PSYKINETIC_SHOT_TEST_FLOOR_GB:-$SHOT_DISK_FLOOR_GB}"
+case "$floor_gb" in ''|*[!0-9]*) echo "PSYKINETIC_SHOT_TEST_FLOOR_GB: a whole number"; exit 2 ;; esac
+movie=""; quit_after=""; prev=""
+for a in "$@"; do
+	case "$a" in --write-movie=*|--quit-after=*) echo "$a: give it as two words (${a%%=*} <value>)"; exit 2 ;; esac
+	[ "$prev" = --write-movie ] && movie="$a"
+	[ "$prev" = --quit-after ] && quit_after="$a"
+	prev="$a"
+done
+if [ -n "$movie" ]; then
+	case "$movie" in *.avi) most=$MOVIE_MOST_FRAMES ;; *.png) most=$MOVIE_MOST_PNG ;; *) echo "--write-movie $movie: .avi (a clip) or .png (frames) only"; exit 2 ;; esac
+	case "$quit_after" in ''|*[!0-9]*) echo "--write-movie needs --quit-after <frames> (at most $most)"; exit 2 ;; esac
+	[ "$quit_after" -ge 1 ] && [ "$quit_after" -le "$most" ] || { echo "--quit-after $quit_after: at most $most frames for a ${movie##*.} movie"; exit 2; }
+fi
 case "$TIMEOUT" in [1-9]|[1-9][0-9]) ;; *) echo "--timeout: 1 to 99 minutes"; exit 2 ;; esac
 
 cd "$(dirname "$0")/.." || exit 1
@@ -172,6 +195,8 @@ seed_line=""
 there="$(on_saturn "set -u
 S=\"\$HOME/shots\"; mkdir -p \"\$S\" || exit 1
 if [ -d \"\$S/.busy\" ]; then echo \"saturn busy: a hand run holds ~/shots/.busy (\$(cat \"\$S/.busy/by.txt\" 2>/dev/null)): not run\"; exit 7; fi
+free_kb=\$(df -Pk \"\$HOME\" | awk 'NR == 2 { print \$4 }')
+[ \"\${free_kb:-0}\" -ge $(( floor_gb * 1048576 )) ] || { echo \"saturn's disk has \$(( \${free_kb:-0} / 1048576 )) GB free, under $floor_gb: not run\"; exit 7; }
 for f in \"\$S/$NAME\" \"\$S/kept-$NAME\"; do [ -e \"\$f\" ] && { echo \"~/\${f#\$HOME/} is on saturn already: pick another name\"; exit 2; }; done
 mkdir -p \"\$S/$NAME/in\" || exit 1
 $seed_line
@@ -227,7 +252,9 @@ if ! grep -q " run $NAME at " "$tmp/run.out"; then
 	exit "$code"
 fi
 
-# 3. Back here: out/, runner.log and the manifest; then saturn's folder.
+# 3. Back here: out/, runner.log and the manifest; then saturn's folder. A movie's .avi frames never
+# come back or stay: a run cut short leaves them, so they go first (TASK 109 (1)).
+on_saturn "find \"\$HOME/shots/$NAME/out\" -name '*.avi' -delete 2>/dev/null"
 mkdir -p "$REVIEW"
 if on_saturn "tar -C \"\$HOME/shots/$NAME\" -cf - out runner.log manifest.txt" 2>/dev/null | tar -xf - -C "$REVIEW"; then
 	want=-1; [ -f "$REVIEW/manifest.txt" ] && want=$(wc -l <"$REVIEW/manifest.txt" | tr -d ' ')

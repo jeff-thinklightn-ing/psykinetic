@@ -58,6 +58,7 @@ case " $* " in
 	env | grep -q '^PSYKINETIC_TOKEN=.' && echo "token in env" >>"$HOME/server_args"
 	{ echo "[net] server listening on port $port"; [ -n "$admin" ] && echo "[admin] console on 127.0.0.1:$admin"; } >"$log"
 	[ -f "$HOME/server_says" ] && cat "$HOME/server_says" >>"$log"
+	[ -f "$HOME/leak_token" ] && echo "token $PSYKINETIC_TOKEN" >>"$log"
 	while :; do sleep 1; done ;;
 esac
 printf '%s\n' "$@" >"$HOME/client_args"
@@ -66,14 +67,25 @@ echo "display $DISPLAY xdg $XDG_DATA_HOME llm $PSYKINETIC_LLM_URL" >>"$HOME/clie
 echo "Vulkan 1.4 - Forward+ - Using Device #0: $(cat "$HOME/device" 2>/dev/null || echo "NVIDIA - NVIDIA GeForce RTX 3080 Ti")"
 case " $* " in *" --client "*) echo "[net] connected to 127.0.0.1" ;; esac
 size="$(cat "$HOME/draw_size" 2>/dev/null || echo 1920x1080)"
-out=""
+out=""; movie=""; quit=""; prev=""
 for a in "$@"; do
+	[ "$prev" = --write-movie ] && movie="$a"
+	[ "$prev" = --quit-after ] && quit="$a"
+	prev="$a"
 	case "$a" in
 		--shot-out=*) mkdir -p "$(dirname "${a#--shot-out=}")"; png "${size%x*}" "${size#*x}" >"${a#--shot-out=}" ;;
 		--settings=*) cp "${a#--settings=}" "$HOME/settings_seen" ;;
 		--tour-out=*) out="${a#--tour-out=}" ;;
 	esac
 done
+if [ -n "$movie" ]; then
+	# The movie maker's lines as Godot prints them, and its file (an .avi, or a .png a frame).
+	echo "Movie Maker mode enabled, recording movie in ${size%x*}×${size#*x}."
+	mkdir -p "$(dirname "$movie")"
+	case "$movie" in *.png) png "${size%x*}" "${size#*x}" >"${movie%.png}00000000.png" ;; *) printf 'RIFF stand-in frames\n' >"$movie" ;; esac
+	echo "Done recording movie at path: $movie"
+	echo "$quit frames at 30 FPS (movie length: 00:00:30:00), recorded in 00:00:40 (75% of real-time speed)."
+fi
 [ -n "$out" ] && { echo "# Tour look: PASS (1 checks, 0 failed)" >"$out/report.md"; png "${size%x*}" "${size#*x}" >"$out/t_still.png"; }
 sleep "$(cat "$HOME/client_sleep" 2>/dev/null || echo 0)"
 exit 0
@@ -91,14 +103,14 @@ done
 SS
 printf '#!/usr/bin/env bash\necho $(( 20000 + RANDOM %% 20000 ))\n' >"$stubs/python3"
 # ffmpeg: the scaled copy is the input as it is (the test reads that it was made, not its pixels).
-printf '#!/usr/bin/env bash\nin=""; prev=""; for a in "$@"; do [ "$prev" = -i ] && in="$a"; prev="$a"; last="$a"; done\n[ -f "$in" ] && cp "$in" "$last"\nexit 0\n' >"$stubs/ffmpeg"
+printf '#!/usr/bin/env bash\nin=""; prev=""; for a in "$@"; do [ "$prev" = -i ] && in="$a"; prev="$a"; last="$a"; done\ncase "$in" in *.avi) [ -f "$HOME/ffmpeg_fail" ] && exit 1 ;; esac\necho "$*" >>"$HOME/ffmpeg.log"\n[ -f "$in" ] && cp "$in" "$last"\nexit 0\n' >"$stubs/ffmpeg"
 printf '#!/usr/bin/env bash\n[ "$1" = -n ] && shift 2\nexec "$@"\n' >"$stubs/nice"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$stubs/renice"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$stubs/taskset"
 chmod +x "$stubs"/*
 export PATH="$stubs:$PATH"
 export PSYKINETIC_REMOTE_HERE="$home" PSYKINETIC_SHOT_REVIEW="$tmp/review" PSYKINETIC_TREE=shottest
-export PSYKINETIC_JOBS_TEST_MEM_GB=64 PSYKINETIC_JOBS_TEST_FLOOR_GB=0 PSYKINETIC_JOBS_TEST_WAIT=6 KEEP_AFTER=1
+export PSYKINETIC_JOBS_TEST_MEM_GB=64 PSYKINETIC_JOBS_TEST_FLOOR_GB=0 PSYKINETIC_JOBS_TEST_WAIT=6 KEEP_AFTER=1 PSYKINETIC_SHOT_TEST_FLOOR_GB=0
 mkdir -p "$tmp/review"
 shoot() { out="$(cd "$pc" && timeout 300 bash tools/remote_shot.sh --runner saturn "$@" 2>&1)"; code=$?; }
 L="$home/jobs/.ledger"
@@ -165,6 +177,39 @@ shoot --watch off --joined --keep-seed seedtwo "named: a sword" "$base" keep -- 
 check $([ $code = 0 ] && [ -f "$home/shots/seeds/seedtwo/seed.tar" ] && grep -q "seed: kept in ~/shots/seeds/seedtwo" "$tmp/review/keep/runner.log"; echo $?) \
 	"a seed kept once its line is in the server's log ($code: $(grep seed "$tmp/review/keep/runner.log" | tr '\n' '|'))"
 rm -f "$home/server_says" "$home/client_sleep"
+
+touch "$home/leak_token"
+shoot --watch off --joined "$base" leak -- res://scenes/look.tscn
+check $([ $code = 6 ] && grep -q "VOID:.*a returned file holds the run's token" "$tmp/review/leak/runner.log"; echo $?) \
+	"a returned file holding the run's token (read from the environment, TASK 109 (1)): void ($code)"
+rm -f "$home/leak_token"
+
+echo "== a clip (TASK 109 (1)) =="
+shoot --watch off "$base" clip -- --write-movie {out}/walk.avi --fixed-fps 30 --quit-after 900 res://scenes/look.tscn
+R="$tmp/review/clip"
+check $([ $code = 0 ] && [ -f "$R/out/walk.mp4" ] && [ -f "$R/out/walk_sheet.png" ] && [ -z "$(find "$R" -name '*.avi')" ] \
+	&& grep -q "clip: walk.avi made out/walk.mp4" "$R/runner.log" && grep -q "sheet: walk.mp4 made out/walk_sheet.png (every 56th of 900 frames)" "$R/runner.log" \
+	&& grep -q "select=not(mod(n\\\\,56)),scale=480:-2,tile=4x4" "$home/ffmpeg.log" && quiet_after clip; echo $?) \
+	"a clip: its .mp4 and a 4 by 4 sheet of 16 frames back, the .avi never ($code: $(grep -E 'clip|sheet|VOID' "$R/runner.log" | tr '\n' '|'))"
+touch "$home/ffmpeg_fail"
+shoot --watch off "$base" noencode -- --write-movie {out}/walk.avi --fixed-fps 30 --quit-after 30 res://scenes/look.tscn
+check $([ $code = 6 ] && grep -q "clip: walk.avi did not encode: its frames removed" "$tmp/review/noencode/runner.log" \
+	&& grep -q "VOID:.*a clip did not encode" "$tmp/review/noencode/runner.log" && [ -z "$(find "$tmp/review/noencode" -name '*.avi')" ]; echo $?) \
+	"a clip that did not encode: its frames removed, not sent back, void ($code)"
+rm -f "$home/ffmpeg_fail"
+for row in "--write-movie {out}/w.avi --fixed-fps 30|needs --quit-after" "--write-movie {out}/w.avi --quit-after 1801|at most 1800 frames" \
+		"--write-movie {out}/w.png --quit-after 121|at most 120 frames" "--write-movie {out}/w.ogv --quit-after 10|.avi (a clip) or .png" \
+		"--write-movie={out}/w.avi --quit-after 10|give it as two words"; do
+	shoot --watch off "$base" capped -- ${row%%|*} res://scenes/look.tscn
+	check $([ $code = 2 ] && grep -q -F -- "${row#*|}" <<<"$out" && [ ! -e "$home/shots/capped" ]; echo $?) "${row%%|*}: refused before saturn is touched ($code)"
+done
+shoot --watch off "$base" frames -- --write-movie {out}/f.png --quit-after 120 res://scenes/look.tscn
+check $([ $code = 0 ] && [ -f "$tmp/review/frames/out/f00000000.png" ] && [ -z "$(find "$tmp/review/frames" -name '*_sheet.png')" ]; echo $?) "a .png movie of 120 frames: its frames back, no sheet ($code)"
+PSYKINETIC_SHOT_TEST_FLOOR_GB=99999999 shoot --watch off "$base" diskfull -- res://scenes/look.tscn
+check $([ $code = 7 ] && grep -q "saturn's disk has .* GB free, under 99999999: not run" <<<"$out" && [ ! -e "$home/shots/diskfull" ] && [ ! -e "$tmp/review/diskfull" ]; echo $?) \
+	"saturn's disk under its floor: not run (7), nothing laid ($code)"
+check $(grep -qx 'SHOT_WAIT_S=2700' tools/remote_jobs.sh && grep -q '\[ "\$verb" = shot \] && wait_most="\$SHOT_WAIT_S"' tools/remote_jobs.sh; echo $?) \
+	"a picture run waits 45 minutes in saturn's ledger (SHOT_WAIT_S; TASK 109 B), a scene 15"
 
 echo "== what saturn lacks, and --with =="
 (cd "$pc" && printf 'two\n' >scenes/later.txt && git add -A && git commit -qm later)

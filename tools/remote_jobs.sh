@@ -37,8 +37,8 @@
 # 8 GB free. A job waits there at most 15 minutes, then runs here.
 # A picture run (TASK 70) holds a ticket of the same ledger under the name "shot" (so one at a
 # time, as one job a tree), SHOT_GB its estimate, counted in the two at once; it never starts
-# while a landing holds ~/land/.busy, and its 15 minutes waited out it is refused (exit 7: a
-# picture has no "here"). It runs in this job's own session, so a lost connection stops it whole.
+# while a landing holds ~/land/.busy, and its SHOT_WAIT_S (45 minutes) waited out it is refused
+# (exit 7: a picture has no "here", so it waits longer than a scene; TASK 109 B). It runs in this job's own session, so a lost connection stops it whole.
 # A picture run waiting while another runs is passed by the jobs behind it, keeping its place.
 # A load check (seconds of work) keeps a line of its own: one at a time, outside the two at once,
 # first come among load checks, never waited on by another job (its estimate and margin checked).
@@ -108,6 +108,9 @@ DISK_FLOOR_GB=40
 JOBS_CAP_GB=40
 ## A picture run (TASK 70): a Godot drawing on :99, its server and an import beside it at most.
 SHOT_GB=4
+## A picture run's longest wait in the ledger (TASK 109 B; 15 minutes before, as a scene's): a picture
+## has no "here" to run in, and five picture runs ahead are about 15 minutes.
+SHOT_WAIT_S=2700
 ## ~/shots (the picture runs' folders, the seeds and the kept copies) at most.
 SHOTS_CAP_GB=20
 ASSETS='\.(glb|gltf|blend|png|jpg|jpeg|webp|svg|wav|ogg|mp3|ttf|otf|obj|fbx|exr|hdr|uid)$'
@@ -181,7 +184,7 @@ import)
 shot) scenes=1 ;;
 esac
 # The test's figures (its saturn is a folder on the PC); a real job sends "-".
-test_mem=""; wait_most=900; jobs_cap_kb=$(( JOBS_CAP_GB * 1048576 )); shots_cap_kb=$(( SHOTS_CAP_GB * 1048576 ))
+test_mem=""; wait_most=900; [ "$verb" = shot ] && wait_most="$SHOT_WAIT_S"; jobs_cap_kb=$(( JOBS_CAP_GB * 1048576 )); shots_cap_kb=$(( SHOTS_CAP_GB * 1048576 ))
 for each in $(printf '%s' "$said" | tr ';' ' '); do
 	case "$each" in
 	mem=*) test_mem="${each#mem=}" ;;

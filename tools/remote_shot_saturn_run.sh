@@ -227,7 +227,8 @@ if [ "$JOINED" = 1 ]; then
 			S="$HOME/shots/seeds/$KEEP_SEED"
 			rm -rf "$S.new"; mkdir -p "$S.new"
 			tar -C "$R/server_data" -cf "$S.new/seed.tar" .
-			if tar -xOf "$S.new/seed.tar" | grep -q -a -F "$TOKEN"; then rm -rf "$S.new"; say "seed: NOT kept: a file held the run's token"; exit 0; fi
+			# The token from the environment, never on grep's line (690: never on a command line).
+			if tar -xOf "$S.new/seed.tar" | grep -q -a -F -f <(printenv PSYKINETIC_TOKEN); then rm -rf "$S.new"; say "seed: NOT kept: a file held the run's token"; exit 0; fi
 			bad="$(tar -xOf "$S.new/seed.tar" | grep -a -o -E '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | sort -u | grep -v -E '^70a70000-0000-4000-8000-[0-9]{12}$' | head -3)"
 			if [ -n "$bad" ]; then rm -rf "$S.new"; say "seed: NOT kept: ids outside the test ids ($(echo $bad))"; exit 0; fi
 			rm -rf "$S"; mv "$S.new" "$S"
@@ -288,7 +289,7 @@ if [ -n "$SPID" ]; then
 	fi
 	[ -n "$TOUR" ] && say "tour verdict: $(head -1 out/report.md 2>/dev/null | sed 's/^# //')"
 	# No returned file holds the run's token.
-	grep -r -l -F "$TOKEN" out runner.log 2>/dev/null | grep . && void="$void a returned file holds the run's token;"
+	grep -r -l -F -f <(printenv PSYKINETIC_TOKEN) out runner.log 2>/dev/null | grep . && void="$void a returned file holds the run's token;"
 	unset PSYKINETIC_TOKEN
 fi
 
@@ -337,6 +338,19 @@ for f in $(find out -name '*.avi'); do
 		&& say "clip: ${f#out/} made ${f%.avi}.mp4 ($(stat -c %s "${f%.avi}.mp4") bytes)"
 	[ -n "$SCALE" ] && [ -f "${f%.avi}.mp4" ] && nice -n 10 ffmpeg -loglevel error -y -i "${f%.avi}.mp4" -vf "scale=$SCALE:flags=lanczos" \
 		-c:v libx264 -pix_fmt yuv420p "${f%.avi}_$SIZE.mp4" < /dev/null && say "clip: beside it $(basename "${f%.avi}")_$SIZE.mp4"
+done
+# A sheet beside each clip (TASK 109 (1)): 16 of its frames, evenly spaced, 4 by 4 at 480 wide,
+# so a gait or a stop reads without playing it.
+frames="$(grep -m1 -o '[0-9]* frames at' out/godot.log | cut -d' ' -f1)"
+step=1; [ -n "$frames" ] && [ "$frames" -gt 16 ] && step=$(( frames / 16 ))
+for f in $(find out -name '*.mp4' ! -name 'watch.mp4' ! -name "*_$SIZE.mp4"); do
+	nice -n 10 ffmpeg -loglevel error -y -i "$f" -vf "select=not(mod(n\\,$step)),scale=480:-2,tile=4x4" -frames:v 1 -fps_mode vfr \
+		"${f%.mp4}_sheet.png" < /dev/null && say "sheet: ${f#out/} made ${f%.mp4}_sheet.png (every ${step}th of ${frames:-its} frames)"
+done
+# The movie maker's frames go on every way out: an .avi that did not become an .mp4 is removed, never
+# sent back, and voids the run (TASK 109 (1)).
+for f in $(find out -name '*.avi'); do
+	rm -f "$f"; say "clip: ${f#out/} did not encode: its frames removed"; void="$void a clip did not encode;"
 done
 say "SCRIPT ERROR: $(grep -c 'SCRIPT ERROR' out/godot.log); ERROR: $(grep -c '^ERROR' out/godot.log)"
 say "a landing ran during: $([ -e "$R/yielded" ] && echo yes || echo no)"
