@@ -4580,6 +4580,36 @@ castle.overrun, castle.dwarven_artifacts and tower.built (each marked [Jeff] in 
 old_tower.barrow ("the dead are in the barrows", his phrase). Changing them waits on his word; the
 coordinator has the list.
 
+258 amended (2) (lore, 2026-12-21; the coordinator's asks from companions' town_words page, on Jeff's
+report that a foe by Umbrage "had no explanation of why it was there" and that she then spoke of more
+of them in town). Her prompt held "Umbrage is cursed." beside the world rule's "imps and orcs and
+worse", and the model joined the two. Six facts, all common, where town_lands, source lore, agreed
+(leans on Jeff's words plus game facts, his to change), each worded by voice:
+- town.curse_not (Umbrage's own, weight 2): the curse stirs only the crypt's dead; the imps are the
+  Blood Rot's raiders and the beasts belong to the wilds. It rests on Jeff's curse (town.curse_why)
+  and crypt.dead_rise. In the game the dead come in waves only at the barrow post, and only while
+  they are unquiet (Main._dead_unquiet, 771 amended (5)).
+- goblins.by_town (tag imp): the imps' fire a good walk north of Umbrage (today's Wilds: three
+  gathered at (199,81)), out for food, beasts and people (blood_rot.hunger, blood_rot.take_people).
+- boar.by_town: boar graze on rich ground away from the town's noise (herds.gd's din rule), and one
+  comes at someone fishing on a bank (the bank boar, 983).
+- wolf.by_town and wolf.by_night: wolves den away from the town and its roads (herds.gd's keep_off
+  and path_keep_off) and hunt deer and rabbits; at night they come at the watch posts (771), and two
+  together go for an armed fisher on a bank (Wanderers' pair).
+- crypt.dead_walk_out (Umbrage's own crypt, weight 2, tag skeleton): when the crypt's dead rise at
+  night, they come at the town's post toward the old mound (the barrow post's dead waves).
+Each kind's fact keeps under about 150 characters, so two fought kinds fit companions' fight-end
+300. The kind facts carry the default weight, and town.curse_not now comes beside "Umbrage is
+cursed" wherever that goes. It also leads the wilds' topic, since its text names them, so boar.wilds
+and wolf.hunt fall out of the wilds' 600 characters. goblins.by_town takes the town topic's place of
+Towerside, the Old Tower, Hollowfell's gold and the crypt's mound. first_steps_test's pinned rows
+follow. Companions set fight_end.after (town.cursed, town.curse_why, hollowfell.barrow_gold, after
+town.curse_not) in their own patch. goblins.by_town and crypt.dead_walk_out describe today's map and
+are rewritten at maps' Wilds switch (C:/dev/review/world/plan/lore_wilds.md).
+Also here: blood_rot.stronger, Jeff's "The goblins grew stronger from the rot.", now reads "The Blood
+Rot's goblins grew stronger from the rot.", scoped to the Blood Rot's by the coordinator (2026-12-20),
+his to change.
+
 ## 267. Every sound is a named slot, played from its takes, a fill, a fallback or a blip
 
 Jeff's sound brief asks for sound slots like art's: everything the game

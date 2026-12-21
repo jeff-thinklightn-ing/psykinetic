@@ -157,6 +157,19 @@
 					]
 				},
 				{
+					"id": "boar.by_town",
+					"text": "Boar graze wherever the wilds' ground is rich, away from the town's noise, and one will come at someone fishing on a bank.",
+					"known": "common",
+					"where": [
+						"town_lands"
+					],
+					"tags": [
+						"boar"
+					],
+					"source": "lore",
+					"status": "agreed"
+				},
+				{
 					"id": "boar.cornered",
 					"text": "A boar flees, but charges when it is cornered.",
 					"known": "common",
@@ -198,6 +211,32 @@
 					"tags": [
 						"wildlife"
 					]
+				},
+				{
+					"id": "wolf.by_town",
+					"text": "Wolves den well away from the town and its roads, and hunt deer and rabbits out in the open wilds.",
+					"known": "common",
+					"where": [
+						"town_lands"
+					],
+					"tags": [
+						"wolf"
+					],
+					"source": "lore",
+					"status": "agreed"
+				},
+				{
+					"id": "wolf.by_night",
+					"text": "At night wolves come at the town's watch posts, and two of them together will go for someone fishing on a bank with a weapon at hand.",
+					"known": "common",
+					"where": [
+						"town_lands"
+					],
+					"tags": [
+						"wolf"
+					],
+					"source": "lore",
+					"status": "agreed"
 				},
 				{
 					"id": "wolf.night",

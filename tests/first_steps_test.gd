@@ -1067,18 +1067,19 @@ func _test_guide_lore() -> void:
 	# Pinned at today's weights, in lore's file order (Lore.FILES): change a weight or move a fact in
 	# its file and this row says what moved; lore owns that order.
 	# Wren's own views (wren.grave_robbing, wren.tales: weight 3, lore's leans taken 12-20, 258 amended (1)) lead
-	# hers with no topic, and the first that fits follows the wilds' facts; her look and her habit (wren.hair,
-	# wren.lantern: only_asked) never come with no topic. The town's topic takes the Woodlands and the Old Tower
-	# (agreed with them) over the region and the temple.
-	var none := ["town.cursed", "town.curse_why", "town.in_region", "town.threat", "farmstead.where", "farmstead.abandoned", "the_land.deadly"]
-	var town := ["town.cursed", "town.curse_why", "last_light.name", "town.name", "town_lands.woodlands", "towerside.where", "old_tower.ancients",
-		"hollowfell.barrow_gold", "crypt.mound"]
-	var wilds := ["farmstead.abandoned", "the_land.brought_back", "pond.river", "healers_hut.in_wilds", "deer.graze", "rabbit.graze", "boar.wilds",
-		"wolf.hunt", "town.cursed", "temple.in_town", "the_land.deadly"]
-	var wren_none := ["wren.grave_robbing", "wren.tales", "town.cursed", "town.curse_why", "town.in_region", "town.threat",
-		"farmstead.abandoned", "temple.in_town", "the_land.deadly"]
-	var wren_wilds := ["farmstead.abandoned", "the_land.brought_back", "pond.river", "healers_hut.in_wilds", "deer.graze", "rabbit.graze",
-		"boar.wilds", "wolf.hunt", "wren.grave_robbing"]
+	# hers with no topic; her look and her habit (wren.hair, wren.lantern: only_asked) never come with no
+	# topic. The town's topic takes the Woodlands over the region and the temple.
+	# What the curse is not (town.curse_not, weight 2, Umbrage's own: 258 amended (2), Jeff's report that a foe
+	# by the town had no why) comes beside "Umbrage is cursed" wherever that goes, and leads the wilds' (its
+	# text names them); the imps' fire north of town (goblins.by_town) is on the town's topic.
+	var none := ["town.cursed", "town.curse_why", "town.curse_not", "town.in_region", "town.threat", "farmstead.abandoned", "temple.in_town",
+		"the_land.deadly", "deer.graze"]
+	var town := ["town.cursed", "town.curse_why", "town.curse_not", "last_light.name", "town.name", "goblins.by_town", "town_lands.woodlands",
+		"the_land.deadly", "pip.young_man"]
+	var wilds := ["town.curse_not", "farmstead.abandoned", "the_land.brought_back", "pond.river", "healers_hut.in_wilds", "deer.graze",
+		"rabbit.graze"]
+	var wren_none := ["wren.grave_robbing", "wren.tales", "town.cursed", "town.curse_why", "town.curse_not", "town.in_region", "town.threat"]
+	var wren_wilds := wilds
 	# Asked of by her name (lore_topics: the "wren" entry named), all four of hers lead.
 	var asked := Companion.lore_words("Wren", PackedStringArray(["wren"]))
 	_check(asked == _lore_said("Wren", ["wren.hair", "wren.lantern", "wren.grave_robbing", "wren.tales", "wren.companion", "town.cursed",
@@ -1091,7 +1092,7 @@ func _test_guide_lore() -> void:
 		_check(got_none == _lore_said(knower, wren_none if own else none) and Companion.lore_words(knower) == got_none,
 			"%s, no topic: the curse group, then the farmstead and the land, in lore's file order, the same each time (%s)" % [knower, got_none])
 		_check(got_town == _lore_said(knower, town), "%s in the town: the curse and its why first, the Mughouse by name (%s)" % [knower, got_town])
-		_check(got_wilds == _lore_said(knower, wren_wilds if own else wilds), "%s in the wilds: the wilds' facts first, the curse after (%s)" % [knower, got_wilds])
+		_check(got_wilds == _lore_said(knower, wren_wilds if own else wilds), "%s in the wilds: what the curse is not, then the wilds' facts (%s)" % [knower, got_wilds])
 	# Where she stands, as the screens name it.
 	var record: PlayerRecord = _main._records.get(Net.player_id)
 	_lull(pet, player)
