@@ -66017,6 +66017,24 @@ Client3D draws a kind's inner walls in its own wall set and to its eaves, as its
 first joined look drew the vestry's wall in the zone's brick. A view_test row (view_world_test's half): the
 vestry's three inner edges in the temple's set, its eaves high, its door a doorway.
 Protocol unchanged; no new class_name; levels/buildings.json changed (two sizes no level lays yet).
+
+998 amended (1), the vestry's outside look (buildings; the coordinator's approval, 2026-12-21). Seen from the
+grass at the low camera (1.0 and 0.4), the vestry's walls stood near the nave's 4.5 m eaves and its roof lay almost
+flat at the nave's eave line, a slab, its low end turned up into a tilted plank. The cause is every lean-to's
+rule, not the vestry's own: BuildingComposer.block_eaves dropped a lean-to's low eave a fixed 0.7 to 1.0 m under
+its kind's eaves, a third of a storey's wall but a fifth of the temple's; and the slate set's bellcast (734), its
+kick past the walls steeper than so shallow a slope's fall, turned the eave up. A lean-to's low eave now drops
+LEAN_DEEP (0.8) of whatever wall its kind has over a storey besides: the vestry's walls 2.3 to 2.6 m, its slope 30
+to 34 degrees; a two-storey inn's large lean-to (no level lays it; a town grows it) 2.6 to 2.9 m under its 6.0,
+about 45 degrees. Every kind whose eaves are a storey's (the cottage's, house_leanto's, forge's and butchery's
+lean-tos and outshots; a round kind's bays take its eaves) draws the same heights as before, to the float. A
+lean-to's bellcast is held under nine tenths of its slope's fall at the eave (BuildingComposer._slopes), so it
+flattens the eave and never turns it up; a gable's is as it was, the nave's included. Its ends reach past its end
+walls by its own draw of the set's overhang, as the nave's verge. A level_test row over twelve seeds: the
+vestry's walls 2.3 to 2.6 m, its slope 30 degrees or more falling outward at its eave, its verge within the
+nave's draw; a house_leanto's walls 2.0 to 2.3 m as before; the inn's large lean-to 2.6 to 2.9 m. Protocol
+unchanged; no new class_name; no level file changed; still off (package "the Wilds re-laid").
+
 ## 1000. Relief.lay "rolls": the land rolling more in one part of a level than the rest (terrain; the coordinator's ruling on maps' TASK 98 list, 2026-12-21)
 
 The Wilds re-laid (maps, TASK 98) wants the east rolling while the north climbs, the river lies in its valley and

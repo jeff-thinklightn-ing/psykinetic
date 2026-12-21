@@ -41,6 +41,7 @@ func _ready() -> void:
 	_test_fold()
 	_test_kinds()
 	_test_inner()
+	_test_lean_to()
 	_test_canopy()
 	_test_building_links()
 	_test_building_level_link()
@@ -2780,6 +2781,56 @@ func _test_inner() -> void:
 			before[key] = Terrain.Edge.DOOR if key in house["doors"] else Terrain.Edge.WALL
 	_check(changed.is_empty() and not house.has("inner") and not before.is_empty() and Level.plot_edges(house) == before,
 		"a kind with no \"inner\" laid as before: no inner edges (%s), a house's plot edges its outline's walls and doors alone (%d)" % [changed, before.size()])
+
+
+## A tall kind's lean-to (998 amended (1), the vestry's outside look): the temple's vestry's walls 2.3 to 2.6 m under the
+## nave's 4.5 (LEAN_DEEP of the wall over a storey besides LEAN_DROP), its single slope pitched 30 degrees or more and
+## falling outward at its low eave (the slate's bellcast kicked a near-flat one up; a lean-to's capped under its fall), its ends reaching past its end walls
+## by the nave's verge; a storey's kind's lean-to as before (a house_leanto's 2.0 to 2.3 m), a two-storey inn's lowered
+## too. Over twelve seeds.
+func _test_lean_to() -> void:
+	print("\n== a tall kind's lean-to: the vestry's walls lower, its roof pitched, its verge the nave's (998 amended (1)) ==")
+	var bad: Array = []
+	var material := StandardMaterial3D.new()
+	var profile := BuildingComposer._profile("slate")
+	for stream_seed in 12:
+		var heights := {}
+		for pair: Array in [["temple", "small_vestry"], ["house_leanto", "small"], ["inn", "large"]]:
+			var entry := {"kind": pair[0], "size": pair[1], "at": [0, 0], "facing": [0, 1], "seed": stream_seed}
+			var building := {"cell": Vector2i.ZERO, "rect": Level.building_rect(entry), "blocks": Level.building_blocks(entry)}
+			Level._kind_of(building, entry)
+			var lean := (building["roles"] as Array).find_custom(func(role: String) -> bool: return role in BuildingComposer.LEANING)
+			var tall := BuildingComposer.wall_heights(building)
+			var walls: Array = tall.keys().filter(func(key: Vector3i) -> bool:
+				return Terrain.edge_cells(key).any(func(cell: Vector2i) -> bool: return (building["blocks"][lean] as Rect2i).has_point(cell)))
+			heights[pair[0]] = walls.map(func(key: Vector3i) -> float: return tall[key])
+			if pair[0] != "temple":
+				continue
+			var ends := {}
+			for index: int in [0, lean]:
+				var holder := BuildingComposer._block_roof(building, index, material, material, profile, "slate")
+				var slopes: Node3D = holder.get_child(0)
+				var box := AABB()
+				for sheet: Node in slopes.get_children():
+					if sheet is MeshInstance3D and str(sheet.name).begins_with("Slopes"):
+						box = (sheet as MeshInstance3D).get_aabb() if box.size == Vector3.ZERO else box.merge((sheet as MeshInstance3D).get_aabb())
+				var span: Vector3 = slopes.get_meta(BuildingComposer.SPAN)
+				ends[index] = (box.size.z - span.y) * 0.5
+				if index == lean:
+					var across := float((building["blocks"][lean] as Rect2i).size.x)
+					var height: Callable = slopes.get_meta(BuildingComposer.HEIGHT)
+					var edge: float = across * 0.5 + float(ends[index])
+					var falls := float(height.call(-edge, 0.0)) < float(height.call(-edge + 0.1, 0.0))
+					if rad_to_deg(atan(span.x / across)) < 30.0 or not falls:
+						bad.append([stream_seed, "pitch", snappedf(rad_to_deg(atan(span.x / across)), 0.1), falls])
+				holder.free()
+			if absf(float(ends[lean]) - float(ends[0])) > 2.0 * BuildingComposer.REACH_SPREAD + 0.001 or float(ends[lean]) > float(profile["overhang"]) + BuildingComposer.REACH_SPREAD + 0.001:
+				bad.append([stream_seed, "verge", snappedf(ends[lean], 0.01), snappedf(ends[0], 0.01)])
+		var within := func(list: Array, low: float, high: float) -> bool:
+			return not list.is_empty() and list.all(func(h: float) -> bool: return h >= low - 0.001 and h <= high + 0.001)
+		if not within.call(heights["temple"], 2.3, 2.6) or not within.call(heights["house_leanto"], 2.0, 2.3) or not within.call(heights["inn"], 2.6, 2.9):
+			bad.append([stream_seed, "walls", heights])
+	_check(bad.is_empty(), "the vestry's walls 2.3 to 2.6 m under the nave's 4.5, its slope 30 degrees or more falling outward at its eave, its verge the nave's; a house_leanto's 2.0 to 2.3 m as before, the inn's large lean-to 2.6 to 2.9 m under its 6.0 (12 seeds; bad %s)" % [bad])
 
 
 ## Building kinds (decision 488): every kind's every size is blocks that

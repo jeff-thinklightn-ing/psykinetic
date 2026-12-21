@@ -38,6 +38,11 @@ const SAG := Vector2(0.01, 0.025)
 const WING_DROP := Vector2(0.25, 0.5)
 const LEAN_DROP := Vector2(0.7, 1.0)
 const LEAN_TUCK := 0.15
+## A lean-to's low eave drops this much more of whatever wall its kind has
+## over a storey (998 amended (1)): a tall kind's (a temple's vestry, a
+## two-storey inn's lean-to) stands near a storey's lean-to and pitched,
+## not a slab under the eaves; a storey's kind's as before.
+const LEAN_DEEP := 0.8
 ## A whole roof's tilt off true (radians) and each block's shift (m).
 const TILT := 0.012
 const SHIFT := 0.05
@@ -179,8 +184,9 @@ static func wall_heights(building: Dictionary) -> Dictionary[Vector3i, float]:
 
 
 ## Block [param index]'s eaves: the kind's for its main block (the largest)
-## and for a round kind's every block; a lean-to's low eave, a wing's a
-## little lower, as its stream draws first.
+## and for a round kind's every block; a lean-to's low eave (lower still
+## under a tall kind's eaves, LEAN_DEEP), a wing's a little lower, as its
+## stream draws first.
 static func block_eaves(building: Dictionary, index: int) -> float:
 	var eaves := float(building["eaves"])
 	var blocks: Array = building["blocks"]
@@ -188,7 +194,7 @@ static func block_eaves(building: Dictionary, index: int) -> float:
 		return eaves
 	var rng := _stream(building, index)
 	if _leaning(building, index):
-		return eaves - rng.randf_range(LEAN_DROP.x, LEAN_DROP.y)
+		return eaves - rng.randf_range(LEAN_DROP.x, LEAN_DROP.y) - LEAN_DEEP * maxf(eaves - Level.STOREY, 0.0)
 	return eaves - rng.randf_range(WING_DROP.x, WING_DROP.y)
 
 
@@ -798,6 +804,11 @@ static func _slopes(across: float, along: float, rise: float, reach: float, sag:
 	# The bellcast: none on the walls' line, its full lift at the eave.
 	var cast := float(profile.get("bellcast", 0.0))
 	var cast_from := maxf(half, edge - float(profile.get("bellcast_reach", BELLCAST_REACH)))
+	if mono and edge > cast_from:
+		# A lean-to's slope is shallower than its set's gables (998 amended
+		# (1)): its bellcast flattens its eave, never turns it up (the kick's
+		# steepest, at the eave, under nine tenths of the slope's fall).
+		cast = minf(cast, 0.45 * rise / across * (edge - cast_from))
 	var height := func(x: float, z: float) -> float:
 		var h := rise * (x + half) / across if mono else rise * (1.0 - absf(x) / half)
 		var t := clampf(h / rise, 0.0, 1.0)
