@@ -379,7 +379,9 @@ func _test_first_stores() -> void:
 	var towns := Towns.new({}, work, _rules, func() -> int: return _now)
 	towns._found(TOWN)  # Its store first seen (seed_from).
 	var first := maxi(int(_rules["start_food"]), towns.founding_food(TOWN))
-	_check(work.stockpile.count(TOWN, "food") == first, "founded with start_food or its people's food to the first autumn in the store (%d)" % work.stockpile.count(TOWN, "food"))
+	# Less the founding shelf's rations, made from it (993).
+	var shelved := int(_rules["founding"].get("shelf", {}).get("ration", 0)) * int(Production.items_catalog()["ration"]["made"]["from"]["food"])
+	_check(work.stockpile.count(TOWN, "food") == first - shelved, "founded with start_food or its people's food to the first autumn in the store, less the founding shelf's %d (%d)" % [shelved, work.stockpile.count(TOWN, "food")])
 	# The days to its first crop of any kind (652 amended), from when its
 	# field can stand (field_days on, none standing): this autumn's harvest
 	# from spring's start, the winter's roots from summer's.

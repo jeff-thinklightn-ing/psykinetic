@@ -110,10 +110,17 @@ func _test_boot() -> void:
 
 
 ## Every store World's stockpile has holds only its town's starting gold
-## (decision 353): no gear, nothing in the shop, no other resource.
+## (decision 353): no gear, no other resource, and nothing in the shop but
+## its founding shelf (993: rations made from the first stores' food).
 func _only_founded() -> bool:
-	var gold := int(Production.read_rules().get("start_gold", 0))
-	var food := int(Production.read_rules().get("start_food", 0))
+	var rules := Production.read_rules()
+	var gold := int(rules.get("start_gold", 0))
+	var shelf: Dictionary = rules.get("founding", {}).get("shelf", {})
+	var cat := Production.items_catalog()
+	var shelved := 0
+	for id: String in shelf:
+		shelved += int(shelf[id]) * int(cat.get(id, {}).get("made", {}).get("from", {}).get("food", 0))
+	var food := int(rules.get("start_food", 0)) - shelved
 	for place in World.stockpile.places():
 		var counts := World.stockpile.resources(place)
 		for what: String in counts:
@@ -124,8 +131,15 @@ func _only_founded() -> bool:
 				continue  # Its people's food to the first autumn, if more (652).
 			if int(counts[what]) not in allowed:
 				return false
-		if not World.stockpile.items(place).is_empty() or not World.stockpile.shop(place).is_empty():
+		if not World.stockpile.items(place).is_empty():
 			return false
+		var kinds := {}
+		for uid: int in World.stockpile.shop(place):
+			var id := World.stockpile.book.id_of(uid)
+			kinds[id] = int(kinds.get(id, 0)) + 1
+		for id: String in kinds:
+			if int(kinds[id]) > int(shelf.get(id, 0)):
+				return false
 	return true
 
 func _test_pickup_banks_nothing() -> void:

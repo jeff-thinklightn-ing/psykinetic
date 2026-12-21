@@ -65681,3 +65681,13 @@ over a rim take a 989 row each at 0 and read the model at 1; push_test's heavy m
 stand at 0, knocks them a tile at 1; monster_test's great bear's swipe lands and the hunter stays beside it (and its
 prints' row zeroes the stride count the fight left); items_test's braced spear still throws a charging boar back.
 Server only; physics.json read at start; protocol unchanged; no new class_name; no levels/ file.
+
+## 993. A town is founded with rations on its shop shelf (the founding shelf)
+
+TASK 104, the coordinator's ruling (the empty-shelf read): a fresh Umbrage has no cook. The taverner's stand-in rations (TASK 77) first reach Snagfin's shelf about seven game hours in, about 26 real minutes, so a player who joins a fresh world finds an empty shelf. `levels/economy.json` founding gains `shelf`, item id -> count, `{"ration": 3}`. `Towns._found_shelf` runs once, where the town is founded (`_found`, after its first stores are banked).
+- For each kind it takes the raws the item's recipe names from the town's store (a ration's 1 food, from the first stores), mints the item as made at the town, and puts it in the shop as an ordinary unit.
+- The units have no maker, so nobody is paid when one sells, as for a thing the town bought.
+- The shelf stops at the shop's cap for that kind (`shop_cap` 6, or the recipe's own `stock`). A kind whose raws the store lacks is left off.
+- A town already founded in a save (`founded` on its record) gets nothing: it is read once, like the founding gold.
+
+The shelf's units are ordinary shelf units, saved with the shop as any other. tests/folk_test (_test_founded): founded, the wilds' shelf holds 3 rations with no maker and the store's food is the first stores less 3; seeded again, no more. tests/larder_test's first-stores row counts the 3 off; tests/stockpile_test's fresh-world check allows the founding shelf's kinds up to their counts and the food they took. Server only: protocol unchanged, no new class_name. `levels/economy.json` is server rules, not drawn.

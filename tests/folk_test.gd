@@ -97,6 +97,14 @@ func _test_founded() -> void:
 	var gold := int(_rules["start_gold"])
 	_check(gold == 150 and stock.count("wilds/store", "gold") == 0 and towns.to_dict()["wilds/store"]["to_spread"] == gold,
 		"founded: the treasury starts empty, its %d gold waits for residents (%s)" % [gold, towns.to_dict()["wilds/store"]["to_spread"]])
+	# 993 (TASK 104): the founding shelf, rations made from the first stores, on the shop shelf with no maker.
+	var shelf: Dictionary = _rules["founding"]["shelf"]
+	var rations := func() -> Array: return stock.shop("wilds/store").filter(func(uid: int) -> bool: return stock.book.id_of(uid) == "ration")
+	var food_each := int(Production.items_catalog()["ration"]["made"]["from"]["food"])
+	_check(int(shelf.get("ration", 0)) == 3 and rations.call().size() == 3
+		and rations.call().all(func(uid: int) -> bool: return stock.maker_of("wilds/store", uid).is_empty())
+		and stock.count("wilds/store", "food") == int(towns.to_dict()["wilds/store"]["larder"]) - 3 * food_each,
+		"founded: its shelf holds %d rations with no maker, their food taken from the first stores (%d of %d)" % [rations.call().size(), stock.count("wilds/store", "food"), int(towns.to_dict()["wilds/store"]["larder"])])
 	for each in [["r1", "Odo", "smith"], ["r2", "Mags", "cook"], ["r3", "Ash", "hauler"], ["r4", "Bea", "hauler"]]:
 		towns.note_rescue("wilds/store", each[0], each[1], each[2])
 	towns.tick()
@@ -108,6 +116,7 @@ func _test_founded() -> void:
 	towns.seed_from(world_map)
 	_check(int(work.worker("r5")["purse"]) == 0 and int(work.worker("r1")["purse"]) == gold / 4 + 1,
 		"one who comes later gets none; seeded again, nothing more")
+	_check(rations.call().size() == 3, "seeded again: no more rations shelved (%d)" % rations.call().size())
 	var again := Towns.new(towns.to_dict(), work, _rules)
 	again.seed_from(world_map)
 	again.tick()

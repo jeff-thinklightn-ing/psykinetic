@@ -1256,8 +1256,36 @@ func _found(town: String) -> void:
 	if food > 0:
 		production.stockpile.deposit(town, "food", food, "founding", "the town's first stores")
 	record["larder"] = food  # Topped up for its people once they are here (_larder).
+	_found_shelf(town)
 	_note(town, "founded")
 	_spread(town)
+
+
+## [param town]'s founding shelf (993, TASK 104, the coordinator's ruling):
+## rules' founding.shelf, item id -> count, made once as the town is founded,
+## from the raws its recipe takes from the store (the ration's food from the
+## first stores), each put in the shop as an ordinary unit with no maker (none
+## is paid when it sells), up to the shop's cap for that kind (shop_cap, or
+## the recipe's own "stock"). A kind the store hasn't the raws for is left.
+func _found_shelf(town: String) -> void:
+	var shelf: Variant = rules.get("founding", {}).get("shelf", {})
+	if not shelf is Dictionary:
+		return
+	var cat := Production.items_catalog()
+	var stock := production.stockpile
+	for id: String in shelf:
+		var made: Dictionary = cat.get(id, {}).get("made", {})
+		var from: Variant = made.get("from", {})
+		if made.is_empty() or not from is Dictionary:
+			continue
+		var cap := int(made.get("stock", rules.get("shop_cap", 6)))
+		var on := stock.shop(town).filter(func(uid: int) -> bool: return production.book().id_of(uid) == id).size()
+		for i in mini(int(shelf[id]), cap - on):
+			if not (from as Dictionary).keys().all(func(raw: String) -> bool: return stock.has(town, raw, int(from[raw]))):
+				break
+			for raw: String in from:
+				stock.take(town, raw, int(from[raw]), "the founding shelf")
+			stock.stock_shop(town, production.book().mint(id, "made", town), "the town's founding")
 
 
 ## The food [param town]'s people eat before its first crop (652 amended,
