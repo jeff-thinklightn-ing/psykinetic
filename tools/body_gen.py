@@ -355,6 +355,9 @@ class Part:
 		# Rings weighted outright ({ring index: {bone: weight}}), whatever their distances say: long hair's fall
 		# from the head down the neck to the chest, ring by ring.
 		self.ring_weights = {}
+		# ring_weights given for every ring, blended across the rings densify puts between them (else those keep the
+		# part's own weights): the long beard's, from the head down to the chest.
+		self.blend_weights = False
 		# Its last ring joined back to its first, no caps: a loop (a chain's link).
 		self.closed = False
 		# Left as built by densify (a small part: a finger, a toe, a rivet).
@@ -399,7 +402,16 @@ class Part:
 		self.rings = along
 		self.pins = {k * d: bone for k, bone in self.pins.items()}
 		self.mixes = {k * d: mix for k, mix in self.mixes.items()}
-		self.ring_weights = {k * d: w for k, w in self.ring_weights.items()}
+		if self.blend_weights:
+			blended = {}
+			for k in range(m):
+				a, b = self.ring_weights[k], self.ring_weights.get(k + 1, self.ring_weights[k])
+				for step in range(d if k < m - 1 else 1):
+					t = step / d
+					blended[k * d + step] = {bone: a.get(bone, 0.0) * (1.0 - t) + b.get(bone, 0.0) * t for bone in set(a) | set(b)}
+			self.ring_weights = blended
+		else:
+			self.ring_weights = {k * d: w for k, w in self.ring_weights.items()}
 
 	def mesh(self, J: dict, cap_start: bool = True, cap_end: bool = True):
 		self.densify(per(1, *DENSITY_OF))
@@ -1086,6 +1098,11 @@ BEARD_LONG_OVER_BUILT = 0.75
 ## Its front this much further forward than BEARD_LONG_DROPS has it, and this deep front to back, to the clothes.
 BEARD_LONG_PROUD = 0.020
 BEARD_LONG_DEPTH = 0.045
+## Its rows' half widths (m), BEARD_LONG_DROPS' order (the tip first): the jaw's width under the chin, tapering.
+BEARD_LONG_HALF = (0.030, 0.050, 0.060, 0.065)
+## Its spade's rings' bones, the tip first; the beard over the jaw stays on the Head.
+BEARD_LONG_WEIGHTS = [{"neck_01": 0.35, "spine_03": 0.65}, {"Head": 0.25, "neck_01": 0.5, "spine_03": 0.25},
+	{"Head": 0.6, "neck_01": 0.4}, {"Head": 0.9, "neck_01": 0.1}]
 ## Its depth front to back under the chin and at the tip (art-kit 11-14: a body in profile, a shadow under it).
 BEARD_DEPTH = (0.030, 0.015)
 
@@ -1158,13 +1175,16 @@ def built_beard(J: dict, full: bool, long: bool = False) -> list:
 		lean = math.tan(math.radians(BEARD_LEAN))
 		if long:
 			# The long beard (the men's outline row, 11-16): BEARD_LONG_DROPS past the jaw onto the chest, broader
-			# than the chin, as over the ring head; its rows' widths 0.8 of theirs over the jaw row's (as wide as the ring head's).
+			# than the chin, as over the ring head.
 			# Measured from under the chin (lower than the ring head's chin ring), BEARD_LONG_OVER_BUILT of each
 			# drop puts the tip where the ring head's was (1.315 m on human_m).
 			# Its front BEARD_LONG_PROUD further forward and BEARD_LONG_DEPTH deep, back to the clothes, so a profile
 			# shows a beard, not a plate standing off the chest (the first take, 1.5 cm proud and 1.5 to 3 cm deep, did).
-			drops = [(drop * BEARD_LONG_OVER_BUILT, narrow * 0.8, fwd + BEARD_LONG_PROUD, BEARD_LONG_DEPTH)
-				for drop, narrow, fwd in BEARD_LONG_DROPS]
+			# Its rows BEARD_LONG_HALF wide (the coordinator, 12-21: "a narrow tail from the chin's point ... it wants
+			# the jaw's width at its top and to taper from there"): the top as wide as the beard over the jaw.
+			wide = max(abs(q.x - bone.x) for q in low_front) or 1.0
+			drops = [(drop * BEARD_LONG_OVER_BUILT, half / wide, fwd + BEARD_LONG_PROUD, BEARD_LONG_DEPTH)
+				for (drop, narrow, fwd), half in zip(BEARD_LONG_DROPS, BEARD_LONG_HALF)]
 		else:
 			drops = [(BEARD_HANG * share, narrow, BEARD_HANG * share * lean,
 				BEARD_DEPTH[0] + (BEARD_DEPTH[1] - BEARD_DEPTH[0]) * share)  # Thick under the chin, less at the tip.
@@ -1176,6 +1196,12 @@ def built_beard(J: dict, full: bool, long: bool = False) -> list:
 			p.add(r)
 	for row in rows:
 		p.add(sheet(row, out))
+	if long:
+		# The long beard's spade rides the neck and the chest below the chin (BEARD_LONG_WEIGHTS, the tip first, as the
+		# tail's and the long fall's), so a turned head does not swing it to one side like a plait (the coordinator, 12-21).
+		p.rigid, p.bones = "", ["Head", "neck_01", "spine_03"]  # Every ring weighted outright: not rigid.
+		p.blend_weights = True
+		p.ring_weights = {k: (BEARD_LONG_WEIGHTS[k] if k < len(BEARD_LONG_WEIGHTS) else {"Head": 1.0}) for k in range(len(p.rings))}
 	# The moustache: over the upper lip from corner to corner (head_build's mc, at 17 degrees times the
 	# style's mouth), its ends down to meet the beard at the corners, under the nose at its top.
 	corner = 17.0 * head.style["mouth"]
