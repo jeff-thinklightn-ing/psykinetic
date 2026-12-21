@@ -1082,7 +1082,7 @@ func _test_guide_lore() -> void:
 	# Asked of by her name (lore_topics: the "wren" entry named), all four of hers lead.
 	var asked := Companion.lore_words("Wren", PackedStringArray(["wren"]))
 	_check(asked == _lore_said("Wren", ["wren.hair", "wren.lantern", "wren.grave_robbing", "wren.tales", "wren.companion", "town.cursed",
-		"town.curse_why", "town.in_region", "the_land.deadly"]), "Wren asked of by name: her look, her lantern and her views first (%s)" % [asked])
+		"town.curse_why", "town.in_region", "the_land.deadly"], PackedStringArray(["wren"])), "Wren asked of by name: her look, her lantern and her views first (%s)" % [asked])
 	for knower: String in ["Wren", who]:
 		var own := Companion.lore_knower(knower) == "wren"
 		var got_none := Companion.lore_words(knower)
@@ -1593,10 +1593,10 @@ func _guide_tick(pet: Companion) -> void:
 
 
 ## [param ids] as lore_words says them for [param who], in that order.
-func _lore_said(who: String, ids: Array) -> String:
+func _lore_said(who: String, ids: Array, about := PackedStringArray()) -> String:
 	var by_id := {}
-	for fact in Lore.known_by(Companion.lore_knower(who)):
-		by_id[str(fact["id"])] = fact
+	for fact in Lore.known_by(Companion.lore_knower(who)) + Lore.known_by(Companion.lore_knower(who), about):
+		by_id[str(fact["id"])] = fact  # An only_asked fact comes only with its topic (about).
 	var said: Array[String] = []
 	for id: String in ids:
 		if by_id.has(id):
