@@ -57,7 +57,8 @@ func _ready() -> void:
 	await _test_first_spots_save()
 	await _test_view_settled()
 	await _test_threaded_soak()
-	await _test_asking_focus()  # Last: its walk wakes the room's imps.
+	await _test_asking_focus()  # Its walk wakes the room's imps.
+	await _test_link_walked()  # Last: the host leaves the test room.
 
 	_remove_tree(ProjectSettings.globalize_path(OVERLAY))
 	_remove_tree(ProjectSettings.globalize_path(BuilderHost.laying_dir()))
@@ -958,6 +959,37 @@ func _test_view_settled() -> void:
 
 ## The coordinator's question on ui-design's asking still (2026-11-14): right after the drag, does the
 ## typing box hold the keys, and does a walk ordered then go on or stop, and by which line of Main.
+## 792 amended: a way laid with the link tool, accepted, leads where it says. The tool
+## wrote level.json's link but never the cell's link marker, and Level.parse reads a
+## link only on one, so the host stepping there stayed put.
+func _test_link_walked() -> void:
+	print("\n== a way laid with the link tool, accepted and walked through ==")
+	var area := Rect2i(AREA[0], AREA[1], AREA[2], AREA[3])
+	var probe := BuilderSession.new(MapDoc.from_level("test_room"), area, "test_room", null)
+	var cell := Vector2i(-1, -1)
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			if cell.x < 0 and probe._cant_take(Vector2i(x, y)).is_empty() and Vector2i(x, y) != _player(Net.local_id).tile:
+				cell = Vector2i(x, y)
+	_check(cell.x >= 0, "a free cell in the area for the way (%s)" % [cell])
+	_main._builder.test_turns = [[{"name": "link", "input": {"at": [cell.x, cell.y], "to_map": "wilds", "to_spawn": "from_hills"}}], "A way to the Wilds."]
+	_main._on_command(_player(Net.local_id), "builder", {"op": "ask", "area": AREA, "text": "a way out"})
+	var proposal := await _wait_for("proposal")
+	_main._on_command(_player(Net.local_id), "builder", {"op": "accept"})
+	await _wait_for("accepted")
+	_main._builder.test_turns = []
+	var read := Level.load_level("test_room")
+	var links: Array = read.get("links", []).filter(func(link: Dictionary) -> bool: return link["tile"] == cell)
+	_check(not proposal.is_empty() and links.size() == 1 and links[0]["to_map"] == "wilds",
+		"accepted: the level read back has the way on its cell, to the Wilds (%s)" % [links])
+	var host := _player(Net.local_id)
+	_main._on_entity_moved(host, host.tile, cell)
+	for i in 3:
+		await get_tree().process_frame
+	var after := _player(Net.local_id)
+	_check(after != null and after.zone == "wilds", "the host stepping onto it is taken to the Wilds (%s)" % [after.zone if after else "-"])
+
+
 func _test_asking_focus() -> void:
 	print("\n== asking: the box has the keys the frame after the drag; a walk waits while he types ==")
 	var ui: BuilderUI = _main._builder_ui

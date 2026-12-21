@@ -1032,6 +1032,12 @@ func _test_new_kinds() -> void:
 	session.run_tool("link", {"at": [21, 22], "cue": ""})
 	_check(not session.working.link_of(Vector2i(21, 22)).has("cue"), "an empty cue: worked out again")
 	_check(not session.run_tool("link", {"at": [21, 22], "cue": "portal"}).get("ok", true), "a cue not in Level.CUES: refused")
+	# Its link marker (Level.parse reads a link only on one): laid with it, moved with it, taken away with it.
+	var marker_cells := [session.working.map.cell(Vector2i(21, 22)), session.working.map.cell(Vector2i(20, 22)), session.working.map.cell(Vector2i(20, 20))]
+	var removed := session.run_tool("link", {"at": [21, 22], "remove": true})
+	_check(marker_cells == ["link", "grass", "grass"] and removed.get("ok", false) and session.working.map.cell(Vector2i(21, 22)) == "grass"
+		and session.working.link_of(Vector2i(21, 22)).is_empty(),
+		"a way's link marker on its cell, moved with it (the ground left behind), taken away with it (%s; then %s)" % [marker_cells, session.working.map.cell(Vector2i(21, 22))])
 	# skylight (797): indoors only, its radius 1..4, moved and closed.
 	var sky := session.run_tool("skylight", {"at": [6, 6]})
 	_check(not sky.get("ok", true) and "outdoors" in str(sky.get("text")), "a skylight outdoors: refused (%s)" % sky)

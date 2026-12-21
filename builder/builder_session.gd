@@ -1808,7 +1808,9 @@ func _move_link(from: Vector2i, delta: Vector2i) -> Dictionary:
 		return _no(wrong)
 	var link := working.link_of(from).duplicate(true)
 	link["at"] = [to.x, to.y]
-	var changes := {"cells": {}, "covers": [from], "links": [link]}
+	var changes := {"cells": {to: "link"}, "covers": [from], "links": [link]}
+	if working.map.cell(from) == "link":
+		changes["cells"][from] = _ground_near(from)
 	var said := "moved the way to %s from %s to %s" % [link.get("to_map", "?"), from, to]
 	# Its arrival point beside it (from_<the level it leads to>) goes with it.
 	var spawns: Dictionary = (working.config["spawn_points"] as Dictionary).duplicate(true) if working.config.get("spawn_points") is Dictionary else {}
@@ -1897,7 +1899,10 @@ func _link(given: Dictionary) -> Dictionary:
 	if bool(given.get("remove", false)):
 		if working.link_of(at).is_empty():
 			return _no("no way off the level is at %s" % [at])
-		return _lay({"cells": {}, "covers": [at]}, "took away the way to %s at %s (its arrival point stays)" % [working.link_of(at).get("to_map", "?"), at])
+		# Its marker goes with it, the ground round it left (Level.parse reads a
+		# link only on a link marker).
+		var cleared := {at: _ground_near(at)} if working.map.cell(at) == "link" else {}
+		return _lay({"cells": cleared, "covers": [at]}, "took away the way to %s at %s (its arrival point stays)" % [working.link_of(at).get("to_map", "?"), at])
 	var there := working.link_of(at)
 	var cue := str(given.get("cue", ""))
 	if cue != "" and cue not in Level.CUES:
@@ -1940,7 +1945,10 @@ func _link(given: Dictionary) -> Dictionary:
 		link.erase("cue")
 		if cue != "":
 			link["cue"] = cue
-	var changes := {"cells": {}, "covers": [at], "links": [link]}
+	# The link's marker on its cell: Level.parse drops a link that stands on none
+	# ("a level link in level.json is not on a link marker"), so before the
+	# marker a way laid on plain ground led nowhere.
+	var changes := {"cells": {at: "link"}, "covers": [at], "links": [link]}
 	var said := "a way to %s (%s) at %s" % [to_map, to_spawn, at]
 	if given.has("arrive"):
 		var arrive: Variant = Level._tile(given["arrive"])
