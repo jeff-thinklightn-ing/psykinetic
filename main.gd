@@ -82,6 +82,9 @@ var _sleep_spots := {}
 ## place id -> {who, name, from, until (game days), had: [every name that
 ## kept it]}; after he leaves, {had, left, name} until a newcomer.
 var _healer_terms := {}
+## Who keeps which bed (TASK 98, npc's; saved "home_owners"): town place id -> {worker id -> [x, y, nth]}, the
+## home's inside rect.position and its nth bed (_homes' order). Settled once (_house); kept across newcomers.
+var _home_owners := {}
 ## Whether each hut was last sent "empty" (759; the "huts" message's flag).
 var _huts_empty := {}
 ## How near a player keeps a healer from leaving: he goes unseen (759).
@@ -5928,6 +5931,7 @@ func _boot() -> void:
 		print(line)
 	_sought_bands = snapshot.get("sought_bands", {}).duplicate(true) if snapshot.get("sought_bands") is Dictionary else {}
 	_healer_terms = snapshot.get("healer_terms", {}).duplicate(true) if snapshot.get("healer_terms") is Dictionary else {}
+	_home_owners = _owners_read(snapshot.get("home_owners"))  # TASK 98; none in a save from before it: dealt at the first sync.
 	_alms_runs = snapshot.get("alms_runs", {}).duplicate(true) if snapshot.get("alms_runs") is Dictionary else {}
 	_crypt_told = snapshot.get("crypt_told", {}).duplicate(true) if snapshot.get("crypt_told") is Dictionary else {}
 	_runner_out = snapshot.get("runner_out", {}).duplicate(true) if snapshot.get("runner_out") is Dictionary else {}
@@ -8585,6 +8589,7 @@ func _save_state(wait := true, final := false) -> void:
 		"remade": _remade.duplicate(),
 		"sought_bands": _sought_bands.duplicate(true),
 		"healer_terms": _healer_terms.duplicate(true),
+		"home_owners": _owners_saved(),  # TASK 98.
 		"alms_runs": _alms_runs.duplicate(true),
 		"crypt_told": _crypt_told.duplicate(true),
 		"runner_out": _runner_out.duplicate(true),
@@ -16102,11 +16107,13 @@ func _sync_residents() -> void:
 				_beg_fronts.erase(place_id)
 			else:
 				_beg_fronts[place_id] = _beg_front(area, place)
+			var beds := _house(place_id, area, place, folk, homes)  # Who keeps which bed (TASK 98).
+			wt = World.resident_part("wanted: beds", wt)
 			for i in folk.size():
 				var each: Dictionary = folk[i]
 				each["town"] = place_id
 				var pt := Time.get_ticks_usec()
-				each["places"] = _resident_places(area, place, each["trade"], homes, i)
+				each["places"] = _resident_places(area, place, each["trade"], homes, beds[i])
 				World.resident_part("wanted: places", pt)
 				if not str(each["key"]).begins_with("companion:") and not _inn_town_side(each, place_id, inn_now, inn_before):
 					continue  # In the Mughouse (875).
@@ -16115,20 +16122,28 @@ func _sync_residents() -> void:
 					# A stall, not a house (decision 471): the 3x3 about the marked cell;
 					# his work the store's counter; his body's kind the table's.
 					var home_at: Variant = settled[each["key"]].get("home")
-					if home_at is Array and home_at.size() == 2:
-						each["places"]["home"] = Rect2i(Vector2i(int(home_at[0]) - 1, int(home_at[1]) - 1), Vector2i(3, 3))
-						each["places"].erase("bed")  # A stall has no roof to sleep under (751).
+					if home_at is Array and home_at.size() == 2 and beds[i] >= homes.size():
+						# His roof (TASK 98): a roofed building laid over his marked cell (one of the town's homes is
+						# _house's), its first bed; else his stall's 3x3 with no roof to sleep under (751).
+						var cell := Vector2i(int(home_at[0]), int(home_at[1]))
+						var roof := _roof_over(area, cell)
+						if roof in homes:
+							roof = Rect2i()  # One of the town's homes, its beds all kept: not his to share.
+						each["places"]["home"] = roof if roof.size != Vector2i.ZERO else Rect2i(cell - Vector2i.ONE, Vector2i(3, 3))
+						each["places"].erase("bed")
+						each["places"].erase("bed_at")
+						if roof.size != Vector2i.ZERO:
+							each["places"]["bed"] = roof
+							var roof_bed := _bed_in(area, roof, 0)
+							if not roof_bed.is_empty():
+								each["places"]["bed_at"] = roof_bed
 					var store: Vector2i = place.get("cell", Vector2i.ZERO)
 					each["places"]["work"] = Rect2i(store - Vector2i(1, 1), Vector2i(3, 3))
 					each["kind"] = str(settled[each["key"]].get("kind", ""))
 				if each["trade"] == "lawspeaker":
 					# His rounds (decision 459): the town's homes in the order
 					# they are given, with who lives there; his own left out.
-					var stops: Array = []
-					for k in mini(folk.size(), homes.size()):
-						if k != i and str(folk[k].get("player", "")).is_empty():
-							stops.append({"rect": homes[k], "who": str(folk[k]["name"]), "id": str(folk[k]["key"])})
-					each["places"]["rounds"] = stops
+					each["places"]["rounds"] = _rounds_stops(folk, beds, homes, i)
 				if str(each["key"]) in begging:
 					_beg_places(each, _beg_fronts[place_id])
 				wanted[each["key"]] = each
@@ -18957,6 +18972,157 @@ static func _home_room(building: Dictionary) -> int:
 	return int(HOME_KIND_ROOM.get(kind, 0))
 
 
+## Who sleeps in which of [param homes]' beds (TASK 98, npc's: a resident keeps one bed in one home): for each of
+## [param folk], its index in [param homes] for its bed, else homes.size() and on in folk's order (no bed: a roofed
+## workplace, else a bedroll, as before). An owner (_home_owners) keeps their bed while a resident of
+## [param place_id], away or sick too, and while the home still lists that bed; one gone, or whose home or bed is no
+## longer there (a re-laid level), gives it up. A resident with none takes the free bed nearest its work, a
+## "home_for" building's beds its own trade's first and no other's while a plain one is free, in worker id order;
+## the settled (471) only a bed in a home over their marked cell. A companion resting is lent a free bed each sync
+## and owns none. Each new owner printed by trade and cell, never by name.
+## [param among]: the town's residents, World.towns' when null (tests give their own).
+func _house(place_id: String, area: Dictionary, place: Dictionary, folk: Array[Dictionary], homes: Array[Rect2i], among: Variant = null) -> Array[int]:
+	var bed_of := {}
+	var nth_of: Array[int] = []
+	var counted := {}
+	for k in homes.size():
+		var n := int(counted.get(homes[k], 0))
+		counted[homes[k]] = n + 1
+		nth_of.append(n)
+		bed_of[_bed_key(homes[k].position, n)] = k
+	var owners: Dictionary = _home_owners.get(place_id, {})
+	var residents: Array = among if among is Array else (World.towns.residents(place_id) if World.towns != null else [])
+	var taken := {}
+	var owned := {}
+	for who: String in owners.keys():
+		var held: Array = owners[who]
+		var at := _bed_key(Vector2i(int(held[0]), int(held[1])), int(held[2]))
+		if not who in residents or not bed_of.has(at) or taken.has(bed_of[at]):
+			owners.erase(who)
+			continue
+		taken[bed_of[at]] = who
+		owned[who] = bed_of[at]
+	var home_for := {}
+	for building: Dictionary in area.get("buildings", []):
+		if building.get("rect") is Rect2i and not str(building.get("home_for", "")).is_empty():
+			home_for[building["rect"]] = str(building["home_for"])
+	var settled := Townsfolk.settled()
+	var out: Array[int] = []
+	out.resize(folk.size())
+	out.fill(-1)
+	var order: Array = range(folk.size())
+	order.sort_custom(func(a: int, b: int) -> bool: return str(folk[a]["key"]) < str(folk[b]["key"]))
+	var lent: Array[int] = []
+	for k: int in order:
+		var who := str(folk[k]["key"])
+		if owned.has(who):
+			out[k] = int(owned[who])
+			continue
+		if who.begins_with("companion:"):
+			lent.append(k)
+			continue
+		var free: Array = range(homes.size()).filter(func(f: int) -> bool: return not taken.has(f))
+		if free.is_empty():
+			continue
+		var trade := str(folk[k].get("trade", ""))
+		var pick := -1
+		if settled.has(who):
+			var marked: Variant = settled[who].get("home")
+			if marked is Array and (marked as Array).size() == 2:
+				var cell := Vector2i(int(marked[0]), int(marked[1]))
+				for f: int in free:
+					if homes[f].has_point(cell):
+						pick = f
+						break
+		else:
+			var none: Array[Rect2i] = []
+			var work: Rect2i = _resident_places(area, place, trade, none, 0).get("work", Rect2i())
+			var near: Vector2i = work.get_center() if work.size != Vector2i.ZERO else place.get("cell", Vector2i.ZERO)
+			var theirs: Array = free.filter(func(f: int) -> bool: return home_for.get(homes[f], "") == trade)
+			var plain: Array = free.filter(func(f: int) -> bool: return str(home_for.get(homes[f], "")).is_empty())
+			var pool: Array = theirs if not theirs.is_empty() else (plain if not plain.is_empty() else free)
+			for f: int in pool:
+				if pick < 0 or World.distance(homes[f].get_center(), near) < World.distance(homes[pick].get_center(), near):
+					pick = f
+		if pick < 0:
+			continue
+		taken[pick] = who
+		out[k] = pick
+		owners[who] = [homes[pick].position.x, homes[pick].position.y, nth_of[pick]]
+		print("[towns] %s: a %s keeps a bed at (%d, %d)" % [place_id, trade.replace("_", " ") if not trade.is_empty() else "resident",
+			homes[pick].position.x, homes[pick].position.y])
+	for k: int in lent:
+		for f in homes.size():
+			if not taken.has(f):
+				taken[f] = str(folk[k]["key"])
+				out[k] = f
+				break
+	if owners.is_empty():
+		_home_owners.erase(place_id)
+	else:
+		_home_owners[place_id] = owners
+	var over := homes.size()
+	for k in folk.size():
+		if out[k] < 0:
+			out[k] = over
+			over += 1
+	return out
+
+
+## The lawspeaker's rounds (decision 459; TASK 98): each owner's home of [param homes] by [param beds] (_house's),
+## in the homes' order, with who keeps it; his own ([param own], his index in [param folk]) and a player's left out.
+static func _rounds_stops(folk: Array[Dictionary], beds: Array[int], homes: Array[Rect2i], own: int) -> Array:
+	var housed: Array = range(folk.size()).filter(func(k: int) -> bool:
+		return k != own and beds[k] < homes.size() and str(folk[k].get("player", "")).is_empty())
+	housed.sort_custom(func(a: int, b: int) -> bool: return beds[a] < beds[b])
+	var stops: Array = []
+	for k: int in housed:
+		stops.append({"rect": homes[beds[k]], "who": str(folk[k]["name"]), "id": str(folk[k]["key"])})
+	return stops
+
+
+## A bed's key in _house: its home's rect.position and its nth bed there.
+static func _bed_key(at: Vector2i, nth: int) -> String:
+	return "%d,%d,%d" % [at.x, at.y, nth]
+
+
+## The roofed building of [param area] whose rect holds [param cell] (the settled's roof, TASK 98): Rect2i() for none.
+func _roof_over(area: Dictionary, cell: Vector2i) -> Rect2i:
+	for building: Dictionary in area.get("buildings", []):
+		var rect: Variant = building.get("rect")
+		if rect is Rect2i and (rect as Rect2i).has_point(cell) and _roofed(building) and not bool(building.get("home", false)):
+			return rect
+	return Rect2i()
+
+
+## The saved "home_owners" (TASK 98) as _home_owners keeps them: each town a Dictionary, each owner [x, y, nth] of
+## whole numbers; anything else left out, quietly (a save from before it has none: every bed dealt at the first sync).
+static func _owners_read(saved: Variant) -> Dictionary:
+	var out := {}
+	if not saved is Dictionary:
+		return out
+	for town: Variant in saved:
+		if not saved[town] is Dictionary:
+			continue
+		var owners := {}
+		for who: Variant in saved[town]:
+			var held: Variant = saved[town][who]
+			if held is Array and (held as Array).size() == 3 and (held as Array).all(func(n: Variant) -> bool: return n is int or n is float):
+				owners[str(who)] = [int(held[0]), int(held[1]), int(held[2])]
+		if not owners.is_empty():
+			out[str(town)] = owners
+	return out
+
+
+## _home_owners to save (TASK 98): a town no longer among Holdings' places left out.
+func _owners_saved() -> Dictionary:
+	var out := {}
+	for town: String in _home_owners:
+		if World.holdings == null or not World.holdings.place(town).is_empty():
+			out[town] = (_home_owners[town] as Dictionary).duplicate(true)
+	return out
+
+
 ## The [param nth] bed of [param area]'s building whose inside is [param rect]
 ## (decision 751, npc's side (4)): {cell, head} where its sleeper lies (the
 ## bed's head cell, the head that way; a "solid" bed, the turf house's
@@ -19398,7 +19564,10 @@ func _resident_places(area: Dictionary, place: Dictionary, trade: String, homes:
 	var key := str(place.get("key", ""))
 	var radius := int(place.get("radius", 4))
 	var store: Vector2i = place.get("cell", Vector2i.ZERO)
-	var square := Rect2i(store - Vector2i(radius, radius), Vector2i(radius * 2 + 1, radius * 2 + 1))
+	# The square: the level's own when it lays one apart from the store (TASK 98), else the store's box.
+	var laid_square := _laid_square(area, place)
+	var square := laid_square if laid_square.size != Vector2i.ZERO \
+		else Rect2i(store - Vector2i(radius, radius), Vector2i(radius * 2 + 1, radius * 2 + 1))
 	var kind := World.towns.kind_for(trade) if not trade.is_empty() else ""
 	var work := Rect2i()
 	var work_roofed := false
@@ -19422,6 +19591,11 @@ func _resident_places(area: Dictionary, place: Dictionary, trade: String, homes:
 		if str(spot.get("town", "")) != key or (spot["use"] == "work" and str(spot.get("trade", "")) != trade):
 			continue
 		(spots.get_or_add(spot["use"], []) as Array).append(spot)
+	# A trade with no building standing whose work spots the level lays (TASK 98): in a town whose level lays its
+	# square apart from the store, its work is the ground round those spots (_spots_area), never a 3x3 of the square
+	# (_open_work). A town with no laid square keeps the patch, so today's map moves nobody.
+	if work.size == Vector2i.ZERO and laid_square.size != Vector2i.ZERO and spots.has("work"):
+		out["work"] = _spots_area(spots["work"])
 	# The store's merchant behind his shop counter (853 amended (22), TASK 73: Snagfin strolled the 3x3 _open_work
 	# gave him, the counter its corner, 2 off it all day): with no work spot of the level's for his trade, one on
 	# the cell behind his town's shop counter, facing it, where he tends (residents.json "show"); the 3x3 is his
@@ -19503,6 +19677,27 @@ static func laid_facing(entity: GridEntity) -> Vector2i:
 	return laid if laid is Vector2i and laid != Vector2i.ZERO else Vector2i(0, 1)
 
 
+## [param place]'s square as its level lays it apart from the store (TASK 98, the re-made town): the "square" rect
+## on the place's level entry ([param area]'s "places", Level.PLACE_SHAPES); Rect2i() when the level lays none, and
+## the square is then the store's cell and radius as before.
+static func _laid_square(area: Dictionary, place: Dictionary) -> Rect2i:
+	var level_places: Variant = area.get("places", {})
+	var own: Variant = (level_places as Dictionary).get(str(place.get("key", ""))) if level_places is Dictionary else null
+	var laid: Variant = (own as Dictionary).get("square") if own is Dictionary else null
+	return laid if laid is Rect2i and (laid as Rect2i).size.x > 0 and (laid as Rect2i).size.y > 0 else Rect2i()
+
+
+## The ground a trade's laid work spots make (TASK 98): the rect round their cells, a cell more on each side (so
+## the props they face), Rect2i() for none. A body strolls it between its bouts at a spot, as it would a building.
+static func _spots_area(spots: Array) -> Rect2i:
+	var out := Rect2i()
+	for spot: Variant in spots:
+		var cell: Variant = (spot as Dictionary).get("cell") if spot is Dictionary else null
+		if cell is Vector2i:
+			out = Rect2i(cell, Vector2i.ONE) if out.size == Vector2i.ZERO else out.merge(Rect2i(cell, Vector2i.ONE))
+	return out.grow(1) if out.size != Vector2i.ZERO else out
+
+
 ## A trade's own patch of [param square] while it has no building standing (the frozen-townsfolk
 ## mend: its work, the square, the inn and the well were one rect, so a change of doing moved
 ## nobody): a 3 x 3 about a cell of the square's inner ring its trade's hash chooses; the square
@@ -19559,14 +19754,22 @@ func _bed_down_roofless(wanted: Dictionary, area: Dictionary) -> void:
 ## town's fire (a fire cell within its radius + SLEEP_FIRE_REACH of the store,
 ## the spot two or three cells off it, never on or beside a burning cell),
 ## else along the inn's or the temple's wall on the side away from the
-## square, else by the store; Rect2i() for none.
+## square, else by the store; Rect2i() for none. Where the level lays the
+## square apart from the store (TASK 98), the fire is looked for round the
+## square's middle (half its longer side + SLEEP_FIRE_REACH), the walls'
+## side is away from it, and the last place is by it, not by the store.
 func _sleep_spot(place_id: String, area: Dictionary, taken: Dictionary) -> Rect2i:
 	var place := World.holdings.place(place_id)
 	var store: Vector2i = place.get("cell", Vector2i.ZERO)
 	var reach := int(place.get("radius", 4)) + SLEEP_FIRE_REACH
+	var middle := store
+	var laid_square := _laid_square(area, place)
+	if laid_square.size != Vector2i.ZERO:
+		middle = laid_square.get_center()
+		reach = maxi(laid_square.size.x, laid_square.size.y) / 2 + SLEEP_FIRE_REACH
 	var fires: Array[Vector2i] = []
-	for y in range(store.y - reach, store.y + reach + 1):
-		for x in range(store.x - reach, store.x + reach + 1):
+	for y in range(middle.y - reach, middle.y + reach + 1):
+		for x in range(middle.x - reach, middle.x + reach + 1):
 			if World.is_fire(Vector2i(x, y)):
 				fires.append(Vector2i(x, y))
 	for fire: Vector2i in fires:
@@ -19581,11 +19784,11 @@ func _sleep_spot(place_id: String, area: Dictionary, taken: Dictionary) -> Rect2
 				continue
 			if str(building.get("town", key)) != key or World.distance(rect.get_center(), store) > HOME_TILES:
 				continue
-			var away := rect.get_center() + (rect.get_center() - store).sign() * (maxi(rect.size.x, rect.size.y) / 2 + 1)
+			var away := rect.get_center() + (rect.get_center() - middle).sign() * (maxi(rect.size.x, rect.size.y) / 2 + 1)
 			var best := _spot_near(away, 0, 2, area, taken)
 			if best.size != Vector2i.ZERO:
 				return best
-	return _spot_near(store, 2, 4, area, taken)
+	return _spot_near(middle, 2, 4, area, taken)
 
 
 ## The 1x2 nearest [param at] whose cells lie from [param near] to [param far]

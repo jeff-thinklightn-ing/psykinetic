@@ -134,7 +134,9 @@ const PLACE_KINDS: Array[String] = ["camp", "keep", "farm", "gate", "mine", "sto
 ## well-formed (771/772/774, buildings' side; environment's 782 lights read
 ## "brazier" and "lamp"): key -> "cell" (a Vector2i), "rect" (a Rect2i) or
 ## "cells" (an Array of Vector2i).
-const PLACE_SHAPES := {"brazier": "cell", "lamp": "cell", "hearth": "cell", "rect": "rect", "seats": "cells", "bed": "cell", "facing": "cell", "den": "cell", "watch": "cells"}
+## "square" (TASK 98, npc's): a stockpile's square laid apart from its store (Main._laid_square).
+const PLACE_SHAPES := {"brazier": "cell", "lamp": "cell", "hearth": "cell", "rect": "rect", "seats": "cells", "bed": "cell", "facing": "cell", "den": "cell", "watch": "cells",
+	"square": "rect"}
 ## What a camp is (793, maps' side; sound's fires read it): a camp place's "mix".
 const CAMP_MIXES: Array[String] = ["bandit", "trader", "mixed"]
 ## Where a refuge (decision 613 amended: where a sought newcomer is found,

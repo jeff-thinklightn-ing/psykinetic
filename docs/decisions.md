@@ -65828,3 +65828,28 @@ plain tone over plain faces, which the stone and art-kit's courses answer. A vie
 emission, a piece's vertex colour on its body, each foot's near_body the forest floor; the far castle's body the
 castle's wall stone, warm, not the stand-in's grey. Client only;
 protocol unchanged; no new class_name; no levels/ file.
+## 996. A town's square laid apart from its store, work areas from laid spots, the settled's roof, and home owners (npc; the coordinator's TASK 98, 2026-12-20)
+
+TASK 98 (Jeff: "even the town need a complete re-do. the buildings don't have purposes"), npc's side of the plan in
+`C:/dev/review/world/plan/people.md`. Four pieces, each falling back to today's when the level lays nothing new:
+- The square: a stockpile place may carry a `"square"` rect (`Level.PLACE_SHAPES`). `Main._laid_square` reads it;
+  the open-work patches (`_open_work`), the bedroll's middle and its reach (`_sleep_spot`) and the square folk stroll
+  take it in place of the store's cell and radius. With none laid, all stay on the store as before.
+- Work areas: a trade with no standing building for it, in a town whose square is laid, works within its laid "work"
+  spots (`_spots_area`, their cells grown by one), not a 3x3 patch of the square. Gated on a laid square, so today's
+  map moves nobody (the hunter's patch by the cook shed included).
+- The settled's roof: a settled resident (Snagfin) whose residents.json cell lies under a roofed building that is
+  not a home has that roof for his home and bed (`_roof_over`); else the stall's 3x3 as before.
+- Home owners: a resident keeps one bed (`_house`). An owner keeps their bed while a resident of the town, away or
+  sick too, and while the home still lists that bed; one gone, or whose bed is gone after a re-lay, gives it up and
+  the rest keep theirs. One with none takes the free bed nearest its work, a `"home_for"` building's beds its own
+  trade's first, in worker id order; a companion is lent a free bed after the rest and never saved; the settled take
+  only a bed whose home holds their cell. The lawspeaker's rounds go by the owners' homes. Saved as `"home_owners"`
+  ({town: {worker: [x, y, nth]}}); an old save without it deals the beds afresh at the first sync, and a save naming a
+  gone worker, home or town drops it quietly. Its one print names a trade and a cell, never a resident.
+
+On a fresh Umbrage (a local world, no box data) the first deal houses the same folk in the same beds as main (4 of 4
+unchanged); with ten more come after, the first sync's owners keep their houses where main's id order gave one to a
+newcomer. Tests: resident_test's `_test_laid_square` and `_test_home_owners`; its `_sync` helper frees the away's beds
+first and the threat section deals the town's beds afresh. Server only: a save key `home_owners` added; protocol
+unchanged; no new class_name; no levels/ file.

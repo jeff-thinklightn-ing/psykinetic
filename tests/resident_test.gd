@@ -843,6 +843,7 @@ func _test_threat() -> void:
 		World.despawn(body)
 	for i in 14:
 		World.production.set_away("rs-folk%02d" % i, true)
+	_main._home_owners.erase(STORE)  # TASK 98: a fresh town, a fresh deal of its beds (Bram's house is the hut).
 	World.towns.lift_threat(STORE)
 	DayNight.set_hour(12.0)
 	World.towns.note_rescue(STORE, "rs-bram", "Bram", "smith")
@@ -6097,6 +6098,12 @@ func _test_lodger_keeps_seat(rolf: String) -> void:
 
 
 func _sync() -> void:
+	# TASK 98: these rows send folk "away" to clear the town, and in play an away owner keeps their bed (Main._house);
+	# here they give it up first, so the town's beds go to who is left as before the owners.
+	var owners: Dictionary = _main._home_owners.get(STORE, {})
+	for who: String in owners.keys():
+		if bool(World.production.worker(who).get("away", false)):
+			owners.erase(who)
 	_main._sync_residents()
 	World.step()
 
@@ -7054,6 +7061,160 @@ func _test_names_never_ids() -> void:
 	_main._records.erase(unknown)
 
 
+## The square laid apart from the store (TASK 98, npc's): Level reads a place's "square" rect; Main's places take it
+## for the square and the open-work patches, the roofless's last spot is by it, and a trade with no building whose
+## work spots the level lays works the ground round them; with no square laid, everything as before.
+func _test_laid_square() -> void:
+	print("\n== the square laid apart from the store (TASK 98, npc's) ==")
+	var warnings: Array[String] = []
+	var read := Level.places_from({"places": {
+		"store": {"at": [10, 10], "kind": "stockpile", "holder": "town", "square": [12, 20, 7, 5]},
+		"bad": {"at": [30, 30], "kind": "stockpile", "holder": "town", "square": [1, 2, 0, 5]}}}, warnings)
+	_check(read.get("store", {}).get("square") == Rect2i(12, 20, 7, 5) and read.has("bad") and not read["bad"].has("square")
+		and warnings.size() == 1, "Level reads a place's square as a rect, and leaves out one with no size, warned (%s)" % [warnings])
+	var place: Dictionary = World.holdings.place(STORE)
+	var key := str(place.get("key", ""))
+	var store: Vector2i = place.get("cell", Vector2i.ZERO)
+	var radius := int(place.get("radius", 4))
+	var boxed := Rect2i(store - Vector2i(radius, radius), Vector2i(radius * 2 + 1, radius * 2 + 1))
+	var no_homes: Array[Rect2i] = []
+	var bare := {"buildings": []}
+	var plain: Dictionary = _main._resident_places(bare, place, "carpenter", no_homes, 0)
+	_check(Main._laid_square(bare, place) == Rect2i() and plain.get("square") == boxed and plain.get("work") == Main._open_work(boxed, "carpenter"),
+		"none laid: the square the store's box, a carpenter's work its patch of it, as before (%s, %s)" % [plain.get("square"), plain.get("work")])
+	var middle: Vector2i = _main._nearest_free(store + Vector2i(0, 9))
+	var square := Rect2i(middle - Vector2i(3, 2), Vector2i(7, 5))
+	var laid := {"buildings": [], "places": {key: {"square": square}}}
+	var on_it: Dictionary = _main._resident_places(laid, place, "carpenter", no_homes, 0)
+	_check(Main._laid_square(laid, place) == square and on_it.get("square") == square and on_it.get("work") == Main._open_work(square, "carpenter")
+		and square.encloses(on_it.get("work", Rect2i())), "laid: the square the level's, the patch cut from it (%s, %s)" % [on_it.get("square"), on_it.get("work")])
+	# A carpenter's yard laid as two work spots: with the square laid, the ground round them; without, the patch still.
+	var yard_a: Vector2i = _main._nearest_free(store + Vector2i(-7, 2))
+	var yard_b: Vector2i = _main._nearest_free(yard_a + Vector2i(2, 1))
+	var spots: Array = [{"use": "work", "cell": yard_a, "face": yard_a + Vector2i(0, -1), "pose": "stand", "town": key, "trade": "carpenter"},
+		{"use": "work", "cell": yard_b, "face": yard_b + Vector2i(0, -1), "pose": "stand", "town": key, "trade": "carpenter"}]
+	var yard := Rect2i(yard_a, Vector2i.ONE).merge(Rect2i(yard_b, Vector2i.ONE)).grow(1)
+	var at_yard: Dictionary = _main._resident_places({"buildings": [], "spots": spots, "places": laid["places"]}, place, "carpenter", no_homes, 0)
+	var old_yard: Dictionary = _main._resident_places({"buildings": [], "spots": spots}, place, "carpenter", no_homes, 0)
+	var other: Dictionary = _main._resident_places({"buildings": [], "spots": spots, "places": laid["places"]}, place, "farmer", no_homes, 0)
+	_check(at_yard.get("work") == yard and Main._spots_area(spots) == yard and (at_yard.get("spots", {}).get("work", []) as Array).size() == 2,
+		"laid square and yard spots: the carpenter works the ground round them (%s)" % [at_yard.get("work")])
+	_check(old_yard.get("work") == Main._open_work(boxed, "carpenter") and other.get("work") == Main._open_work(square, "farmer")
+		and Main._spots_area([]) == Rect2i(), "no square laid: the patch as before; another trade: its patch of the laid square (%s, %s)" % [old_yard.get("work"), other.get("work")])
+	# The roofless's last spot (751): by the laid square's middle, not by the store; by the store with none laid.
+	_main._sleep_spots.clear()
+	var by_square: Rect2i = _main._sleep_spot(STORE, laid, {})
+	var by_store: Rect2i = _main._sleep_spot(STORE, bare, {})
+	_check(by_square.size != Vector2i.ZERO and middle_box(middle).encloses(by_square) and by_store.size != Vector2i.ZERO and middle_box(store).encloses(by_store),
+		"a bedroll by the laid square's middle %s (%s); none laid, by the store %s (%s)" % [middle, by_square, store, by_store])
+
+
+## A home is someone's (TASK 98, npc's): Main._house deals each resident one bed, the nearest its work, kept across
+## a newcomer, given up when they go or the home does; a "home_for" home its trade's first; a companion lent one; the
+## settled only one over their marked cell; saved and read back, a save from before it or naming the gone housing
+## everyone at once; the lawspeaker's stops each owner's home.
+func _test_home_owners() -> void:
+	print("\n== a home is someone's: one bed each, kept (TASK 98, npc's) ==")
+	var was_owners: Dictionary = _main._home_owners.duplicate(true)
+	var place: Dictionary = World.holdings.place(STORE)
+	var key := str(place.get("key", ""))
+	var store: Vector2i = place.get("cell", Vector2i.ZERO)
+	var radius := int(place.get("radius", 4))
+	var boxed := Rect2i(store - Vector2i(radius, radius), Vector2i(radius * 2 + 1, radius * 2 + 1))
+	var near_hut := Rect2i(store + Vector2i(2, 2), Vector2i(3, 3))
+	var far_hut := Rect2i(store + Vector2i(12, -1), Vector2i(3, 3))
+	var spot := far_hut.position + Vector2i(1, -2)
+	var buildings: Array = [{"rect": near_hut, "slot": "building.hut", "use": ""}, {"rect": far_hut, "slot": "building.hut", "use": ""}]
+	var area := {"buildings": buildings, "places": {key: {"square": boxed}},
+		"spots": [{"use": "work", "cell": spot, "face": spot + Vector2i(0, -1), "pose": "stand", "town": key, "trade": "hunter"}]}
+	var homes: Array[Rect2i] = _main._homes(area, place)
+	_check(homes.size() == 4 and homes[0] == near_hut and homes[1] == near_hut and homes[2] == far_hut and homes[3] == far_hut,
+		"two huts, two beds each, the nearer first (%s)" % [homes])
+	var person := func(who: String, trade: String) -> Dictionary: return {"key": who, "name": who.capitalize(), "trade": trade, "player": ""}
+	var carp: Dictionary = person.call("ho-carp", "carpenter")
+	var farm: Dictionary = person.call("ho-farm", "farmer")
+	var hunt: Dictionary = person.call("ho-hunt", "hunter")
+	var cook: Dictionary = person.call("ho-cook", "cook")
+	_main._home_owners.clear()
+	var folk: Array[Dictionary] = [carp, hunt]
+	var beds: Array[int] = _main._house(STORE, area, place, folk, homes, ["ho-carp", "ho-hunt"])
+	_check(beds[0] < 4 and beds[1] < 4 and homes[beds[0]] == near_hut and homes[beds[1]] == far_hut and (_main._home_owners.get(STORE, {}) as Dictionary).size() == 2,
+		"dealt once: the carpenter by the square, the hunter by his spots (%s; %s)" % [beds, _main._home_owners.get(STORE)])
+	var newcomer: Array[Dictionary] = [carp, farm, hunt]
+	var after: Array[int] = _main._house(STORE, area, place, newcomer, homes, ["ho-carp", "ho-farm", "ho-hunt"])
+	_check(after[0] == beds[0] and after[2] == beds[1] and after[1] < 4 and homes[after[1]] == near_hut and after[1] != after[0],
+		"a newcomer moves nobody: the farmer takes the near hut's other bed (%s)" % [after])
+	var gone: Array[Dictionary] = [farm, hunt, cook]
+	var freed: Array[int] = _main._house(STORE, area, place, gone, homes, ["ho-farm", "ho-hunt", "ho-cook"])
+	_check(not (_main._home_owners.get(STORE, {}) as Dictionary).has("ho-carp") and freed[2] == beds[0] and freed[0] == after[1] and freed[1] == beds[1],
+		"one gone gives their bed up; the next with none takes it (%s)" % [freed])
+	var away_folk: Array[Dictionary] = [farm]
+	var away_kept: Array[int] = _main._house(STORE, area, place, away_folk, homes, ["ho-farm", "ho-hunt", "ho-cook"])
+	_check(away_kept[0] == after[1] and (_main._home_owners.get(STORE, {}) as Dictionary).has("ho-hunt") and (_main._home_owners.get(STORE, {}) as Dictionary).has("ho-cook"),
+		"the away (resident, no body now) keep their beds (%s)" % [_main._home_owners.get(STORE)])
+	var lent_folk: Array[Dictionary] = [hunt, {"key": "companion:ho-c", "name": "Ho", "trade": "smith", "player": "p-ho"}]
+	_main._home_owners.clear()
+	var lent: Array[int] = _main._house(STORE, area, place, lent_folk, homes, ["ho-hunt"])
+	_check(lent[1] < 4 and lent[1] != lent[0] and not (_main._home_owners.get(STORE, {}) as Dictionary).has("companion:ho-c"),
+		"a companion resting is lent a free bed and owns none (%s)" % [lent])
+	# A home laid for a trade ("home_for"): its beds that trade's first, and no other's while a plain one is free.
+	var for_hunter := area.duplicate()
+	for_hunter["buildings"] = [{"rect": near_hut, "slot": "building.hut", "use": "", "home_for": "hunter"}, buildings[1]]
+	_main._home_owners.clear()
+	var marked: Array[Dictionary] = [farm, hunt]
+	var by_trade: Array[int] = _main._house(STORE, for_hunter, place, marked, homes, ["ho-farm", "ho-hunt"])
+	_check(homes[by_trade[1]] == near_hut and homes[by_trade[0]] == far_hut,
+		"the hunter's house the hunter's, though his spots are by the other; the farmer a plain one (%s)" % [by_trade])
+	# The settled (471): only a bed in a home over their marked cell; none here, so none.
+	var settled := Townsfolk.settled()
+	if settled.has("snagfin") and settled["snagfin"].get("home") is Array:
+		var cell := Vector2i(int(settled["snagfin"]["home"][0]), int(settled["snagfin"]["home"][1]))
+		_main._home_owners.clear()
+		var snag: Array[Dictionary] = [person.call("snagfin", "merchant")]
+		var his: Array[int] = _main._house(STORE, area, place, snag, homes, ["snagfin"])
+		_check(near_hut.has_point(cell) or far_hut.has_point(cell) or (his[0] >= 4 and not _main._home_owners.has(STORE)),
+			"the settled take no hut but one over their cell (%s)" % [his])
+	var roof := Rect2i(store + Vector2i(-8, 6), Vector2i(3, 3))
+	_check(_main._roof_over({"buildings": [{"rect": roof, "slot": "building.hut"}]}, roof.position + Vector2i.ONE) == roof
+		and _main._roof_over({"buildings": [{"rect": roof, "slot": "building.hut", "home": true}]}, roof.position) == Rect2i()
+		and _main._roof_over({"buildings": [{"rect": roof, "slot": "building.market_stall"}]}, roof.position) == Rect2i(),
+		"his roof: a roofed building over his cell; never the player's house or a stall")
+	# Saved and read back; a save from before it, and one naming the gone, house everyone at the first sync.
+	_check(Main._owners_read(null).is_empty() and Main._owners_read({"t": 5}).is_empty(), "no home_owners, or junk: none")
+	_main._home_owners = Main._owners_read({STORE: {"ho-gone": [near_hut.position.x, near_hut.position.y, 0],
+		"ho-hunt": [9999, 9999, 0], "ho-carp": [far_hut.position.x, far_hut.position.y, 1.0], "ho-bad": "x"},
+		"nowhere/none": {"ho-x": [1, 2, 0]}, "junk": 5})
+	var read: Dictionary = _main._home_owners.get(STORE, {})
+	_check(read.size() == 3 and not read.has("ho-bad") and read["ho-carp"] == [far_hut.position.x, far_hut.position.y, 1]
+		and _main._home_owners.has("nowhere/none") and not _main._home_owners.has("junk"), "a save read: whole numbers, junk left out (%s)" % [_main._home_owners])
+	var stale: Array[Dictionary] = [carp, hunt]
+	var housed: Array[int] = _main._house(STORE, area, place, stale, homes, ["ho-carp", "ho-hunt"])
+	var kept: Dictionary = _main._home_owners.get(STORE, {})
+	_check(housed[0] == 3 and housed[1] < 4 and housed[1] != 3 and not kept.has("ho-gone") and kept.size() == 2,
+		"one gone dropped, one whose home is gone dealt afresh, one kept: all housed (%s, %s)" % [housed, kept])
+	var saved: Dictionary = _main._owners_saved()
+	var again := Main._owners_read(JSON.parse_string(JSON.stringify(saved)))
+	_check(not saved.has("nowhere/none") and saved.has(STORE) and JSON.stringify(again) == JSON.stringify(saved),
+		"saved without a town that is gone, and read back the same (%s)" % [saved])
+	_main._home_owners.clear()
+	var fresh: Array[int] = _main._house(STORE, area, place, newcomer, homes, ["ho-carp", "ho-farm", "ho-hunt"])
+	_check(fresh.all(func(k: int) -> bool: return k < 4), "a save from before it: every resident housed at once (%s)" % [fresh])
+	# The lawspeaker's stops: each owner's home in the homes' order, his own and the bedless left out.
+	var three: Array[Dictionary] = [carp, farm, hunt]
+	var three_beds: Array[int] = [2, 0, 9]
+	var stops: Array = Main._rounds_stops(three, three_beds, homes, 0)
+	var stops_all: Array = Main._rounds_stops(three, three_beds, homes, 2)
+	_check(stops.size() == 1 and stops[0]["id"] == "ho-farm" and stops[0]["rect"] == homes[0]
+		and stops_all.size() == 2 and stops_all[0]["id"] == "ho-farm" and stops_all[1]["id"] == "ho-carp" and stops_all[1]["rect"] == homes[2],
+		"the rounds: each owner's home, in order (%s; %s)" % [stops, stops_all])
+	_main._home_owners = was_owners
+
+
+## The cells within 4 of [param at] (the roofless's last spot, Main._sleep_spot).
+static func middle_box(at: Vector2i) -> Rect2i:
+	return Rect2i(at - Vector2i(4, 4), Vector2i(9, 9))
+
+
 ## Asleep (decision 751), from _test_visible_work with [param mara] lying in
 ## her bed at 23:00: a roof to sleep under, silent, the line on a click,
 ## woken by a fight near; and one with no roof has no bed.
@@ -7294,6 +7455,8 @@ func _test_visible_work() -> void:
 	_check(code.is_empty() or World.towns.awake_of(town_id).get(code) == false,
 		"told under its town %s: %s" % [town_id, World.towns.awake_of(town_id)])
 	_test_asleep(mara, home)
+	_test_laid_square()
+	_test_home_owners()
 	DayNight.set_hour(8.0)
 	for i in Resident.FAR_EVERY + 2:
 		World.step()
