@@ -354,7 +354,7 @@
 				},
 				{
 					"id": "old_tower.conquered",
-					"text": "The Old Tower, the ancients' castle, was conquered in the battle, and its fallen warriors were buried before the people moved on.",
+					"text": "The Old Tower, the ancients' castle, was taken in a battle long ago, and its fallen warriors were buried before the people moved on.",
 					"known": "common",
 					"where": [
 						"town_lands"
@@ -729,7 +729,7 @@
 				},
 				{
 					"id": "castle.great_forge",
-					"text": "The great forge below the castle was the dwarves' own, where their plain, heavy, built-to-last work was made, and the dwarven things found below come from it.",
+					"text": "The great forge below the castle was the dwarves' own; their plain, heavy work was made there to last, and the dwarven things found below come from it.",
 					"known": "rumour",
 					"true": true,
 					"where": [
@@ -1169,7 +1169,7 @@
 				},
 				{
 					"id": "hills_road.cairn",
-					"text": "Before the raiders caught him, the traveller hid his goods under a cairn north of the hills road, east of where he lies.",
+					"text": "A traveller the raiders caught on the hills road hid his goods first, under a cairn north of the road, east of where he lies.",
 					"known": "rumour",
 					"where": [
 						"town_lands"
@@ -1190,7 +1190,7 @@
 				},
 				{
 					"id": "hills_road.grave",
-					"text": "One of the hill folk who fell in that fight was buried where he fell, the barrow being too far, and someone still brings his grave fresh offerings.",
+					"text": "One of the hill folk who fell in that fight was buried where he fell, since the barrow was too far, and someone still brings fresh offerings to his grave.",
 					"known": "common",
 					"where": [
 						"town_lands"
@@ -1200,7 +1200,7 @@
 				},
 				{
 					"id": "hills_road.lean_to",
-					"text": "His kin left the town for the hills after the fight and keeps a lean-to there, and is often out.",
+					"text": "One of his kin left the town for the hills after the fight and keeps a lean-to there, and is often out.",
 					"known": "rumour",
 					"where": [
 						"town_lands"

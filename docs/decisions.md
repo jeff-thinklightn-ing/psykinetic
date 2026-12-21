@@ -4572,6 +4572,14 @@ views (wren.grave_robbing, wren.tales) first, and farmstead.abandoned and temple
 companion's asked topics name a lore entry the player names, so "Wren" brings all four; "lantern"
 alone is not one of her topic words today. lore_test checks the field and the filter.
 
+Voice read the 53 sayable facts (2026-12-20), and seven of its wordings are now the facts' texts:
+bandits.tollmen, castle.great_forge, hills_road.cairn, hills_road.grave, hills_road.lean_to,
+kobolds.sneak and old_tower.conquered. Voice's other wordings are not taken, because those texts are
+Jeff's own lines: blood_rot.stronger, castle.ancient, castle.dwarven, castle.guards_way,
+castle.overrun, castle.dwarven_artifacts and tower.built (each marked [Jeff] in docs/lore), and
+old_tower.barrow ("the dead are in the barrows", his phrase). Changing them waits on his word; the
+coordinator has the list.
+
 ## 267. Every sound is a named slot, played from its takes, a fill, a fallback or a blip
 
 Jeff's sound brief asks for sound slots like art's: everything the game

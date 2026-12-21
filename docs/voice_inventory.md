@@ -4436,7 +4436,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 | L | The orc is big and heavy, and it stands guard. | `entries[2].facts[0].text` |
 |  | Orcs fight for the Blood Rot for a share of what the raids bring in. | `entries[2].facts[1].text` |
 |  | The kobolds met in the land, allied to the Blood Rot, who dig for them. | `entries[3].summary` |
-|  | The kobold patrols and comes at its prey from the side when others of its kind are with it. | `entries[3].facts[0].text` |
+|  | A kobold patrols, and comes at its prey from the side when others of its kind are with it. | `entries[3].facts[0].text` |
 |  | Kobolds are small and run in packs; one would not go near a town on its own. | `entries[3].facts[1].text` |
 | L | Kobolds dig the mine's shafts for the Blood Rot. | `entries[3].facts[2].text` |
 |  | A band of goblins born changed, who live in and around an old mine over a fallen star, worship it, and raid the region for food and people. | `entries[4].summary` |
@@ -4457,7 +4457,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The Blood Rot grow weaker the farther they go from the star, which is why their raiders are the weakest of them. | `entries[4].facts[14].text` |
 | L | The goblins grew stronger from the rot. | `entries[4].facts[15].text` |
 |  | The Tollmen: outlaws and drifters in the forest's camps who rob the living on its paths, apart from the Mound-breakers in the crypt (enemy-ai's 793 faction; the name lore's lean on tollmen-and-sights.md, taken 2026-12-20). | `entries[5].summary` |
-|  | The bandits in the forest are the Tollmen, folk put outside the law and drifters, who take a toll on the forest's paths. | `entries[5].facts[0].text` |
+|  | The bandits in the forest are the Tollmen, outlaws and drifters who take a toll on the forest's paths. | `entries[5].facts[0].text` |
 |  | The Tollmen rob the living on the roads, as the Mound-breakers rob the dead. | `entries[5].facts[1].text` |
 
 ### levels/lore/history.json (44)
@@ -4634,7 +4634,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | Towerside is the land south of Umbrage, round the Old Tower. | `entries[6].facts[0].text` |
 |  | The Old Tower across the river from Umbrage: a broken-down castle the ancients lived in, conquered in the battle; its fallen warriors were buried before the people moved on, and nothing is known of them since. Snagfin keeps his counter there (Jeff, 2026-10-22). | `entries[7].summary` |
 |  | The Old Tower, across the river from Umbrage, is a broken-down castle the ancients lived in. | `entries[7].facts[0].text` |
-|  | The Old Tower, the ancients' castle, was conquered in the battle, and its fallen warriors were buried before the people moved on. | `entries[7].facts[1].text` |
+|  | The Old Tower, the ancients' castle, was taken in a battle long ago, and its fallen warriors were buried before the people moved on. | `entries[7].facts[1].text` |
 |  | Nothing is known of the ancients' history, or of them since they left. | `entries[7].facts[2].text` |
 |  | No dead lie by the Old Tower: the dead are in the barrows, and the tower is where they lived. | `entries[7].facts[3].text` |
 |  | Snagfin the goblin keeps his counter in the Old Tower. | `entries[7].facts[4].text` |
@@ -4666,7 +4666,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The labyrinths shift: their ways are never the same twice for long, which is why their treasures were never carried out and why adventurers still come. | `entries[13].facts[6].text` |
 | L | Dwarven artifacts come from the dungeons below the castle. | `entries[13].facts[7].text` |
 |  | Who has overrun the castle: the Blood Rot, their orc or kobold allies, something from below, or several at once. | `entries[13].facts[8].text` |
-|  | The great forge below the castle was the dwarves' own, where their plain, heavy, built-to-last work was made, and the dwarven things found below come from it. | `entries[13].facts[9].text` |
+|  | The great forge below the castle was the dwarves' own; their plain, heavy work was made there to last, and the dwarven things found below come from it. | `entries[13].facts[9].text` |
 |  | An old mine, the heart of the Blood Rot's land, over the fallen star. | `entries[14].summary` |
 |  | The old mine is the heart of the Blood Rot's land, and they live in and around it. | `entries[14].facts[0].text` |
 |  | The deeper into the mine, the stronger the Blood Rot are. | `entries[14].facts[1].text` |
@@ -4702,10 +4702,10 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 |  | The road through the hills, west to the wilds and east to the spur and the shieling, and the small stories off it (maps' 778). | `entries[21].summary` |
 |  | The hills road is older than the town: the ancients laid it, and the town's folk have cut new names over the milestones' worn marks. | `entries[21].facts[0].text` |
 |  | A traveller on the hills road was caught by raiders; they took his pack but missed a note in his coat. | `entries[21].facts[1].text` |
-|  | Before the raiders caught him, the traveller hid his goods under a cairn north of the hills road, east of where he lies. | `entries[21].facts[2].text` |
+|  | A traveller the raiders caught on the hills road hid his goods first, under a cairn north of the road, east of where he lies. | `entries[21].facts[2].text` |
 |  | Some years ago hill folk and Blood Rot raiders fought in the hills, and the broken gear still lies where they fell. | `entries[21].facts[3].text` |
-|  | One of the hill folk who fell in that fight was buried where he fell, the barrow being too far, and someone still brings his grave fresh offerings. | `entries[21].facts[4].text` |
-|  | His kin left the town for the hills after the fight and keeps a lean-to there, and is often out. | `entries[21].facts[5].text` |
+|  | One of the hill folk who fell in that fight was buried where he fell, since the barrow was too far, and someone still brings fresh offerings to his grave. | `entries[21].facts[4].text` |
+|  | One of his kin left the town for the hills after the fight and keeps a lean-to there, and is often out. | `entries[21].facts[5].text` |
 |  | The wayside shrine where the hills road turns up the spur is Theus's; travellers leave a coin or a heel of bread there for a safe road. | `entries[21].facts[6].text` |
 |  | In a storm the hill herders shelter in the cave in the hills. | `entries[21].facts[7].text` |
 

@@ -359,7 +359,7 @@
 			"facts": [
 				{
 					"id": "kobolds.sneak",
-					"text": "The kobold patrols and comes at its prey from the side when others of its kind are with it.",
+					"text": "A kobold patrols, and comes at its prey from the side when others of its kind are with it.",
 					"known": "common",
 					"where": [],
 					"tags": [
@@ -608,7 +608,7 @@
 			"facts": [
 				{
 					"id": "bandits.tollmen",
-					"text": "The bandits in the forest are the Tollmen, folk put outside the law and drifters, who take a toll on the forest's paths.",
+					"text": "The bandits in the forest are the Tollmen, outlaws and drifters who take a toll on the forest's paths.",
 					"known": "common",
 					"where": [
 						"town_lands"
