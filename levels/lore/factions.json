@@ -581,7 +581,7 @@
 				},
 				{
 					"id": "blood_rot.stronger",
-					"text": "The goblins grew stronger from the rot.",
+					"text": "The Blood Rot's goblins grew stronger from the rot.",
 					"known": "common",
 					"where": [
 						"blood_rot_lands"

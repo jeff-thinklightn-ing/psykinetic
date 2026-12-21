@@ -4467,7 +4467,7 @@ residents, rumours and companions. Their wording is voice's to suggest and lore'
 | L | The Blood Rot are sick and wretched. | `entries[4].facts[12].text` |
 |  | The rot is catching: whoever touches one of the Blood Rot will rot. | `entries[4].facts[13].text` |
 |  | The Blood Rot grow weaker the farther they go from the star, which is why their raiders are the weakest of them. | `entries[4].facts[14].text` |
-| L | The goblins grew stronger from the rot. | `entries[4].facts[15].text` |
+| L | The Blood Rot's goblins grew stronger from the rot. | `entries[4].facts[15].text` |
 |  | The Tollmen: outlaws and drifters in the forest's camps who rob the living on its paths, apart from the Mound-breakers in the crypt (enemy-ai's 793 faction; the name lore's lean on tollmen-and-sights.md, taken 2026-12-20). | `entries[5].summary` |
 |  | The bandits in the forest are the Tollmen, outlaws and drifters who take a toll on the forest's paths. | `entries[5].facts[0].text` |
 |  | The Tollmen rob the living on the roads, as the Mound-breakers rob the dead. | `entries[5].facts[1].text` |

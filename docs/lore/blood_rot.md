@@ -83,7 +83,8 @@ are stated plainly and found as aftermath, not depicted.
   designs of dark elven architects, in their majestic style.
 - **[Jeff]** Earlier humans are dropped from the tower: the world is full of mythical
   peoples, and the tower is theirs.
-- **[Jeff]** The goblins grew stronger from the rot.
+- **[Jeff]** The goblins grew stronger from the rot. (In the data: "The Blood Rot's goblins grew
+  stronger from the rot." Scoped to the Blood Rot's by the coordinator, 12-20; his to change.)
 - **[Jeff]** The tower holds old artifacts and treasures. Dark elven artifacts come
   from the tower.
 - **[proposal]** Whoever held the tower built over the star to claim it, as a sign of
