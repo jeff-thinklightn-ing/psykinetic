@@ -42,6 +42,7 @@ func _ready() -> void:
 	_test_kinds()
 	_test_inner()
 	_test_lean_to()
+	_test_lean_to_courses()
 	_test_canopy()
 	_test_building_links()
 	_test_building_level_link()
@@ -2832,6 +2833,40 @@ func _test_lean_to() -> void:
 			bad.append([stream_seed, "walls", heights])
 	_check(bad.is_empty(), "the vestry's walls 2.3 to 2.6 m under the nave's 4.5, its slope 30 degrees or more falling outward at its eave, its verge the nave's; a house_leanto's 2.0 to 2.3 m as before, the inn's large lean-to 2.6 to 2.9 m under its 6.0 (12 seeds; bad %s)" % [bad])
 
+
+## A lean-to's roof shows its courses (489 amended (10)): its texture runs up from its low eave across the slope, where
+## its two eaves had folded to one v and drawn one row over it all (the inn's large lean-to the shingle's dark gap
+## line); a gable's sides still fold at its ridge, as before.
+func _test_lean_to_courses() -> void:
+	print("\n== a lean-to roof's texture runs up from its low eave; a gable's folds at its ridge (489 amended (10)) ==")
+	var bad: Array = []
+	var material := StandardMaterial3D.new()
+	for stream_seed in 6:
+		for pair: Array in [["inn", "large"], ["forge", "small"], ["butchery", "small"], ["house_leanto", "small"], ["cottage", "large"]]:
+			var entry := {"kind": pair[0], "size": pair[1], "at": [0, 0], "facing": [0, 1], "seed": stream_seed}
+			var building := {"cell": Vector2i.ZERO, "rect": Level.building_rect(entry), "blocks": Level.building_blocks(entry)}
+			Level._kind_of(building, entry)
+			var lean := (building["roles"] as Array).find_custom(func(role: String) -> bool: return role in BuildingComposer.LEANING)
+			var roof_set := str(Level.kinds()[pair[0]].get("roof_set", "shingle"))
+			for index: int in [0, lean]:
+				var holder := BuildingComposer._block_roof(building, index, material, material, BuildingComposer._profile(roof_set), roof_set)
+				var slopes: Node3D = holder.get_child(0)
+				var low := INF
+				var high := -INF
+				for sheet: Node in slopes.get_children():
+					if sheet is MeshInstance3D and str(sheet.name).begins_with("Slopes"):
+						for uv: Vector2 in (sheet as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]:
+							low = minf(low, uv.y)
+							high = maxf(high, uv.y)
+				var block: Rect2i = building["blocks"][index]
+				if index == lean:
+					var across := float(mini(block.size.x, block.size.y))
+					if high - low < across * 0.5:
+						bad.append([stream_seed, pair[0], "lean-to v", snappedf(low, 0.01), snappedf(high, 0.01)])
+				elif absf(low) > 0.001 or high < float(mini(block.size.x, block.size.y)) * 0.25:
+					bad.append([stream_seed, pair[0], "gable v", snappedf(low, 0.01), snappedf(high, 0.01)])
+				holder.free()
+	_check(bad.is_empty(), "a lean-to's slope spans half its width or more of its texture (the inn large, forge and butchery small, house_leanto small, cottage large), and its main gable's v still runs from 0 at the ridge (6 seeds; bad %s)" % [bad])
 
 ## Building kinds (decision 488): every kind's every size is blocks that
 ## meet and do not overlap, its doors on its outline and one in its front;

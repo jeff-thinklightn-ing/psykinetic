@@ -18580,6 +18580,22 @@ lit and out with its flame, its light only when picked too; lamp_lit out at noon
 is up, lit from the setting till LAMP_OUT; a trade's door lantern's pane and light faded by the same
 share at daylight 1, 0.5 and 0. Client only; protocol unchanged, no new class_name.
 
+489 amended (10): a lean-to's roof shows its courses (buildings; the coordinator's approval,
+2026-12-21, after 998 amended (1)'s outside look found the inn's large lean-to a flat navy slab).
+_slopes gave each vertex v = |x| / 2 across the slope, a fold for a gable, whose two sides run up
+from their own eaves to the ridge at x = 0. A lean-to runs from its low eave at -edge to its high
+side at +edge with no ridge between, so both ends took one v: without a bellcast (shingle, thatch)
+its only points are those two, and the whole slope drew one row of its texture, stretched across
+it. Where that row was the shingle's gap line between courses (the inn's 3-cell lean-to, v 0.915,
+row 468, near black) it drew as a dark slab under any light (the probe: unshaded and with the sun's
+shadow off it stayed so; its 96 vertices all at v 0.9155); elsewhere (a forge's or butchery's
+shingle lean-to, a house_leanto's or large cottage's thatch) as a smear with no courses. A slate
+lean-to (the temple's vestry) folded less, its bellcast's points between. A lean-to's v is now the
+run up from its low eave, (x + edge) / 2; a gable's is as it was. level_test
+_test_lean_to_courses: over six seeds a lean-to's v spans half its width or more (the inn large,
+forge and butchery small, house_leanto small, cottage large) and its main gable's still runs from
+0 at the ridge. Client only; protocol unchanged; no new class_name; no level file changed.
+
 ## 495. Shader warm-ups: a material drawn once at load, not first at play
 
 A material's pipelines are compiled the first time it is drawn, so its first

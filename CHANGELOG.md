@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Towns: a lean-to roof on the side of a large inn, a forge or a house shows its rows of shingle or thatch, like the roof above it (489 amended (10)).
 - The controls list (H) sets its lines in five groups, each key on a cap beside its words (872 amended (1)).
 - Your companion's needs met by one deed rise as one line, each in its own colour (804 amended (25)).
 - The first time your companion's needs rise, or you find a place, the top of the screen names the window that keeps it (804 amended (25)).

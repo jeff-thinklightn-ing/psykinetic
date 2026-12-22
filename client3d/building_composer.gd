@@ -848,7 +848,11 @@ static func _slopes(across: float, along: float, rise: float, reach: float, sag:
 						Vector3(xs[i + 1], height.call(xs[i + 1], z1) + lift, z1), Vector3(xs[i + 1], height.call(xs[i + 1], z0) + lift, z0)]
 					for k in [0, 1, 2, 0, 2, 3]:
 						var corner: Vector3 = corners[k]
-						tool.set_uv(Vector2(corner.z + length * 0.5, absf(corner.x)) / 2.0)
+						# Across the slope, the run up from its eave: a gable's two
+						# sides each from their own, a lean-to's from its low one (its
+						# two eaves folded together drew one texture row over it all).
+						var up := corner.x + edge if mono else absf(corner.x)
+						tool.set_uv(Vector2(corner.z + length * 0.5, up) / 2.0)
 						tool.add_vertex(corner)
 		tool.generate_normals()
 		var slopes := MeshInstance3D.new()
