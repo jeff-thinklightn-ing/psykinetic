@@ -101,8 +101,9 @@ var _fall_goal := NONE
 ## He has come by her this walk (her fall-in only then): she was level with or
 ## ahead of his centre while he walked on, kept till he stops walking on. A
 ## plain follow, she behind him from the start, never falls in: she keeps to
-## his footsteps STOP back as on main, so his stop never finds her stepping
-## onto the cell a cell back from him (the coordinator's TASK 13, job 2).
+## his footsteps (the coordinator's TASK 13, job 2); at his shoulder (485 amended
+## (10)) his last one, and his stop ends her beside it (_stop_side), never on the
+## cell straight behind him where she can be beside.
 var _passed := false
 ## Her cell, and the one she held before it (her fall-in never goes straight
 ## back onto that one within FALL_IN_BACK_TICKS of leaving it, nor ever while
@@ -123,11 +124,28 @@ var _stretched := false
 ## coming back at her is in her path again.
 var _rejoin := false
 var _rejoin_way := Vector2i.ZERO
-## He moves on away from her this tick and she has not stepped since he set off (TASK 101): his last cell,
-## the one a cell back from him, is a footstep she may take, so she sets off with his first cell, not
-## standing till his second. Her first step only: then his footsteps a cell further back, as ever, so a
-## stop at any tick ends her STOP off him.
+## He moves on away from her this tick (TASK 101): his last cell, the one a cell back from him, is a
+## footstep she may take, so she sets off with his first cell, not standing till his second. Since 485
+## amended (10) every step, not her first only: she walks on his last cell, the heel's "cell just behind"
+## him (a cell further back, as before, held her two footsteps back the whole walk), and his stop ends her
+## on the cell beside it (_stop_side), not straight behind him.
 var _close_in := false
+## Her side of his way (485 amended (10)): +1 his left, -1 his right, 0 not yet taken. Taken when and as the
+## client's ride takes its lane (655 amended (5)), so the stop goes out on the side she is drawn on: at her first
+## step after he sets off that heads his way, from the cell she steps from: hers if it lies SIDE_PICK or more
+## off his line, else his left (the stop sheet: taken as he set off, from her cell off his line before she
+## fell in, it was the other side from the drawn lane and she slid across behind him). His stop ends her on
+## the cell beside his last footstep on it (_stop_side); not taken, his left.
+var _side := 0
+const SIDE_PICK := 0.2
+## How long he stands after his last step's end before she takes the cell beside his last footstep
+## (_stop_side, 485 amended (10)): longer than a click walk's stands at its route's cells (689 amended
+## (15): up to 1.5 s, and a 0.48 s frame on it), so a stand mid-walk leaves her on his footsteps, never
+## a step aside and back.
+const BESIDE_TICKS := 25
+## The cell at his shoulder she is on her way to (_stop_side), kept till she is on it or he walks on:
+## from two footsteps back it is two steps, the first onto no footstep of his.
+var _beside := Vector2i(-1, -1)
 ## The tick he last set off from a stand (moving after not moving; TASK 101), and whether he moved last tick.
 var _his_start := -1
 var _he_moved := false
@@ -204,6 +222,8 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 	if body.tile != _her_at:
 		_her_left = _her_at
 		_her_at = body.tile
+		if _side == 0 and _he_moved and _her_left != NONE and Vector2(body.tile - _her_left).dot(_heading(leader)) > 0.001:
+			_side = side_of(_her_left, leader)
 	var distance := World.distance(body.tile, leader.tile)
 	if distance >= start and not catching_up:
 		catching_up = true
@@ -222,6 +242,7 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 	var he_moves := moving(leader)
 	if he_moves and not _he_moved:
 		_his_start = World.tick
+		_side = 0
 	_he_moved = he_moves
 	if not catching_up and sets_off_with(body, leader):
 		catching_up = true
@@ -273,7 +294,11 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 		# Settled on his way's mouth, its ring or his line to it (972): he opened
 		# a door beside her, turned to face one, came through one by her. She
 		# sets off for a heel cell off it at once (below), not a stand there.
-		if off_ways.size() == clear.size() or not off_ways.has(body.tile):
+		# Settled on a footstep of his at his shoulder (485 amended (10); at 2:1 often two back): once he has
+		# stood BESIDE_TICKS, she sets off for the cell beside his last (below), not a stand behind him.
+		var to_side := falls_in and (_trail.has(body.tile) or _beside != NONE) and World.tick > leader.step_until + BESIDE_TICKS \
+				and not [NONE, body.tile].has(_stop_side(body, leader, off_ways))
+		if not to_side and (off_ways.size() == clear.size() or not off_ways.has(body.tile)):
 			return
 		catching_up = true
 	var walking := World.tick - _leader_moved <= WALKING_TICKS
@@ -307,6 +332,13 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 	_close_in = falls_in and moving(leader) and (Vector2(body.tile) - World.body_centre(leader)).dot(_heading(leader).normalized()) < -0.001
 	var footstep := _footstep(body, leader, avoid) if walking_on(leader) else NONE
 	_fall_goal = footstep if _falling else NONE
+	# He stopped with her on his footsteps (485 amended (10), Companion's Heel only): once he has stood
+	# BESIDE_TICKS, the cell beside his last one on her side, at his shoulder, not straight behind him;
+	# where it is shut, as before. (A free body's footstep she stands on is kept with _on_trail off, and a
+	# settled one sets off again for this, above.)
+	if walking_on(leader) or body.tile == _beside:
+		_beside = NONE
+	var beside := _stop_side(body, leader, avoid) if falls_in and footstep == NONE and (_on_trail or _trail.has(body.tile) or _beside != NONE) and World.tick > leader.step_until + BESIDE_TICKS and not clear.has(body.tile) else NONE
 	if footstep != NONE:
 		_goal = footstep
 		_on_trail = true
@@ -314,6 +346,10 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 		_goal = _aside(body, leader, clear, _rejoin)  # In their way: a step aside, not round them.
 		if _goal == NONE and _rejoin:
 			_goal = _aside(body, leader, clear)
+		_on_trail = false
+	elif beside != NONE:
+		_goal = beside
+		_beside = beside
 		_on_trail = false
 	elif _on_trail and World.tick <= leader.step_until + SETTLE_TICKS and _serves(_goal, body, leader, way, avoid):
 		pass  # Stopped a moment ago: a turn straight back may come; she waits a cell back.
@@ -342,7 +378,9 @@ func follow(body: GridEntity, leader: GridEntity) -> void:
 		if not walking:
 			catching_up = false
 		return
-	if not walking and not astray and not ways.has(body.tile) and (distance <= STOP and not ahead or heel == NONE and distance <= STOP):
+	# Within STOP and not ahead she stands where she is, but for the cell at his shoulder (485 amended (10)).
+	if not walking and not astray and not ways.has(body.tile) and (distance <= STOP and not ahead or heel == NONE and distance <= STOP) \
+			and (beside == NONE or heel != beside):
 		catching_up = false
 		return
 	if World.tick < _no_way_until:
@@ -409,12 +447,27 @@ func _pace(body: GridEntity, leader: GridEntity, goal: Vector2i) -> void:
 			var step_from := body.next_move_tick if World.tick - body.next_move_tick < 1.0 else float(World.tick)
 			var step_end := ceilf(World.tick + _off_in(leader, goal, his) - 0.001)
 			var slowest := Vector2(way).length() / (FALL_IN_SPEED * World.TICK_DT) / maxf(hers, 0.01)
-			want = clampf((step_end - step_from) / maxf(hers, 0.01), paced, maxf(paced, slowest))
+			# At his shoulder (485 amended (10)) quicker too, to CATCH_UP of his pace: every step of a
+			# walk he passed her on is a fall-in, and stretched only it held her two back.
+			var quickest := paced * CATCH_UP if shoulder() else paced
+			want = clampf((step_end - step_from) / maxf(hers, 0.01), quickest, maxf(paced, slowest))
 			_stretched = want > paced + 0.001
+		elif shoulder() and not _trail.is_empty() and goal == _trail[0] and World.distance(body.tile, goal) == 1:
+			# At his shoulder (485 amended (10)): her step onto his last cell ends on the tick he
+			# leaves his own (_off_in: his next footstep is hers then), within CATCH_UP of his pace
+			# either way, so she walks a footstep back with no stand between steps, and a late
+			# set-off's lag closes a step at a time (at his pace alone it held: heel_test's
+			# shoulder row). Counted from where World.try_move starts it, as the fall-in's.
+			var paced := maxf(base_ticks, his / maxf(hers, 0.01))
+			var step_from := body.next_move_tick if World.tick - body.next_move_tick < 1.0 else float(World.tick)
+			var step_end := ceilf(World.tick + _off_in(leader, goal, his) - 0.001)
+			want = maxf(base_ticks, clampf((step_end - step_from) / maxf(hers, 0.01), paced * CATCH_UP, paced / CATCH_UP))
 		else:
 			# Fallen behind (more than STOP + 1 off him): a little quicker than he
-			# goes, so the gap closes evenly instead of a run and a stand.
-			if World.distance(body.tile, leader.tile) > STOP + 1:
+			# goes, so the gap closes evenly instead of a run and a stand. At his
+			# shoulder (485 amended (10)) too whenever her goal is a footstep further
+			# back than his last cell: so she closes onto it, never a run and a stand.
+			if World.distance(body.tile, leader.tile) > STOP + 1 or shoulder() and _trail.find(goal) >= 1:
 				his *= CATCH_UP
 			want = maxf(base_ticks, his / maxf(hers, 0.01))
 	if absf(body.move_ticks - want) > 0.001:
@@ -425,7 +478,8 @@ func _pace(body: GridEntity, leader: GridEntity, goal: Vector2i) -> void:
 ## [param at] (her fall-in, falls_in): till he leaves the cell he holds (a free
 ## body's centre to FREE_HYSTERESIS past its cell's edge along his way, where
 ## World.free_cell gives him the next; a grid body's step to its next), then
-## a cell's time each; 0 once he is.
+## a cell's time each; 0 once he is. At his shoulder (485 amended (10)) her
+## step onto his last cell (one off him) ends so: on the tick he leaves his own.
 static func _off_in(leader: GridEntity, at: Vector2i, his: float) -> float:
 	var d := World.distance(at, leader.tile)
 	if d >= STOP:
@@ -468,20 +522,72 @@ func sets_off_with(body: GridEntity, leader: GridEntity) -> bool:
 
 
 ## Whether [param at], [param leader]'s last cell, is a step for [param body] closing in (TASK 101):
-## her first since he set off (_his_start; every later one his footsteps a cell further back, so a stop
-## on any tick ends her STOP off him: heel_test's plain stops, 4 of 80 a cell off with every step so),
 ## one step ahead of her (_with), not one he has yet to cross, and he past his own cell's centre along
-## his heading, leaving it, at CLOSE_IN_PACE of his walk or more (not slowing to a stop).
+## his heading, leaving it, at CLOSE_IN_PACE of his walk or more (not slowing to a stop). Her first since
+## he set off (_his_start) only, unless she walks at his shoulder (485 amended (10), shoulder()): then every
+## step, so she walks on his last cell, the heel's "cell just behind" him, and his stop ends her beside it
+## (_stop_side). (Before, every later step was his footsteps a cell further back, two behind him the
+## whole walk, and a stop on any tick ended her STOP off him straight behind.)
 func _close_step(body: GridEntity, leader: GridEntity, at: Vector2i) -> bool:
 	var heading := _heading(leader).normalized()
-	if body.last_step_tick >= _his_start or at == body.tile or World.distance(at, body.tile) != 1 or not _with(body, leader, at) or _yet_to_cross(leader, at) \
-			or (World.body_centre(leader) - Vector2(leader.tile)).dot(heading) <= 0.0:
+	var later := body.last_step_tick >= _his_start
+	if later and not shoulder() or at == body.tile or World.distance(at, body.tile) != 1 or not _with(body, leader, at) or _yet_to_cross(leader, at) \
+			or not later and (World.body_centre(leader) - Vector2(leader.tile)).dot(heading) <= 0.0:
 		return false
 	var way := travel(leader)
 	var straight := Vector2i(way.x, 0) if way.x != 0 else Vector2i(0, way.y)
 	if straight == Vector2i.ZERO:
 		return false
 	return leader.step_velocity.length() * World.step_ticks(leader, straight, leader.tile) >= CLOSE_IN_PACE
+
+
+## Whether she walks at his shoulder (485 amended (10); the coordinator's TASK 101 (1), companions' terms): a
+## Companion's Heel (falls_in) with a start band no wider than START, sets_off_with's own gate (a bond cooling
+## or warmer). Wary, sullen and apart (heel_start 5, 555) keep the trail and stop as before.
+func shoulder() -> bool:
+	return falls_in and start <= START
+
+
+## The side of [param leader]'s way [param at] lies on (485 amended (10)), as the client's ride picks its lane
+## (655 amended (5)): +1 his left, -1 his right; at's if it lies SIDE_PICK or more off his line, else his left.
+static func side_of(at: Vector2i, leader: GridEntity) -> int:
+	var heading := _heading(leader)
+	if heading.length() < 0.001:
+		return 1
+	heading = heading.normalized()
+	var off := (Vector2(at) - World.body_centre(leader)).dot(Vector2(heading.y, -heading.x))
+	return -1 if off <= -SIDE_PICK else 1
+
+
+## The cell she stops on beside [param leader]'s last footstep (485 amended (10), at his shoulder): the
+## footstep's neighbour off his line on her side (_side): straight beside it for a straight last step, a
+## cell behind him corner-wise; of a slant's two straight neighbours, hers, beside him. On that footstep
+## herself after a straight last step, the cell beside him instead: a step forward and out, not one
+## straight sideways (the stop sheet: a sidestep at the stop reads). NONE where it is
+## shut (side_shut's rule, server side: not walkable, water, burning, a body's, a door's or a one-cell
+## gap's (shut_cell), across a wall or door edge from the footstep, in [param avoid] (his way kept
+## clear), on the other side of a building's walls from him), and when she does not walk at his
+## shoulder or his last cell is no footstep a step from him: then the stop as before.
+func _stop_side(body: GridEntity, leader: GridEntity, avoid: Dictionary) -> Vector2i:
+	if not shoulder() or _trail.is_empty() or World.distance(_trail[0], leader.tile) != 1:
+		return NONE
+	var foot := _trail[0]
+	var w := leader.tile - foot
+	var left := Vector2i(w.y, -w.x) * (_side if _side != 0 else 1)
+	var off := left
+	if w.x != 0 and w.y != 0:
+		off = Vector2i(w.x, 0) if w.x * left.x > 0 else Vector2i(0, w.y)
+	var from := foot
+	if off == left and body.tile == foot:
+		from = leader.tile
+	var at := from + off
+	if at == leader.tile or avoid.has(at) or shut_cell(at) or World.is_burning(at) or World.is_water(at):
+		return NONE
+	if at != body.tile and not (World.is_walkable(at) and World.is_free(at)):
+		return NONE
+	if World.edge_kind(from, off) != Terrain.Edge.OPEN or Companion._inside_of(at) != Companion._inside_of(leader.tile):
+		return NONE
+	return at
 
 
 ## [param body] back on her own pace (485 amended (2)): she is not following.
@@ -514,12 +620,17 @@ func _footstep(body: GridEntity, leader: GridEntity, clear: Dictionary) -> Vecto
 		var at := steps[i]
 		if World.distance(at, lead) > STOP:
 			break
-		if i == 0 and not open and not _close_step(body, leader, at):
-			continue  # Closing in (TASK 101): his last cell only as one step ahead of her, never a goal two off.
+		if i == 0 and not open and not (shoulder() and at == body.tile) and not _close_step(body, leader, at):
+			continue  # Closing in (TASK 101): his last cell only as one step ahead of her, never a goal two off (at his shoulder, hers once on it).
 		if clear.has(at) or shut_cell(at) or Companion._inside_of(at) != Companion._inside_of(leader.tile):
 			continue
 		if fall_only and (i == 0 and World.distance(at, body.tile) > 1
 				or at == _her_left and World.tick - body.last_step_tick <= FALL_IN_BACK_TICKS):
+			continue
+		# At his shoulder (485 amended (10)), falling in, not onto his line where his next footstep is a
+		# cell she never stops on (a door's, a one-cell gap's) while he walks on: she would step off it
+		# again for a heel cell beside the gap (companions' turn straight back past her at a gap).
+		if fall_only and shoulder() and walking_on(leader) and shut_cell(steps[i - 1] if i > 0 else lead):
 			continue
 		if at == body.tile:
 			if _falling:

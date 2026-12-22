@@ -177,6 +177,29 @@ const RIDE_OFFSET_PACE := 1.0
 const RIDE_FIND_MSEC := 500
 ## His path takes this much of a jump as a new path (a link, a respawn): RIDE_KEPT's points are dropped.
 const RIDE_JUMP := 2.0
+## 655 amended (5) (the coordinator's TASK 101 (1), "she walks his line a little behind and to one side"): riding,
+## she is drawn on a lane SIDE_WIDTH to one side of his drawn path, not on it. Her side is picked as her ride
+## starts: the side her drawn place already lies on when it is SIDE_PICK or more off his path, else his left
+## (SIDE_LEFT); it is kept the whole ride and never swapped while out (a swap is a sideways swing). Her side
+## folds back onto his line (eased at SIDE_PACE) while it is shut where she is or anywhere SIDE_AHEAD on along
+## his path (_side_shut: not floor, water, across a wall or door edge from his line, or a body or prop standing
+## there: a lane, a doorway, a bridge's deck, the gap between two stalls), and comes out again once open; it
+## goes out on the other side only once hers has been shut SIDE_SWAP of his walk with the other open, and only
+## from his line. RIDE_MOST holds her within that of her own slides plus her side. Width from the joined
+## clips: with the lens along his walk she overlapped him on screen in 52% of his walking frames, at 0.45 10%,
+## at 0.6 7%; slanting (yaw 0), 14%, 17% and 7%. Drawing only, as the ride: her cells are his footsteps.
+const SIDE_WIDTH := 0.6
+const SIDE_PICK := 0.2
+## +1: his left (the side Vector2(way.y, -way.x) of his way on the grid, y south).
+const SIDE_LEFT := 1
+const SIDE_AHEAD := 1.5
+## Her side's shut stretch, cells of his walk, before she may go out on the other side: over what one cell shuts
+## (SIDE_AHEAD, the half cell behind her and the cell itself: 3), so one body or post beside his way never swaps her.
+const SIDE_SWAP := 4.0
+## Cells a second her side eases out or back (SIDE_WIDTH in 0.3 s).
+const SIDE_PACE := 2.0
+## His path is looked along SIDE_AHEAD at this step for a shut side.
+const SIDE_LOOK_STEP := 0.5
 const IMPACT_FLASH := Color(4.0, 4.0, 4.0)
 const HURT_TINT := Color(1.0, 0.3, 0.3)
 
@@ -490,6 +513,13 @@ var _ride_rode := false
 ## Where the ride drew her last frame (grid units), and whether she was riding then.
 var _ride_shown := Vector2.ZERO
 var _ride_shown_on := false
+## 655 amended (5): her side this ride (+1 his left, -1 his right, 0 not yet picked), how far out she is drawn
+## on it (cells, eased), and where along his path (_ride_total) her side was first found shut (-INF: open).
+var _side_sign := 0
+var _side_out := 0.0
+var _side_shut_at := -INF
+## Her side as drawn last frame (grid units, with the ride's share), taken off _ride_shown for the RIDE_MOST ring.
+var _side_shown := Vector2.ZERO
 var _from_tile := Vector2i.ZERO
 ## Where the slide being shown starts, in grid space: _from_tile's cell, or
 ## wherever the body was drawn when a present push took it (see _present).
@@ -1098,6 +1128,9 @@ func _ride_drawn(drawn: Vector2, delta: float, rides: bool, between := false, sl
 		_ride_arc = -INF
 		_ride_offset = Vector2.ZERO
 		_ride_shown_on = false
+		_side_sign = 0
+		_side_out = 0.0
+		_side_shut_at = -INF
 		return drawn
 	if _ride_offset.length() > RIDE_JUMP or _ride_last_drawn.distance_to(drawn) > RIDE_JUMP:
 		_ride_offset = Vector2.ZERO
@@ -1135,6 +1168,8 @@ func _ride_drawn(drawn: Vector2, delta: float, rides: bool, between := false, sl
 	if _ride <= 0.0:
 		_ride_arc = -INF
 	var aim := Vector2.ZERO
+	# 655 amended (5): her side, off his path; RIDE_MOST holds her within that of her slides plus it.
+	var side_way := _ride_side(near, drawn, him, delta, want == 1.0)
 	if _ride > 0.0 and not near.is_empty():
 		var whole := drawn.lerp(near[0] as Vector2, _ride) - drawn
 		aim = whole.limit_length(RIDE_MOST)
@@ -1143,11 +1178,13 @@ func _ride_drawn(drawn: Vector2, delta: float, rides: bool, between := false, sl
 			# Riding, held within RIDE_MOST of a cell step that goes off his line: kept on that ring no
 			# farther back along his way than last frame (the clamp alone dragged her back with the step).
 			var dir := ahead.normalized()
-			var a := _ride_shown.dot(dir) - drawn.dot(dir)
+			var a := (_ride_shown - _side_shown).dot(dir) - drawn.dot(dir)
 			if aim.dot(dir) < a:
 				var side := Vector2(-dir.y, dir.x)
 				var b := sqrt(maxf(RIDE_MOST * RIDE_MOST - a * a, 0.0)) * (1.0 if side.dot(aim) >= 0.0 else -1.0)
 				aim = dir * clampf(a, -RIDE_MOST, RIDE_MOST) + side * b
+		aim += side_way * _ride
+	_side_shown = side_way * _ride if not near.is_empty() else Vector2.ZERO
 	# Her place off her own slides moves by no more than her pace a frame (RIDE_OFFSET_PACE of it), so a
 	# ride's start, end, or a near point that leaps along his path never pops her across in one frame.
 	_ride_offset = _ride_offset.move_toward(aim, RIDE_OFFSET_PACE * maxf(pace, RIDE_ACROSS_PACE) * minf(delta, RIDE_BLEND_FRAME))
@@ -1156,6 +1193,87 @@ func _ride_drawn(drawn: Vector2, delta: float, rides: bool, between := false, sl
 	_ride_shown = drawn + _ride_offset
 	_ride_shown_on = _ride > 0.0
 	return _ride_shown
+
+
+## 655 amended (5): her side this frame, grid units off his path at her place ([param near], ride_nearest's),
+## before the ride's share: picked as she starts riding ([param riding]: this frame's ride wanted), kept,
+## folded back while shut, swapped only from his line (SIDE_SWAP), eased at SIDE_PACE. As her ride ends it
+## is held, the ride's own blend taking it off as her slides land her on her cell; once the ride is over,
+## dropped, to be picked again at the next. [param him]: her keeper, who never shuts her side.
+func _ride_side(near: Array, drawn: Vector2, him: GridEntity, delta: float, riding: bool) -> Vector2:
+	if _ride <= 0.0 and not riding:
+		_side_sign = 0
+		_side_out = 0.0
+		_side_shut_at = -INF
+		return Vector2.ZERO
+	var way := ride_ahead(_ride_path, near, LOOK_AHEAD)
+	if way == Vector2.ZERO:
+		return Vector2.ZERO
+	way = way.normalized()
+	var left := Vector2(way.y, -way.x)
+	if _side_sign == 0:
+		var off := (drawn - (near[0] as Vector2)).dot(left)
+		_side_sign = (1 if off > 0.0 else -1) if absf(off) >= SIDE_PICK else SIDE_LEFT
+	var want := _side_out
+	if riding:
+		want = SIDE_WIDTH
+		if side_shut(_ride_path, near, left * float(_side_sign), self, him):
+			want = 0.0
+			if _side_shut_at == -INF:
+				_side_shut_at = _ride_total
+			if _side_out <= 0.0 and _ride_total - _side_shut_at >= SIDE_SWAP \
+					and not side_shut(_ride_path, near, -left * float(_side_sign), self, him):
+				_side_sign = -_side_sign
+				_side_shut_at = -INF
+				want = SIDE_WIDTH
+		else:
+			_side_shut_at = -INF
+	_side_out = move_toward(_side_out, want, SIDE_PACE * minf(delta, RIDE_BLEND_FRAME))
+	return left * float(_side_sign) * _side_out
+
+
+## 655 amended (5): whether her side ([param side], a unit way off his path) is shut where she is
+## ([param near] on [param path]) or anywhere SIDE_AHEAD on along it: the cell SIDE_WIDTH that way from his line
+## is not floor, is water, is across a wall or door edge from his line's cell (both ways round a corner, for a
+## diagonal), or holds a body or prop other than [param body] and [param him]; or her lane itself crosses a
+## wall or door edge from one side cell to the next (a doorway in a wall across his way: the cell beside the
+## door is floor, open to his line, and the wall stands between it and the one before). A side cell that is his
+## line's own is open.
+static func side_shut(path: Array[Vector2], near: Array, side: Vector2, body: GridEntity, him: GridEntity) -> bool:
+	if near.size() < 3:
+		return false
+	# From SIDE_LOOK_STEP behind her place (back along his way there, straight), so she comes out only once half
+	# a cell past a doorway's wall, never as she crosses its line.
+	var on := -SIDE_LOOK_STEP
+	var was := UNKNOWN_TILE
+	while on <= SIDE_AHEAD + 0.001:
+		var q: Vector2 = (near[0] as Vector2) + (ride_ahead(path, near, on) if on >= 0.0 else -ride_ahead(path, near, -on))
+		var line := Vector2i(roundi(q.x), roundi(q.y))
+		var s := q + side * SIDE_WIDTH
+		var cell := Vector2i(roundi(s.x), roundi(s.y))
+		if cell != line:
+			if not World.is_walkable(cell) or World.is_water(cell) or _edge_shut(line, cell - line):
+				return true
+			var there := World.get_entity_at(cell)
+			if there != null and there != body and there != him:
+				return true
+		if was != UNKNOWN_TILE and cell != was and maxi(absi(cell.x - was.x), absi(cell.y - was.y)) == 1 and _edge_shut(was, cell - was):
+			return true
+		was = cell
+		on += SIDE_LOOK_STEP
+	return false
+
+
+## 655 amended (5): whether a wall or door edge stands between [param line] and its neighbour [param by] off it
+## (a diagonal: both ways round its corner shut).
+static func _edge_shut(line: Vector2i, by: Vector2i) -> bool:
+	var x := Vector2i(by.x, 0)
+	var y := Vector2i(0, by.y)
+	if x == Vector2i.ZERO or y == Vector2i.ZERO:
+		return World.edge_kind(line, by) != Terrain.Edge.OPEN
+	var round_x := World.edge_kind(line, x) != Terrain.Edge.OPEN or World.edge_kind(line + x, y) != Terrain.Edge.OPEN
+	var round_y := World.edge_kind(line, y) != Terrain.Edge.OPEN or World.edge_kind(line + y, x) != Terrain.Edge.OPEN
+	return round_x and round_y
 
 
 ## 655 amended (3): whether a ride may start: [param at] (her drawn place) not ahead of his newest point

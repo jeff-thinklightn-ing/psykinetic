@@ -159,6 +159,7 @@ func _ready() -> void:
 		_test_ride_set_off()
 		_test_ride_ends()
 		_test_ride_lost_path()
+		_test_ride_side()
 		_test_pine_stands()
 		_test_ground_textures()
 		_test_canopy_mask()
@@ -24535,11 +24536,13 @@ func _test_ride_set_off() -> void:
 	var way := Vector2(1, 1).normalized()
 	var pace := 3.9
 	var dt := 1.0 / 60.0
+	# Off any floor, so her side (655 amended (5), _test_ride_side's) is shut: this is the line she rides.
+	var o := Vector2(-5000, -5000)
 	# He came down his line from (6, 6) to (0, 0) and stood a second; she stands at (2, 2), on that way in.
 	for i in 140:
 		var t := i * dt
-		him.position = Iso.grid_to_local(Vector2(6, 6).lerp(Vector2.ZERO, minf(t * pace / Vector2(6, 6).length(), 1.0)))
-		her._ride_drawn(Vector2(2, 2), dt, false, true)
+		him.position = Iso.grid_to_local(o + Vector2(6, 6).lerp(Vector2.ZERO, minf(t * pace / Vector2(6, 6).length(), 1.0)))
+		her._ride_drawn(o + Vector2(2, 2), dt, false, true)
 	# Her slides, as joined ((192,190) to (191,189) as he set off from (190,188)): back toward him as he comes
 	# on, through her; a stand while he passes; then on behind him, (1, 1) each.
 	var slides: Array = [[0.1, Vector2(2, 2), Vector2(1, 1)]]
@@ -24556,7 +24559,7 @@ func _test_ride_set_off() -> void:
 	var ahead := 0
 	var time := 0.0
 	while time < at + 0.4:
-		him.position = Iso.grid_to_local(way * pace * time)
+		him.position = Iso.grid_to_local(o + way * pace * time)
 		var drawn: Vector2 = slides[0][1]
 		var slide_way := Vector2.ZERO
 		var sliding := false
@@ -24568,7 +24571,7 @@ func _test_ride_set_off() -> void:
 					drawn = (s[1] as Vector2).lerp(s[2], (time - float(s[0])) / length)
 					slide_way = (s[2] as Vector2) - (s[1] as Vector2)
 					sliding = true
-		var shown := her._ride_drawn(drawn, dt, sliding, not sliding, slide_way)
+		var shown := her._ride_drawn(o + drawn, dt, sliding, not sliding, slide_way) - o
 		shown_side.append(way.cross(shown))
 		drawn_side.append(way.cross(drawn))
 		if time < 0.8:
@@ -24683,6 +24686,140 @@ func _test_ride_lost_path() -> void:
 		_check(moved <= step_most and first_way == Vector2.ZERO and on_own,
 				"%s: that frame drawn %s, %.3f from the frame before (her pace a frame %.3f), facing her slide's way (ride way %s); on her own slide in %d frames (%s)" % [
 					lost, first, moved, step_most, first_way, settle, on_own])
+	her.free()
+	him.free()
+
+
+## 655 amended (5) (the coordinator's TASK 101 (1), "a little behind and to one side"): riding, she is drawn
+## SIDE_WIDTH to one side of his path, his left when she starts on it, the one side the whole walk; on his line
+## through a one-cell lane, a doorway in a wall across his way, a bridge's deck over water and past a body
+## at her side, folded before each and out after; out on the other side once hers is shut SIDE_SWAP with that
+## one open; never more than RIDE_MOST + SIDE_WIDTH off her slides, her side eased at no more than her
+## ride's offset pace; back on her own cell as she stops. Laid on its own ground, far off any level's.
+func _test_ride_side() -> void:
+	print("\n== a companion riding his path is drawn to one side of it, folded back where it is shut (655 amended (5)) ==")
+	var base := Vector2i(9000, 9000)
+	var laid_floor: Array[Vector2i] = []
+	var laid_water: Array[Vector2i] = []
+	var laid_edges: Array[Vector3i] = []
+	for x in range(-8, 48):
+		for y in range(-3, 4):
+			var c := base + Vector2i(x, y)
+			var lane := x >= 8 and x <= 12 and y != 0
+			var swap := x >= 34 and x <= 41 and y < 0  # His left shut, his right open.
+			if not World.is_walkable(c) and not lane and not swap:
+				World._floor[c] = true
+				laid_floor.append(c)
+	for y in range(-3, 4):  # A wall across his way at x 16 (the edge from 15), its door on his line.
+		var key := Terrain.edge_key(base + Vector2i(15, y), Vector2i.RIGHT)
+		World._edges[key] = Terrain.Edge.DOOR if y == 0 else Terrain.Edge.WALL
+		laid_edges.append(key)
+	for x in range(22, 25):  # A bridge's deck: water either side of his line.
+		for y in [-1, 1]:
+			var c := base + Vector2i(x, y)
+			World._water[c] = true
+			laid_water.append(c)
+	var stander := GridEntity.new()  # Someone standing at her side.
+	var stood_at := base + Vector2i(28, -1)
+	World._occupancy[stood_at] = stander
+	var him := GridEntity.new()
+	him.owner_peer = 9
+	him.spawned = true
+	var her := GridEntity.new()
+	her.keeper_peer = 9
+	her._ride_keeper = him
+	var pace := 3.9
+	var dt := 1.0 / 60.0
+	var lead := 2.6
+	var length := 46.0
+	var origin := Vector2(base)
+	var at := func(along: float) -> Vector2: return origin + Vector2(along, 0.0)
+	for i in 60:
+		him.position = Iso.grid_to_local(at.call(lead - 1.0 + i * dt * pace))
+		her._ride_drawn(at.call(0.0), dt, false)
+	var time := 0.0
+	var off_at := {}  # Her side (cells, + his left) at each tenth of a cell of her place, x.
+	var sides := {}
+	var most_from_slides := 0.0
+	var most_side_frame := 0.0
+	var last_side := 0.0
+	var started := false
+	while time * pace < length:
+		var along := time * pace
+		var drawn: Vector2 = at.call(along)
+		him.position = Iso.grid_to_local(at.call(along + lead))
+		var shown := her._ride_drawn(drawn, dt, true, false, Vector2.RIGHT)
+		var side := -(shown.y - origin.y)  # His left, walking +x on the grid (y south), is -y.
+		off_at[int(along * 10.0)] = side
+		if absf(side) > 0.3:
+			sides[signf(side)] = true
+		most_from_slides = maxf(most_from_slides, shown.distance_to(drawn))
+		if started:
+			most_side_frame = maxf(most_side_frame, absf(side - last_side))
+		started = true
+		last_side = side
+		time += dt
+	var span := func(from: float, to: float) -> Vector2:  # Least and most side over her places from..to.
+		var least := INF
+		var most := -INF
+		for k in range(int(from * 10.0), int(to * 10.0) + 1):
+			if off_at.has(k):
+				least = minf(least, float(off_at[k]))
+				most = maxf(most, float(off_at[k]))
+		return Vector2(least, most)
+	var open: Vector2 = span.call(4.5, 5.9)  # The lane's fold starts at 6.0 (its side cell 8 within SIDE_AHEAD).
+	_check(absf(open.x - GridEntity.SIDE_WIDTH) <= 0.05 and absf(open.y - GridEntity.SIDE_WIDTH) <= 0.05,
+			"on open ground she is drawn %.2f to his left (her side %.3f..%.3f)" % [GridEntity.SIDE_WIDTH, open.x, open.y])
+	var lane: Vector2 = span.call(8.0, 12.0)
+	var door: Vector2 = span.call(15.0, 15.9)  # The wall's line at 15.5: on his line till half a cell through.
+	var bridge: Vector2 = span.call(22.0, 24.0)
+	var body: Vector2 = span.call(28.0, 28.0)
+	_check(maxf(absf(lane.x), absf(lane.y)) <= 0.02 and maxf(absf(door.x), absf(door.y)) <= 0.02
+			and maxf(absf(bridge.x), absf(bridge.y)) <= 0.02 and maxf(absf(body.x), absf(body.y)) <= 0.02,
+			"on his line through a one-cell lane (%.3f..%.3f), a doorway in a wall across his way (%.3f..%.3f), a bridge's deck (%.3f..%.3f) and past a body at her side (%.3f..%.3f)"
+			% [lane.x, lane.y, door.x, door.y, bridge.x, bridge.y, body.x, body.y])
+	var between: Vector2 = span.call(18.5, 19.9)
+	var after: Vector2 = span.call(30.5, 31.9)
+	_check(absf(between.x - GridEntity.SIDE_WIDTH) <= 0.05 and absf(after.x - GridEntity.SIDE_WIDTH) <= 0.05,
+			"and out again on the same side between them (%.3f, %.3f)" % [between.x, after.x])
+	var other: Vector2 = span.call(39.0, 41.0)
+	_check(absf(other.x + GridEntity.SIDE_WIDTH) <= 0.05 and absf(other.y + GridEntity.SIDE_WIDTH) <= 0.05 and sides.size() == 2,
+			"her side shut %.0f cells with the other open: out on his right (%.3f..%.3f), crossing once" % [GridEntity.SIDE_SWAP, other.x, other.y])
+	_check(most_from_slides <= GridEntity.RIDE_MOST + GridEntity.SIDE_WIDTH + 0.0001,
+			"never drawn more than %.2f off her own slides (at most %.3f)" % [GridEntity.RIDE_MOST + GridEntity.SIDE_WIDTH, most_from_slides])
+	var ease := GridEntity.RIDE_OFFSET_PACE * maxf(pace, GridEntity.RIDE_ACROSS_PACE) * dt
+	_check(most_side_frame <= ease + 0.0001, "her side moves at most %.3f a frame (her ride's offset pace; at most %.4f)" % [ease, most_side_frame])
+	# A straight walk on open ground: one side all the way.
+	for i in 60:
+		him.position = Iso.grid_to_local(at.call(-6.0 + i * dt * pace))
+		her._ride_drawn(at.call(-8.0), dt, false)
+	var flips := 0
+	var sign_was := 0.0
+	time = 0.0
+	while time * pace < 6.0:
+		var along := -8.0 + time * pace
+		him.position = Iso.grid_to_local(at.call(along + lead))
+		var side := -(her._ride_drawn(at.call(along), dt, true, false, Vector2.RIGHT).y - origin.y)
+		if absf(side) > 0.05:
+			if sign_was != 0.0 and signf(side) != sign_was:
+				flips += 1
+			sign_was = signf(side)
+		time += dt
+	_check(flips == 0, "a straight walk keeps one side (%d swaps)" % flips)
+	# He stops: her ride ends as her slides do, and she is back on her own cell.
+	var here: Vector2 = at.call(-2.0)
+	for i in int((GridEntity.RIDE_BLEND_SECONDS + GridEntity.SIDE_WIDTH / GridEntity.RIDE_ACROSS_PACE) / dt) + 30:
+		her._ride_drawn(here, dt, false)
+	_check(her._ride == 0.0 and her._ride_drawn(here, dt, false) == here and her._side_sign == 0,
+			"he stops: she is back on her own cell, her side dropped till her next ride")
+	World._occupancy.erase(stood_at)
+	for c in laid_floor:
+		World._floor.erase(c)
+	for c in laid_water:
+		World._water.erase(c)
+	for key in laid_edges:
+		World._edges.erase(key)
+	stander.free()
 	her.free()
 	him.free()
 

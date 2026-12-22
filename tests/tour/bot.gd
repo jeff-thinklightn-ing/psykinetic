@@ -340,6 +340,55 @@ func screen_point(at: Vector2i) -> Vector2:
 	return main._client3d.screen_point_of(at)
 
 
+## Where [param body] is drawn on the screen: the middle of its pick volume (its puppet's place, half its pick height up), in viewport
+## coordinates; NaN with no 3D view, no puppet, or that point behind the lens or off the visible rect (655 amended (5): a companion drawn
+## to one side of her cell is pressed where she is drawn).
+func body_point(body: GridEntity) -> Vector2:
+	var view: Node = main._client3d
+	if view == null or body == null or DisplayServer.get_name() == "headless":
+		return Vector2(NAN, NAN)
+	var puppet: Node3D = (view.get("_puppets") as Dictionary).get(body.get_instance_id()) as Node3D
+	var camera: Camera3D = view.get("_camera")
+	if puppet == null or camera == null:
+		return Vector2(NAN, NAN)
+	var at := puppet.global_position + Vector3.UP * float(puppet.get_meta("pick_height", 1.0)) * 0.5
+	if camera.is_position_behind(at):
+		return Vector2(NAN, NAN)
+	var point := camera.unproject_position(at)
+	return point if view.get_viewport().get_visible_rect().has_point(point) else Vector2(NAN, NAN)
+
+
+## What a press at screen [param point] picks, as Main's own click would (Client3D.entity_on_ray through that point); null for the ground.
+func picked_at(point: Vector2) -> GridEntity:
+	var view: Node = main._client3d
+	var camera: Camera3D = view.get("_camera") if view != null else null
+	if camera == null or is_nan(point.x):
+		return null
+	var ray: Array[Vector3] = [camera.project_ray_origin(point), camera.project_ray_normal(point)]
+	return view.call("entity_on_ray", ray)
+
+
+## A left click on [param body] where it is drawn (body_point), as click's press: the event at that point, the cell under the cursor the
+## ground under the body's drawn place. False, nothing pressed, when the point is not on the screen.
+func click_body(body: GridEntity) -> bool:
+	var point := body_point(body)
+	if is_nan(point.x):
+		expect(false, "a click on %s has a point on the screen" % body.name, "off the screen or behind the lens: not pressed")
+		return false
+	_clicked_frame = Engine.get_process_frames()
+	for pressed: bool in [true, false]:
+		main._pick_grid = Iso.local_to_grid(body.position)
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = point
+		event.global_position = point
+		main._unhandled_input(event)
+		if pressed:
+			await frames(1)
+	return true
+
+
 ## A tap of [param keycode] with the cursor over [param at] (if given):
 ## Main's own key handler.
 ## A tap of E on [param door]: Main's own press and release, the door under

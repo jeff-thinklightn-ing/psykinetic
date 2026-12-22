@@ -10915,13 +10915,13 @@ func _test_heel_paced() -> void:
 					stood += 1
 				if World.distance(owner.tile, pet.tile) <= Heel.STOP and Heel.walking_on(owner) 						and Companion._inside_of(pet.tile) == Companion._inside_of(owner.tile):
 					near += 1
-					if absf(pet.move_ticks - his) < 0.01:
+					if pet.move_ticks >= his * Heel.CATCH_UP - 0.01 and pet.move_ticks <= his / Heel.CATCH_UP + 0.01:
 						paced += 1
 		for i in 12:
 			World.step()
-	print("  (his step %.2f ticks, her own %.2f; %d of %d ticks near him walking paced, %d of %d stood on her goal)" % [his, base, paced, near, stood, walked])
+	print("  (his step %.2f ticks, her own %.2f; %d of %d ticks near him walking her step within CATCH_UP of his, %d of %d stood on her goal)" % [his, base, paced, near, stood, walked])
 	_check(near > 0 and paced > 0 and stood <= 2,
-		"walking on two runs: on his footsteps her step is his (%d of %d ticks near him) and she stands on them no more than 2 ticks (%d)" % [paced, near, stood])
+		"walking on two runs: on his footsteps her step within CATCH_UP of his (%d of %d ticks near him) and she stands on them no more than 2 ticks (%d)" % [paced, near, stood])
 	# A pace left from a follow she is no longer at (her heel not run last
 	# tick): her own again.
 	pet.move_ticks = his

@@ -7,6 +7,7 @@ notes (decision 324).
 
 ## Unreleased
 
+- Companions: when you stop, your companion soon comes up level with you, a step to your side, unless keeping a distance from you, hanging back or walking apart (485 amended (10)).
 - Towns: in a town with no cook, the taverner also roasts the hunter's spare meat, and roast meat is sold at the store's counter beside the travel rations (986 amended (2)).
 - The talk log sits faintly over the world, and comes up full when you pin it (Tab), point at it or type in it, with a pin at its head while it is pinned (427 amended (3)).
 - With fists or a blade, a click on a foe in reach swings at it even while it is drawing back for a blow of its own (697 amended (2)).

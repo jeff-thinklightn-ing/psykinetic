@@ -5,7 +5,9 @@ extends Node
 ## she facing him and facing away; the look's shuttle, turned at once and after
 ## 0.3 s; a turn straight back in the middle of her fall-in; a jog and a stop,
 ## and from still 555's start band; a plain follow's stop, she on his footsteps
-## two behind ending STOP off him; and the fence: a body on a Heel made as an
+## ending beside his last one (485 amended (10)); her walk at his shoulder, on
+## his last footstep with no run and stand (a wary band as before); his stop's
+## side cell and where it is shut; and the fence: a body on a Heel made as an
 ## escort makes it follows as before. Prints PASS/FAIL per assertion and quits
 ## with exit code 1 if any assertion failed, 0 otherwise.
 
@@ -53,6 +55,8 @@ func _ready() -> void:
 	_test_turn_back()
 	_test_stop()
 	_test_plain_stop()
+	_test_shoulder()
+	_test_side_cell()
 	_finish()
 
 
@@ -440,7 +444,7 @@ func _test_stop() -> void:
 		var log: Array = []
 		_jog(him, pet, w, 20, log)
 		var still: Array = []
-		_idle(him, pet, 8, still)
+		_idle(him, pet, Heel.BESIDE_TICKS + 16, still)  # Past her step to his shoulder (485 amended (10)).
 		var at := pet.tile
 		var stood: Array = []
 		_idle(him, pet, 20, stood)
@@ -480,13 +484,18 @@ func _test_stop() -> void:
 ## (his key let go within 0.35 m of the fifth cell's centre, as the probe's legs),
 ## the eight headings, ten start phases each (his free body k * 0.045 m on along
 ## his way, k more ticks settled). Behind him from the start, he never comes by
-## her (Heel._passed), so no fall-in: she ends STOP off him, never a cell
-## nearer, as on main (on 334e10f0e 20 of the 80 ended a cell off him).
+## her (Heel._passed), so no fall-in. Since 485 amended (10) she walks at his
+## shoulder: she ends on the cell beside his last footstep on her side (_stop_side:
+## open ground every way here), a cell off him and behind him, never on his line
+## straight behind him, never ahead (before it, STOP off him straight behind; on
+## 334e10f0e 20 of the 80 ended a cell off him on his line). Her last steps that
+## were straight sideways to his way are counted and printed (the look judges them).
 func _test_plain_stop() -> void:
-	print("\n== a plain follow's stop: on his footsteps she ends STOP off him ==")
+	print("\n== a plain follow's stop: at his shoulder she ends beside his last footstep ==")
 	var him := _player()
 	var pet := _companion()
 	var near: Array[String] = []
+	var sideways := 0
 	var follows := 0
 	for h: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 			Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
@@ -503,13 +512,137 @@ func _test_plain_stop() -> void:
 				if him.free_pos.distance_to(Vector2(to)) <= 0.35:
 					break
 				_jog(him, pet, Vector2(to) - him.free_pos, 1, log)
-			_idle(him, pet, 15, log)
+			_idle(him, pet, Heel.BESIDE_TICKS + 20, log)  # Past Heel.BESIDE_TICKS: her step to his shoulder.
 			follows += 1
-			if World.distance(pet.tile, him.tile) < Heel.STOP:
-				near.append("%s k=%d: she at %s, he at %s" % [h, k, pet.tile, him.tile])
+			var trail: Array = pet.heel.get("_trail")
+			var foot: Vector2i = trail[0] if not trail.is_empty() else him.tile - h
+			var way := him.tile - foot
+			var left := Vector2(way.y, -way.x) * pet.heel._side
+			var ok := World.distance(pet.tile, him.tile) == 1 and World.distance(pet.tile, foot) == 1 and pet.tile != foot \
+					and Heel.ahead_of(pet.tile - him.tile, way) <= 0 and Vector2(pet.tile - him.tile).dot(left) > 0.0
+			if not ok:
+				near.append("%s k=%d: she at %s, he at %s, his last footstep %s" % [h, k, pet.tile, him.tile, foot])
 				if OS.has_environment("DEBUG_HEEL"):
 					_dump(log)
-	_check(near.is_empty(), "%d plain follows, none ends nearer him than STOP (%d did: %s)" % [follows, near.size(), ", ".join(near.slice(0, 4))])
+			var cells: Array[Vector2i] = []
+			for r: Dictionary in log:
+				if cells.is_empty() or cells.back() != r["her"]:
+					cells.append(r["her"])
+			if cells.size() >= 2:
+				var last: Vector2i = cells[-1] - cells[-2]
+				if Vector2(last).dot(Vector2(way)) == 0.0:
+					sideways += 1
+	_check(near.is_empty(), "%d plain follows, each ends at his shoulder on her side: beside his last footstep or beside him, never ahead (%d did not: %s)" % [follows, near.size(), ", ".join(near.slice(0, 4))])
+	_check(sideways == 0, "and none by a last step straight sideways to his way (%d of %d)" % [sideways, follows])
+	_idle(him, pet, 10)
+
+
+## At his shoulder (485 amended (10); the coordinator's TASK 101 (1), on companions' terms): on open ground
+## he walks away from her, straight (40 ticks) and at 2:1 (60), she settled a cell behind him. From his
+## SHOULDER_SKIP-th tick: straight, her mean footsteps back (1: his last cell, the heel's "cell just behind"
+## him) at most 1.35, never 3 (on main 2.16, physics' trail probe); at 2:1, whose footsteps are a staircase,
+## his centre to her cell at most 2.9 (on main 3.3); and no stand of a tick or more between two steps of hers
+## while he walks (a run and a stand, Jeff 11-17: the pace row's 3-tick limit would miss one). A wary band
+## (start 5, 555) keeps the trail as before: 1.8 footsteps back or more straight, 3 cells or more at 2:1.
+const SHOULDER_SKIP := 12
+
+
+func _test_shoulder() -> void:
+	print("\n== at his shoulder: she walks on his last footstep, no run and stand ==")
+	var him := _player()
+	var pet := _companion()
+	var c := STARTS[1]
+	var step_was: String = pet.bond_step
+	for wary: bool in [false, true]:
+		pet.bond_step = "wary" if wary else step_was
+		for w: Vector2 in [Vector2(1, 0), Vector2(2, 1)]:
+			var u := Vector2i(w.normalized().round())
+			_place(him, pet, c, c - u)
+			_idle(him, pet, 20)
+			var his: Array[Vector2i] = [him.tile]
+			var sum := 0.0
+			var n := 0
+			var most := 0
+			var stands: Array[String] = []
+			var her_was := pet.tile
+			var until := -1.0
+			for i in (40 if w.y == 0.0 else 60):
+				_jog(him, pet, w, 1, [])
+				if his.back() != him.tile:
+					his.append(him.tile)
+				if pet.tile != her_was:
+					if until >= 0.0 and i >= SHOULDER_SKIP and float(pet.last_step_tick) - until >= 0.999:
+						stands.append("%.2f at %s" % [float(pet.last_step_tick) - until, her_was])
+					her_was = pet.tile
+					until = float(pet.step_until)
+				if i < SHOULDER_SKIP:
+					continue
+				var at := his.rfind(pet.tile)
+				var back := his.size() - 1 - at if at >= 0 else 9
+				# A 2:1 walk's footsteps are a staircase, two of his cells to a slant step of hers: there
+				# the measure is his centre to her cell (on main 3.3, physics' trail probe).
+				sum += float(back) if w.y == 0.0 else him.free_pos.distance_to(Vector2(pet.tile))
+				n += 1
+				most = maxi(most, back)
+			var mean := sum / maxf(n, 1.0)
+			if wary:
+				_check(mean >= (1.8 if w.y == 0.0 else 3.0), "%s a wary band keeps the trail as before: %.2f %s (%.1f or more)" % [w, mean, "footsteps back" if w.y == 0.0 else "cells from his centre", 1.8 if w.y == 0.0 else 3.0])
+			elif w.y == 0.0:
+				_check(mean <= 1.35 and most < 3, "%s at his shoulder: %.2f footsteps back (at most 1.35), never 3 (most %d)" % [w, mean, most])
+			else:
+				_check(mean <= 2.9, "%s at his shoulder: %.2f cells from his centre to her cell (at most 2.9; on main 3.3)" % [w, mean])
+				_check(stands.is_empty(), "%s no stand of a tick between her steps while he walks (%s)" % [w, ", ".join(stands)])
+			_idle(him, pet, 20)
+	pet.bond_step = step_was
+	_idle(him, pet, 20)
+
+
+## His stop's side cell (Heel._stop_side, 485 amended (10)): beside his last footstep on her side (his left
+## for side 1, his right for -1); at 2:1 the slant's straight neighbour on her side, beside him; and NONE (the
+## stop as before) where that cell is water, holds a body, or is across a wall or a door edge from the footstep.
+func _test_side_cell() -> void:
+	print("\n== his stop's side cell: beside his last footstep, none where it is shut ==")
+	var him := _player()
+	var pet := _companion()
+	var heel: Heel = pet.heel
+	var c := STARTS[1]
+	_place(him, pet, c, c + Vector2i(-3, 0))
+	var trail_was: Array[Vector2i] = heel._trail.duplicate()
+	var side_was := heel._side
+	var foot := c - Vector2i(1, 0)
+	heel._trail.assign([foot])
+	heel._side = 1
+	var left := foot + Vector2i(0, -1)
+	_check(heel._stop_side(pet, him, {}) == left, "east, her side his left: the cell beside his last footstep %s (%s)" % [left, heel._stop_side(pet, him, {})])
+	World._relocate(pet, foot)
+	_check(heel._stop_side(pet, him, {}) == c + Vector2i(0, -1), "she on that footstep: beside him %s, a step forward and out (%s)" % [c + Vector2i(0, -1), heel._stop_side(pet, him, {})])
+	World._relocate(pet, c + Vector2i(-3, 0))
+	heel._side = -1
+	_check(heel._stop_side(pet, him, {}) == foot + Vector2i(0, 1), "east, his right: %s (%s)" % [foot + Vector2i(0, 1), heel._stop_side(pet, him, {})])
+	heel._side = 1
+	World._water[left] = true
+	_check(heel._stop_side(pet, him, {}) == Heel.NONE, "water there: none, the stop as before (%s)" % heel._stop_side(pet, him, {}))
+	World._water.erase(left)
+	var held: Variant = World._occupancy.get(left)
+	World._occupancy[left] = him
+	_check(heel._stop_side(pet, him, {}) == Heel.NONE, "a body there: none (%s)" % heel._stop_side(pet, him, {}))
+	if held == null:
+		World._occupancy.erase(left)
+	else:
+		World._occupancy[left] = held
+	var key := Terrain.edge_key(foot, Vector2i(0, -1))
+	var edge_was: Variant = World._edges.get(key)
+	for kind: int in [Terrain.Edge.WALL, Terrain.Edge.DOOR]:
+		World._edges[key] = kind
+		_check(heel._stop_side(pet, him, {}) == Heel.NONE, "across a %s edge from his footstep: none (%s)" % ["wall" if kind == Terrain.Edge.WALL else "door", heel._stop_side(pet, him, {})])
+	if edge_was == null:
+		World._edges.erase(key)
+	else:
+		World._edges[key] = edge_was
+	heel._trail.assign([c - Vector2i(1, 1)])
+	_check(heel._stop_side(pet, him, {}) == c + Vector2i(0, -1), "at 2:1 (his last step a slant), her side his left: beside him %s (%s)" % [c + Vector2i(0, -1), heel._stop_side(pet, him, {})])
+	heel._trail.assign(trail_was)
+	heel._side = side_was
 	_idle(him, pet, 10)
 
 

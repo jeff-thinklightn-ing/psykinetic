@@ -17767,6 +17767,36 @@ place beside his line ("to one side", the client's ride, 655: designed first), h
 tests/heel_test: from still, a band of START sets off with him no later than its band; a wary bond (5)
 not before he is 5 off. Server only; protocol unchanged; no levels/ file; no new class_name.
 
+485 amended (10): she walks at his shoulder (the script's label; the coordinator's TASK 101 (1), after the
+side, 655 amended (5), was held for no gain he could see; approved on companions' read, whose terms it
+takes). The heel means "the cell just behind" him; physics' trail probe (bare and joined on saturn) found
+her two of his footsteps back the whole walk: 2.16 straight, 2.36 at 2:1, his centre to her server place
+2.9 cells, and joined, along his way, 2.78 drawn (his prediction 0.04, the server's gap 2.62, the 150 ms
+draw delay 0.41, the ride's pull -0.30): the trail is the server's. The hold was _footstep's: his last cell
+(trail[0]) was hers only as her first step after he set off (485 amended (9)'s _close_step), every later
+step a footstep further back, so a stop on any tick ended her STOP off him; and _pace's CATCH_UP only past
+STOP + 1. Now, for a Companion's Heel whose start band is START or less (shoulder(): a bond cooling or warmer;
+wary, sullen and apart keep the trail and stop as before): his last cell is her goal every step once he has
+left it (_close_step's other terms as they were), her own cell held while she is on it; her step onto it
+ends on the tick he leaves his own (_off_in, as the fall-in's), within CATCH_UP of his pace either way, the
+fall-in's own steps quicker to CATCH_UP too, and CATCH_UP while her goal is a footstep further back; so she
+walks a footstep back with no stand between steps (heel_test: no gap of a tick), and a late set-off closes a
+step at a time. Once he has stood BESIDE_TICKS (2.5 s: past a click walk's stands at its cells, up to 1.5 s
+with a 0.48 s frame, 689 amended (15), so no step aside and back mid-walk), she settled on a footstep of his
+comes up to his shoulder on her side (_stop_side, _side, kept as _beside till she is on it): her side is taken when and as the
+client's ride takes its lane, at her first step after he sets off that heads his way, from the cell she steps
+from (hers if it lies SIDE_PICK, 0.2, or more off his line, else his left; taken as he set off, the stop sheet
+showed her slide across behind him to the other side from her drawn lane); the cell beside his last footstep, or beside him when she is on that footstep (a step forward and
+out, never one straight sideways); none, and the stop as before, where that cell is water, burning, a body's,
+a door's or a one-cell gap's, across a wall or door edge, his way's, or across a building's walls. On a
+one-wide bridge that is the footstep, and a turn straight back is 302's swap, kept. The side as built (655
+amended (5)) rides on it. Probe figures on the take (bare): straight 1.16 footsteps back (2.16), his centre to
+her place 1.92 (2.89); at 2:1, whose footsteps are a staircase, 2.75 (3.38). heel_test: the plain stop's 80
+follows each end at his shoulder on her side, none by a last step straight sideways (before: STOP off him
+straight behind); her walk at his shoulder straight and at 2:1 with no stand of a tick, a wary band as
+before; the side cell and its fall-backs (water, a body, a wall, a door); _test_turn_back and _test_shuttle
+pass as before. Server only; protocol unchanged; no levels/ file; no new class_name.
+
 Amended (Jeff: "no birds at night, maybe owls bats"): birds belong to the
 day only. The drips' take with birds (freesound 841641) is dropped, and the
 deep night bed's owl-dense takes (475376, 151241) are replaced by two quiet
@@ -34890,6 +34920,28 @@ offset of 0.3, he jumps to another place, or her window is put behind all his ke
 each printed the script error (9 in all, the scene failed on it); with this none, that frame drawn
 0.055 from the frame before (her pace a frame 0.110), ride way ZERO, on her own slide within 42 frames.
 Client only; protocol unchanged; no new class_name.
+
+655 amended (5) (decision_number.sh's label; the coordinator's TASK 101 (1), "to one side", approved
+2026-12-21 as physics' design.md set it out): a riding companion is drawn on a lane to one side of her
+keeper's drawn path, not on it, so at the low camera she no longer walks hidden behind him (on today's
+clip at yaw 45 they overlapped on screen in 52% of walking frames; the model put a 0.6 lane at 7%).
+_ride_side picks the side once, at the ride's start: her own, when she stands SIDE_PICK (0.2) or more off
+his path, else his left; she eases out to SIDE_WIDTH (0.6) at SIDE_PACE, never faster than her offset's
+pace a frame. side_shut folds her back onto his line where the side is shut: from SIDE_LOOK_STEP (half a
+cell) behind her place to SIDE_AHEAD (1.5) ahead along his path, a sample whose side cell is not walkable
+or is water, is across a wall or door edge from his line's cell (_edge_shut: a diagonal is shut only when
+both ways round the corner are), holds a body other than her or him, or whose lane crosses a wall or door
+edge from the sample before. So she comes onto his line for a lane, a doorway (out again half a cell past
+the wall line), a bridge and a body beside his way, and back out after. She changes side only from his
+line, after her side has been shut SIDE_SWAP (4) cells of his walk with the other open (one body or post
+shuts about three, so it never swaps her). RIDE_MOST is measured from her slides plus her side. At his stop
+her side eases in with the ride and she stands on her own cell: the server's cell is unchanged. What is
+drawn at her place goes with it, as before: the pick area, the name plate and bar, the speech bubble's
+anchor, her footfall's sound and her shadow; a press on the ground of the cell she is drawn over and does
+not stand in finds nobody there and walks there. Cost (tools bench, here, ten riders, 3000 frames): the
+ride 0.255 ms a frame for all ten, of it the side's look-ahead 0.128. view_test _test_ride_side lays its
+own ground (an open span, a lane, a door, a bridge, a body, a shut stretch) and checks the side out, in and
+swapped there; the joined look is tours/side101. Client only; protocol unchanged; no new class_name.
 
 ### The war hammer swings one-handed
 
