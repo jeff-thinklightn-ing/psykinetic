@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3262)
+## Lines in the code (3267)
 
 ### companions (Pip, Wren, Nix) (756)
 
@@ -1248,7 +1248,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | [smooth] by body: %s; swaps %d | `net/smooth_meter.gd` bodies_report() |
 |  | [state] restored: %d keys; %s | `net/snapshot.gd` restored_line() |
 
-### other (render) (222)
+### other (render) (225)
 
 | | Line | Where |
 |---|---|---|
@@ -1287,6 +1287,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | At the forge | `render/barter_panel.gd` REMAKE_FORGE |
 |  | %s, from your %s | `render/barter_panel.gd` REMAKE_FROM_YOURS |
 |  | too far away | `render/barter_panel.gd` FAR_WORDS |
+|  | %s the %s | `render/barter_panel.gd` ask_words() |
+|  | Carry word to | `render/barter_panel.gd` CARRY_STEM |
 |  | For %s: %d of %d %s | `render/barter_panel.gd` give_lines() |
 |  | Pays %d gold | `render/barter_panel.gd` give_lines() |
 |  | nothing for sale | `render/barter_panel.gd` empty_words() |
@@ -1331,7 +1333,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | a fight won | `render/gains.gd` THINGS |
 |  | The world doesn't stop. | `render/game_menu.gd` NOTE_WORDS |
 |  | Back to the main menu | `render/game_menu.gd` _ready() |
-|  | [color=#%s]%s[/color] %s | `render/hint_panel.gd` set_lines() |
+|  | Windows and more | `render/hint_panel.gd` WINDOWS |
+|  | %s\t%s | `render/hint_panel.gd` column_lines() |
 |  | blocks blows from ahead | `render/item_tip.gd` VERB_WORDS |
 |  | strikes two cells away | `render/item_tip.gd`  |
 |  | more from behind | `render/item_tip.gd`  |
@@ -2316,7 +2319,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | %s is %s's %s. | `sim/resident_card.gd` kin_facts() |
 |  | %s bears a grudge against %s %s. | `sim/resident_card.gd` grudge_fact() |
 
-### server and windows (870)
+### server and windows (872)
 
 | | Line | Where |
 |---|---|---|
@@ -2854,42 +2857,42 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | retire and recall | `main.gd` _on_world_ticked() |
 |  | %s %s %ds | `main.gd` _on_world_ticked() |
 |  | hidden in the grass | `main.gd` _on_world_ticked() |
-|  | LMB\tattack (far: walk); a friend: talk | `main.gd` hint_lines() |
-|  | %s+LMB\tswing where you stand | `main.gd` hint_lines() |
-|  | RMB\toff hand; empty: grab (drag to toss) | `main.gd` hint_lines() |
-|  | MMB drag\tturn, look up / down | `main.gd` hint_lines() |
-|  | Ctrl+MMB drag\tpan (springs back) | `main.gd` hint_lines() |
-|  | Wheel\tzoom (MMB click: 1x) | `main.gd` hint_lines() |
-|  | LMB\tmove / attack (hold to steer); a friend: talk | `main.gd` hint_lines() |
-|  | %s+LMB\tswing where you stand | `main.gd` hint_lines() |
-|  | RMB\toff hand; empty: shove (drag to toss) | `main.gd` hint_lines() |
-|  | %s / %s\toverhead / normal view | `main.gd` hint_lines() |
-|  | %s / %s\tturn | `main.gd` hint_lines() |
-|  | MMB drag\tturn, look up / down | `main.gd` hint_lines() |
-|  | Ctrl+MMB drag\tpan (springs back) | `main.gd` hint_lines() |
-|  | %s\t%s | `main.gd` hint_lines() |
-|  | %s+LMB\tyour weapon's own move (a shield bashes) | `main.gd` hint_lines() |
-|  | RMB, shield\tblock toward the cursor while held | `main.gd` hint_lines() |
-|  | %s held, bow\tstand firm and draw: LMB release looses, let go lowers it (arrow kept), walk keys turn | `main.gd` hint_lines() |
-|  | RMB, bow\thold to aim at the sky, let go to lob onto the circle: over walls, knocks down | `main.gd` hint_lines() |
-|  | %s\topen a chest, crate, cart, door; your companion's pack | `main.gd` hint_lines() |
-|  | %s\tyour gear and pack | `main.gd` hint_lines() |
-|  | %s\tyour companion's card | `main.gd` hint_lines() |
-|  | %s\tthe town sheet | `main.gd` hint_lines() |
-|  | %s\tpick up | `main.gd` hint_lines() |
-|  | %s\tput down (hand, else pack) | `main.gd` hint_lines() |
-|  | %s\tthrow at the cursor | `main.gd` hint_lines() |
-|  | %s\ta bandage on the cursor: click yourself or an ally beside you (a kit, out of combat) | `main.gd` hint_lines() |
-|  | %s hold\tbandage an ally beside you, else yourself | `main.gd` hint_lines() |
-|  | RMB in pack\tuse it (eat, open a purse, bandage) | `main.gd` hint_lines() |
-|  | %s\ttalk (/w whisper) | `main.gd` hint_lines() |
-|  | %s\ttalk log | `main.gd` hint_lines() |
-|  | %s\tworld map | `main.gd` hint_lines() |
-|  | %s\treset the room | `main.gd` hint_lines() |
-|  | %s\tscreenshot, saved in the %s folder | `main.gd` hint_lines() |
-|  | %s\tsay yes to an offer that stands (or type it) | `main.gd` hint_lines() |
-|  | %s\thide these | `main.gd` hint_lines() |
-|  | %s\tbuilder mode | `main.gd` hint_lines() |
+|  | LMB\tattack (far: walk); a friend: talk | `main.gd` hint_rows() |
+|  | MMB drag\tturn, look up / down | `main.gd` hint_rows() |
+|  | Ctrl+MMB drag\tpan (springs back) | `main.gd` hint_rows() |
+|  | Wheel\tzoom (MMB click: 1x) | `main.gd` hint_rows() |
+|  | LMB\tmove / attack (hold to steer); a friend: talk | `main.gd` hint_rows() |
+|  | %s / %s\toverhead / normal view | `main.gd` hint_rows() |
+|  | %s / %s\tturn | `main.gd` hint_rows() |
+|  | MMB drag\tturn, look up / down | `main.gd` hint_rows() |
+|  | Ctrl+MMB drag\tpan (springs back) | `main.gd` hint_rows() |
+|  | %s\ttalk (/w whisper) | `main.gd` hint_rows() |
+|  | %s\ttalk log | `main.gd` hint_rows() |
+|  | %s\t%s | `main.gd` hint_rows() |
+|  | %s\tsay yes to an offer that stands (or type it) | `main.gd` hint_rows() |
+|  | %s+LMB\tswing where you stand | `main.gd` hint_rows() |
+|  | RMB\toff hand; empty: %s | `main.gd` hint_rows() |
+|  | grab (drag to toss) | `main.gd` hint_rows() |
+|  | shove (drag to toss) | `main.gd` hint_rows() |
+|  | %s+LMB\tyour weapon's own move (a shield bashes) | `main.gd` hint_rows() |
+|  | RMB, shield\tblock toward the cursor while held | `main.gd` hint_rows() |
+|  | %s held, bow\tstand firm and draw: LMB release looses, let go lowers it (arrow kept), walk keys turn | `main.gd` hint_rows() |
+|  | RMB, bow\thold to aim at the sky, let go to lob onto the circle: over walls, knocks down | `main.gd` hint_rows() |
+|  | %s\ta bandage on the cursor: click yourself or an ally beside you (a kit, out of combat) | `main.gd` hint_rows() |
+|  | %s hold\tbandage an ally beside you, else yourself | `main.gd` hint_rows() |
+|  | %s\topen a chest, crate, cart, door; your companion's pack | `main.gd` hint_rows() |
+|  | %s\tyour gear and pack | `main.gd` hint_rows() |
+|  | %s\tpick up | `main.gd` hint_rows() |
+|  | %s\tput down (hand, else pack) | `main.gd` hint_rows() |
+|  | %s\tthrow at the cursor | `main.gd` hint_rows() |
+|  | RMB in pack\tuse it (eat, open a purse, bandage) | `main.gd` hint_rows() |
+|  | %s\tyour companion's card | `main.gd` hint_rows() |
+|  | %s\tthe town sheet | `main.gd` hint_rows() |
+|  | %s\tworld map | `main.gd` hint_rows() |
+|  | %s\treset the room | `main.gd` hint_rows() |
+|  | %s\tscreenshot, saved in the %s folder | `main.gd` hint_rows() |
+|  | %s\thide these | `main.gd` hint_rows() |
+|  | %s\tbuilder mode | `main.gd` hint_rows() |
 |  | Following %s: move to take the lead | `main.gd` led_words() |
 |  | Following %s to %s: move to take the lead | `main.gd` led_words() |
 |  | Nothing more here. | `main.gd` search() |
@@ -3153,6 +3156,8 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | no player %s online | `main.gd` _zone_command() |
 |  | usage: zone reset <name> \| zone move <player> <zone> | `main.gd` _zone_command() |
 |  | Click a townsperson to interact, or press %s | `main.gd` _first_talk_hint() |
+|  | %s your companion's card | `main.gd` _gain_hint_wanted() |
+|  | %s world map | `main.gd` _gain_hint_wanted() |
 |  | (%s can't be written, so the game's own folder) | `main.gd` screenshot_folder() |
 |  | screenshot saved: %s | `main.gd` screenshot_words() |
 |  | (%s can't be written, so the game's own folder) | `main.gd` take_screenshot() |
