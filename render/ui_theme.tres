@@ -757,7 +757,8 @@ corner_radius_bottom_right = 14
 corner_radius_bottom_left = 14
 
 ; An offer (a thing the keeper buys from you, TASK 104's sell104 mock): the price chip's pill on a brass
-; fill (the purse's colour), the outline's dark rim; its words are ChipOffer's ink.
+; fill (the purse's colour), the outline's dark rim; its words are ChipOffer's ink. Its coin is OfferChip/colors/coin_color,
+; ChipOffer's ink with UiPrice's brass_bright inner ring (854 amended (17)): a brass coin on the brass pill smudged at 720.
 [sub_resource type="StyleBoxFlat" id="offer_chip"]
 content_margin_left = 48.0
 content_margin_top = 2.0
@@ -1222,6 +1223,7 @@ TalkRest/base_type = &"PanelContainer"
 TalkRest/colors/font_dim_color = Color(0.8470588235294118, 0.8156862745098039, 0.7372549019607844, 0.95)
 TalkRest/styles/panel = SubResource("talk_rest")
 OfferChip/base_type = &"PanelContainer"
+OfferChip/colors/coin_color = Color(0.10196078431372549, 0.0784313725490196, 0.06274509803921569, 1)
 OfferChip/styles/panel = SubResource("offer_chip")
 ChipOffer/base_type = &"Label"
 ChipOffer/colors/font_color = Color(0.10196078431372549, 0.0784313725490196, 0.06274509803921569, 1)

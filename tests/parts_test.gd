@@ -963,6 +963,10 @@ func _test_offer_bar_mark() -> void:
 	_check(theme.get_type_variation_base(&"ChipOffer") == &"Label" and ink.get_luminance() < 0.15
 		and theme.get_font_size(&"font_size", &"ChipOffer") == theme.get_font_size(&"font_size", &"ChipPrice"),
 		"ChipOffer: ink words at ChipPrice's size")
+	var coin := theme.get_color(&"coin_color", &"OfferChip")
+	_check(coin == ink and not theme.has_color(&"coin_color", &"PriceChip")
+		and coin.get_luminance() < UiTheme.color("brass").get_luminance() / 3.0,
+		"OfferChip/colors/coin_color: the offer's coin in ChipOffer's ink, dark against the brass pill (854 amended (17))")
 	_check(theme.get_type_variation_base(&"PurseOffer") == &"Label" and theme.get_color(&"font_color", &"PurseOffer") == UiTheme.color("brass_bright"),
 		"PurseOffer: a Label in brass_bright")
 	chip.set_gold(3)

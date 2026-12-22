@@ -15,7 +15,7 @@ extends RefCounted
 ## a person window's typing line: SayLine (a LineEdit, room at its left for UiSayMark) and SayMark (mark, mark_idle;
 ## width, height, tail, radius, inset); the talk log at rest: TalkRest (a PanelContainer, the Glass pane's margins,
 ## its ground at 0.45, no rim; font_dim_color, the grey line at rest; pinned, hovered or typing it is the Glass pane); an offer (UiPrice.set_offer, 854
-## amended (15)): OfferChip, ChipOffer, and the purse's preview PurseOffer; a share as a bar (UiBar): Bar (track, fill,
+## amended (15)): OfferChip (coin_color, the ink coin), ChipOffer, and the purse's preview PurseOffer; a share as a bar (UiBar): Bar (track, fill,
 ## more; split; width, height); a map mark on a row (UiMapMark): MapMark (ring, ring_lit, dot, dot_rim; size, ring, dot, dot_rim_width);
 ## its containers Stack,
 ## Strip (separation row), Halves (half_gap), Squares (square_gap); and the constants

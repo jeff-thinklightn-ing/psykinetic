@@ -80,6 +80,7 @@ func _draw() -> void:
 		draw_texture_rect(kind_picture, Rect2(at, Vector2(d, d)), false)
 		return
 	var centre := at + Vector2(d, d) / 2.0
-	draw_circle(centre, d / 2.0, UiTheme.color("brass"))
+	var coin := get_theme_color(&"coin_color", &"OfferChip") if mode == "offer" else UiTheme.color("brass")
+	draw_circle(centre, d / 2.0, coin)
 	draw_arc(centre, d / 2.0, 0.0, TAU, 24, UiTheme.color("outline"), 2.0, true)
 	draw_arc(centre, d * 0.22, 0.0, TAU, 16, UiTheme.color("brass_bright"), 2.0, true)
