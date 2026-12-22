@@ -57,6 +57,12 @@
 		"bond": {"wary": -1, "fond": 0, "close": 1, "devoted": 2},
 		"company": 1
 	},
+	"fight_share": {
+		"_note": "Decision 1011 (TASK 106 C): her share of a fight. While her player is on her foe (in reach of it, his last swing begun within on_swings of his own swing times) her time between blows is cover times her own, and a blow that would kill his foe is held for him unless his hp is under save_below of his most. Off it, or alone: her own tempo, every blow. cover is set by combat's probe: a third or under of the harm against a player who stands, 40% or under against one who steps.",
+		"cover": 2.5,
+		"on_swings": 2.0,
+		"save_below": 0.34
+	},
 	"leash": {
 		"_note": "Decision 957: her fight leash. reach: cells from her player past which she takes no closing step at a foe that is not his fight; press: the same when he asked her to press. let_go: her line (voice's, C:/dev/review/voice/first_fight_lines.md section 5) when she lets a foe going away go and comes to heel, once a foe: the default's lines and her temperament's own.",
 		"reach": 7,

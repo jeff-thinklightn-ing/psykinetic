@@ -4356,6 +4356,96 @@ func _swing_holds() -> bool:
 	return World.tick < began + World.blow_stand_ticks(self, &"blow")
 
 
+## Her share of a fight (1011, TASK 106 C; companion_traits.json "fight_share"). She guides a
+## beginner and is not the fighter: while her player is on her foe (in reach of it or a step off it,
+## his last swing begun within "on_swings" of his own swing times) her time between blows is "cover" times her own,
+## and a blow that would kill it is held for him; with his hp under "save_below" of his most, neither.
+## Off it (he stepped back, stopped swinging, or she is alone with it): her own tempo, every blow.
+## The foes (instance ids) she has held a killing blow at (1011): its server line once a foe.
+var _kill_held := {}
+
+
+static func fight_share_rules() -> Dictionary:
+	var t: Variant = CompanionCard.tables().get("fight_share", {})
+	return t if t is Dictionary else {}
+
+
+## Whether her player is on [param foe] (1011): in reach of it or a step off it (a player who
+## steps out of its blow and back is still on it: combat's probe's stepper), his last swing (his
+## next_attack_tick less his attack's ticks, as _swing_holds reads hers) begun within "on_swings"
+## of his swing times.
+func keeper_on(foe: GridEntity) -> bool:
+	if not _alive(keeper) or not _alive(foe) or not (World.in_reach(keeper, foe) or World.distance(keeper.tile, foe.tile) <= 2):
+		return false
+	var his := World.attack_ticks_of(keeper)
+	return World.tick - (keeper.next_attack_tick - his) <= float(fight_share_rules().get("on_swings", 2.0)) * his
+
+
+## Her blow at [param foe] held this tick (1011): her player on it and his hp not under
+## "save_below" of his most, and she is within her cover tempo of her last swing, or her blow
+## would kill it and it is his fight (his action's target, or a monster he has struck).
+func blow_held(foe: GridEntity) -> bool:
+	var held := _held_now(foe)
+	# The server's line (once a foe a fight): a blow that would kill his foe, which her own tempo
+	# would have struck now (main's), held for him, by the cover tempo or as his kill.
+	if held and World.tick >= next_attack_tick and not _kill_held.has(foe.get_instance_id()) \
+			and foe.hp - _his_coming(foe) <= blow_harm(foe):
+		_kill_held[foe.get_instance_id()] = true
+		# Its kind, never a name (284 amended (2)): a person's is "person".
+		var kind := World.kind_of(foe)
+		print("[fight] a companion holds a killing blow at a %s (hp %d) for her player" % [kind if not kind.is_empty() else "body", foe.hp])
+	return held
+
+
+func _held_now(foe: GridEntity) -> bool:
+	if not keeper_on(foe):
+		return false
+	var rules := fight_share_rules()
+	if keeper.max_hp > 0 and float(keeper.hp) < float(keeper.max_hp) * float(rules.get("save_below", 0.0)):
+		return false  # He is hurt: she saves him first, her own tempo and the kill.
+	var mine := World.attack_ticks_of(self)
+	if World.tick < next_attack_tick - mine + roundi(mine * float(rules.get("cover", 1.0))):
+		return true
+	var monster := foe as Monster
+	# His fight: his action's target, or a monster he has struck (its own record of the players who
+	# have: its struck_by is whoever struck last, her own blows too; a player's free clicks set no
+	# action target: combat's probe's stander, whose lone crypt guard she still finished 8 of 15).
+	if keeper.action_target != foe and (monster == null or monster.struck_by != keeper and not monster._struck_by_players.has(keeper.get_instance_id())):
+		return false
+	# His blow on its way counts (a sword's wind-up, a hit queued this tick): her blow decided on the
+	# hp before it landed finished his foe on the same tick (combat's probe, the orc with a sword).
+	return foe.hp - _his_coming(foe) <= blow_harm(foe)
+
+
+## The harm her next blow at [param foe] would do before armour (1011; World._try_hit's verb
+## scale, a backstab's from behind): an upper bound, so a blow held as a kill may not quite be one.
+func blow_harm(foe: GridEntity) -> int:
+	return harm_of(self, foe)
+
+
+## [param by]'s blow at [param foe] before armour (1011; blow_harm's rule for anyone).
+static func harm_of(by: GridEntity, foe: GridEntity) -> int:
+	var verb := World.blow_verb(by)
+	if verb.is_empty():
+		return by.attack_damage
+	var scale := float(verb.get("damage", 1.0))
+	if verb.get("kind") == "backstab" and (World.is_behind(by, foe) or foe is Monster and (foe as Monster).open_after_miss()):
+		scale *= float(verb.get("behind", 1.0))
+	return maxi(1, roundi(by.attack_damage * scale))
+
+
+## Her player's harm on its way to [param foe] (1011): his hits queued this tick, and a wind-up of
+## his at it (its blow by harm_of).
+func _his_coming(foe: GridEntity) -> int:
+	var coming := 0
+	for hit in World._hits:
+		if hit.source == keeper and hit.target == foe and not hit.shove:
+			coming += hit.damage
+	if not keeper.wind_up.is_empty() and keeper.wind_up.get("target") == foe:
+		coming += harm_of(keeper, foe)
+	return coming
+
+
 ## Decision 803 amended (step 4): companion_traits.json "quiet" over
 ## QUIET_DEFAULTS (drafts for Jeff).
 static func quiet_rules() -> Dictionary:
@@ -4651,6 +4741,7 @@ func _take_deaths(fight_over: bool) -> Array[String]:
 ## when with her) and whether her player is in it are kept for its sentence.
 func _fight_begin() -> void:
 	_fight_foes.clear()
+	_kill_held.clear()
 	_fight_fell.clear()
 	_fight_burrowed.clear()
 	_fight_told = ""
@@ -8602,7 +8693,7 @@ func _execute() -> void:
 		# strikes from where she stands if she can, else waits it out.
 		if current_intent == Intent.ATTACK and _alive(intent_target) and _flank_step(intent_target):
 			return  # Round behind an apex mid-tell, out of its blow (780 amended (5)).
-		if current_intent == Intent.ATTACK and _alive(intent_target) and World.in_reach(self, intent_target):
+		if current_intent == Intent.ATTACK and _alive(intent_target) and World.in_reach(self, intent_target) and not blow_held(intent_target):
 			World.try_attack(self, intent_target)
 		return
 	match current_intent:
@@ -8621,7 +8712,8 @@ func _execute() -> void:
 			elif _flank_step(intent_target):
 				pass  # Round behind an apex mid-tell (780 amended (5)).
 			elif World.in_reach(self, intent_target):
-				World.try_attack(self, intent_target)
+				if not blow_held(intent_target):  # Her player on it (1011): she covers him, his the kill.
+					World.try_attack(self, intent_target)
 			elif leashed(intent_target):
 				_at_leash(intent_target)  # Past her leash (957): no chase.
 			else:
@@ -10609,7 +10701,8 @@ func _flank_step(target: GridEntity) -> bool:
 	if tell == 0 or _unread(tell) or _plain_tell(tell) and _swing_holds():
 		return false
 	if World.in_reach(self, target) and World.is_behind(self, target):
-		World.try_attack(self, target)
+		if not blow_held(target):
+			World.try_attack(self, target)
 		return true
 	var back := Vector2(target.facing)
 	var best := NONE

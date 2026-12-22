@@ -66235,3 +66235,33 @@ resident_test `_test_guard_posts`:
 Package "the Wilds re-laid"; it lands off, having no guard spot on any reachable level until maps lays them. Server
 only; protocol unchanged; no new class_name; levels/residents.json changed (the guard's stints: not decor, read by the
 server's sim).
+
+## 1011. Her share of a fight: a cover tempo while her player is on her foe, and his kill left to him (companions; the coordinator's TASK 106 C, 2026-12-21)
+
+Combat's C page ("Her share", C:/dev/review/combat/t106/t106_C_page.md) measured her over a third of the harm against
+a player who stands and clicks (imp 37%, orc 39%, the skeleton pair 37%, the crypt guard 37%, the robber brute 35%)
+and half against one who steps; Jeff's fight: "it just turned into pip kicking the kobold repeatedeldy across the map
+while i tried to get a hit on it". She lands 2 a blow as he does, so a foe's hp never moves her share: her tempo does
+(her attack_ticks 8, his 5). She guides a beginner and is not the fighter, so the lever is her tempo, not her harm
+(a weaker blow only stretches the fight and reads as nothing). `companion_traits.json` "fight_share": while her player
+is on her foe (`Companion.keeper_on`: in reach of it or a step off it, so a player who steps out of its blow and back
+is still on it, his last swing begun within `on_swings` 2 of his own swing times, read off his next_attack_tick as
+`_swing_holds` reads hers) her time between blows is `cover` (2.5) times her own (`blow_held`, at her three foe
+strikes: the telegraph's stand, the attack intent's and the flank's). A blow of hers that would kill it (`blow_harm`:
+her damage by her weapon verb's scale, a backstab's from behind; an upper bound, armour left out), less his own blow on its way (a hit of his queued this tick, a wind-up of his at it:
+a sword's lead let both land on one tick, his first), is held while it is his fight: his action's target, or a monster he has struck (its own record of the players who have; its struck_by is
+whoever struck last, her own blows too, and a player's free clicks set no action target: on the probe's stander she
+still finished his lone crypt guard 8 of 15 till this). The server prints "[fight] a companion holds a killing blow at
+a <kind> (hp N) for her player" (World.kind_of: a monster's spawn kind, "person" for a player or a companion,
+"body" for anything else; never a name, 284 amended (2)) once a foe a fight, the first time a blow her own tempo would strike (main's) would
+kill his foe and is held, by the cover tempo or as his kill. His hp under `save_below` (0.34) of his most, nothing is held: she
+saves him first. Off it (he stepped back, stopped swinging, or she is alone with it) her own tempo and every blow; her
+retreat's and her berth's cornered blows are never held. Her harm per blow stays 2. `cover` was set on combat's probe
+(its t106_table_test, copied, not committed; six foes, 15 fights a row, standing, stepping and with a sword, main
+e8cb24f78 beside the take; main has no lead slack, 338 amended (11) unlanded): 1.75 left the skeleton pair at 41%
+against a stepper, 2.0 at 40% and 42% on two runs; 2.5 brings the five to 18-23% standing (main 35-38%) and 30-37%
+stepping (main 49-50%), and none of them finished by her while he was on it, a blow of his from dead and his hp over
+a third (main: 84 such in those five foes' 225 fights). companion_test
+`_test_fight_share` (companion_b_test's part): her cover tempo and a third or less of the blows beside him, her own
+tempo with him out of reach, a killing blow held and his taking it, her kill once he is off it, nothing held with his
+hp low. Server only; protocol unchanged; no class_name; `levels/companion_traits.json` (her rules, no level drawn).

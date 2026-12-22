@@ -227,6 +227,7 @@ func _second_half() -> void:
 	_test_warm_tell()
 	_test_drinks_a_remedy()
 	_test_lead_to_near_water()  # Loads the wilds and back.
+	_test_fight_share()  # 1011.
 	_test_dig_heard()  # Loads the wilds and back (950).
 	_test_fight_saw()  # Loads the wilds and back (TASK 97).
 	_test_return_cell_his_side()  # Loads the wilds and back.
@@ -2829,6 +2830,132 @@ func _walk_crosses_door(from: Vector2i, to: Vector2i) -> bool:
 			return true
 		prev = cell
 	return false
+
+
+## Decision 1011 (TASK 106 C, combat's C page "Her share"): she guides a beginner and is not the
+## fighter. In the test room, an imp that neither moves nor strikes between them: her player
+## swinging at it, she swings at her cover tempo (her time between blows "cover" times her own)
+## and takes a third or less of the blows; him out of reach, her own tempo. A blow of hers that
+## would kill his foe is held while he is on it, and his blow takes it; once he has not swung in
+## "on_swings" of his swing times she lands it; his hp under "save_below", nothing is held.
+func _test_fight_share() -> void:
+	print("\n== her share of a fight: her player on her foe, she swings at her cover tempo and leaves him the kill; alone, her own tempo (1011) ==")
+	_kill_monsters()
+	var owner := _player()
+	var pet := _companion()
+	_settle(pet)
+	var owner_was := owner.tile
+	var pet_was := pet.tile
+	var stance_was := pet.stance
+	var hp_was := owner.hp
+	var rules := Companion.fight_share_rules()
+	var mine := World.attack_ticks_of(pet)
+	var his_ticks := World.attack_ticks_of(owner)
+	var cover := roundi(mine * float(rules.get("cover", 1.0)))
+	pet.stance = Companion.Stance.GUARD
+	pet.order = ""
+	owner.hp = owner.max_hp
+	_put(owner, Vector2i(4, 9))
+	_put(pet, Vector2i(6, 9))
+	var foe := _spawn_imp(Vector2i(5, 9))
+	foe.acts = false
+	foe.max_hp = 9999
+	foe.hp = 9999
+	owner.action_target = foe
+	var counts := {}
+	for his_on: bool in [true, false]:
+		if not his_on:
+			_put(owner, Vector2i(4, 12))
+		var his := 0
+		var hers := 0
+		var her_was := pet.next_attack_tick
+		for t in 120:
+			foe.target = pet
+			if his_on and World.try_attack(owner, foe):
+				his += 1
+			World.step()
+			if pet.next_attack_tick != her_was:
+				her_was = pet.next_attack_tick
+				hers += 1
+		counts[his_on] = [his, hers]
+	var on: Array = counts[true]
+	var alone: Array = counts[false]
+	print("  (her blow every %d ticks, at cover %d; his every %d; on it: his %d, hers %d; alone: hers %d)" % [mine, cover, his_ticks, on[0], on[1], alone[1]])
+	_check(cover > mine and int(on[0]) > 0 and int(on[1]) >= 3 and int(on[1]) * 3 <= int(on[0]) + int(on[1]) and int(on[1]) <= 120 / cover + 1,
+		"her player swinging at her foe: her blows at her cover tempo, a third or less of the two's (his %d, hers %d)" % [on[0], on[1]])
+	_check(int(alone[1]) >= 120 / mine - 2,
+		"him out of its reach: her own tempo (%d blows in 120 ticks, her time %d)" % [alone[1], mine])
+	# A blow of hers would kill it, he on it: held, and his blow takes it.
+	_put(owner, Vector2i(4, 9))
+	var hers_at_kill := 0
+	var his_kill := false
+	foe.hp = pet.blow_harm(foe)
+	var her_was := pet.next_attack_tick
+	for t in 40:
+		foe.target = pet
+		if World.tick >= owner.next_attack_tick + his_ticks:  # A slow hand: a swing every other of his chances.
+			his_kill = World.try_attack(owner, foe) or his_kill
+		World.step()
+		if pet.next_attack_tick != her_was:
+			her_was = pet.next_attack_tick
+			hers_at_kill += 1
+		if not is_instance_valid(foe) or foe.hp <= 0:
+			break
+	_check(his_kill and hers_at_kill == 0 and (not is_instance_valid(foe) or foe.hp <= 0),
+		"a blow of hers would kill his foe while he is on it: she holds it, his blow takes it (her blows %d)" % hers_at_kill)
+	# He stops swinging: once he is off it she lands it.
+	var second := _spawn_imp(Vector2i(5, 9))
+	second.acts = false
+	second.max_hp = 9999
+	second.hp = 9999
+	owner.action_target = second
+	for t in 3 * his_ticks:
+		second.target = pet
+		World.try_attack(owner, second)
+		World.step()
+	second.hp = pet.blow_harm(second)
+	var his_began := owner.next_attack_tick - his_ticks
+	var her_began := -1
+	for t in 40 + 3 * his_ticks:
+		second.target = pet
+		World.step()
+		if not is_instance_valid(second) or second.hp <= 0:
+			her_began = pet.next_attack_tick - mine
+			break
+	var on_ticks := float(rules.get("on_swings", 2.0)) * his_ticks
+	_check(her_began >= 0 and her_began - his_began >= on_ticks,
+		"he stops swinging at it: she lands the kill once he is off it (%d ticks after his last swing; on for %.0f)" % [her_began - his_began, on_ticks])
+	# His hp under save_below: nothing held, her own tempo and the kill.
+	var third := _spawn_imp(Vector2i(5, 9))
+	third.acts = false
+	third.max_hp = 9999
+	third.hp = 9999
+	owner.action_target = third
+	for t in his_ticks + 1:
+		third.target = pet
+		World.try_attack(owner, third)
+		World.step()
+	World.try_attack(owner, third)
+	pet.next_attack_tick = World.tick + 1  # As if she swung a moment ago: within her cover.
+	var held_hale := pet.blow_held(third)
+	third.hp = pet.blow_harm(third)
+	pet.next_attack_tick = World.tick - 100
+	var kill_held_hale := pet.blow_held(third)
+	owner.hp = maxi(1, int(owner.max_hp * float(rules.get("save_below", 0.0))) - 1)
+	pet.next_attack_tick = World.tick + 1
+	var held_hurt := pet.blow_held(third)
+	pet.next_attack_tick = World.tick - 100
+	var kill_held_hurt := pet.blow_held(third)
+	_check(pet.keeper_on(third) and held_hale and kill_held_hale and not held_hurt and not kill_held_hurt,
+		"his hp under save_below (%d of %d): neither her cover tempo nor the kill held (hale: %s, %s; hurt: %s, %s)" % [
+			owner.hp, owner.max_hp, held_hale, kill_held_hale, held_hurt, kill_held_hurt])
+	_kill_monsters()
+	owner.action_target = null
+	owner.hp = hp_was
+	pet.stance = stance_was
+	_put(owner, owner_was)
+	_put(pet, pet_was)
+	_settle(pet)
 
 
 ## Decision 957, her fight leash (the coordinator's ruling on ui-design's grey3b look: an old grey
