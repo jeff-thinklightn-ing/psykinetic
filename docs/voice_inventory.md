@@ -48,7 +48,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 | R | Robbers' chest | `levels/barrow/level.json` |
 | R | Robbers' bundle | `levels/barrow/level.json` |
 
-## Lines in the code (3258)
+## Lines in the code (3261)
 
 ### companions (Pip, Wren, Nix) (756)
 
@@ -1475,7 +1475,7 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | \\[([A-Za-z]{1,2}[0-9]+)\\] | `render/parts/ui_code_chip.gd` MARK |
 |  | shader_type canvas_item; void fragment() { \tvec4 c = texture(TEXTURE, UV) * COLOR; \tCOLOR = vec4(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.a); } | `render/parts/ui_slot.gd` _init() |
 
-### other (sim) (675)
+### other (sim) (678)
 
 | | Line | Where |
 |---|---|---|
@@ -1819,6 +1819,9 @@ only letters, spaces, apostrophes and hyphens; 787 amended (5)); any other reads
 |  | You are close to %s | `sim/standing.gd`  |
 |  | You are devoted to %s | `sim/standing.gd`  |
 |  | %s says %s | `sim/standing.gd` heard() |
+|  | [tick] the last run ended without a clean stop before its first step | `sim/step_mark.gd` last_run_line() |
+|  | [tick] the last run ended without a clean stop inside step %s | `sim/step_mark.gd` last_run_line() |
+|  | step %d began | `sim/step_mark.gd` began() |
 |  | the store %s is held by %s, not the town: nothing is banked or sold there | `sim/stockpile.gd` check() |
 |  | the stores %s and %s overlap: make one store, or move them apart | `sim/stockpile.gd` check() |
 |  | the %s at %s does nothing: no store the town holds covers it | `sim/stockpile.gd` check() |
